@@ -435,6 +435,8 @@ stateDiagram-v2
 - 单个账号 / 仓库串行写；日志的“追加”是逻辑语义，GitHub 上仍需提交更新后的文件内容。
 - 一次更新把完成日志和对应 `meta.json` 放入同一 tree、commit，再以非强制方式更新分支。
 - 分支推进失败时重读最新 HEAD，重新合并变更；不能使用 force 覆盖 LeetHub 或用户的新提交。
+- **2026-11-28 实测：`force: false` 的 ref 更新在 base 过期时确实被拒**，返回 **422 `Update is not a fast forward`**。该错误与 401（授权失效）、403（无权限）、404（仓库不存在）、429（限流）形状不同，冲突分支可按状态码识别，不需要猜。
+- **但 blob / tree / commit 三步都会先成功**（201），失败的只有最后的 ref 更新。因此每次被拒的尝试都在仓库里留下游离 git 对象（GitHub 会回收）。顺序上「贵的活在前、守卫在后」是不可避免的：先查 HEAD 再提交仍是竞态，查完到推之间 HEAD 照样会变。**`force: false` 的 ref 更新是唯一可靠的闸，这点浪费要接受。**
 - 若远端成功而响应丢失，先查稳定事件 ID 是否已经存在，再决定是否重试。不要再追加一份完成。题解编辑没有完成事件时，用操作 ID 的提交标记与目标 blob SHA 确认，不能假定每个写操作都有一条复习日志。
 - 用户的 Markdown 同一处内容被两边修改时保留本地草稿并报告冲突；不能自动覆盖。无关文件变化可安全重建提交。
 - 指数退避并遵守服务端限流信息；401、403 权限不足、403/429 限流分别处理，不能无限快速重试。
@@ -447,13 +449,23 @@ GitHub Git Database 接口支持新 tree / commit 再更新 reference；使用 `
 
 **两个 UI 入口不代表两个产品登录系统。** GitHub 入口连接数据仓库；LeetCode 入口打开 LC 登录页并检测既有会话。不收集 LC 密码，不把 cookie 写进仓库，不新增邮箱、微信或 Apple 账户体系。
 
-两端使用 Device Flow，但 OAuth App 的 `repo` scope 同时包含私有仓库读写，不能据此宣传 iOS token 是只读。建议注册两个权限不同的 GitHub App：扩展申请所选仓库 Contents 读写，iOS 申请 Contents 只读；均启用 Device Flow。实际可访问范围还受用户与安装仓库权限限制。[OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)、[GitHub App user token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+两端使用 Device Flow。**必须用 GitHub App，不能用 OAuth App**——后者的 `repo` scope 是账号级、读写不分，做不出只读。注册两个权限不同的 GitHub App：扩展申请所选仓库 Contents 读写，iOS 申请 Contents 只读；均启用 Device Flow。
+
+**2026-11-28 实测验证（spike 2）：**
+
+- **Device Flow 不需要 client_secret**，MV3 扩展直接跑通。「没有服务端」这个定位成立，没有任何一处需要藏密钥。
+- **iOS 的只读是真的。** 只读 token 去写 → **403 `Resource not accessible by integration`**，读 → 200。**现在可以对用户讲「手机只读」了**，这是 GitHub 强制的，不是我们的代码自律。数据流文档的不变量 I2 因此从「代码约定」升级成「权限强制」。
+- **权限确实按仓库隔离**：没装 App 的**私有**仓库返回 **404**（不是 403——GitHub 连「它存在」都不告诉你）。
+- **但公开仓库是例外**：GitHub App 自动获得账号下**全部公开仓库**的只读权限（安装页原文 "Also includes public repositories (read-only)"）。这不是我们申请的，但**授权界面必须说清楚**，否则用户以为只给了一个仓库。
+- 所有响应的 `x-oauth-scopes` 均为**空**——GitHub App 不走 scope，权限只来自「装在哪些仓库 + 什么 Repository permissions」。[OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)、[GitHub App user token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
 
 注册 App、安装到目标仓库、授权用户是不同步骤。Device Flow 获取的 token 在有效期与授权撤销后需要刷新或重连；按官方规则实现 token 生命周期，不承诺“一次授权永不失效”。
 
 **2026-11-28 在 GitHub App 设置页确认：user-to-server token 默认 8 小时过期，并随发一个 refresh token**（该项可在 Optional features 里关闭，但本项目保持开启——关掉之后再想开回来是一次迁移，而刷新逻辑本身很小）。因此**刷新不是可以推迟的优化，是首版必须有的**：用户上午授权，下午做题时 token 已经过期。实现排序要按这个来。iOS token 存 Keychain，扩展 token 仅留可信扩展上下文；没有客户端能安全内置产品私钥或 client secret。[刷新规则](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)
 
-原有“扩展自动创建纯数据仓库”的目标保留，但必须先验证 GitHub App 的仓库创建权限与安装范围流程。日常同步只要 Contents 权限；建仓需要额外权限，不能悄悄扩大成管理用户所有仓库。先验证，再决定是否把建仓步骤引导到 GitHub 页面；不默默替换已经确认的产品目标。[创建仓库权限](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
+原有“扩展自动创建纯数据仓库”的目标**已验证并放弃**。2026-11-28 实测：用仓库级 `Contents` 权限调 `POST /user/repos` 返回 **403 `Resource not accessible by integration`**；建仓需要**账号级** `Administration: write`，那是「能管理你所有仓库」。
+
+**决定：首次使用引导用户去 GitHub 建仓，建完回来选，不自动建。** 为省一次点击换一个大得多的权限面，不划算。这是「先验证再决定」的结果，不是默默替换产品目标。[创建仓库权限](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
 
 LC 采集优先使用认证请求和结构化返回，不读编辑器 DOM 猜代码，也不拦截用户密码。`host_permissions` 解决跨域请求能力，不能保证任意 LC 请求都会自动带上正确登录与 CSRF 状态。最小验证必须覆盖该登录态路径。
 
@@ -472,6 +484,7 @@ LC 采集优先使用认证请求和结构化返回，不读编辑器 DOM 猜代
 - **分页 `limit` 被服务端硬卡在 20，且静默截断。** 实测请求 50 / 100 / 500 均只返回 20 条，`status 200`、无错误、无提示。因此**游标只能按实际返回条数推进，绝不能按请求的 limit 推进**——后者会每页漏掉差额（请求 100 时漏 80%），而且全程没有任何错误信号。这是「不能补成零」最容易自己踩中的一种形式。
 - **题号用 `questionFrontendId`，不是 `questionId`。** 实测两者对较新的题**不相等**：`maximize-sum-of-at-most-k-distinct-elements` 的 `questionId` 是 3997 而前端编号是 3684，抽查的 5 道新题差值在 270–330 之间；老题（Two Sum、Word Break II）两者相同。内部 `questionId` 数的是 LeetCode 创建过的全部题目（含会员题与已下架题），前端编号才是用户看见、LeetHub 用来命名目录的那个。
   **两处要当心**：一是 `submissionDetails` 返回的 `question { questionId }` 是**内部**编号，采集时必须显式再要 `questionFrontendId`；二是现有 `Problems/<number>_<slug>` 那 414 个目录是旧管线按 `questionId` 命名的，**迁移时必须重新解析，不能复用目录名**。
+- **扩展写出的 commit 署名是用户本人且未签名。** user-to-server token 产生的 commit `author` 是用户（仓库历史看起来就是自己提交的，这是想要的），但 `verification.reason` 是 `unsigned`。**数据仓库若开启「require signed commits」分支保护，扩展将无法推送**——首次连接时应检测该保护并明确提示，不要等到第一次同步失败才发现。
 - **登录判据只能是 `userStatus.isSignedIn`。** 实测未登录时 `csrftoken` cookie **依然存在**，所以「有没有这个 cookie」不是登录信号。未登录时接口返回 `status 200` + `isSignedIn: false`，和网络故障（无响应或非 200）形状不同——§13 那三种状态因此可以分开做。
 
 ## 12. 统计与两种分享图
@@ -546,11 +559,11 @@ LC 采集优先使用认证请求和结构化返回，不读编辑器 DOM 猜代
 
 | 验证 | 通过条件 |
 |---|---|
-| 两端 GitHub 授权 | 扩展可写选定私有仓库；iOS 的实际 token 没有写权限；刷新和取消授权均有结果 |
+| 两端 GitHub 授权 | 扩展可写选定私有仓库；iOS 的实际 token 没有写权限；刷新和取消授权均有结果<br>**2026-11-28 验证完成（spike 2）**：Device Flow 无需 client_secret；iOS token 写入被 GitHub 拒（403）；私有仓库按安装隔离（404），公开仓库例外；token 8 小时过期带 181 天 refresh；自动建仓被拒（403），改为引导 |
 | LC 采集 | 浏览器已登录 / 未登录分别可识别；拿到自己的近期终态提交、稳定 ID、时间戳和代码；数据分页不会静默少算<br>**2026-11-28 验证**：登录态成立（service worker 直接拿到会话，查询不需要 CSRF），已登录 / 未登录可靠可分（判据是 `userStatus.isSignedIn` 字段，不是报错），代码可取回。分页无游标、无终止信号、`limit` 静默卡在 20，但翻页顺序可靠——终止依据改为本地已有 ID，见 §11。**本行验证完成（spike 1）** |
 | 完成去重 | 相同事件重复到达、后台重启，不多推进一次阶段或轮次；同日同题连交三个 AC 时**三个提交都归档**，但阶段只推进一次 |
 | 队列耐久 | 本地完成后立刻关闭后台，再打开仍能显示并补推；明确区分本地已完成和远端已同步 |
-| Git 并发 | LeetHub 或用户在另一提交修改无关文件时保留其内容；改同一题解时进入冲突，不 force push |
+| Git 并发 | LeetHub 或用户在另一提交修改无关文件时保留其内容；改同一题解时进入冲突，不 force push<br>**2026-11-28 部分验证（spike 2）**：写入闭环跑通且 `base_tree` 正确保留无关文件；过期 base 被拒（422 not a fast forward）。**真实并发（另一写端同时推进）未测** |
 | 离线叠加 | 离线完成后先拉旧远端状态，界面仍为已完成待同步；确认远端事件后消除本地叠加，结果只计一次 |
 | 规则重建 | 间隔从 3 天改为 5 天后，旧事件仍能找到旧参数；切换与明确重排有快照，可重复重建同一结果 |
 | 自由刷题 | 自由首次 AC 初始化；到期题或本轮未完成题自动抵扣；未到期重交只归档；历史回填不伪造今天完成 |
