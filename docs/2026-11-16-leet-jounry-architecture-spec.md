@@ -468,6 +468,8 @@ LC 采集优先使用认证请求和结构化返回，不读编辑器 DOM 猜代
 - 同一次提交，列表与详情返回的时间戳**相差 1 秒**（列表是字符串，详情是数字）。本规格说「用 LeetCode 的提交时间」，现在必须进一步钉死**以哪个接口为准**，否则同一个事实有两个值。
 - 终态状态有两套表示：列表给 `statusDisplay` 字符串，详情给 `statusCode` 整数。映射关系无文档，需自建并自行维护。
 - **分页 `limit` 被服务端硬卡在 20，且静默截断。** 实测请求 50 / 100 / 500 均只返回 20 条，`status 200`、无错误、无提示。因此**游标只能按实际返回条数推进，绝不能按请求的 limit 推进**——后者会每页漏掉差额（请求 100 时漏 80%），而且全程没有任何错误信号。这是「不能补成零」最容易自己踩中的一种形式。
+- **题号用 `questionFrontendId`，不是 `questionId`。** 实测两者对较新的题**不相等**：`maximize-sum-of-at-most-k-distinct-elements` 的 `questionId` 是 3997 而前端编号是 3684，抽查的 5 道新题差值在 270–330 之间；老题（Two Sum、Word Break II）两者相同。内部 `questionId` 数的是 LeetCode 创建过的全部题目（含会员题与已下架题），前端编号才是用户看见、LeetHub 用来命名目录的那个。
+  **两处要当心**：一是 `submissionDetails` 返回的 `question { questionId }` 是**内部**编号，采集时必须显式再要 `questionFrontendId`；二是现有 `Problems/<number>_<slug>` 那 414 个目录是旧管线按 `questionId` 命名的，**迁移时必须重新解析，不能复用目录名**。
 - **登录判据只能是 `userStatus.isSignedIn`。** 实测未登录时 `csrftoken` cookie **依然存在**，所以「有没有这个 cookie」不是登录信号。未登录时接口返回 `status 200` + `isSignedIn: false`，和网络故障（无响应或非 200）形状不同——§13 那三种状态因此可以分开做。
 
 ## 12. 统计与两种分享图
