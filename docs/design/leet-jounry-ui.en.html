@@ -642,7 +642,7 @@
   /* 顶栏说的是「在读哪一类」（标签/二叉树），题名归卡片，两边不重复。
      它是整屏唯一加粗、唯一 Ink 1 的字 —— 分量给足，因为这是「你在哪」。 */
   .readtop .now {
-    font-size: 16px; font-weight: 600; color: var(--ios-ink);
+    font-size: var(--t-body); font-weight: 600; color: var(--ios-ink);
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     cursor: pointer;
   }
@@ -945,12 +945,12 @@
   .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-body); white-space:nowrap; }
   .phead .text-button { margin-left:auto; }
   input[type="checkbox"] { accent-color:var(--accent); }
-  select, input.cap { max-width:190px; padding:2px 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font-size:11px; }
+  select, input.cap { max-width:190px; padding:2px 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font-size:var(--t-meta); }
   /* 不给固定档位，直接输数字 —— 10/20/30/50 这种预设挡住了「我今天只想做 3 道」。
      min/max 兜住范围，step 的上下箭头顺便给出小步微调。单位「道」放在框外，
      不占输入宽度，也不用用户自己打。 */
   .capfield { display:inline-flex; align-items:baseline; gap:4px; }
-  .capfield em { font-style:normal; font-size:11px; color:var(--ink-3); }
+  .capfield em { font-style:normal; font-size:var(--t-meta); color:var(--ink-3); }
   input.cap { width:52px; text-align:right; font-variant-numeric:tabular-nums; }
   .scope-result { background:var(--accent-soft); border-radius:8px; padding:6px 10px; display:flex; flex-wrap:wrap; align-items:baseline; justify-content:center; text-align:center; gap:6px; font-size:var(--t-meta); color:var(--ink-2); }
   .scope-result strong { font-size:var(--t-title); color:var(--ink); }
