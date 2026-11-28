@@ -23,3 +23,6 @@ app/ios/DerivedData/
 
 # 本机 IDE 的 MCP 配置（写死 localhost 端口），不进版本控制
 .codex/
+
+# spike 是一次性验证代码，不进版本库
+spike/
