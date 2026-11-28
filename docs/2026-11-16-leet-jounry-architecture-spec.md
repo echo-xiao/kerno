@@ -449,7 +449,9 @@ GitHub Git Database 接口支持新 tree / commit 再更新 reference；使用 `
 
 两端使用 Device Flow，但 OAuth App 的 `repo` scope 同时包含私有仓库读写，不能据此宣传 iOS token 是只读。建议注册两个权限不同的 GitHub App：扩展申请所选仓库 Contents 读写，iOS 申请 Contents 只读；均启用 Device Flow。实际可访问范围还受用户与安装仓库权限限制。[OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)、[GitHub App user token](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
 
-注册 App、安装到目标仓库、授权用户是不同步骤。Device Flow 获取的 token 在有效期与授权撤销后需要刷新或重连；按官方规则实现 token 生命周期，不承诺“一次授权永不失效”。iOS token 存 Keychain，扩展 token 仅留可信扩展上下文；没有客户端能安全内置产品私钥或 client secret。[刷新规则](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)
+注册 App、安装到目标仓库、授权用户是不同步骤。Device Flow 获取的 token 在有效期与授权撤销后需要刷新或重连；按官方规则实现 token 生命周期，不承诺“一次授权永不失效”。
+
+**2026-11-28 在 GitHub App 设置页确认：user-to-server token 默认 8 小时过期，并随发一个 refresh token**（该项可在 Optional features 里关闭，但本项目保持开启——关掉之后再想开回来是一次迁移，而刷新逻辑本身很小）。因此**刷新不是可以推迟的优化，是首版必须有的**：用户上午授权，下午做题时 token 已经过期。实现排序要按这个来。iOS token 存 Keychain，扩展 token 仅留可信扩展上下文；没有客户端能安全内置产品私钥或 client secret。[刷新规则](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)
 
 原有“扩展自动创建纯数据仓库”的目标保留，但必须先验证 GitHub App 的仓库创建权限与安装范围流程。日常同步只要 Contents 权限；建仓需要额外权限，不能悄悄扩大成管理用户所有仓库。先验证，再决定是否把建仓步骤引导到 GitHub 页面；不默默替换已经确认的产品目标。[创建仓库权限](https://docs.github.com/en/rest/repos/repos#create-a-repository-for-the-authenticated-user)
 
