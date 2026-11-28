@@ -357,9 +357,9 @@ Claude 调用走 BYOK。绝大多数用户永远不会触发。
    `pseudocode.md` 里的"一句话直击本质"那一条。
 3. **补 `prompt.md`**：用 AI 从现有的 `problem.md` 各生成一句题意草稿，之后随手改。
    **这是 `problem.md` 这辈子最后一次有用**——跑完就连同 `fupan.py` 一起删。
-3. **删除 Notion 整条链路。** 历史复盘已经在仓库里了（414 道题中 326 道的 `review.md` 非空，其中 109 个带 `==高亮==`），不需要再导出。
-4. 建扩展，接上 Device Flow 和 Trees API 读路径。
-5. 改 iOS app。
+4. **删除 Notion 整条链路。** 历史复盘已经在仓库里了（414 道题中 326 道的 `review.md` 非空，其中 109 个带 `==高亮==`），不需要再导出。
+5. 建扩展，接上 Device Flow 和 Trees API 读路径。
+6. 改 iOS app。
 
 ## 砍掉的东西
 

@@ -53,6 +53,9 @@
     /* 压在填充上的前景色。白字对 #30CF79 只有 2.03:1，低于 WCAG AA 的 4.5；
        翻成深墨得 7.90:1 —— 填充仍是一模一样的品牌绿，只换字色。 */
     --accent-ink: #1B231F;
+    /* 压在蒙层上的字。蒙层在浅深两档都是深色，所以这个值不随主题变 ——
+       放在 :root 定义一次，不进两个主题块：进去就得两边都记得改。 */
+    --on-veil: var(--dark-ink-1);
 
     /* —— 热力图：1/2 档用不透明度，自动压在当前底色上 —— */
     --heat-1: rgba(48, 207, 121, .24);
@@ -745,12 +748,13 @@
   .lightbox img { max-width:100%%; max-height:100%%; border-radius:var(--r2);
     box-shadow:var(--shadow); background:var(--card); }
   .lightbox .lb-note { position:absolute; top:var(--s4); left:0; right:0; text-align:center;
-    font-size:var(--t-meta); color:#fff; opacity:.75; }
+    font-size:var(--t-meta); color:var(--on-veil); opacity:.75; }
 
   /* 拖拽态：整块压一层极淡的绿 + 虚线框。不弹遮罩层 —— 330px 的面板里
      一个盖住正文的提示框，比它要提示的那件事更打断人。 */
   .recap-editor { position:relative; border-radius:var(--r2); }
-  .recap-editor.dropping { box-shadow:0 0 0 1.5px var(--accent); background:var(--accent-soft); }
+  .recap-editor.dropping { outline:1.5px dashed var(--accent); outline-offset:-1.5px;
+    background:var(--accent-soft); }
   .recap-editor.dropping::after { content:'Drop it into the notes'; position:absolute; inset:auto 0 0 0;
     text-align:center; font-size:var(--t-meta); color:var(--accent-text); pointer-events:none; }
 
@@ -1508,6 +1512,12 @@
             <label class="row"><span class="ttl">Time</span><select id="scope-time"><option value="all">Any</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option></select></label>
             <div class="row"><span class="ttl">Reset filters</span><button class="text-button" id="clear-scope">Clear</button></div>
           </div>
+          <!-- 外观与语言。跟随系统排第一，而且是默认 —— 装完就对，不必先
+               进设置做一次选择。两项都用和「复习方式」同一个分段控件。 -->
+          <div class="lists">
+            <div class="row"><span class="ttl">Language</span><div class="schedule-control" role="group" aria-label="Language"><button type="button" data-lang-choice="system" aria-pressed="true">System</button><button type="button" data-lang-choice="zh" aria-pressed="false">中文</button><button type="button" data-lang-choice="en" aria-pressed="false">EN</button></div></div>
+            <div class="row"><span class="ttl">Appearance</span><div class="schedule-control" role="group" aria-label="Appearance"><button type="button" data-theme-choice="system" aria-pressed="true">System</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div></div>
+          </div>
           <div class="lists">
             <div class="row"><span class="ttl">GitHub repo</span><span class="pg">echo-xiao / lc-data</span></div>
             <div class="row"><span class="ttl">Sync</span><span class="pg"><span class="state">Synced</span></span></div>
@@ -1951,12 +1961,32 @@ for right in range(n):
   function setAppearance(choice) {
     document.documentElement.dataset.appearance=choice==='system'?(themeMedia.matches?'dark':'light'):choice;
     document.documentElement.dataset.theme=document.documentElement.dataset.appearance;
-    $$('.theme-options button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===choice)));
+    /* 按 [data-theme-choice] 取，不按 .theme-options —— 现在有两处在表达
+       同一个状态：文档工具栏和设置面板里的「外观」。 */
+    $$('[data-theme-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeChoice===choice)));
     document.documentElement.dataset.themeChoice=choice;
     try{localStorage.setItem('kerno-appearance',choice);}catch{}
   }
-  $$('.theme-options button').forEach(b=>b.addEventListener('click',()=>setAppearance(b.dataset.themeChoice)));
+  $$('[data-theme-choice]').forEach(b=>b.addEventListener('click',()=>setAppearance(b.dataset.themeChoice)));
   themeMedia.addEventListener('change',()=>{if(document.documentElement.dataset.themeChoice==='system')setAppearance('system');});
+
+  /* 语言。样稿里两种语言是两份构建，所以切换＝换文件；真实扩展里是换
+     一份 messages 字典，不跳页。跟随系统读 navigator.language。 */
+  const LANG_FILE={zh:'leet-jounry-ui.html', en:'leet-jounry-ui.en.html'};
+  const THIS_LANG=document.documentElement.lang&&document.documentElement.lang.startsWith('en')?'en':'zh';
+  function setLang(choice){
+    const want = choice==='system'
+      ? (navigator.language||'en').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+      : choice;
+    try{localStorage.setItem('kerno-lang',choice);}catch{}
+    $$('[data-lang-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.langChoice===choice)));
+    /* 只在目标语言和当前这份构建不同时才跳 —— 否则点「跟随系统」会在
+       两份文件之间来回刷新。 */
+    if(want!==THIS_LANG) location.href=LANG_FILE[want];
+  }
+  $$('[data-lang-choice]').forEach(b=>b.addEventListener('click',()=>setLang(b.dataset.langChoice)));
+  let savedLang='system';try{savedLang=localStorage.getItem('kerno-lang')||'system';}catch{}
+  $$('[data-lang-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.langChoice===savedLang)));
   let savedTheme='system';try{savedTheme=localStorage.getItem('kerno-appearance')||'system';}catch{}setAppearance(['light','dark','system'].includes(savedTheme)?savedTheme:'system');
   $('#cauth-github').addEventListener('click',()=>{});
   $('#cauth-leetcode').addEventListener('click',()=>{window.open('https://leetcode.com/accounts/login/','_blank','noopener,noreferrer');});
@@ -2157,7 +2187,16 @@ for right in range(n):
       last = m.index + m[0].length;
     }
     flush(md.slice(last));
-    if(!any) rBody.innerHTML = '<span style="color:var(--ink-3)">Nothing written yet</span>';
+    /* 空题解走 .recap-empty —— 虚线框、hover 变绿、点进去就是编辑器。
+       这个类一直有定义却没人用，空态渲染成了一个写死颜色的 <span>：
+       既丢了「这是可以点的」这个信息，又在产品 mock 里留了个裸值。 */
+    if(!any){
+      const e=document.createElement('div');
+      e.className='recap-empty';
+      e.innerHTML='<b>Tap to start</b><span>Write down how to think about it, and where you got stuck</span>';
+      e.addEventListener('click',openEditor);
+      rBody.append(e);
+    }
     savedMarkdown = md;
   }
 
