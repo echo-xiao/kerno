@@ -50,10 +50,8 @@
   --dark-gold:  #BFA47A;
   --accent: #30CF79;
     --accent-press: #2CBE6F;
-    /* 压在强调色上的前景色。白字对 #30CF79 只有 2.03:1，低于 WCAG AA
-       正文要求的 4.5 —— 这是为了和 flomo 视觉一致而「明知故犯」的例外，
-       已记录在设定稿 §9，不要当 bug 改回深色。
-       要反悔就改这一行：近黑 #04220E 可得 8.33:1。 */
+    /* 压在填充上的前景色。白字对 #30CF79 只有 2.03:1，低于 WCAG AA 的 4.5；
+       翻成深墨得 7.90:1 —— 填充仍是一模一样的品牌绿，只换字色。 */
     --accent-ink: #1B231F;
 
     /* —— 热力图：1/2 档用不透明度，自动压在当前底色上 —— */
@@ -95,10 +93,6 @@
   --t-title:   20px;
   --t-body:    16px;
   --t-meta:    12px;
-  /* 行高按用途分，不跟字号算 */
-  --lh-tight: 1.2;
-  --lh-snug:  1.4;
-  --lh-body:  1.7;
   --measure: 66ch;
     --ease: cubic-bezier(.22, .61, .36, 1);
   }
@@ -288,7 +282,7 @@
      ============================================================ */
 
   .panel {
-    /* 面板档：16px 的条目放进 360px 侧边栏会像放大的手机界面，
+    /* 面板档：16px 的条目放进 330px 侧边栏会像放大的手机界面，
        而且跟面板自己的字阶打架。基准取 13（桌面惯例）往外推。 */
     --t-display: 20px;
     --t-title:   16px;
@@ -455,9 +449,14 @@
   /* 默认只露 3 行，剩下的交给 Show More —— 对着 flomo 的 memo 卡。
      -webkit-line-clamp 要求整段文字在同一个盒子里，所以三段合成一段；
      拆成多个 <p> 的话 clamp 只会裁最后那一段。 */
+  /* 收起用 max-height，不用 -webkit-line-clamp。line-clamp 只对「纯文字在
+     同一个盒子里」生效，而图是按插入位置和正文混排的 —— 一旦盒子里有
+     <figure>，clamp 直接失效。3 行 = 3 × 1.75em，和原来收的高度一样。 */
   .recap-body { margin: 0; font-size: var(--t-body); line-height: 1.75; color: var(--ink-2);
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .recap-body.open { -webkit-line-clamp: unset; overflow: visible; }
+    max-height: 5.25em; overflow: hidden; }
+  .recap-body.open { max-height: none; overflow: visible; }
+  .recap-body > p { margin: 0; }
+  .recap-body > p + p { margin-top: var(--s2); }
   .recap > .text-button { align-self: flex-start; }
   /* 编辑态和阅读态在同一张卡里切换，不另开页面 —— 题解是这张卡的内容，
      改它不该把人带走。chip 和 ··· 保持可见，位置不跳。 */
@@ -467,8 +466,10 @@
   .recap-editor { display:flex; flex-direction:column; gap:var(--s2); }
   /* 按类不按 id：演示屏那个 textarea 没有 id，用 #recap-draft 的话它完全不被覆盖，
      浏览器就会给它默认的边框和默认字体（多数浏览器是等宽）。 */
-  /* overflow:hidden 去掉滚动条，高度由 autosize() 设成内容高度 —— 题解要全文可见，
-     规格 §6.3：「正文完整呈现，不使用固定高度裁切」。min-height 只兜空题解。 */
+  /* overflow:hidden 去掉滚动条，高度由 autosize() 设成内容高度 —— 正在写的时候要
+     全文可见，编辑器不做固定高度裁切。这和阅读态的 3 行收起是两回事（规格 §6.3）：
+     读的时候收，是因为一段长题解会把队列挤出视野；写的时候收，是在跟自己打架。
+     min-height 只兜空题解。 */
   .recap-editor textarea { width:100%; box-sizing:border-box; resize:none;
     min-height:72px; overflow:hidden;
     padding:0; border:0; background:none; color:var(--ink-2);
@@ -582,99 +583,13 @@
   }
 
 
-  /* ============================================================
-     share cards — one layout engine, two canvases
-     ============================================================ */
-
-  .promo {
-    min-width: 0;
-    background: var(--dark-ground);
-    color: var(--dark-ink-1);
-    border-radius: 14px;
-    border: 1px solid var(--dark-hair);
-    font-family: var(--sans);
-    overflow: hidden;
-    flex: none;
-    display: flex; flex-direction: column;
-    box-shadow: 0 10px 30px rgba(0,0,0,.18);
-  }
-  .promo.wide { width: 460px; padding: 26px 28px; gap: 16px; }
-  .promo.tall { width: 290px; padding: 24px 24px; gap: 14px; }
-
-  .promo .big {
-    font-size: var(--t-display); font-weight: 700; letter-spacing: -.025em; line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-  .promo.tall .big { font-size: var(--t-display); }
-  .promo .sub { font-size: var(--t-body); color: var(--dark-ink-2); margin: 0; line-height: 1.6; }
-
-  .wallgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, 11px); gap: 4px; }
-  .promo.tall .wallgrid { grid-template-rows: repeat(5, 9px); gap: 3px; }
-  .wallgrid i { display: block; width: 11px; height: 11px; border-radius: 3px; background: var(--dark-heat-0); }
-  .promo.tall .wallgrid i { width: 9px; height: 9px; border-radius: 2.5px; }
-  .wallgrid i.a { background: var(--heat-1); }
-  .wallgrid i.b { background: var(--heat-2); }
-  .wallgrid i.c { background: var(--accent); }
-
-  .promo .split { display: flex; gap: 18px; font-size: var(--t-body); color: var(--dark-ink-2); font-variant-numeric: tabular-nums; }
-  .promo .split b { color: var(--dark-ink-1); font-weight: 600; }
-
-  .promo .track { display: flex; flex-direction: column; gap: 7px; }
-  .promo .track .row2 { display: flex; justify-content: space-between; font-size: var(--t-body); color: var(--dark-ink-2); }
-  .promo .track .row2 b { color: var(--dark-ink-1); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .promo .track .rail2 { height: 5px; border-radius: 99px; background: var(--dark-heat-0); overflow: hidden; }
-  .promo .track .rail2 i { display: block; height: 100%; width: 27%; background: var(--accent); border-radius: 99px; }
-
-  .promo .sig {
-    border-top: 1px solid var(--dark-hair); padding-top: 13px;
-    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  }
-  .promo .sig .repo { font-family: var(--mono); font-size: var(--t-meta); color: var(--dark-ink-1); }
-  .promo .sig .by { font-size: var(--t-meta); color: var(--dark-ink-3); white-space: nowrap; }
-
-
-  .promo.square { width: 330px; padding: 26px 26px; gap: 15px; }
-  .promo .head2 {
-    display: flex; align-items: center; gap: 10px;
-    font-size: var(--t-meta); color: var(--dark-ink-2); font-family: var(--mono);
-  }
-  .promo .head2 .pill2 {
-    background: var(--dark-tag-bg); color: var(--dark-tag-ink);
-    padding: 3px 10px; border-radius: 999px;
-    font-family: var(--sans); font-size: var(--t-meta); font-weight: 500;
-  }
-  .promo .head2 .far2 { margin-left: auto; }
-  .promo .title2 { font-size: var(--t-title); font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
-  .promo .body2 { font-size: var(--t-body); line-height: 1.6; color: var(--dark-ink-1); margin: 0; }
-  .promo .snip {
-    background: var(--dark-inset); border: 1px solid var(--dark-hair); border-radius: var(--r3);
-    padding: 14px 15px;
-    font-family: var(--mono); font-size: var(--t-meta); line-height: 1.75;
-    color: var(--dark-ink-2); white-space: pre; overflow: hidden;
-    min-width: 0;
-  }
-  .promo .snip b { color: var(--accent-text); font-weight: 400; }
-
-  .ladder {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 12px 8px; margin: 4px 0 2px;
-  }
-  .ladder > div {
-    display: flex; align-items: baseline; gap: 3px;
-    padding: 9px 0; border-radius: 9px;
-    background: var(--dark-inset); justify-content: center;
-  }
-  .ladder b { font-size: 19px; font-weight: 700; color: var(--accent-text); font-variant-numeric: tabular-nums; }
-  .ladder span { font-size: 11px; color: var(--dark-ink-3); }
-
   .size {
     font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
     letter-spacing: .06em; text-align: center;
   }
 
   /* ============================================================
-     iPhone — type scale follows Theme.swift, which was measured
-     off the flomo reference: body 16/+8, title 21, meta 13, tag 12
+     iPhone
      ============================================================ */
 
   .phone {
@@ -744,7 +659,6 @@
     border-left: 2px dashed var(--ios-fill);
   }
 
-  .leaf { background: var(--ios-card); border-radius: 18px; padding: 22px; }
   /* 卡片头部，对着 flomo 的 memo 卡：
      卡片没有 meta 行。时间戳、出处（「Medium · 1004」「review.md」
      「3 个版本」）全部拿掉 —— 它们是系统说给自己听的话，读卡片的人
@@ -809,8 +723,44 @@
   .leaf .clampable.open { -webkit-line-clamp:unset; overflow:visible; }
   .leaf-more { align-self:flex-start; padding:0; margin-top:var(--s1); }
 
-  .more { text-align: center; margin-top: 20px; font-size: 13px; color: var(--ios-ink-2); }
-  .more::before { content: "↓"; display: block; color: var(--ink-3); margin-bottom: 4px; }
+  /* ============================================================
+     题解里的块级内容
+     ============================================================
+     今天只有一种：静态图。但渲染路径是按「块类型」派发的，以后要加会动的
+     HTML 动画，是往派发表里加一行，不是重做这条路径。
+
+     为什么是块而不是留在正文里：.recap-body 是个 <p> 带 3 行收起，而 <p>
+     装不下 <div>/<figure>，浏览器会就地把段落截断。所以块一律拎出来排在
+     正文后面 —— 收起的是读不完的那段话，图不参与收起。 */
+
+
+  /* 原图浮层。盖的是整个视窗，不是面板 —— 在真实扩展里这一下是
+     chrome.tabs.create() 开新标签页，因为 330px 的面板里没有「放大」
+     这个动作可言：浮层再怎么铺也还是 330px 宽。 */
+  .lightbox { position:fixed; inset:0; z-index:99; display:grid; place-items:center;
+    background:var(--veil); padding:var(--s5); cursor:zoom-out; }
+  .lightbox img { max-width:100%%; max-height:100%%; border-radius:var(--r2);
+    box-shadow:var(--shadow); background:var(--card); }
+  .lightbox .lb-note { position:absolute; top:var(--s4); left:0; right:0; text-align:center;
+    font-size:var(--t-meta); color:#fff; opacity:.75; }
+
+  /* 拖拽态：整块压一层极淡的绿 + 虚线框。不弹遮罩层 —— 330px 的面板里
+     一个盖住正文的提示框，比它要提示的那件事更打断人。 */
+  .recap-editor { position:relative; border-radius:var(--r2); }
+  .recap-editor.dropping { box-shadow:0 0 0 1.5px var(--accent); background:var(--accent-soft); }
+  .recap-editor.dropping::after { content:'松手放进题解'; position:absolute; inset:auto 0 0 0;
+    text-align:center; font-size:var(--t-meta); color:var(--accent-text); pointer-events:none; }
+
+  /* margin 四个方向全写死：<figure> 的浏览器默认样式是 margin:1em 40px，
+     只设 margin-top 的话左右那 40px 还在，图就比正文窄一圈。 */
+  .note-block { margin:var(--s3) 0 0; }
+  /* 图满宽。面板只有 330px，再往里缩一圈内距，一张图+矩阵的截图就彻底
+     读不了了 —— 宽度是这里最稀缺的东西，不该拿去画留白。 */
+  .note-block img { display:block; width:100%; height:auto; border-radius:var(--r2);
+    border:1px solid var(--rule); background:var(--inset); cursor:zoom-in; }
+  .note-block img:hover { border-color:var(--accent); }
+  .note-block figcaption { margin-top:var(--s1); font-size:var(--t-meta); color:var(--ink-3); }
+
 
   /* --- the drawer --- */
 
@@ -914,8 +864,8 @@
   #d-time:checked  ~ .faces .f-time { display: block; }
 
   /* 选中的那一档填强调色 + 白字。这是整个抽屉唯一一块实心绿 —— 守 :39 的
-     「强调色一屏一次」。白字压 #30CF79 是 2.03:1，设定稿 §9 记录在案的
-     「明知故犯」，不要改回深色。
+     「强调色一屏一次」。字色走 --accent-ink（深墨 7.90:1）—— 白字压
+     #30CF79 只有 2.03:1，读不出来。
      四个 id 必须写在同一条里：d-company 原先在 :815 和 :1176 各有一份
      一次性规则，漏掉它就会出现「三个绿、公司白」。 */
   #d-list:checked    ~ .switch label[for="d-list"],
@@ -987,13 +937,7 @@
   .row-link { color:inherit; text-decoration:none; }
   .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-body); white-space:nowrap; }
   .phead .text-button { margin-left:auto; }
-  fieldset { padding:0; border:0; margin:9px 0 0; min-width:0; }
-  legend { font-size:11px; color:var(--ink-3); margin-bottom:8px; }
-  .choices { display:flex; flex-wrap:wrap; gap:6px; }
-  .choices label { padding:6px 8px; border:1px solid var(--rule); border-radius:7px; display:flex; gap:4px; align-items:center; font-size:12px; cursor:pointer; }
-  .choices label:has(input:checked) { background:var(--accent-soft); border-color:var(--accent); }
   input[type="checkbox"] { accent-color:var(--accent); }
-  .field-label { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); margin-top:10px; }
   select, input.cap { max-width:190px; padding:2px 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font-size:11px; }
   /* 不给固定档位，直接输数字 —— 10/20/30/50 这种预设挡住了「我今天只想做 3 道」。
      min/max 兜住范围，step 的上下箭头顺便给出小步微调。单位「道」放在框外，
@@ -1193,7 +1137,7 @@
   .auth-phone { height:auto; min-height:650px; padding-bottom:0; }.auth-content { padding:22px 30px 28px; }/* wordmark 代替文字品牌名。写死高度不写宽度 —— 图是 3:1，让宽度自己算，换一版比例不同的 logo 也不会被拉变形。 *//* 登录页中文走衬线（--serif 的中文落到 Songti SC），和文档标题同一套字 *//* 两端共用字族和文案，不共用字号。
      一致的是品牌：同一句「Hi, Fellow.」、同一套衬线（中文落到 Songti SC）、同一个绿。
      不一致的是度量，而且必须不一致 —— iOS 的 17pt 正文是给 390pt 宽、手持距离定的；
-     侧边栏 360px 在桌面上是另一个观看距离，17px 的条目标题跟这块面板自己的字阶
+     侧边栏 330px 在桌面上是另一个观看距离，17px 的条目标题跟这块面板自己的字阶
      （16/13/12/11/10）也对不上，会显得像放大了的手机界面。
      两套字阶：手机 26/17/14/11，面板 20/13/13/11。对应关系在下面成对写，别拆开。
      （唯一真正要共用的是 font-family —— 之前手机端正文漏写，继承成无衬线，
@@ -1218,7 +1162,7 @@
   /* 必须有预选项。渲染成一排没有选中项的按钮，这东西就从「告诉你结果」
      变成「问你一个问题」—— 那就是我们不做的 Anki 打分条了。
      实心绿 + 白字：描边版在一排描边药丸里对比太弱，得盯着看才知道选了哪个。
-     白字压 #30CF79 是 2.03:1，设定稿 §9 记录在案的「明知故犯」，别改回深色。 */
+     字色走 --accent-ink（深墨 7.90:1）—— 白字压 #30CF79 只有 2.03:1，读不出来。 */
   .interval-preview button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
   .auto-completion { display:flex; align-items:center; gap:12px; padding:17px; background:var(--accent-soft); border-radius:12px; }.auto-completion>span { color: var(--accent-text); font-size:var(--t-display); }.auto-completion div { display:flex; flex-direction:column; gap:6px; }.auto-completion b { font-size:var(--t-title); }.auto-completion small { color:var(--ink-2); font-size:var(--t-meta); }.completion-plan { display:flex; justify-content:space-between; font-size:var(--t-body); color:var(--ink-2); }.completion-plan b { color:var(--ink); font-weight:500; }
   /* ------------------------------------------------------------
@@ -1425,18 +1369,18 @@
 <div class="wrap">
 
   <header class="masthead">
-    <div class="document-toolbar"><div class="eyebrow">LEET JOUNRY · UI 设计稿 · 修订版</div><div class="toolbar-right"><div class="lang-options" role="group" aria-label="语言"><a href="leet-jounry-ui.html" aria-current="page" hreflang="zh-Hans">中文</a><a href="leet-jounry-ui.en.html" hreflang="en">EN</a></div><div class="theme-options" role="group" aria-label="外观"><button data-theme-choice="system" aria-pressed="true">跟随系统</button><button data-theme-choice="light" aria-pressed="false">白天</button><button data-theme-choice="dark" aria-pressed="false">黑夜</button></div></div></div>
+    <div class="document-toolbar"><div class="eyebrow">KERNO 果核 · UI 设计稿 · 修订版</div><div class="toolbar-right"><div class="lang-options" role="group" aria-label="语言"><a href="leet-jounry-ui.html" aria-current="page" hreflang="zh-Hans">中文</a><a href="leet-jounry-ui.en.html" hreflang="en">EN</a></div><div class="theme-options" role="group" aria-label="外观"><button data-theme-choice="system" aria-pressed="true">跟随系统</button><button data-theme-choice="light" aria-pressed="false">白天</button><button data-theme-choice="dark" aria-pressed="false">黑夜</button></div></div></div>
     <h1>执行在浏览器里，阅读在手机上</h1>
     <p class="standfirst">
       Chrome 扩展负责练习与自动记录，默认不推荐新题；iOS app 只读，负责总览、阅读和提醒。题单直接从 GitHub 仓库读取。
-      整页保留原设计稿的展示方式；界面与三种分享卡统一参照 flomo 截图：深色底、低对比卡片、正文 16 / 行高 28、卡片内距 17、圆角 16。
+      整页保留原设计稿的展示方式；界面与两张分享卡统一参照 flomo 截图：低对比卡片、正文 16 / 行高 27、卡片内距 16、圆角 12。
     </p>
     <div class="tokens">
       <span class="token"><span class="swatch" style="background:var(--accent)"></span>accent #30CF79</span>
-      <span class="token"><span class="swatch" style="background:var(--overdue)"></span>逾期 #D97757</span>
-      <span class="token"><span class="swatch" style="background:var(--tag-bg)"></span>tag #F0F3FC / #6082EF</span>
-      <span class="token"><span class="swatch" style="background:rgba(255,178,46,.36)"></span>复盘高亮</span>
-      <span class="token">圆角 16 · 内距 17 · 正文 16/28</span>
+      <span class="token"><span class="swatch" style="background:var(--overdue)"></span>逾期 #BA4E2A / #D97757</span>
+      <span class="token"><span class="swatch" style="background:var(--tag-bg)"></span>tag #F0F3FC / #3A64EB</span>
+      <span class="token"><span class="swatch" style="background:var(--hl)"></span>复盘高亮</span>
+      <span class="token">圆角 12 · 内距 16 · 正文 16/27</span>
     </div>
   </header>
 
@@ -1476,7 +1420,7 @@
       <p>
         <strong>这不是三个页面，是同一块面板自己在变。</strong>
         面板一直开着，不用去点——打开某道题的页面，它自动切到「这道题」；AC 被检测到，本次练习自动记录完成；
-        跳到下一题，内容跟着换。底部那三个 tab 只是手动兜底，正常流程里一次都不用点。
+        跳到下一题，内容跟着换。标题栏上那三个入口只是手动兜底，正常流程里一次都不用点。
       </p>
     </div>
 
@@ -1507,7 +1451,7 @@
                 <span class="chip">题解</span>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
-              <p class="recap-body" id="recap-body">关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p>
+              <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
               <button class="text-button" id="recap-more">Show More</button>
               <div class="recap-editor" id="recap-editor" hidden>
                 <textarea id="recap-draft" spellcheck="false" aria-label="编辑题解"></textarea>
@@ -1535,7 +1479,7 @@
       </div>
 
       <div class="unit">
-        <div class="cap"><b>04</b> 设置 <em>· 模式、节奏与复习范围</em></div>
+        <div class="cap"><b>03</b> 设置 <em>· 模式、节奏与复习范围</em></div>
         <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b>今天</b><b>本题</b><b class="here">设置</b></span></div><div class="pbody" id="scope-panel">
           <div id="scope-overview">
           <div class="lists">
@@ -1583,7 +1527,7 @@
       </div>
       <div>
         <h4>范围可以交叉，不改变调度</h4>
-        <p>公司、标签和题单通过可搜索的多选页选择，首页只保留已选项；超过两项折叠为 +N。同组取或、不同组取且。点完成应用选择，返回或 Esc 放弃本次修改，其他维度与时间保持不变。</p>
+        <p>公司、标签和题单通过可搜索的多选页选择，首页只保留已选项，放不下时这一行横向滚动，不折叠成计数。同组取或、不同组取且。点完成应用选择，返回或 Esc 放弃本次修改，其他维度与时间保持不变。</p>
       </div>
       <div>
         <h4>为什么是 side panel 不是 popup</h4>
@@ -1764,8 +1708,7 @@ for right in range(n):
                 <div class="leaf">
                   <p class="clampable"><span class="layer">题解</span>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。</p>
                   <p>第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。</p>
-                  <p>第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p>
-                  <button class="text-button leaf-more">Show More</button>
+                  <p>第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p>                  <button class="text-button leaf-more">Show More</button>
                 </div>
               </div>
               <div class="link">
@@ -1797,6 +1740,14 @@ for right in range(n):
         <p>不存在单独的题解文件——原来的「复盘」写的本来就是「这题该怎么想、我当时怎么卡的」。界面上叫题解，文件名不动。里面 <code>==标记==</code> 的橙色高亮是这份数据里最贵的部分。</p>
       </div>
       <div>
+        <h4>图是块，不留在正文里</h4>
+        <p>题解正文是个 <code>&lt;p&gt;</code> 带 3 行收起，而 <code>&lt;p&gt;</code> 装不下 <code>&lt;figure&gt;</code>——塞进去浏览器会就地把段落截断。所以图一律拎出来排在 Show More 之后：收起的是读不完的那段话，图不参与收起。</p>
+      </div>
+      <div>
+        <h4>先静态图，但路径是为动图留的</h4>
+        <p>渲染按「块类型」派发，加一种块是加一行，不是重做。会动的 HTML 动画要先解决两件事才能加：MV3 的 CSP 禁内联脚本，必须走 sandbox iframe；而分享卡导出 PNG 时 iframe 是一片空白，所以它必须配一张静帧。静态图没有这两个问题——这是它先落地的原因，不是因为它更简单。</p>
+      </div>
+      <div>
         <h4>热力图直连 LeetCode</h4>
         <p>绕过仓库，每次回到前台重新拉。断网时画上次的结果并标「数据截至 X 月 X 日」——不能画成空白，那会读成「没练习」。</p>
       </div>
@@ -1811,15 +1762,15 @@ for right in range(n):
     </div>
   </section>
 
-  <!-- ========================= 三种分享卡 ========================= -->
+  <!-- ========================= 分享卡 ========================= -->
   <section id="milestones">
     <div class="sec-head">
-      <h2><span class="kicker">分享</span>三种卡片，留下三种积累</h2>
-      <p>X 天内的成绩，用三个数字和热力图记下来；一道题想通了，分享题目、链接和自己的题解；一天结束，列出今天做过的题。三种图片统一使用 flomo 的深色卡片、字号、间距与低饱和绿色。</p>
+      <h2><span class="kicker">分享</span>两种卡片，留下两种积累</h2>
+      <p>一道题想通了，分享题目、链接和自己的题解；一天结束，列出今天做过的题。两张图统一使用 flomo 的卡片、字号、间距与低饱和绿色。</p>
     </div>
     <div class="rail share-templates">
 
-      <div class="unit"><div class="cap"><b>02</b> 单题分享 <em>· 默认全选，可取消</em></div>
+      <div class="unit"><div class="cap"><b>01</b> 单题分享 <em>· 默认全选，可取消</em></div>
         <article class="share-chain" aria-label="单题题解分享卡">
           <div class="share-pick" role="group" aria-label="选择要带上的部分">
             <label class="locked" title="题意必选：没有它，分享出去的题解就没有上下文"><input type="checkbox" data-part="题意" checked disabled><span>题意</span></label>
@@ -1867,7 +1818,7 @@ for right in range(n):
         </article>
         <div class="size">和阅读视图同一套卡片 —— 内容只有一处，不会两边写出两种说法</div>
       </div>
-      <div class="unit"><div class="cap"><b>03</b> 每日打卡 · 今天做了哪些题</div>
+      <div class="unit"><div class="cap"><b>02</b> 每日打卡 · 今天做了哪些题</div>
         <article class="share-daily" aria-label="每日做题清单分享卡">
           <div class="daily-card-head"><div><b>Echo</b><span>2026.11.16 · 今天的练习</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
           
@@ -1894,39 +1845,17 @@ for right in range(n):
       </div>
     </div>
     <div class="grid">
-      <div><h4>X 天内的成绩</h4><p>三个数字按 EASY / MEDIUM / HARD 排列；分子是区间内 AC 的不同题目，分母是区间内练习的不同题目。热力图、日期和数字使用同一个时间范围，不混入历史累计。</p></div>
       <div><h4>单题题解分享</h4><p>题号、标题、难度、题目链接和自己的题解组成一张图片。代码可随题解附上；长题解按内容延展，不截断关键说明。图片里的链接为文字，分享时也可附可点击链接。</p></div>
       <div><h4>每日做题清单</h4><p>沿用提交记录表的四列：最近提交、题目与难度、最近结果、提交次数。同题一行，交替行底色；长标题省略显示，鼠标悬停查看全名。此处箭头仅作图片样式示意。</p></div>
     </div>
-    <p class="note">以上均为设计稿示例数据。三种分享都由用户主动触发；这里只展示样式，不接入真实提交记录。</p>
+    <p class="note">以上均为设计稿示例数据。两种分享都由用户主动触发；这里只展示样式，不接入真实提交记录。</p>
   </section>
 
   <!-- ========================= 规范 ========================= -->
   <section>
     <div class="sec-head">
       <h2><span class="kicker">规范</span>两端共用的值</h2>
-      <p>按提供的 flomo 截图比例折算为 390px 画布；卡片、侧栏、阅读页和分享图使用一致的字号、留白与深色层级。</p>
-    </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>名称</th><th>值</th><th>用在哪</th></tr></thead>
-        <tbody>
-          <tr><td class="k">accent</td><td class="v">#30CF79</td><td class="w">只表示「你在这里」。一屏一次。热力图最深格是唯一的例外（氛围）</td></tr>
-          <tr><td class="k">中性七档</td><td class="v">ink-1 … ink-4 / ground / card / inset</td><td class="w">色相随 accent 偏到 ~148°，饱和 3–6%。看着像灰，和绿是一家人</td></tr>
-          <tr><td class="k">统计数字</td><td class="v">34 semibold · ink-2</td><td class="w">是灰的不是黑的。三列并排带分母时收到 30</td></tr>
-          <tr><td class="k">维度切换器</td><td class="v">inset 凹槽 + card 浮片 + lift</td><td class="w">导航用颜色，维度用高度 —— 这里不碰绿</td></tr>
-          <tr><td class="k">正文</td><td class="v">16 / 行距 +8</td><td class="w">对着 flomo 截图量出来的，别改</td></tr>
-          <tr><td class="k">标题</td><td class="v">21 semibold</td><td class="w">串珠卡片的题目</td></tr>
-          <tr><td class="k">meta</td><td class="v">13</td><td class="w">难度、题号、日期</td></tr>
-          <tr><td class="k">tag pill</td><td class="v">12 / #F0F3FC / #6082EF</td><td class="w">technique 标签。蓝只做内联可点，绝不做选中态</td></tr>
-          <tr><td class="k">卡片</td><td class="v">圆角 18 · 内距 22</td><td class="w">iOS 阅读卡片。扩展面板窄，收到 9–12 / 13–14</td></tr>
-          <tr><td class="k">计数器</td><td class="v">34 bold / 标签 11</td><td class="w">抽屉顶部的三个大数字</td></tr>
-          <tr><td class="k">热力图四档</td><td class="v">fill · .28 · .58 · 1.0</td><td class="w">阈值 1 / 5 / 15 次提交；今天那格描边不填充</td></tr>
-          <tr><td class="k">复盘高亮</td><td class="v">橙 36%</td><td class="w">渲染 <code>==标记==</code></td></tr>
-          <tr><td class="k">逾期</td><td class="v">#D97757</td><td class="w">仅扩展。语义色，不算 accent</td></tr>
-          <tr><td class="k">抽屉</td><td class="v">79% 宽 · .42s</td><td class="w">缓动 <code>cubic-bezier(.22,.61,.36,1)</code>，三层同一条曲线同一时长</td></tr>
-        </tbody>
-      </table>
+      <p>所有数值 —— 字阶、行高、间距、圆角、颜色与对比度 —— 以 <code>docs/2026-11-17-kerno-design-system.md</code> 为准。本稿是那份规格的渲染实现，不再在这里复述一份数字。</p>
     </div>
   </section>
 
@@ -1957,8 +1886,8 @@ for right in range(n):
   </section>
 
   <footer>
-    配套设计文档：<code>docs/superpowers/specs/2026-11-16-chrome-extension-github-as-source-design.md</code>。
-    本次只修改 UI 设计稿：仓库题单读取、公司维度、交叉范围、复习模式和三种分享卡。示例数据不代表真实账号；没有修改扩展、iOS 或同步逻辑。
+    配套文档：架构与行为见 <code>docs/2026-11-16-leet-jounry-architecture-spec.md</code>，数值见 <code>docs/2026-11-17-kerno-design-system.md</code>。
+    本次只修改 UI 设计稿：仓库题单读取、公司维度、交叉范围、复习模式和两张分享卡。示例数据不代表真实账号；没有修改扩展、iOS 或同步逻辑。
   </footer>
 
 </div>
@@ -2179,6 +2108,60 @@ for right in range(n):
     .replace(/`([^`]+)`/g,'<code>$1</code>');
   let savedMarkdown='', draftTimer=null;
 
+  /* 块的派发表。加一种块 = 加一行，渲染流程不动。
+     `re` 把它从正文里摘出来，`make` 把它变成一个元素。
+
+     以后要加会动的 HTML 动画，加的是这样一行：
+       { kind:'html', re:/```html\n([\s\S]*?)```/g,
+         make:m => iframe(m[1]) }            ← sandbox="allow-scripts"，不给 same-origin
+     两件事要先想清楚再加，不是写出来就行：
+       · MV3 的 CSP 禁内联脚本，必须走 sandbox iframe，不能直接塞进 DOM
+       · 分享卡导出 PNG 时 iframe 是空白，所以 html 块必须配一张静帧
+     静态图没有这两个问题 —— 这是它先落地的原因，不是因为它更简单。 */
+  const NOTE_BLOCKS = [
+    { kind:'image', re:/!\[([^\]]*)\]\(([^)\s]+)\)/g, make(m){
+        const fig=document.createElement('figure');
+        fig.className='note-block';
+        const img=document.createElement('img');
+        img.src=m[2]; img.alt=m[1]||''; img.loading='lazy';
+        fig.append(img);
+        if(m[1]){ const cap=document.createElement('figcaption'); cap.textContent=m[1]; fig.append(cap); }
+        return fig;
+      } },
+  ];
+
+
+  /* 块按它在原文里的位置渲染，不拎到末尾 —— 插在哪就在哪。
+     代价是收起不能再用 line-clamp（见 .recap-body 的注释）。
+
+     不靠捕获组编号认块：组号要数每个块正则里有几个括号，加一个块就得
+     重数一遍，而数错了是静默错位。改成拿命中的那段文本回头逐个试，
+     哪个块能完整吃下它就是哪个。 */
+  function renderRecap(md){
+    const all = new RegExp(NOTE_BLOCKS.map(b=>'(?:'+b.re.source+')').join('|'), 'g');
+    rBody.textContent = '';
+    let last = 0, m, any = false;
+    const flush = (text) => {
+      text.split('\n').forEach(line=>{
+        if(!line.trim()) return;
+        const p = document.createElement('p');
+        p.innerHTML = toHtml(line);
+        rBody.append(p); any = true;
+      });
+    };
+    while((m = all.exec(md)) !== null){
+      flush(md.slice(last, m.index));
+      for(const b of NOTE_BLOCKS){
+        const hit = new RegExp('^(?:'+b.re.source+')$').exec(m[0]);
+        if(hit){ rBody.append(b.make(hit)); any = true; break; }
+      }
+      last = m.index + m[0].length;
+    }
+    flush(md.slice(last));
+    if(!any) rBody.innerHTML = '<span style="color:var(--ink-3)">还没写题解</span>';
+    savedMarkdown = md;
+  }
+
   /* 工具栏：包裹型（粗体/高亮/代码）和行首型（列表）是两种不同的操作，
      合成一个函数会把列表写成 `- 选中的整段`，而不是每行一个 -。 */
   const WRAP={bold:['**','**'], hl:['==','=='], code:['`','`']};
@@ -2217,9 +2200,69 @@ for right in range(n):
     draftTimer=setTimeout(()=>{ st.classList.remove('saving'); st.textContent='草稿已保存'; }, 600);
   }
   if(rDraft) rDraft.addEventListener('input', markDirty);
+  /* 图片靠拖进来和粘贴，不走工具栏。截图的手势本来就是 ⌘⌃⇧4 然后 ⌘V ——
+     中间插一个「找按钮、点开、选文件」是把一个手势拆成三步。
+     drop 和 paste 是同一段逻辑：两边都给 File，差别只在从哪取。 */
+  const dropFiles = e => [...(e.dataTransfer||e.clipboardData).files].filter(x=>/^image\//.test(x.type));
+
+  const insertImage = (file) => {
+    /* 样稿里用 object URL 直接显示。真实实现：写进
+       problems/<id-slug>/assets/<hash>.<ext>，这里回填那个相对路径 ——
+       object URL 活不过这次会话，不能进 review.md。 */
+    const url = URL.createObjectURL(file);
+    /* alt 留空：文件名是「Screenshot 2026-11-28 at 12.00.48 PM」这种，
+       当图注是纯噪音。想要图注就自己在 ![] 里打字。 */
+    const md = '\n![](' + url + ')\n';
+    const v = rDraft.value, a = rDraft.selectionStart;
+    const le = v.indexOf('\n',a) < 0 ? v.length : v.indexOf('\n',a);
+    rDraft.value = v.slice(0,le) + md + v.slice(le);
+    const pos = le + md.length;
+    rDraft.setSelectionRange(pos,pos);
+    autosize(rDraft); markDirty();
+  };
+
+  if(rEditor && rDraft){
+    /* dragover 必须 preventDefault，否则浏览器默认行为是「导航到这个文件」——
+       整个面板会被那张图替换掉。 */
+    ['dragenter','dragover'].forEach(k=>rEditor.addEventListener(k,e=>{
+      if(!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault(); rEditor.classList.add('dropping');
+    }));
+    ['dragleave','drop'].forEach(k=>rEditor.addEventListener(k,e=>{
+      if(k==='dragleave' && rEditor.contains(e.relatedTarget)) return;
+      rEditor.classList.remove('dropping');
+    }));
+    rEditor.addEventListener('drop',e=>{
+      const fs=dropFiles(e); if(!fs.length) return;
+      e.preventDefault(); fs.forEach(insertImage); rDraft.focus();
+    });
+    rDraft.addEventListener('paste',e=>{
+      const fs=dropFiles(e); if(!fs.length) return;
+      e.preventDefault(); fs.forEach(insertImage);
+    });
+  }
+
+  /* 点图看原图。真实扩展里这里是 chrome.tabs.create({url}) —— 面板宽度
+     是硬的，放大只能换一块画布。样稿用浮层表示那块更大的画布。 */
+  document.addEventListener('click', e => {
+    const img = e.target.closest('.note-block img');
+    if(!img) return;
+    const lb = document.createElement('div');
+    lb.className = 'lightbox';
+    lb.innerHTML = '<p class="lb-note">真实实现：新标签页打开原图</p>';
+    const big = document.createElement('img');
+    big.src = img.src; big.alt = img.alt;
+    lb.append(big);
+    const shut = () => { lb.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = ev => { if(ev.key === 'Escape') shut(); };
+    lb.addEventListener('click', shut);
+    document.addEventListener('keydown', onKey);
+    document.body.append(lb);
+  });
 
   function openEditor(){
-    savedMarkdown=toMarkdown(rBody);
+    /* 草稿取自 savedMarkdown 而不是从 DOM 反推：图已经渲染成 <img>，
+       反推回 ![](…) 是有损的，编辑几轮源文本就磨没了。 */
     rDraft.value=savedMarkdown;
     rBody.hidden=true; rMore.hidden=true; rEditor.hidden=false;
     autosize(rDraft);   /* 隐藏时 scrollHeight 是 0，必须显示后再量 */
@@ -2228,14 +2271,16 @@ for right in range(n):
     rDraft.focus();
   }
   function closeEditor(){ rEditor.hidden=true; rBody.hidden=false; rMore.hidden=false; }
+  /* 初始正文写在 HTML 里，没有对应 markdown —— 反推一次当起点。这是
+     toMarkdown 唯一的用途，之后 savedMarkdown 由 renderRecap 维护。 */
+  if(rBody) savedMarkdown=toMarkdown(rBody);
   if($('#recap-edit')) $('#recap-edit').addEventListener('click',openEditor);
 
   /* 保存分两段显示：本地落盘和进 GitHub 是两件事，中间隔着网络、授权、限流和分支冲突。
      合成一个「已保存」是在骗人（规格 §3、§10.1）。 */
   if($('#recap-save')) $('#recap-save').addEventListener('click',()=>{
     const md=rDraft.value.trim();
-    rBody.innerHTML=toHtml(md)||'<span style="color:var(--ink-3)">还没写题解</span>';
-    savedMarkdown=md; closeEditor();
+    renderRecap(md); closeEditor();
     const snText=syncNote.querySelector('.sn-text');
     syncNote.hidden=false; syncNote.classList.add('warn');
     snText.textContent='本地已保存 · 1 条待同步';

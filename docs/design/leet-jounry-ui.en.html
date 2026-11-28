@@ -50,10 +50,8 @@
   --dark-gold:  #BFA47A;
   --accent: #30CF79;
     --accent-press: #2CBE6F;
-    /* 压在强调色上的前景色。白字对 #30CF79 只有 2.03:1，低于 WCAG AA
-       正文要求的 4.5 —— 这是为了和 flomo 视觉一致而「明知故犯」的例外，
-       已记录在设定稿 §9，不要当 bug 改回深色。
-       要反悔就改这一行：近黑 #04220E 可得 8.33:1。 */
+    /* 压在填充上的前景色。白字对 #30CF79 只有 2.03:1，低于 WCAG AA 的 4.5；
+       翻成深墨得 7.90:1 —— 填充仍是一模一样的品牌绿，只换字色。 */
     --accent-ink: #1B231F;
 
     /* —— 热力图：1/2 档用不透明度，自动压在当前底色上 —— */
@@ -95,10 +93,6 @@
   --t-title:   20px;
   --t-body:    16px;
   --t-meta:    12px;
-  /* 行高按用途分，不跟字号算 */
-  --lh-tight: 1.2;
-  --lh-snug:  1.4;
-  --lh-body:  1.7;
   --measure: 66ch;
     --ease: cubic-bezier(.22, .61, .36, 1);
   }
@@ -288,7 +282,7 @@
      ============================================================ */
 
   .panel {
-    /* 面板档：16px 的条目放进 360px 侧边栏会像放大的手机界面，
+    /* 面板档：16px 的条目放进 330px 侧边栏会像放大的手机界面，
        而且跟面板自己的字阶打架。基准取 13（桌面惯例）往外推。 */
     --t-display: 20px;
     --t-title:   16px;
@@ -347,7 +341,7 @@
   /* nowrap 不能省：.pnav 是绝对定位的，不撑父元素高度 —— 标签折行时
      .pbar 的高度一点不变，量高度完全看不出来，只有看渲染才发现。
      英文标签比中文长，"This problem" 正好卡在折行线上。 */
-  .pnav b { white-space:nowrap; min-width:30px; text-align:center;
+  .pnav b { min-width:30px; text-align:center;
     font-size:var(--t-body); font-weight:400; color:var(--ink-3); cursor:pointer;
     transition:color .15s var(--ease); }
   .pnav b:hover { color:var(--ink-2); }
@@ -458,9 +452,14 @@
   /* 默认只露 3 行，剩下的交给 Show More —— 对着 flomo 的 memo 卡。
      -webkit-line-clamp 要求整段文字在同一个盒子里，所以三段合成一段；
      拆成多个 <p> 的话 clamp 只会裁最后那一段。 */
+  /* 收起用 max-height，不用 -webkit-line-clamp。line-clamp 只对「纯文字在
+     同一个盒子里」生效，而图是按插入位置和正文混排的 —— 一旦盒子里有
+     <figure>，clamp 直接失效。3 行 = 3 × 1.75em，和原来收的高度一样。 */
   .recap-body { margin: 0; font-size: var(--t-body); line-height: 1.75; color: var(--ink-2);
-    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-  .recap-body.open { -webkit-line-clamp: unset; overflow: visible; }
+    max-height: 5.25em; overflow: hidden; }
+  .recap-body.open { max-height: none; overflow: visible; }
+  .recap-body > p { margin: 0; }
+  .recap-body > p + p { margin-top: var(--s2); }
   .recap > .text-button { align-self: flex-start; }
   /* 编辑态和阅读态在同一张卡里切换，不另开页面 —— 题解是这张卡的内容，
      改它不该把人带走。chip 和 ··· 保持可见，位置不跳。 */
@@ -470,8 +469,10 @@
   .recap-editor { display:flex; flex-direction:column; gap:var(--s2); }
   /* 按类不按 id：演示屏那个 textarea 没有 id，用 #recap-draft 的话它完全不被覆盖，
      浏览器就会给它默认的边框和默认字体（多数浏览器是等宽）。 */
-  /* overflow:hidden 去掉滚动条，高度由 autosize() 设成内容高度 —— 题解要全文可见，
-     规格 §6.3：「正文完整呈现，不使用固定高度裁切」。min-height 只兜空题解。 */
+  /* overflow:hidden 去掉滚动条，高度由 autosize() 设成内容高度 —— 正在写的时候要
+     全文可见，编辑器不做固定高度裁切。这和阅读态的 3 行收起是两回事（规格 §6.3）：
+     读的时候收，是因为一段长题解会把队列挤出视野；写的时候收，是在跟自己打架。
+     min-height 只兜空题解。 */
   .recap-editor textarea { width:100%; box-sizing:border-box; resize:none;
     min-height:72px; overflow:hidden;
     padding:0; border:0; background:none; color:var(--ink-2);
@@ -585,99 +586,13 @@
   }
 
 
-  /* ============================================================
-     share cards — one layout engine, two canvases
-     ============================================================ */
-
-  .promo {
-    min-width: 0;
-    background: var(--dark-ground);
-    color: var(--dark-ink-1);
-    border-radius: 14px;
-    border: 1px solid var(--dark-hair);
-    font-family: var(--sans);
-    overflow: hidden;
-    flex: none;
-    display: flex; flex-direction: column;
-    box-shadow: 0 10px 30px rgba(0,0,0,.18);
-  }
-  .promo.wide { width: 460px; padding: 26px 28px; gap: 16px; }
-  .promo.tall { width: 290px; padding: 24px 24px; gap: 14px; }
-
-  .promo .big {
-    font-size: var(--t-display); font-weight: 700; letter-spacing: -.025em; line-height: 1.1;
-    font-variant-numeric: tabular-nums;
-  }
-  .promo.tall .big { font-size: var(--t-display); }
-  .promo .sub { font-size: var(--t-body); color: var(--dark-ink-2); margin: 0; line-height: 1.6; }
-
-  .wallgrid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(5, 11px); gap: 4px; }
-  .promo.tall .wallgrid { grid-template-rows: repeat(5, 9px); gap: 3px; }
-  .wallgrid i { display: block; width: 11px; height: 11px; border-radius: 3px; background: var(--dark-heat-0); }
-  .promo.tall .wallgrid i { width: 9px; height: 9px; border-radius: 2.5px; }
-  .wallgrid i.a { background: var(--heat-1); }
-  .wallgrid i.b { background: var(--heat-2); }
-  .wallgrid i.c { background: var(--accent); }
-
-  .promo .split { display: flex; gap: 18px; font-size: var(--t-body); color: var(--dark-ink-2); font-variant-numeric: tabular-nums; }
-  .promo .split b { color: var(--dark-ink-1); font-weight: 600; }
-
-  .promo .track { display: flex; flex-direction: column; gap: 7px; }
-  .promo .track .row2 { display: flex; justify-content: space-between; font-size: var(--t-body); color: var(--dark-ink-2); }
-  .promo .track .row2 b { color: var(--dark-ink-1); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .promo .track .rail2 { height: 5px; border-radius: 99px; background: var(--dark-heat-0); overflow: hidden; }
-  .promo .track .rail2 i { display: block; height: 100%; width: 27%; background: var(--accent); border-radius: 99px; }
-
-  .promo .sig {
-    border-top: 1px solid var(--dark-hair); padding-top: 13px;
-    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  }
-  .promo .sig .repo { font-family: var(--mono); font-size: var(--t-meta); color: var(--dark-ink-1); }
-  .promo .sig .by { font-size: var(--t-meta); color: var(--dark-ink-3); white-space: nowrap; }
-
-
-  .promo.square { width: 330px; padding: 26px 26px; gap: 15px; }
-  .promo .head2 {
-    display: flex; align-items: center; gap: 10px;
-    font-size: var(--t-meta); color: var(--dark-ink-2); font-family: var(--mono);
-  }
-  .promo .head2 .pill2 {
-    background: var(--dark-tag-bg); color: var(--dark-tag-ink);
-    padding: 3px 10px; border-radius: 999px;
-    font-family: var(--sans); font-size: var(--t-meta); font-weight: 500;
-  }
-  .promo .head2 .far2 { margin-left: auto; }
-  .promo .title2 { font-size: var(--t-title); font-weight: 600; letter-spacing: -.015em; line-height: 1.25; }
-  .promo .body2 { font-size: var(--t-body); line-height: 1.6; color: var(--dark-ink-1); margin: 0; }
-  .promo .snip {
-    background: var(--dark-inset); border: 1px solid var(--dark-hair); border-radius: var(--r3);
-    padding: 14px 15px;
-    font-family: var(--mono); font-size: var(--t-meta); line-height: 1.75;
-    color: var(--dark-ink-2); white-space: pre; overflow: hidden;
-    min-width: 0;
-  }
-  .promo .snip b { color: var(--accent-text); font-weight: 400; }
-
-  .ladder {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 12px 8px; margin: 4px 0 2px;
-  }
-  .ladder > div {
-    display: flex; align-items: baseline; gap: 3px;
-    padding: 9px 0; border-radius: 9px;
-    background: var(--dark-inset); justify-content: center;
-  }
-  .ladder b { font-size: 19px; font-weight: 700; color: var(--accent-text); font-variant-numeric: tabular-nums; }
-  .ladder span { font-size: 11px; color: var(--dark-ink-3); }
-
   .size {
     font-family: var(--mono); font-size: 10.5px; color: var(--ink-3);
     letter-spacing: .06em; text-align: center;
   }
 
   /* ============================================================
-     iPhone — type scale follows Theme.swift, which was measured
-     off the flomo reference: body 16/+8, title 21, meta 13, tag 12
+     iPhone
      ============================================================ */
 
   .phone {
@@ -747,7 +662,6 @@
     border-left: 2px dashed var(--ios-fill);
   }
 
-  .leaf { background: var(--ios-card); border-radius: 18px; padding: 22px; }
   /* 卡片头部，对着 flomo 的 memo 卡：
      卡片没有 meta 行。时间戳、出处（「Medium · 1004」「review.md」
      「3 个版本」）全部拿掉 —— 它们是系统说给自己听的话，读卡片的人
@@ -812,8 +726,44 @@
   .leaf .clampable.open { -webkit-line-clamp:unset; overflow:visible; }
   .leaf-more { align-self:flex-start; padding:0; margin-top:var(--s1); }
 
-  .more { text-align: center; margin-top: 20px; font-size: 13px; color: var(--ios-ink-2); }
-  .more::before { content: "↓"; display: block; color: var(--ink-3); margin-bottom: 4px; }
+  /* ============================================================
+     题解里的块级内容
+     ============================================================
+     今天只有一种：静态图。但渲染路径是按「块类型」派发的，以后要加会动的
+     HTML 动画，是往派发表里加一行，不是重做这条路径。
+
+     为什么是块而不是留在正文里：.recap-body 是个 <p> 带 3 行收起，而 <p>
+     装不下 <div>/<figure>，浏览器会就地把段落截断。所以块一律拎出来排在
+     正文后面 —— 收起的是读不完的那段话，图不参与收起。 */
+
+
+  /* 原图浮层。盖的是整个视窗，不是面板 —— 在真实扩展里这一下是
+     chrome.tabs.create() 开新标签页，因为 330px 的面板里没有「放大」
+     这个动作可言：浮层再怎么铺也还是 330px 宽。 */
+  .lightbox { position:fixed; inset:0; z-index:99; display:grid; place-items:center;
+    background:var(--veil); padding:var(--s5); cursor:zoom-out; }
+  .lightbox img { max-width:100%%; max-height:100%%; border-radius:var(--r2);
+    box-shadow:var(--shadow); background:var(--card); }
+  .lightbox .lb-note { position:absolute; top:var(--s4); left:0; right:0; text-align:center;
+    font-size:var(--t-meta); color:#fff; opacity:.75; }
+
+  /* 拖拽态：整块压一层极淡的绿 + 虚线框。不弹遮罩层 —— 330px 的面板里
+     一个盖住正文的提示框，比它要提示的那件事更打断人。 */
+  .recap-editor { position:relative; border-radius:var(--r2); }
+  .recap-editor.dropping { box-shadow:0 0 0 1.5px var(--accent); background:var(--accent-soft); }
+  .recap-editor.dropping::after { content:'Drop it into the notes'; position:absolute; inset:auto 0 0 0;
+    text-align:center; font-size:var(--t-meta); color:var(--accent-text); pointer-events:none; }
+
+  /* margin 四个方向全写死：<figure> 的浏览器默认样式是 margin:1em 40px，
+     只设 margin-top 的话左右那 40px 还在，图就比正文窄一圈。 */
+  .note-block { margin:var(--s3) 0 0; }
+  /* 图满宽。面板只有 330px，再往里缩一圈内距，一张图+矩阵的截图就彻底
+     读不了了 —— 宽度是这里最稀缺的东西，不该拿去画留白。 */
+  .note-block img { display:block; width:100%; height:auto; border-radius:var(--r2);
+    border:1px solid var(--rule); background:var(--inset); cursor:zoom-in; }
+  .note-block img:hover { border-color:var(--accent); }
+  .note-block figcaption { margin-top:var(--s1); font-size:var(--t-meta); color:var(--ink-3); }
+
 
   /* --- the drawer --- */
 
@@ -917,8 +867,8 @@
   #d-time:checked  ~ .faces .f-time { display: block; }
 
   /* 选中的那一档填强调色 + 白字。这是整个抽屉唯一一块实心绿 —— 守 :39 的
-     「强调色一屏一次」。白字压 #30CF79 是 2.03:1，设定稿 §9 记录在案的
-     「明知故犯」，不要改回深色。
+     「强调色一屏一次」。字色走 --accent-ink（深墨 7.90:1）—— 白字压
+     #30CF79 只有 2.03:1，读不出来。
      四个 id 必须写在同一条里：d-company 原先在 :815 和 :1176 各有一份
      一次性规则，漏掉它就会出现「三个绿、公司白」。 */
   #d-list:checked    ~ .switch label[for="d-list"],
@@ -990,13 +940,7 @@
   .row-link { color:inherit; text-decoration:none; }
   .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-body); white-space:nowrap; }
   .phead .text-button { margin-left:auto; }
-  fieldset { padding:0; border:0; margin:9px 0 0; min-width:0; }
-  legend { font-size:11px; color:var(--ink-3); margin-bottom:8px; }
-  .choices { display:flex; flex-wrap:wrap; gap:6px; }
-  .choices label { padding:6px 8px; border:1px solid var(--rule); border-radius:7px; display:flex; gap:4px; align-items:center; font-size:12px; cursor:pointer; }
-  .choices label:has(input:checked) { background:var(--accent-soft); border-color:var(--accent); }
   input[type="checkbox"] { accent-color:var(--accent); }
-  .field-label { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:12px; color:var(--ink-2); margin-top:10px; }
   select, input.cap { max-width:190px; padding:2px 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font-size:11px; }
   /* 不给固定档位，直接输数字 —— 10/20/30/50 这种预设挡住了「我今天只想做 3 道」。
      min/max 兜住范围，step 的上下箭头顺便给出小步微调。单位「道」放在框外，
@@ -1196,7 +1140,7 @@
   .auth-phone { height:auto; min-height:650px; padding-bottom:0; }.auth-content { padding:22px 30px 28px; }/* wordmark 代替文字品牌名。写死高度不写宽度 —— 图是 3:1，让宽度自己算，换一版比例不同的 logo 也不会被拉变形。 *//* 登录页中文走衬线（--serif 的中文落到 Songti SC），和文档标题同一套字 *//* 两端共用字族和文案，不共用字号。
      一致的是品牌：同一句「Hi, Fellow.」、同一套衬线（中文落到 Songti SC）、同一个绿。
      不一致的是度量，而且必须不一致 —— iOS 的 17pt 正文是给 390pt 宽、手持距离定的；
-     侧边栏 360px 在桌面上是另一个观看距离，17px 的条目标题跟这块面板自己的字阶
+     侧边栏 330px 在桌面上是另一个观看距离，17px 的条目标题跟这块面板自己的字阶
      （16/13/12/11/10）也对不上，会显得像放大了的手机界面。
      两套字阶：手机 26/17/14/11，面板 20/13/13/11。对应关系在下面成对写，别拆开。
      （唯一真正要共用的是 font-family —— 之前手机端正文漏写，继承成无衬线，
@@ -1221,7 +1165,7 @@
   /* 必须有预选项。渲染成一排没有选中项的按钮，这东西就从「告诉你结果」
      变成「问你一个问题」—— 那就是我们不做的 Anki 打分条了。
      实心绿 + 白字：描边版在一排描边药丸里对比太弱，得盯着看才知道选了哪个。
-     白字压 #30CF79 是 2.03:1，设定稿 §9 记录在案的「明知故犯」，别改回深色。 */
+     字色走 --accent-ink（深墨 7.90:1）—— 白字压 #30CF79 只有 2.03:1，读不出来。 */
   .interval-preview button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
   .auto-completion { display:flex; align-items:center; gap:12px; padding:17px; background:var(--accent-soft); border-radius:12px; }.auto-completion>span { color: var(--accent-text); font-size:var(--t-display); }.auto-completion div { display:flex; flex-direction:column; gap:6px; }.auto-completion b { font-size:var(--t-title); }.auto-completion small { color:var(--ink-2); font-size:var(--t-meta); }.completion-plan { display:flex; justify-content:space-between; font-size:var(--t-body); color:var(--ink-2); }.completion-plan b { color:var(--ink); font-weight:500; }
   /* ------------------------------------------------------------
@@ -1433,15 +1377,15 @@
     <p class="standfirst">
       The Chrome extension handles practice and records it automatically; it does not push new problems at you by default.
       The iOS app is read-only and handles the overview, the reading and the reminders. The problem list is read straight from a GitHub repo.
-      The page keeps the original spec's way of presenting things. Interface and all three share cards follow the flomo screenshots:
-      dark ground, low-contrast cards, body 16 / leading 28, card padding 17, radius 16.
+      The page keeps the original spec's way of presenting things. Interface and both share cards follow the flomo screenshots:
+      low-contrast cards, body 16 / leading 27, card padding 16, radius 12.
     </p>
     <div class="tokens">
       <span class="token"><span class="swatch" style="background:var(--accent)"></span>accent #30CF79</span>
-      <span class="token"><span class="swatch" style="background:var(--overdue)"></span>overdue #D97757</span>
-      <span class="token"><span class="swatch" style="background:var(--tag-bg)"></span>tag #F0F3FC / #6082EF</span>
-      <span class="token"><span class="swatch" style="background:rgba(255,178,46,.36)"></span>review highlight</span>
-      <span class="token">radius 16 · padding 17 · body 16/28</span>
+      <span class="token"><span class="swatch" style="background:var(--overdue)"></span>overdue #BA4E2A / #D97757</span>
+      <span class="token"><span class="swatch" style="background:var(--tag-bg)"></span>tag #F0F3FC / #3A64EB</span>
+      <span class="token"><span class="swatch" style="background:var(--hl)"></span>review highlight</span>
+      <span class="token">radius 12 · padding 16 · body 16/27</span>
     </div>
   </header>
 
@@ -1481,8 +1425,8 @@
       <p>
         <strong>These are not three pages. It is one panel changing by itself.</strong>
         The panel stays open and you never have to reach for it. Open a problem page and it switches to that problem; an accepted
-        submission is detected and the session is recorded as done; move on and the content follows. The three tabs at the bottom are
-        a manual fallback that a normal session never needs.
+        submission is detected and the session is recorded as done; move on and the content follows. The three entries in the title bar
+        are a manual fallback that a normal session never needs.
       </p>
     </div>
 
@@ -1513,7 +1457,7 @@
                 <span class="chip">Notes</span>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="Choose the next review interval"></span>
               </div>
-              <p class="recap-body" id="recap-body">The trick is that you never actually flip anything — a window is legal as long as it holds at most k zeros. The first time round I kept trying to work out how to really flip those k zeros, <mark>and missed that no flipping is needed at all</mark>. Second attempt I still reached for an if, <mark>forgetting the window may have to shrink several slots in a row</mark>。</p>
+              <div class="recap-body" id="recap-body"><p>The trick is that you never actually flip anything — a window is legal as long as it holds at most k zeros. The first time round I kept trying to work out how to really flip those k zeros, <mark>and missed that no flipping is needed at all</mark>. Second attempt I still reached for an if, <mark>forgetting the window may have to shrink several slots in a row</mark>。</p></div>
               <button class="text-button" id="recap-more">Show More</button>
               <div class="recap-editor" id="recap-editor" hidden>
                 <textarea id="recap-draft" spellcheck="false" aria-label="Edit notes"></textarea>
@@ -1541,7 +1485,7 @@
       </div>
 
       <div class="unit">
-        <div class="cap"><b>04</b> Settings <em>· mode, pace and scope</em></div>
+        <div class="cap"><b>03</b> Settings <em>· mode, pace and scope</em></div>
         <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b>Today</b><b>Problem</b><b class="here">Settings</b></span></div><div class="pbody" id="scope-panel">
           <div id="scope-overview">
           <div class="lists">
@@ -1589,7 +1533,7 @@
       </div>
       <div>
         <h4>Scope can intersect without touching scheduling</h4>
-        <p>Company, tag and list are picked on a searchable multi-select page; the home screen keeps only what you chose and folds anything past two into +N. Within a group the terms are OR'd, across groups AND'd. Done applies, Back or Esc discards this round, and the other dimensions stay put.</p>
+        <p>Company, tag and list are picked on a searchable multi-select page; the home screen keeps only what you chose, and the row scrolls sideways rather than folding the rest into a count. Within a group the terms are OR'd, across groups AND'd. Done applies, Back or Esc discards this round, and the other dimensions stay put.</p>
       </div>
       <div>
         <h4>Why a side panel and not a popup</h4>
@@ -1767,8 +1711,7 @@ for right in range(n):
                 <div class="leaf">
                   <p class="clampable"><span class="layer">Notes</span>The trick is that you never actually flip anything — a window is legal as long as it holds at most k zeros.</p>
                   <p>First time round I kept trying to work out how to really flip those k zeros, <mark>and missed that no flipping is needed at all</mark>。</p>
-                  <p>Second attempt I still reached for an if, <mark>forgetting the window may have to shrink several slots in a row</mark>。</p>
-                  <button class="text-button leaf-more">Show More</button>
+                  <p>Second attempt I still reached for an if, <mark>forgetting the window may have to shrink several slots in a row</mark>。</p>                  <button class="text-button leaf-more">Show More</button>
                 </div>
               </div>
               <div class="link">
@@ -1800,6 +1743,14 @@ for right in range(n):
         <p>There is no separate notes file. What you already wrote under 'retrospective' was always how to think about this problem and where you got stuck. The interface calls it Notes; the filename does not move. The  <code>==marked==</code>  amber highlights inside are the most expensive thing in this dataset.</p>
       </div>
       <div>
+        <h4>Images are blocks, not body text</h4>
+        <p>The notes body is a <code>&lt;p&gt;</code> clamped to three lines, and a <code>&lt;p&gt;</code> cannot hold a <code>&lt;figure&gt;</code> — put one inside and the browser ends the paragraph on the spot. So images are lifted out and placed after Show More: what collapses is the prose you won't finish reading, and images don't take part in it.</p>
+      </div>
+      <div>
+        <h4>Static images first, but the path is built for moving ones</h4>
+        <p>Rendering dispatches on block kind, so adding a kind is adding a row, not a rewrite. A live HTML animation needs two things settled first: MV3's CSP forbids inline scripts, so it has to run in a sandboxed iframe; and an iframe comes out blank when the share card renders to PNG, so it would have to carry a still frame alongside. Static images have neither problem — that, not simplicity, is why they land first.</p>
+      </div>
+      <div>
         <h4>The heatmap talks to LeetCode directly</h4>
         <p>It bypasses the repo and refetches every time the app comes to the foreground. Offline it draws the last result and labels it 'as of DD Mon' — it must never draw empty, because empty reads as 'you did not practice'.</p>
       </div>
@@ -1814,15 +1765,15 @@ for right in range(n):
     </div>
   </section>
 
-  <!-- ========================= 三种Share卡 ========================= -->
+  <!-- ========================= SHARE ========================= -->
   <section id="milestones">
     <div class="sec-head">
-      <h2><span class="kicker">Share</span>Three cards, three kinds of record</h2>
-      <p>A span of days, kept as three numbers and a heatmap; a problem you finally understood, shared with its title, link and your own notes; the end of a day, listed as what you worked on. All three images use flomo's dark card, type sizes, spacing and low-saturation green.</p>
+      <h2><span class="kicker">Share</span>Two cards, two kinds of record</h2>
+      <p>A problem you finally understood, shared with its title, link and your own notes; the end of a day, listed as what you worked on. Both images use flomo's card, type sizes, spacing and low-saturation green.</p>
     </div>
     <div class="rail share-templates">
 
-      <div class="unit"><div class="cap"><b>02</b> Single problem <em>· all selected by default, each can be dropped</em></div>
+      <div class="unit"><div class="cap"><b>01</b> Single problem <em>· all selected by default, each can be dropped</em></div>
         <article class="share-chain" aria-label="Single-problem notes share card">
           <div class="share-pick" role="group" aria-label="Choose what to include">
             <label class="locked" title="The problem is required: without it, shared notes have no context"><input type="checkbox" data-part="Problem" checked disabled><span>Problem</span></label>
@@ -1870,7 +1821,7 @@ for right in range(n):
         </article>
         <div class="size">The same cards as the reading view — one source of content, so the two can never drift into saying different things</div>
       </div>
-      <div class="unit"><div class="cap"><b>03</b> Daily check-in · what you worked on today</div>
+      <div class="unit"><div class="cap"><b>02</b> Daily check-in · what you worked on today</div>
         <article class="share-daily" aria-label="Daily problem list share card">
           <div class="daily-card-head"><div><b>Echo</b><span>16 Nov 2026 · today's practice</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
           
@@ -1897,39 +1848,17 @@ for right in range(n):
       </div>
     </div>
     <div class="grid">
-      <div><h4>A span of days</h4><p>Three numbers laid out as EASY / MEDIUM / HARD. The numerator counts distinct problems accepted in the window, the denominator distinct problems attempted in it. Heatmap, dates and numbers all use the same window; lifetime totals never leak in.</p></div>
       <div><h4>Single-problem notes</h4><p>Number, title, difficulty, problem link and your own notes make one image. Code can ride along with the notes; long notes extend with the content rather than truncating the part that matters. The link in the image is text, and a clickable one can be attached alongside.</p></div>
       <div><h4>Daily problem list</h4><p>The same four columns as the submissions table: last submission, problem and difficulty, last result, attempts. One row per problem with alternating row tints; long titles ellipsize and reveal in full on hover. The arrows here are image styling only.</p></div>
     </div>
-    <p class="note">Everything above is sample data from the spec. All three shares are user-initiated; this page shows styling only and is not wired to real submissions.</p>
+    <p class="note">Everything above is sample data from the spec. Both shares are user-initiated; this page shows styling only and is not wired to real submissions.</p>
   </section>
 
   <!-- ========================= TOKENS ========================= -->
   <section>
     <div class="sec-head">
       <h2><span class="kicker">TOKENS</span>Values both surfaces share</h2>
-      <p>Scaled from the supplied flomo screenshots onto a 390px canvas. Cards, side panel, reading page and share images use one set of sizes, whitespace and dark-mode steps.</p>
-    </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr><th>Name</th><th>Value</th><th>Used where</th></tr></thead>
-        <tbody>
-          <tr><td class="k">accent</td><td class="v">#30CF79</td><td class="w">Only ever means 'you are here'. Once per screen. The darkest heatmap cell is the single exception, and that one is atmosphere</td></tr>
-          <tr><td class="k">Seven neutrals</td><td class="v">ink-1 … ink-4 / ground / card / inset</td><td class="w">Hue pulled toward the accent at ~148°, saturation 3–6%. Reads as grey, related to the green</td></tr>
-          <tr><td class="k">Stat numbers</td><td class="v">34 semibold · ink-2</td><td class="w">Grey, not black. Three abreast with denominators, pull back to 30</td></tr>
-          <tr><td class="k">Dimension switcher</td><td class="v">inset groove + card chip + lift</td><td class="w">Navigation uses color, dimensions use elevation — the green stays out of this one</td></tr>
-          <tr><td class="k">Body</td><td class="v">16 / leading +8</td><td class="w">Measured off the flomo screenshots. Do not touch</td></tr>
-          <tr><td class="k">Title</td><td class="v">21 semibold</td><td class="w">Problem title on a bead card</td></tr>
-          <tr><td class="k">meta</td><td class="v">13</td><td class="w">Difficulty, number, date</td></tr>
-          <tr><td class="k">tag pill</td><td class="v">12 / #F0F3FC / #6082EF</td><td class="w">Technique tags. The blue is only ever an inline link, never a selected state</td></tr>
-          <tr><td class="k">Card</td><td class="v">radius 18 · padding 22</td><td class="w">iOS reading card. The extension panel is narrower, so pull back to 9–12 / 13–14</td></tr>
-          <tr><td class="k">Counters</td><td class="v">34 bold / label 11</td><td class="w">The three large numbers at the top of the drawer</td></tr>
-          <tr><td class="k">Four heatmap steps</td><td class="v">fill · .28 · .58 · 1.0</td><td class="w">Thresholds at 1 / 5 / 15 submissions; today's cell is outlined, not filled</td></tr>
-          <tr><td class="k">review highlight</td><td class="v">amber 36%</td><td class="w">render <code>==marked==</code></td></tr>
-          <tr><td class="k">Overdue</td><td class="v">#D97757</td><td class="w">Extension only. A semantic color, not the accent</td></tr>
-          <tr><td class="k">Drawer</td><td class="v">79% wide · .42s</td><td class="w">easing <code>cubic-bezier(.22,.61,.36,1)</code>, all three layers on one curve and one duration</td></tr>
-        </tbody>
-      </table>
+      <p>Every value — type scale, line height, spacing, radii, colour and contrast — lives in <code>docs/2026-11-17-kerno-design-system.md</code>. This file renders that spec; it no longer restates the numbers.</p>
     </div>
   </section>
 
@@ -1958,7 +1887,7 @@ for right in range(n):
   </section>
 
   <footer>
-    Companion design docs: <code>docs/superpowers/specs/2026-11-16-chrome-extension-github-as-source-design.md</code>. This pass changes the UI spec only: reading the problem list from the repo, the company dimension, intersecting scope, review modes and the three share cards. Sample data does not represent a real account, and no extension, iOS or sync logic was touched.</footer>
+    Companion docs: architecture and behaviour in <code>docs/2026-11-16-leet-jounry-architecture-spec.md</code>, values in <code>docs/2026-11-17-kerno-design-system.md</code>. This pass changes the UI spec only: reading the problem list from the repo, the company dimension, intersecting scope, review modes and the two share cards. Sample data does not represent a real account, and no extension, iOS or sync logic was touched.</footer>
 
 </div>
 
@@ -2178,6 +2107,60 @@ for right in range(n):
     .replace(/`([^`]+)`/g,'<code>$1</code>');
   let savedMarkdown='', draftTimer=null;
 
+  /* 块的派发表。加一种块 = 加一行，渲染流程不动。
+     `re` 把它从正文里摘出来，`make` 把它变成一个元素。
+
+     以后要加会动的 HTML 动画，加的是这样一行：
+       { kind:'html', re:/```html\n([\s\S]*?)```/g,
+         make:m => iframe(m[1]) }            ← sandbox="allow-scripts"，不给 same-origin
+     两件事要先想清楚再加，不是写出来就行：
+       · MV3 的 CSP 禁内联脚本，必须走 sandbox iframe，不能直接塞进 DOM
+       · 分享卡导出 PNG 时 iframe 是空白，所以 html 块必须配一张静帧
+     静态图没有这两个问题 —— 这是它先落地的原因，不是因为它更简单。 */
+  const NOTE_BLOCKS = [
+    { kind:'image', re:/!\[([^\]]*)\]\(([^)\s]+)\)/g, make(m){
+        const fig=document.createElement('figure');
+        fig.className='note-block';
+        const img=document.createElement('img');
+        img.src=m[2]; img.alt=m[1]||''; img.loading='lazy';
+        fig.append(img);
+        if(m[1]){ const cap=document.createElement('figcaption'); cap.textContent=m[1]; fig.append(cap); }
+        return fig;
+      } },
+  ];
+
+
+  /* 块按它在原文里的位置渲染，不拎到末尾 —— 插在哪就在哪。
+     代价是收起不能再用 line-clamp（见 .recap-body 的注释）。
+
+     不靠捕获组编号认块：组号要数每个块正则里有几个括号，加一个块就得
+     重数一遍，而数错了是静默错位。改成拿命中的那段文本回头逐个试，
+     哪个块能完整吃下它就是哪个。 */
+  function renderRecap(md){
+    const all = new RegExp(NOTE_BLOCKS.map(b=>'(?:'+b.re.source+')').join('|'), 'g');
+    rBody.textContent = '';
+    let last = 0, m, any = false;
+    const flush = (text) => {
+      text.split('\n').forEach(line=>{
+        if(!line.trim()) return;
+        const p = document.createElement('p');
+        p.innerHTML = toHtml(line);
+        rBody.append(p); any = true;
+      });
+    };
+    while((m = all.exec(md)) !== null){
+      flush(md.slice(last, m.index));
+      for(const b of NOTE_BLOCKS){
+        const hit = new RegExp('^(?:'+b.re.source+')$').exec(m[0]);
+        if(hit){ rBody.append(b.make(hit)); any = true; break; }
+      }
+      last = m.index + m[0].length;
+    }
+    flush(md.slice(last));
+    if(!any) rBody.innerHTML = '<span style="color:var(--ink-3)">Nothing written yet</span>';
+    savedMarkdown = md;
+  }
+
   /* 工具栏：包裹型（粗体/高亮/代码）和行首型（列表）是两种不同的操作，
      合成一个函数会把列表写成 `- 选中的整段`，而不是每行一个 -。 */
   const WRAP={bold:['**','**'], hl:['==','=='], code:['`','`']};
@@ -2216,9 +2199,69 @@ for right in range(n):
     draftTimer=setTimeout(()=>{ st.classList.remove('saving'); st.textContent='Draft saved'; }, 600);
   }
   if(rDraft) rDraft.addEventListener('input', markDirty);
+  /* 图片靠拖进来和粘贴，不走工具栏。截图的手势本来就是 ⌘⌃⇧4 然后 ⌘V ——
+     中间插一个「找按钮、点开、选文件」是把一个手势拆成三步。
+     drop 和 paste 是同一段逻辑：两边都给 File，差别只在从哪取。 */
+  const dropFiles = e => [...(e.dataTransfer||e.clipboardData).files].filter(x=>/^image\//.test(x.type));
+
+  const insertImage = (file) => {
+    /* 样稿里用 object URL 直接显示。真实实现：写进
+       problems/<id-slug>/assets/<hash>.<ext>，这里回填那个相对路径 ——
+       object URL 活不过这次会话，不能进 review.md。 */
+    const url = URL.createObjectURL(file);
+    /* alt 留空：文件名是「Screenshot 2026-11-28 at 12.00.48 PM」这种，
+       当图注是纯噪音。想要图注就自己在 ![] 里打字。 */
+    const md = '\n![](' + url + ')\n';
+    const v = rDraft.value, a = rDraft.selectionStart;
+    const le = v.indexOf('\n',a) < 0 ? v.length : v.indexOf('\n',a);
+    rDraft.value = v.slice(0,le) + md + v.slice(le);
+    const pos = le + md.length;
+    rDraft.setSelectionRange(pos,pos);
+    autosize(rDraft); markDirty();
+  };
+
+  if(rEditor && rDraft){
+    /* dragover 必须 preventDefault，否则浏览器默认行为是「导航到这个文件」——
+       整个面板会被那张图替换掉。 */
+    ['dragenter','dragover'].forEach(k=>rEditor.addEventListener(k,e=>{
+      if(!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault(); rEditor.classList.add('dropping');
+    }));
+    ['dragleave','drop'].forEach(k=>rEditor.addEventListener(k,e=>{
+      if(k==='dragleave' && rEditor.contains(e.relatedTarget)) return;
+      rEditor.classList.remove('dropping');
+    }));
+    rEditor.addEventListener('drop',e=>{
+      const fs=dropFiles(e); if(!fs.length) return;
+      e.preventDefault(); fs.forEach(insertImage); rDraft.focus();
+    });
+    rDraft.addEventListener('paste',e=>{
+      const fs=dropFiles(e); if(!fs.length) return;
+      e.preventDefault(); fs.forEach(insertImage);
+    });
+  }
+
+  /* 点图看原图。真实扩展里这里是 chrome.tabs.create({url}) —— 面板宽度
+     是硬的，放大只能换一块画布。样稿用浮层表示那块更大的画布。 */
+  document.addEventListener('click', e => {
+    const img = e.target.closest('.note-block img');
+    if(!img) return;
+    const lb = document.createElement('div');
+    lb.className = 'lightbox';
+    lb.innerHTML = '<p class="lb-note">Real build: opens full size in a new tab</p>';
+    const big = document.createElement('img');
+    big.src = img.src; big.alt = img.alt;
+    lb.append(big);
+    const shut = () => { lb.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = ev => { if(ev.key === 'Escape') shut(); };
+    lb.addEventListener('click', shut);
+    document.addEventListener('keydown', onKey);
+    document.body.append(lb);
+  });
 
   function openEditor(){
-    savedMarkdown=toMarkdown(rBody);
+    /* 草稿取自 savedMarkdown 而不是从 DOM 反推：图已经渲染成 <img>，
+       反推回 ![](…) 是有损的。 */
     rDraft.value=savedMarkdown;
     rBody.hidden=true; rMore.hidden=true; rEditor.hidden=false;
     autosize(rDraft);   /* 隐藏时 scrollHeight 是 0，必须显示后再量 */
@@ -2227,14 +2270,15 @@ for right in range(n):
     rDraft.focus();
   }
   function closeEditor(){ rEditor.hidden=true; rBody.hidden=false; rMore.hidden=false; }
+  /* 初始正文写在 HTML 里，没有对应 markdown —— 反推一次当起点。 */
+  if(rBody) savedMarkdown=toMarkdown(rBody);
   if($('#recap-edit')) $('#recap-edit').addEventListener('click',openEditor);
 
   /* 保存分两段显示：本地落盘和进 GitHub 是两件事，中间隔着网络、授权、限流和分支冲突。
      合成一个「已保存」是在骗人（规格 §3、§10.1）。 */
   if($('#recap-save')) $('#recap-save').addEventListener('click',()=>{
     const md=rDraft.value.trim();
-    rBody.innerHTML=toHtml(md)||'<span style="color:var(--ink-3)">notes yet</span>';
-    savedMarkdown=md; closeEditor();
+    renderRecap(md); closeEditor();
     const snText=syncNote.querySelector('.sn-text');
     syncNote.hidden=false; syncNote.classList.add('warn');
     snText.textContent='Saved locally · 1 pending';
