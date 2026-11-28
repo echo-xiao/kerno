@@ -32,10 +32,24 @@ DESIGN_SYSTEM_SHA = "db6e0d17d1742178e5b42e9d0c47f69cda9443d9368108b3215d21a8ffc
 # when the English mock is brought across and the assertion starts applying.
 DEFERRED = {EN_MOCK: "English mock still on four layers — synced separately"}
 
+# Occurrences of 伪代码 that are allowed to stay, because they describe the PAST
+# rather than the current reading chain. Renaming a historical note to satisfy a
+# substring check does not rename a layer — it falsifies the record of what was
+# removed. Each entry is the exact permitted substring plus why it is permitted.
+ALLOWED = {
+    ZH_MOCK: [
+        (
+            "原先是「第 1 层伪代码 / 第 2 层题解」两级",
+            "history of a removed two-level reveal; that layer really was 伪代码",
+        ),
+    ],
+}
 
-def findings() -> tuple[list[str], list[str]]:
+
+def findings() -> tuple[list[str], list[str], list[str]]:
     out: list[str] = []
     deferred: list[str] = []
+    allowed: list[str] = []
 
     # 0. The design system must be byte-identical. This is a structural change,
     #    not a visual one — not one number moves.
@@ -50,17 +64,46 @@ def findings() -> tuple[list[str], list[str]]:
 
     # 1. No pseudocode as a reading layer or a share layer, anywhere — except
     #    paths in DEFERRED, which are known and reported separately so the
-    #    gap stays visible instead of silently dropping out of the check.
+    #    gap stays visible instead of silently dropping out of the check, and
+    #    occurrences accounted for by ALLOWED, which describe the past rather
+    #    than the current reading chain and are also reported separately.
     for path in (ZH_MOCK, EN_MOCK, ARCH, FLOW):
         text = path.read_text(encoding="utf-8")
-        for needle in ("伪代码", "pseudocode"):
-            if needle in text:
-                n = text.count(needle)
-                msg = f"{path.relative_to(ROOT)}: still mentions {needle!r} ({n}x)"
-                if path in DEFERRED:
+
+        if path in DEFERRED:
+            for needle in ("伪代码", "pseudocode"):
+                if needle in text:
                     deferred.append(f"{path.relative_to(ROOT)}: {DEFERRED[path]}")
                     break
-                out.append(msg)
+            continue
+
+        # Resolve each allowed entry for this path: it must still be present
+        # in the file, or the exemption has gone stale and is itself a defect.
+        allowed_occurrences: list[tuple[str, int]] = []
+        for allowed_str, why in ALLOWED.get(path, []):
+            occ = text.count(allowed_str)
+            if occ == 0:
+                out.append(
+                    f"{path.relative_to(ROOT)}: allowlist entry no longer "
+                    f"present: {allowed_str!r} ({why})"
+                )
+            else:
+                allowed.append(f"{path.relative_to(ROOT)}: {allowed_str!r} — {why}")
+            allowed_occurrences.append((allowed_str, occ))
+
+        for needle in ("伪代码", "pseudocode"):
+            n = text.count(needle)
+            if n == 0:
+                continue
+            accounted = sum(
+                allowed_str.count(needle) * occ
+                for allowed_str, occ in allowed_occurrences
+            )
+            remaining = n - accounted
+            if remaining > 0:
+                out.append(
+                    f"{path.relative_to(ROOT)}: still mentions {needle!r} ({remaining}x)"
+                )
 
     # 2. The three false positives must survive. A global replace kills these.
     survivors = [
@@ -92,11 +135,11 @@ def findings() -> tuple[list[str], list[str]]:
     if n != 414:
         out.append(f"Problems/: expected 414 pseudocode.md, found {n} — the source repo is read-only")
 
-    return out, deferred
+    return out, deferred, allowed
 
 
 def main() -> int:
-    problems, deferred = findings()
+    problems, deferred, allowed = findings()
     if not problems:
         print("three-layer check: clean")
     else:
@@ -107,6 +150,10 @@ def main() -> int:
         print("deferred:")
         for d in deferred:
             print(f"  - {d}")
+    if allowed:
+        print("allowed exceptions:")
+        for a in allowed:
+            print(f"  - {a}")
     return 1 if problems else 0
 
 
