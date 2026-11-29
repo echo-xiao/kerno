@@ -46,6 +46,7 @@ function entry(opId = "op-1", over: Partial<OutboxEntry> = {}): OutboxEntry {
 function fakeGit(over: Partial<GitClient> = {}): GitClient {
   return {
     getHead: vi.fn(async () => "base1"),
+    treeEntries: vi.fn(async () => []),
     readPaths: vi.fn(async () => ({})),
     createCommit: vi.fn(async () => "new1"),
     updateRef: vi.fn(async () => {}),

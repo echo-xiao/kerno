@@ -15,7 +15,7 @@ export interface PlanItem {
   creditedBy: string | null;
 }
 
-export interface DailyPlan {
+export type DailyPlan = {
   schemaVersion: 1;
   planId: string;
   revision: number;
@@ -23,9 +23,9 @@ export interface DailyPlan {
   date: CivilDate;
   timezone: string;
   items: PlanItem[];
-}
+};
 
-export interface PlanVersion {
+export type PlanVersion = {
   schemaVersion: 1;
   planId: string;
   revision: number;
@@ -37,7 +37,7 @@ export interface PlanVersion {
   itemOrder: string[];
   /** 轮次不在这一片，但字段留着：数据结构要装得下它（§5.2） */
   roundRef: null;
-}
+};
 
 export interface PlanInput {
   library: readonly LibraryEntry[];

@@ -133,8 +133,9 @@ export interface PolicyActivated {
  * types.ts 不依赖 practice/，否则 domain 会反过来认识业务。
  */
 export interface PlanPayload {
-  plan: { planId: string; revision: number; date: CivilDate; [k: string]: unknown };
-  version: { planId: string; revision: number; [k: string]: unknown };
+  /** outbox 只认这三个字段（路径靠它们算），其余原样搬运、原样序列化。 */
+  plan: { planId: string; revision: number; date: CivilDate } & Record<string, unknown>;
+  version: { planId: string; revision: number } & Record<string, unknown>;
 }
 
 export type OutboxOp =

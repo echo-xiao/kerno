@@ -145,6 +145,7 @@ describe("redact", () => {
 describe("preflight", () => {
   const gitWith = (head: () => Promise<string>) => ({
     getHead: head,
+    treeEntries: async () => [],
     readPaths: async () => ({}),
     createCommit: async () => "x",
     updateRef: async () => {},

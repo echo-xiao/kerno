@@ -22,6 +22,8 @@ export class GitError extends Error {
 
 export interface GitClient {
   getHead(): Promise<string>;
+  /** 整棵树的 path + blob sha。和 readPaths 共用同一次请求（按 commit 缓存）。 */
+  treeEntries(commitSha: string): Promise<Array<{ path: string; sha: string }>>;
   readPaths(commitSha: string, paths: string[]): Promise<Record<string, string | null>>;
   createCommit(input: { baseSha: string; files: RepoFile[]; message: string }): Promise<string>;
   updateRef(commitSha: string): Promise<void>;
@@ -105,6 +107,10 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     async getHead(): Promise<string> {
       const ref = await api<{ object: { sha: string } }>(`/git/ref/heads/${cfg.branch}`);
       return ref.object.sha;
+    },
+
+    async treeEntries(commitSha) {
+      return [...(await blobShaByPath(commitSha))].map(([path, sha]) => ({ path, sha }));
     },
 
     async readPaths(commitSha, paths) {
