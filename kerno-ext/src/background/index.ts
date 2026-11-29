@@ -217,6 +217,42 @@ async function tick(reason: string): Promise<void> {
     }
   }
 
+  // 题库索引：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
+  // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上，
+  // 所以只在心跳和刚连上时做。
+  if (reason === "alarm" || reason === "connect" || reason === "startup") {
+    try {
+      const lib = makeLibraryClient({
+        owner: CONFIG.repo.owner,
+        repo: CONFIG.repo.repo,
+        token: tokenProvider(d, now),
+      });
+      const r = await syncLibrary({
+        db: d,
+        head: () => git.getHead(),
+        tree: (sha) => git.treeEntries(sha),
+        readMetas: (sha, paths) => lib.readMetas(sha, paths),
+      });
+      console.log("[kerno] library ->", r);
+    } catch (err) {
+      // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
+      console.log("[kerno] library 同步失败:", String(err));
+    }
+  }
+
+  // 保证今天有一份计划。纯本地：planToday 不读网络。
+  await ensureTodayPlan({
+    db: d,
+    today: activityDay(now(), policy.timezone),
+    timezone: policy.timezone,
+    policyVersion: policy.policyVersion,
+    limits: { reviewLimit: await dailyCapOf(d), newGoal: 0 },
+    mode: "review",
+    now,
+    writerId: await getWriterId(d),
+    newId: (p) => `${p}-${crypto.randomUUID()}`,
+  });
+
   await flushNow(d);
 }
 
