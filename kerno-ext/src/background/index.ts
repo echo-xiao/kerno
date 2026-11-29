@@ -30,6 +30,9 @@ void openPanelOnIconClick(chrome.sidePanel);
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create(ALARM, { periodInMinutes: CONFIG.alarmPeriodMinutes });
+  // 重载扩展会重建 alarm，等于把那 5 分钟重新计时。只建不推的话，
+  // 一个在开发期反复重载的扩展永远等不到第一次心跳。
+  void db().then(flushNow);
 });
 
 // MV3 的 worker 会休眠，启动是唯一可靠的检查点：有积压就先推。
@@ -66,6 +69,9 @@ async function handle(msg: Msg): Promise<unknown> {
   const d = await db();
   switch (msg.type) {
     case "getState":
+      // §1.3：面板打开时请求一次刷新。不等它完成 —— 推一次 commit 要走网络，
+      // 让界面卡在那儿等，比晚一秒看到新数字糟糕得多。
+      void flushNow(d);
       return state(d);
     case "connect": {
       const r = await connect(d, now);

@@ -140,3 +140,6 @@ async function paint(): Promise<void> {
 
 // 面板打开这一刻的新鲜度最值钱 —— 但请求由后台发，面板只要状态。
 void paint();
+// 打开时后台会顺手推一次队列，那是网络活。几秒后再取一次状态，
+// 否则刚推成功的结果要等下次打开面板才看得见。
+setTimeout(() => void paint(), 4000);
