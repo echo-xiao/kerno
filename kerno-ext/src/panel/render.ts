@@ -1,0 +1,54 @@
+import type { Coverage } from "../domain/types.js";
+
+export interface PanelState {
+  connected: boolean;
+  signedCommitsKnown: boolean;
+  coverage: Coverage | null;
+  counts: { archivedToday: number; completedToday: number; pending: number; failed: number };
+  lastRun: { at: number; reason: string } | null;
+}
+
+export function renderText(s: PanelState): {
+  title: string;
+  lines: string[];
+  action: "connect" | "authorize" | "retry" | null;
+} {
+  if (!s.connected) {
+    return {
+      title: "还没连上你的数据仓库",
+      lines: ["需要先授权 GitHub，并把 App 装到数据仓库那一个仓库上。"],
+      action: "authorize",
+    };
+  }
+
+  const lines: string[] = [
+    `今天归档 ${s.counts.archivedToday} 条提交 · 完成 ${s.counts.completedToday} 题`,
+  ];
+
+  // 本地落盘和进 GitHub 是两件事，中间隔着网络、授权、限流和分支冲突。
+  if (s.counts.pending > 0) {
+    lines.push(`本地已保存 · ${s.counts.pending} 条待同步`);
+  } else if (s.counts.failed === 0) {
+    lines.push(s.lastRun ? "已同步到 GitHub" : "暂无待同步");
+  }
+
+  if (s.counts.failed > 0) {
+    lines.push(`同步失败 ${s.counts.failed} 条 —— 需要你处理授权或仓库权限`);
+  }
+
+  if (!s.coverage) {
+    lines.push("还没采集过 LeetCode 提交");
+  } else if (s.coverage.incomplete) {
+    lines.push("更早的历史未采集（首次只回溯了 30 天）");
+  }
+
+  if (!s.signedCommitsKnown) {
+    lines.push("未能确认分支是否强制签名（没有读分支保护的权限）");
+  }
+
+  return {
+    title: "Kerno",
+    lines,
+    action: s.counts.failed > 0 ? "retry" : null,
+  };
+}
