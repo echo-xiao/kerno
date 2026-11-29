@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from . import paths
 
-PATH = Path(__file__).resolve().parent.parent / "Problems" / "_ac_times.json"
+PATH = paths.AC_TIMES
 #: When each problem was solved for the *first* time. Kept apart from PATH
 #: because the two answer different questions and are written by different
 #: rules: the last pass moves forward as you practise, the first never
 #: moves at all.
-FIRST_PATH = Path(__file__).resolve().parent.parent / "Problems" / "_first_ac.json"
+FIRST_PATH = paths.FIRST_AC
 
 
 def latest_ac_timestamp(submissions: list[dict]) -> int | None:

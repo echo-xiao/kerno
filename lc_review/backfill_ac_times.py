@@ -14,12 +14,11 @@ from __future__ import annotations
 
 import re
 import time
-from pathlib import Path
 
-from . import ac_times
+from . import ac_times, paths
 
-REPO = Path(__file__).resolve().parent.parent
-PROBLEMS = REPO / "Problems"
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
 
 _SLUG_RE = re.compile(r"^\d+_(.+)$")
 

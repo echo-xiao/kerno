@@ -11,13 +11,11 @@ successful no-op forever. ``require_session`` turns that into a loud failure.
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
 
-from . import ac_times
+from . import ac_times, paths
 
-REPO = Path(__file__).resolve().parent.parent
-PROBLEMS = REPO / "Problems"
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
 
 
 def require_session() -> tuple[str, int]:

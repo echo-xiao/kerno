@@ -9,9 +9,10 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
+from . import paths
 
-REPO = Path(__file__).resolve().parent.parent
-PROBLEMS = REPO / "Problems"
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
 
 TAG_RE = re.compile(r"<[^>]+>")
 # Block-level tags carry the statement's line structure. Collapsing them into

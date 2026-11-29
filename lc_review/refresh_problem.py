@@ -17,10 +17,10 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from . import ac_times
+from . import ac_times, paths
 
-REPO = Path(__file__).resolve().parent.parent
-PROBLEMS = REPO / "Problems"
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
 
 _LANG_EXT = {
     "python": "py", "python3": "py", "java": "java",

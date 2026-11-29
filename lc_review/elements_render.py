@@ -10,9 +10,15 @@ import os
 import json
 import sys
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PROBLEMS = os.path.join(REPO, "Problems")
-SCRATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data_elements")
+from . import paths
+
+# Paths, like everywhere else in the package. These were derived here with
+# os.path, which made PROBLEMS a str while the other seven modules had it as a
+# Path -- the same directory with two types. The os.path.join and os.listdir
+# calls below take either, so nothing downstream changes.
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
+SCRATCH = paths.DATA_ELEMENTS
 
 # The single definition lives in element_essentials; this view just reshapes it
 # into (family, slots, questions) for rendering.

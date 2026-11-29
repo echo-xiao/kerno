@@ -19,11 +19,11 @@ from typing import Any, Protocol
 
 import requests
 
+from .. import paths
+
 GRAPHQL_URL = "https://leetcode.com/graphql"
 
-DEFAULT_CACHE = (
-    pathlib.Path(__file__).resolve().parent.parent / "data_elements" / "frontend_ids.json"
-)
+DEFAULT_CACHE = paths.FRONTEND_IDS
 
 _QUERY = """
 query problemsetQuestionList($categorySlug: String, $limit: Int, $skip: Int, $filters: QuestionListFilterInput) {

@@ -16,10 +16,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import code_shape, refresh_problem
+from . import code_shape, paths, refresh_problem
 
-REPO = Path(__file__).resolve().parent.parent
-PROBLEMS = REPO / "Problems"
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
 USERNAME = "echo666"
 
 

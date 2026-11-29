@@ -16,9 +16,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from . import paths
 from .problem_source import (
     PROBLEMS,
-    REPO,
     elements_of,
     meta_of,
     statement_of,
@@ -26,7 +26,7 @@ from .problem_source import (
     title_of,
 )
 
-OUT_DIR = REPO / "anki"
+OUT_DIR = paths.ANKI
 
 # Anki reads these four directives at the top of a TSV to treat deck and tags
 # as real fields rather than ordinary columns, and to render the HTML we emit

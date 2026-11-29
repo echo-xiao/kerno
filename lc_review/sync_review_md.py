@@ -16,9 +16,10 @@ from pathlib import Path
 
 from .fupan import Retrospective, parse_easy_page, parse_medium_page
 from .notion_pages import fetch_easy, fetch_medium
+from . import paths
 
-REPO = Path(__file__).resolve().parent.parent
-PROBLEMS = REPO / "Problems"
+REPO = paths.REPO
+PROBLEMS = paths.PROBLEMS
 
 SPAN_OPEN_RE = re.compile(r'<span color=\\?"[a-z_]+\\?">')
 SPAN_CLOSE_RE = re.compile(r"</span>")

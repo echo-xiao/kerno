@@ -19,9 +19,10 @@ from pathlib import Path
 
 from . import ac_times, code_shape
 from .problem_source import PROBLEMS, REPO, elements_of, meta_of, statement_of, title_of
+from . import paths
 
 SCHEMA_VERSION = 4
-OUT_PATH = REPO / "app" / "content.json"
+OUT_PATH = paths.APP_CONTENT
 
 # "1005_univalued-binary-tree" -> 1005. Folder names always start with the id.
 _NUMBER_RE = re.compile(r"^(\d+)_")

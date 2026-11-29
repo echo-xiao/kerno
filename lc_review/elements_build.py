@@ -22,28 +22,11 @@ import concurrent.futures as cf
 
 import anthropic
 
-from .elements_render import REPO, SPEC, PROBLEMS, SCRATCH, load_map
+from . import config, paths
+from .elements_render import SPEC, PROBLEMS, SCRATCH, load_map
 
 MODEL = "claude-sonnet-5"
-ANSWERS_PATH = os.path.join(SCRATCH, "answers.json")
-REPO_ENV = os.path.join(REPO, ".env")
-
-
-def load_key():
-    """The key lives in the repo's .env as CLAUDE_TOKEN; .env is gitignored."""
-    if os.environ.get("ANTHROPIC_API_KEY"):
-        return
-    if not os.path.exists(REPO_ENV):
-        return
-    with open(REPO_ENV, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("#") or line.startswith(";") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "CLAUDE_TOKEN":
-                os.environ["ANTHROPIC_API_KEY"] = v.strip().strip('"').strip("'")
-                return
+ANSWERS_PATH = paths.ANSWERS
 
 SYSTEM = """你在帮一个刷题者填「要素表」。
 
@@ -212,8 +195,9 @@ def main():
     if not todo and not need_class:
         return
 
-    load_key()
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    # Exported into the environment rather than passed in, because the SDK is
+    # constructed with no arguments below and reads ANTHROPIC_API_KEY itself.
+    if not config.export_claude_key():
         print("No key found: set ANTHROPIC_API_KEY, or put CLAUDE_TOKEN in the repo's .env")
         sys.exit(1)
     client = anthropic.Anthropic()

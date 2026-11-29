@@ -3,18 +3,21 @@ import requests
 import json
 import time
 import anthropic
-from dotenv import load_dotenv
+
+from . import config
 
 # 1. Initialization
-load_dotenv()
+# Secrets come from config, which reads a real environment variable first and
+# the repo .env second. This module used dotenv.load_dotenv() instead, which
+# made "has .env been read yet" depend on whether anything had imported this
+# module -- and it is imported lazily, inside functions, by five callers.
 
 # The analysis runs on Claude; the key lives in .env as CLAUDE_TOKEN.
 CLAUDE_MODEL = "claude-sonnet-5"
-claude = anthropic.Anthropic(api_key=os.getenv('CLAUDE_TOKEN'))
+claude = anthropic.Anthropic(api_key=config.claude_key())
 
 # --- Environment check ---
-LC_SESSION = os.getenv('LEETCODE_SESSION')
-LC_CSRF = os.getenv('LEETCODE_CSRFTOKEN')
+LC_SESSION, LC_CSRF = config.leetcode_cookies()
 
 # ================= Core: authenticated session setup =================
 # A global Session object that manages cookies and headers automatically

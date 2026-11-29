@@ -10,14 +10,11 @@ Reads ``NOTION_TOKEN`` from the repository ``.env``.
 
 from __future__ import annotations
 
-import os
 import time
-from pathlib import Path
 
 import requests
 
-REPO = Path(__file__).resolve().parent.parent
-ENV_PATH = REPO / ".env"
+from . import config
 
 API = "https://api.notion.com/v1"
 NOTION_VERSION = "2022-06-28"
@@ -25,33 +22,9 @@ NOTION_VERSION = "2022-06-28"
 REVIEW_DB = "7b103d6a-78eb-4dcb-9167-f038237e6ce7"      # the review-tracker database
 
 
-def load_env() -> dict[str, str]:
-    """Parse the repo .env. It is gitignored; nothing here belongs in git."""
-    env: dict[str, str] = {}
-    if not ENV_PATH.exists():
-        return env
-    for line in ENV_PATH.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if not line or line.startswith(("#", ";")) or "=" not in line:
-            continue
-        key, value = line.split("=", 1)
-        env[key.strip()] = value.strip().strip('"').strip("'")
-    return env
-
-
-def _token() -> str:
-    token = os.environ.get("NOTION_TOKEN") or load_env().get("NOTION_TOKEN")
-    if not token:
-        raise RuntimeError(
-            "NOTION_TOKEN not set. Create an internal integration, share the "
-            "databases with it, and put the secret in .env."
-        )
-    return token
-
-
 def _headers() -> dict[str, str]:
     return {
-        "Authorization": f"Bearer {_token()}",
+        "Authorization": f"Bearer {config.notion_token()}",
         "Notion-Version": NOTION_VERSION,
         "Content-Type": "application/json",
     }

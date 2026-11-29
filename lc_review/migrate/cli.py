@@ -8,9 +8,10 @@ from __future__ import annotations
 import json
 import pathlib
 
+from .. import paths
 from . import emit, frontend_ids, inventory, meta, prompts, report
 
-REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
+REPO_ROOT = paths.REPO
 DEFAULT_OUT = REPO_ROOT.parent / "kerno-data"
 
 
