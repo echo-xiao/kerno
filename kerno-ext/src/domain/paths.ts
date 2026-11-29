@@ -1,0 +1,56 @@
+const EXT_BY_LANG: Record<string, string> = {
+  python3: ".py",
+  python: ".py",
+  cpp: ".cpp",
+  java: ".java",
+  golang: ".go",
+  javascript: ".js",
+  typescript: ".ts",
+  rust: ".rs",
+  c: ".c",
+  csharp: ".cs",
+  kotlin: ".kt",
+  swift: ".swift",
+  ruby: ".rb",
+};
+
+export function extForLang(lang: string): string {
+  return EXT_BY_LANG[lang] ?? ".txt";
+}
+
+export function problemDir(problemId: number, slug: string): string {
+  return `problems/${String(problemId).padStart(4, "0")}-${slug}`;
+}
+
+export function metaPath(problemId: number, slug: string): string {
+  return `${problemDir(problemId, slug)}/meta.json`;
+}
+
+export function solutionFile(
+  problemId: number,
+  slug: string,
+  submissionId: string,
+  lang: string,
+): string {
+  return `${problemDir(problemId, slug)}/solution_${submissionId}${extForLang(lang)}`;
+}
+
+export function submissionsPath(month: string): string {
+  return `activity/submissions/${month}.jsonl`;
+}
+
+export function reviewsPath(month: string): string {
+  return `reviews/${month}.jsonl`;
+}
+
+export function coveragePath(): string {
+  return "activity/coverage.json";
+}
+
+export function policyPath(policyVersion: string): string {
+  return `policies/${policyVersion}.json`;
+}
+
+export function journeyPath(): string {
+  return "journey.json";
+}

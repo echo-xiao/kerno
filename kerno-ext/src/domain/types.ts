@@ -1,0 +1,129 @@
+export type UnixSeconds = number;
+/** 本地公历日，"YYYY-MM-DD"。日历日用字符串，时刻用 unix 秒 —— 不混用。 */
+export type CivilDate = string;
+
+export interface SubmissionRecord {
+  submissionId: string;
+  /** questionFrontendId；null 表示还没解析出来，属于待分类 */
+  problemId: number | null;
+  slug: string;
+  lang: string;
+  /** 列表接口的 statusDisplay，原样存 */
+  status: string;
+  accepted: boolean;
+  /** 列表接口的 timestamp，唯一权威来源 */
+  submittedAt: UnixSeconds;
+  capturedAt: UnixSeconds;
+}
+
+export type CompletionType = "NewProblemSolved" | "ReviewCompleted";
+
+export interface CompletionEvent {
+  eventId: string;
+  type: CompletionType;
+  occurredAt: UnixSeconds;
+  recordedAt: UnixSeconds;
+  problemId: number;
+  slug: string;
+  submissionId: string;
+  source: "queue" | "free";
+  attemptId: string | null;
+  originPlanId: string | null;
+  creditedPlanItems: string[];
+  policyVersion: string;
+  timezone: string;
+  activityDay: CivilDate;
+  writerId: string;
+}
+
+export interface Schedule {
+  method: "interval" | null;
+  state: "waitingForFirstReview" | "scheduled";
+  stage: number | null;
+  dueAt: CivilDate | null;
+  lastCompletedAt: UnixSeconds | null;
+  timezone: string | null;
+  policyVersion: string | null;
+  projectionVersion: number;
+}
+
+export interface SolutionEntry {
+  file: string;
+  lang: string;
+  origin: "migrated" | "captured";
+  submissionId: string | null;
+}
+
+/** 索引签名在：迁移写进去的 migratedFrom 等未知字段必须透传，不能被改写丢掉。 */
+export interface ProblemMeta {
+  schemaVersion: number;
+  domain: "leetcode";
+  problemId: number;
+  slug: string;
+  title: string;
+  difficulty: string | null;
+  techniques: string[] | null;
+  companies: unknown;
+  firstAcceptedAt: UnixSeconds | null;
+  lastAcceptedAt: UnixSeconds | null;
+  schedule: Schedule;
+  promptOrigin: null | "leetcode-statement" | "migrated-draft" | "user";
+  solutions: SolutionEntry[];
+  [extra: string]: unknown;
+}
+
+export interface Coverage {
+  schemaVersion: 1;
+  account: string;
+  newestSubmittedAt: UnixSeconds | null;
+  oldestCoveredAt: UnixSeconds | null;
+  lastCaptureAt: UnixSeconds;
+  incomplete: boolean;
+  incompleteReason: "firstCaptureLookbackLimit" | "pageLimitReached" | null;
+}
+
+export interface Journey {
+  schemaVersion: number;
+  domain: "leetcode";
+  contentRoot: string;
+  createdAt: string;
+  activeWriterId: string | null;
+  captureEpochStartedAt: UnixSeconds | null;
+  currentPolicyVersion: string | null;
+  [extra: string]: unknown;
+}
+
+export interface PolicyParams {
+  method: "interval";
+  intervals: number[];
+  lastStageRepeats: boolean;
+  overdueResetsStage: boolean;
+  sameDayDedupe: "oneAdvancePerLocalDay";
+  timezone: string;
+}
+
+export interface Policy extends PolicyParams {
+  schemaVersion: 1;
+  policyVersion: string;
+  createdAt: UnixSeconds;
+}
+
+export interface CapturedOp {
+  kind: "captured";
+  record: SubmissionRecord;
+  event: CompletionEvent | null;
+  schedule: Schedule | null;
+  code: { lang: string; content: string } | null;
+  /** 仓库里还没有这道题时，新建 meta.json 用的种子 */
+  metaSeed: ProblemMeta | null;
+}
+
+export type OutboxOp =
+  | CapturedOp
+  | { kind: "coverage"; coverage: Coverage }
+  | { kind: "connect"; journey: Journey; policy: Policy };
+
+export interface RepoFile {
+  path: string;
+  content: string;
+}
