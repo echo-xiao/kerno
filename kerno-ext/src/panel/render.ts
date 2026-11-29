@@ -7,6 +7,8 @@ export interface PanelState {
   signedCommitsKnown: boolean;
   coverage: Coverage | null;
   counts: { archivedToday: number; completedToday: number; pending: number; failed: number };
+  /** outbox 里最近一次失败的原因。等重试的队列也算失败过，不能显示成「还没轮到它」 */
+  lastError: string | null;
   lastRun: { at: number; reason: string } | null;
 }
 
@@ -47,6 +49,12 @@ export function renderText(s: PanelState): {
     lines.push(`同步失败 ${s.counts.failed} 条 —— 需要你处理授权或仓库权限`);
   }
 
+  // 「排着队没轮到」和「试过、失败了、在等下一次重试」是两回事。
+  // 后者有确切原因，藏起来只会让人以为系统还在正常工作。
+  if (s.lastError) {
+    lines.push(`上次同步失败：${s.lastError}`);
+  }
+
   if (!s.coverage) {
     lines.push("还没采集过 LeetCode 提交");
   } else if (s.coverage.incomplete) {
@@ -60,6 +68,6 @@ export function renderText(s: PanelState): {
   return {
     title: "Kerno",
     lines,
-    action: s.counts.failed > 0 ? "retry" : null,
+    action: s.counts.failed > 0 || s.lastError ? "retry" : null,
   };
 }

@@ -99,13 +99,17 @@ async function handle(msg: Msg): Promise<unknown> {
 async function flushNow(d: KernoDb): Promise<void> {
   const policy = await getKv<Policy>(d, "policy");
   if (!policy) return;
-  await flush({
+  const tally = await flush({
     db: d,
     git: gitFor(d, now),
     now,
     timezone: policy.timezone,
     today: activityDay(now(), policy.timezone),
   });
+  console.log("[kerno] flush ->", tally);
+  for (const e of await d.getAll("outbox")) {
+    if (e.lastError) console.log("[kerno] outbox", e.opId, e.status, e.lastError);
+  }
 }
 
 async function tick(reason: string): Promise<void> {
@@ -158,9 +162,15 @@ async function state(d: KernoDb): Promise<unknown> {
   const counts = await localCounts(d, activityDay(now(), tz));
   const { lastRun } = await chrome.storage.local.get("lastRun");
   const tokens = await getTokens(d);
+  const outbox = await d.getAll("outbox");
+  const lastError =
+    outbox
+      .filter((e) => e.lastError && e.status !== "synced")
+      .sort((a, b) => b.createdAt - a.createdAt)[0]?.lastError ?? null;
   return {
     connected: Boolean(policy) && Boolean(tokens),
     hasTokens: Boolean(tokens),
+    lastError,
     signedCommitsKnown: (await getKv<boolean>(d, "signedCommitsKnown")) ?? false,
     coverage: await getKv(d, "coverage"),
     counts,

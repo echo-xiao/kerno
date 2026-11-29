@@ -15,6 +15,7 @@ const base: PanelState = {
     incompleteReason: null,
   },
   counts: { archivedToday: 0, completedToday: 0, pending: 0, failed: 0 },
+  lastError: null,
   lastRun: null,
 };
 
@@ -55,6 +56,22 @@ describe("失败要看得见", () => {
     const r = renderText({ ...base, counts: { ...base.counts, failed: 1 } });
     expect(r.action).toBe("retry");
     expect(r.lines.join("\n")).toContain("同步失败");
+  });
+
+  it("试过并失败、正在等重试的，不能显示成「还没轮到它」", () => {
+    const r = renderText({
+      ...base,
+      counts: { ...base.counts, pending: 1 },
+      lastError: "429 rateLimited: GitHub 429",
+    });
+    expect(r.lines.join("\n")).toContain("429 rateLimited");
+    expect(r.action).toBe("retry");
+  });
+
+  it("没失败过就不报错", () => {
+    const r = renderText({ ...base, counts: { ...base.counts, pending: 1 } });
+    expect(r.lines.join("\n")).toContain("本地已保存");
+    expect(r.action).toBeNull();
   });
 });
 
