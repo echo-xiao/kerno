@@ -94,6 +94,7 @@ export async function connect(db: KernoDb, now: () => UnixSeconds): Promise<Conn
 
   const entry: OutboxEntry = {
     opId: `op-${crypto.randomUUID()}`,
+    writerId,
     ops: [{ kind: "connect", journey, policy }],
     status: "pending",
     attempts: 0,

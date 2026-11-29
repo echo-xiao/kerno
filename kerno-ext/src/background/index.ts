@@ -135,7 +135,6 @@ async function tick(reason: string): Promise<void> {
       policy,
       writerId: await getWriterId(d),
       captureEpochStartedAt: epoch,
-      account: (await getKv<string>(d, "account")) ?? "",
       readMeta: async (problemId, slug) => {
         const head = await git.getHead();
         const path = metaPath(problemId, slug);

@@ -36,7 +36,6 @@ export interface PipelineDeps {
   policy: Policy;
   writerId: string;
   captureEpochStartedAt: UnixSeconds | null;
-  account: string;
   readMeta: (problemId: number, slug: string) => Promise<ProblemMeta | null>;
   firstRun: boolean;
   lookbackDays: number;
@@ -83,6 +82,12 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   let unclassified = 0;
 
   for (const item of ordered) {
+    // §6.1 要归档的是**终态**提交。判题还没出结果时 statusDisplay 是空的，
+    // 这既不是 AC 也不是失败，是「还不知道」。把它归档会记下一个假的失败，
+    // 而且它的 ID 一旦进本地已知集合，下一轮采集就会停在它这里 ——
+    // 真正的判定结果从此再也采不到。
+    if (!item.statusDisplay) continue;
+
     const accepted = item.statusDisplay === "Accepted";
     let problemId = slugMap[item.titleSlug] ?? null;
     let slug = item.titleSlug;
@@ -149,12 +154,14 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   }
 
   const prevCoverage = await getKv<Coverage>(deps.db, "coverage");
-  const coverage = buildCoverage(prevCoverage, state, deps.account, deps.now());
+  // 账号来自登录态，不是某个从没被写过的配置项。
+  const coverage = buildCoverage(prevCoverage, state, login.username, deps.now());
   ops.push({ kind: "coverage", coverage });
 
   const opId = deps.newId("op");
   const entry: OutboxEntry = {
     opId,
+    writerId: deps.writerId,
     ops,
     status: "pending",
     attempts: 0,

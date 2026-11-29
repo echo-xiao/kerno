@@ -82,7 +82,6 @@ function deps(lc: LcClient, over: Partial<PipelineDeps> = {}): PipelineDeps {
     policy: POLICY,
     writerId: "w-1",
     captureEpochStartedAt: EPOCH,
-    account: "echo",
     readMeta: async () => migratedMeta(),
     firstRun: false,
     lookbackDays: 30,
@@ -165,6 +164,40 @@ describe("同日同题连交三个 AC（§15 完成去重）", () => {
     const r = await runCapture(deps(fakeLc([[raw("9009", { timestamp: String(DAY + 600) })], []])));
     expect(r).toMatchObject({ archived: 1, completions: 0 });
     expect(await db.getAll("events")).toHaveLength(1);
+  });
+});
+
+describe("判题中的提交", () => {
+  it("状态为空 = 还没判完，不归档 —— 它不是终态", async () => {
+    const lc = fakeLc([[raw("9001", { statusDisplay: "" })], []]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ kind: "ran", archived: 0 });
+    expect(await knownSubmissionIds(db)).toEqual(new Set());
+  });
+
+  it("更要命的是别把它记成已知 —— 否则下次采集会停在它这里，真实判定永远采不到", async () => {
+    await runCapture(deps(fakeLc([[raw("9001", { statusDisplay: "" })], []])));
+    // 判完了再采一次，这次它有了终态
+    const r = await runCapture(deps(fakeLc([[raw("9001")], []])));
+    expect(r).toMatchObject({ archived: 1, completions: 1 });
+  });
+
+  it("空状态不挡住同一页里其它已经判完的提交", async () => {
+    const lc = fakeLc([
+      [raw("9002", { statusDisplay: "", timestamp: String(DAY + 10) }), raw("9001")],
+      [],
+    ]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ archived: 1, completions: 1 });
+  });
+});
+
+describe("coverage 的账号", () => {
+  it("用登录态里的用户名，不是空串", async () => {
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+    const [entry] = await db.getAll("outbox");
+    const cov = entry!.ops.find((o) => o.kind === "coverage");
+    expect(cov).toMatchObject({ coverage: { account: "echo" } });
   });
 });
 

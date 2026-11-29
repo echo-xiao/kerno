@@ -11,6 +11,8 @@ export type OpStatus = "pending" | "sending" | "retryWait" | "authRequired" | "c
 
 export interface OutboxEntry {
   opId: string;
+  /** 哪个安装排的队。批次里没有完成事件时，这是唯一能署名的来源 */
+  writerId: string;
   ops: OutboxOp[];
   status: OpStatus;
   attempts: number;

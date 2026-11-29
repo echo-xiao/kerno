@@ -47,7 +47,7 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
       const plan = planCommit({
         ops: entry.ops,
         existing,
-        writerId: writerIdOf(entry),
+        writerId: entry.writerId,
         opId: entry.opId,
         timezone: deps.timezone,
         today: deps.today,
@@ -109,12 +109,4 @@ export async function flush(
     else tally.retryWait += 1;
   }
   return tally;
-}
-
-function writerIdOf(entry: OutboxEntry): string {
-  for (const op of entry.ops) {
-    if (op.kind === "captured" && op.event) return op.event.writerId;
-    if (op.kind === "connect") return op.journey.activeWriterId ?? "w-unknown";
-  }
-  return "w-unknown";
 }

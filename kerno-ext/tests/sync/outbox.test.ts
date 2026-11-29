@@ -32,6 +32,7 @@ function op(id = "9001"): CapturedOp {
 function entry(opId = "op-1", over: Partial<OutboxEntry> = {}): OutboxEntry {
   return {
     opId,
+    writerId: "w-1",
     ops: [op()],
     status: "pending",
     attempts: 0,

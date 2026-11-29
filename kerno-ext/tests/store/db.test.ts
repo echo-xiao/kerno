@@ -51,6 +51,7 @@ function event(id: string): CompletionEvent {
 function entry(opId: string, over: Partial<OutboxEntry> = {}): OutboxEntry {
   return {
     opId,
+    writerId: "w-1",
     ops: [],
     status: "pending",
     attempts: 0,
