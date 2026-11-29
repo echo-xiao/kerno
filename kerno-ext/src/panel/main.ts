@@ -2,6 +2,16 @@ import { renderText, type PanelState } from "./render.js";
 
 const root = document.querySelector("#root") as HTMLElement;
 
+/** 正在跑的授权轮询。再点一次授权要先把上一次停掉，否则两串 device code 会同时轮询。 */
+let authPoll: ReturnType<typeof setInterval> | null = null;
+
+function stopAuthPoll(): void {
+  if (authPoll !== null) {
+    clearInterval(authPoll);
+    authPoll = null;
+  }
+}
+
 async function send<T>(msg: Record<string, unknown>): Promise<T> {
   return (await chrome.runtime.sendMessage({ v: 1, ...msg })) as T;
 }
@@ -35,29 +45,37 @@ async function paint(): Promise<void> {
   if (view.action === "authorize") {
     const btn = document.createElement("button");
     btn.textContent = "授权 GitHub";
+    const note = document.createElement("div");
+    root.append(btn, note);
+
     btn.addEventListener("click", async () => {
+      // 一次只认一串 device code：先停掉上一轮，再把按钮锁上。
+      stopAuthPoll();
+      btn.disabled = true;
+      btn.textContent = "等待你在 GitHub 上确认…";
+
       const dc = await send<{
         userCode: string;
         verificationUri: string;
         deviceCode: string;
         interval: number;
       }>({ type: "startAuth" });
-      const note = document.createElement("div");
       note.textContent = `打开 ${dc.verificationUri} 输入 ${dc.userCode}`;
-      root.append(note);
-      const timer = setInterval(async () => {
+
+      authPoll = setInterval(async () => {
         const r = await send<{ kind: string }>({ type: "pollAuth", deviceCode: dc.deviceCode });
         if (r.kind === "ok") {
-          clearInterval(timer);
+          stopAuthPoll();
           await send({ type: "connect" });
           await paint();
         } else if (r.kind === "error") {
-          clearInterval(timer);
-          note.textContent = "授权失败或被拒绝，重试一次";
+          stopAuthPoll();
+          note.textContent = "授权失败或被拒绝，再点一次重来";
+          btn.disabled = false;
+          btn.textContent = "授权 GitHub";
         }
       }, dc.interval * 1000);
     });
-    root.append(btn);
   }
 }
 
