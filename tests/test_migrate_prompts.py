@@ -419,3 +419,48 @@ def test_collect_local_separates_drafts_from_failures(tmp_path):
 
     assert set(drafts) == {"ok_dir"}
     assert failures == {"bad_dir": "too-short"}
+
+
+def test_the_promptorigin_value_set_is_declared_the_same_in_every_place():
+    """The four places that declare `promptOrigin`'s values must agree.
+
+    This check exists because the same defect recurred five times on this
+    branch: a claim in prose outliving the code it described. Four of those
+    were caught by a reviewer reading carefully and one by a deliberate sweep
+    — none by a check, which is why adding one is worth more than fixing the
+    fifth instance was.
+
+    The value set is stated in four independent places: this module's
+    `write_drafts` docstring, `meta.py`'s module docstring, the architecture
+    spec's §8 field table, and the data-flow spec's `getContent` union. Each
+    is read by someone different — an implementer, a consumer writing against
+    the contract, a reviewer — so one of them being stale is not cosmetic: it
+    is the contract saying two things at once.
+    """
+    import pathlib
+
+    from lc_review.migrate import meta
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    declared = {prompts.ORIGIN_LEETCODE_STATEMENT, prompts.ORIGIN_MIGRATED_DRAFT, "user"}
+
+    sources = {
+        "prompts.write_drafts docstring": prompts.write_drafts.__doc__ or "",
+        "meta module docstring": meta.__doc__ or "",
+        "architecture spec §8": (
+            root / "docs/2026-11-16-leet-jounry-architecture-spec.md"
+        ).read_text(encoding="utf-8"),
+        "data-flow spec getContent": (
+            root / "docs/2026-11-17-kerno-data-flow-and-contracts.md"
+        ).read_text(encoding="utf-8"),
+    }
+
+    for where, text in sources.items():
+        missing = sorted(v for v in declared if v not in text)
+        assert not missing, f"{where} does not mention {missing}"
+
+    # And none of them may claim a count that contradicts the set. "three"
+    # was the exact wording that went stale in three of the four places.
+    for where, text in sources.items():
+        for wrong in ("exactly three values", "三个取值"):
+            assert wrong not in text, f"{where} still says {wrong!r}"

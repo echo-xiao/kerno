@@ -330,11 +330,18 @@ def write_drafts(
     `origin` is the exact `promptOrigin` value to write — required, not
     defaulted, because the caller (local or Batch path) is the only one who
     knows which it produced. The declared contract (architecture spec §8,
-    `lc_review/migrate/meta.py`) has exactly three values: `None` (no
-    `prompt.md`), `"leetcode-statement"` (this migration's default — LeetCode's
-    statement, de-HTML'd), and `"user"` (written by the user, never produced
-    by this module). The Batch path passes its own value explicitly too — see
-    its call site — rather than this function guessing.
+    `lc_review/migrate/meta.py`) has four values: `None` (no `prompt.md`),
+    `"leetcode-statement"` (this migration's default — LeetCode's statement,
+    de-HTML'd), `"migrated-draft"` (a model's restatement, from the Batch path
+    this module keeps reachable), and `"user"` (written by the user, never
+    produced by this module). All four, not three: this docstring said three
+    while the Batch path below passed a fourth, in the same paragraph that
+    said the caller must pass its own value — the fifth instance on this
+    branch of a claim outliving its code, and the first one found by a
+    deliberate sweep rather than by a reviewer noticing. If you change the
+    value set, this docstring, `meta.py`'s, architecture spec §8's table, and
+    the data-flow spec's `getContent` union all state it — all four move
+    together or they start disagreeing again.
 
     `dir_for` maps old directory name → new directory name, so this does not
     have to re-derive the numbering.
