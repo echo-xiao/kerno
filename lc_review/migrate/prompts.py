@@ -1,24 +1,39 @@
-"""Generate prompt.md — the statement layer — from the legacy problem.md.
+"""Produce prompt.md — the statement layer — from the legacy problem.md.
 
-Why generate at all, and why problem.md does not travel: iOS is read-only and
-offline, so unlike the side panel it cannot fall back to the real LeetCode
-page. If problem.md stays behind and prompt.md is empty, the phone never knows
-what a problem asks. And the statement layer wants a short restatement anyway —
-the originals are 1647 bytes of raw HTML at the median, slower to read than
-LeetCode itself.
+**Default path (2026-11-28 decision): local extraction, no API call, no cost.**
+`build_local_draft()` takes the problem statement straight from
+`lc_review/problem_source.py`'s `statement_of(folder, limit=None)` — already
+trusted, production code that feeds `app/content.json` today. It strips HTML,
+cuts at the `## 题目描述` marker, trims at the constraints boundary, and caps on
+a line boundary. The result is validated through the same `validate()` used by
+the Batch path, unchanged: a statement that fails validation gets no
+`prompt.md` and goes in the skipped mapping, exactly like a rejected AI draft.
+This is why `promptOrigin` is written here as `"leetcode-statement"` rather
+than the AI-provenance value below — the text is LeetCode's own, de-HTML'd,
+not a restatement. See the architecture spec §14 for the consequence this
+knowingly accepts (the new repo now holds LeetCode's statement text) and what
+protects the no-redistribution constraint instead (the repo is private; share
+cards attribute the source).
 
-So problem.md is the input, used once, and not carried: the new repo then holds
-no verbatim LeetCode statement at all, which makes §2 structural rather than a
-matter of discipline.
+**Batch path (kept, not default): paid AI restatement.** `build_request()` /
+`submit()` / `collect()` below talk to the Anthropic Batches API to generate a
+short *restatement* of each `problem.md`, for when the owner wants that for an
+individual problem later. It is fully implemented, reviewed and covered by its
+own tests; deleting it to avoid unused code would be the worse trade than
+leaving it reachable but off by default. `lc_review/migrate/cli.py` only takes
+this path when asked explicitly (`--batch` or `--batch-id`).
 
-Cost, since §14 step 4 asks for authorization before spending: 414 problems,
-~420K input tokens and ~166K output, at claude-opus-5's $5/$25 per MTok, halved
-by the Batches API — about $3. estimate_input_tokens() measures the input half
-with count_tokens rather than trusting that arithmetic.
+Cost of the batch path, since §14 step 4 asks for authorization before
+spending: 414 problems, ~420K input tokens and ~166K output, at
+claude-opus-5's $5/$25 per MTok, halved by the Batches API — about $3.
+estimate_input_tokens() measures the input half with count_tokens rather than
+trusting that arithmetic. The local path makes no network call at all, so none
+of this applies to it.
 
-No prompt caching: the only shared prefix is the ~300-token instruction, below
-claude-opus-5's 512-token minimum, so a cache_control marker would silently not
-cache. The bulk of each request is a statement no other request shares.
+No prompt caching on the batch path: the only shared prefix is the ~300-token
+instruction, below claude-opus-5's 512-token minimum, so a cache_control marker
+would silently not cache. The bulk of each request is a statement no other
+request shares.
 """
 from __future__ import annotations
 
@@ -26,6 +41,7 @@ import json
 import pathlib
 import re
 
+from .. import problem_source
 from . import inventory
 from .emit import dump_json
 
@@ -75,6 +91,13 @@ def _has_markdown_heading(text: str) -> bool:
 # statement at all (a single word or fragment, e.g. "太短").
 MIN_CHARS = 20
 MAX_CHARS = 400
+
+# The three `promptOrigin` values this module can write — see
+# `lc_review/migrate/meta.py` and architecture spec §8 for the full,
+# declared contract (a fourth value, `None`, means no `prompt.md` and is
+# never written here since write_drafts() only runs for drafts that exist).
+ORIGIN_LEETCODE_STATEMENT = "leetcode-statement"
+ORIGIN_MIGRATED_DRAFT = "migrated-draft"
 
 
 class BadDraft(Exception):
@@ -128,6 +151,41 @@ def validate(text: str) -> str:
     if len(cleaned) > MAX_CHARS:
         raise BadDraft("too-long")
     return cleaned
+
+
+def build_local_draft(problem: inventory.SourceProblem) -> str:
+    """The statement layer, straight from `problem.md` — no API call.
+
+    `statement_of(folder, limit=None)` is trusted, already-shipping code (it
+    feeds `app/content.json`): HTML stripped, cut at `## 题目描述`, trimmed at
+    the constraints boundary, capped on a line boundary. Passing it through
+    the unchanged `validate()` below means a statement that would make a bad
+    `prompt.md` — too short, too long, still carrying HTML or a heading —
+    gets none at all, the same rule the Batch path lives under. Raises
+    `BadDraft` on rejection; the caller (`collect_local`) is the one that
+    turns that into a skip reason instead of an exception.
+    """
+    text = problem_source.statement_of(problem.path, limit=None)
+    return validate(text)
+
+
+def collect_local(
+    problems: list[inventory.SourceProblem],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Local equivalent of `collect()`: no batch, no network, no custom_id.
+
+    Same `(old_dir → draft, old_dir → failure reason)` shape as the Batch
+    path's `collect()`, so `write_drafts()` and the CLI's reporting treat the
+    two paths identically downstream.
+    """
+    drafts: dict[str, str] = {}
+    failures: dict[str, str] = {}
+    for problem in problems:
+        try:
+            drafts[problem.old_dir] = build_local_draft(problem)
+        except BadDraft as bad:
+            failures[problem.old_dir] = bad.reason
+    return drafts, failures
 
 
 def estimate_input_tokens(client, problems: list[inventory.SourceProblem]) -> int:
@@ -221,9 +279,21 @@ def collect(
 
 
 def write_drafts(
-    drafts: dict[str, str], out_root: pathlib.Path, dir_for: dict[str, str]
+    drafts: dict[str, str],
+    out_root: pathlib.Path,
+    dir_for: dict[str, str],
+    origin: str,
 ) -> tuple[int, dict[str, str]]:
-    """Write prompt.md and flip promptOrigin, for the problems that succeeded.
+    """Write prompt.md and set promptOrigin, for the problems that succeeded.
+
+    `origin` is the exact `promptOrigin` value to write — required, not
+    defaulted, because the caller (local or Batch path) is the only one who
+    knows which it produced. The declared contract (architecture spec §8,
+    `lc_review/migrate/meta.py`) has exactly three values: `None` (no
+    `prompt.md`), `"leetcode-statement"` (this migration's default — LeetCode's
+    statement, de-HTML'd), and `"user"` (written by the user, never produced
+    by this module). The Batch path passes its own value explicitly too — see
+    its call site — rather than this function guessing.
 
     `dir_for` maps old directory name → new directory name, so this does not
     have to re-derive the numbering.
@@ -250,7 +320,7 @@ def write_drafts(
         except (OSError, json.JSONDecodeError) as exc:
             skipped[old_dir] = f"meta-json-unreadable:{exc}"
             continue
-        payload["promptOrigin"] = "migrated-draft"
+        payload["promptOrigin"] = origin
         (target / "prompt.md").write_text(body.rstrip() + "\n", encoding="utf-8")
         meta_path.write_text(dump_json(payload), encoding="utf-8")
         written += 1

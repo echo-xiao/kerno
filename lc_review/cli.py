@@ -212,9 +212,16 @@ def main() -> None:
     mig_emit.add_argument("--apply", action="store_true", help="actually write files")
     mig_emit.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
 
-    mig_prompts = subparsers.add_parser("migrate-prompts", help="generate prompt.md in a batch")
-    mig_prompts.add_argument("--apply", action="store_true", help="actually submit / write")
+    mig_prompts = subparsers.add_parser(
+        "migrate-prompts", help="write prompt.md; local by default, no API call"
+    )
+    mig_prompts.add_argument("--apply", action="store_true", help="actually write")
     mig_prompts.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+    mig_prompts.add_argument(
+        "--batch",
+        action="store_true",
+        help="use the paid Batch API path instead of the default local extraction",
+    )
     mig_prompts.add_argument("--batch-id", default=None, help="collect an already-submitted batch")
 
     mig_verify = subparsers.add_parser("migrate-verify", help="write the verification report")
@@ -250,7 +257,9 @@ def main() -> None:
     elif args.command == "migrate-emit":
         migrate_cli.run_emit(args.apply, args.out or migrate_cli.DEFAULT_OUT)
     elif args.command == "migrate-prompts":
-        migrate_cli.run_prompts(args.apply, args.out or migrate_cli.DEFAULT_OUT, args.batch_id)
+        migrate_cli.run_prompts(
+            args.apply, args.out or migrate_cli.DEFAULT_OUT, args.batch_id, args.batch
+        )
     elif args.command == "migrate-verify":
         migrate_cli.run_verify(args.out or migrate_cli.DEFAULT_OUT)
 

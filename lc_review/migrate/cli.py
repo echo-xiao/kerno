@@ -81,7 +81,82 @@ def run_emit(apply: bool, out_root: pathlib.Path) -> None:
     print(f"wrote {len(planned)} problems")
 
 
-def run_prompts(apply: bool, out_root: pathlib.Path, batch_id: str | None) -> None:
+def _new_dir_mapping() -> dict[str, str]:
+    """old directory name -> new directory name, for every resolvable problem.
+
+    Shared by both prompt paths (and _outcomes) so the renumbering logic
+    lives in exactly one place.
+    """
+    sources = meta.load_sources(REPO_ROOT)
+    dir_for = {}
+    for problem in inventory.scan(REPO_ROOT / "Problems"):
+        try:
+            built = meta.build(problem, sources)
+        except meta.UnresolvedProblem:
+            continue
+        dir_for[problem.old_dir] = meta.new_dir_name(built["problemId"], problem.slug)
+    return dir_for
+
+
+def run_prompts(
+    apply: bool, out_root: pathlib.Path, batch_id: str | None, use_batch: bool
+) -> None:
+    """Dispatch to the local (default) or Batch API path.
+
+    2026-11-28 decision: the local path — straight from `problem.md` via
+    `problem_source.statement_of()`, no API call, no cost — is the default.
+    The Batch path only runs when asked explicitly, via `--batch` (to submit
+    a new batch) or `--batch-id` (to collect one already submitted) — never
+    by omission, since it is the one path that can bill.
+    """
+    if batch_id is not None or use_batch:
+        _run_prompts_batch(apply, out_root, batch_id)
+    else:
+        _run_prompts_local(apply, out_root)
+
+
+def _run_prompts_local(apply: bool, out_root: pathlib.Path) -> None:
+    """No API call, no network. `statement_of()` straight from problem.md."""
+    import collections
+
+    problems = [p for p in inventory.scan(REPO_ROOT / "Problems") if p.has_problem_md]
+    drafts, failures = prompts.collect_local(problems)
+
+    print(f"problems       {len(problems)}")
+    print(f"would write    {len(drafts)} prompt.md")
+    print(f"would skip     {len(failures)}")
+    if failures:
+        by_reason = collections.Counter(failures.values())
+        print("skip reasons:")
+        for reason, count in sorted(by_reason.items(), key=lambda kv: (-kv[1], kv[0])):
+            print(f"  - {reason}: {count}")
+    if not apply:
+        print("dry run; nothing written")
+        return
+
+    dir_for = _new_dir_mapping()
+    written, skipped = prompts.write_drafts(
+        drafts, out_root, dir_for, prompts.ORIGIN_LEETCODE_STATEMENT
+    )
+    print(f"wrote {written} prompt.md")
+    if skipped:
+        print(f"skipped {len(skipped)} (meta.json unreadable):")
+        for old_dir, reason in sorted(skipped.items()):
+            print(f"  - {old_dir}: {reason}")
+    (out_root / "migration-prompt-failures.json").write_text(
+        emit.dump_json(
+            {
+                "batchId": None,
+                "origin": prompts.ORIGIN_LEETCODE_STATEMENT,
+                "failures": dict(sorted(failures.items())),
+                "skipped": dict(sorted(skipped.items())),
+            }
+        ),
+        encoding="utf-8",
+    )
+
+
+def _run_prompts_batch(apply: bool, out_root: pathlib.Path, batch_id: str | None) -> None:
     import anthropic
 
     client = anthropic.Anthropic()
@@ -119,20 +194,15 @@ def run_prompts(apply: bool, out_root: pathlib.Path, batch_id: str | None) -> No
         print("dry run; nothing written")
         return
 
-    sources = meta.load_sources(REPO_ROOT)
-    dir_for = {}
-    for problem in inventory.scan(REPO_ROOT / "Problems"):
-        try:
-            built = meta.build(problem, sources)
-        except meta.UnresolvedProblem:
-            continue
-        dir_for[problem.old_dir] = meta.new_dir_name(built["problemId"], problem.slug)
+    dir_for = _new_dir_mapping()
 
     # write_drafts returns (written_count, skipped) — skipped maps old_dir to
     # the reason its meta.json could not be read, which is the only record of
     # why that problem ended up with no prompt.md. It must be surfaced, not
     # discarded.
-    written, skipped = prompts.write_drafts(drafts, out_root, dir_for)
+    written, skipped = prompts.write_drafts(
+        drafts, out_root, dir_for, prompts.ORIGIN_MIGRATED_DRAFT
+    )
     print(f"wrote {written} prompt.md")
     if skipped:
         print(f"skipped {len(skipped)} (meta.json unreadable):")
@@ -142,6 +212,7 @@ def run_prompts(apply: bool, out_root: pathlib.Path, batch_id: str | None) -> No
         emit.dump_json(
             {
                 "batchId": batch_id,
+                "origin": prompts.ORIGIN_MIGRATED_DRAFT,
                 "failures": dict(sorted(failures.items())),
                 "skipped": dict(sorted(skipped.items())),
             }

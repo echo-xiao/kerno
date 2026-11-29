@@ -1263,6 +1263,15 @@
   .share-pick label.empty { opacity:.4; cursor:not-allowed; text-decoration:line-through;
     text-decoration-color:var(--ios-ink-3); }
   .share-chain .link[hidden] { display:none; }
+  /* 来源归属：只在题意层的 promptOrigin 是 "leetcode-statement" 时出现
+     （2026-11-28 决定，详见架构规格 §8/§12/§14）——这段文字直接取自
+     LeetCode 题面去 HTML 后的结果，不是用户自己的话，分享出去时要让看到
+     卡片的人知道这不是原作者的复述。用户改写题意后 promptOrigin 翻转成
+     "user"，这行随数据消失，不用人记得删。
+     只用既有字阶和色阶：--t-meta 是四档字阶里最小一档，--ink-3 是设计
+     系统标的「读者必须看懂的内容」色阶下限——不用 --ink-4，那一档留给
+     装饰，不能单独承担含义。 */
+  .leaf p.share-attrib { font-size: var(--t-meta); color: var(--ink-3); }
   /* 页脚是分享卡唯一的品牌位：卡片会被截图丢进群里，脱离 app 之后
      只剩这一行能说明它从哪来 —— 所以这里必须是 logo，不是"Kerno"四个字母。
      左署名右 wordmark，和截图里的社交卡一个路子。 */
@@ -1780,6 +1789,7 @@
                 <div class="leaf">
                   <h3><span class="layer">题意</span><a class="tlink" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer">1004. 最大连续1的个数 III</a></h3>
                   <p>给一个 0/1 数组和一个 k，最多可以把 k 个 0 翻成 1，问能得到的最长连续 1 有多长。</p>
+                  <p class="share-attrib">来源：LeetCode 题面，已去除 HTML</p>
                 </div>
               </div>
               <div class="link" data-part="题解">

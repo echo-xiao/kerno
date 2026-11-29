@@ -252,7 +252,7 @@ def test_write_drafts_writes_prompt_and_flips_prompt_origin_via_dump_json(tmp_pa
     )
 
     written, skipped = prompts.write_drafts(
-        {"old_a": GOOD_DRAFT}, out_root, {"old_a": "a_dir"}
+        {"old_a": GOOD_DRAFT}, out_root, {"old_a": "a_dir"}, prompts.ORIGIN_MIGRATED_DRAFT
     )
 
     assert written == 1
@@ -260,6 +260,32 @@ def test_write_drafts_writes_prompt_and_flips_prompt_origin_via_dump_json(tmp_pa
     assert target.joinpath("prompt.md").read_text(encoding="utf-8") == GOOD_DRAFT + "\n"
     meta_raw = target.joinpath("meta.json").read_text(encoding="utf-8")
     assert meta_raw == dump_json({"problemId": 1, "promptOrigin": "migrated-draft"})
+
+
+def test_write_drafts_writes_the_leetcode_statement_origin_when_asked(tmp_path):
+    # The local (default) path writes a different promptOrigin than the Batch
+    # path — write_drafts() must write exactly what its caller passes, not a
+    # value it assumes.
+    from lc_review.migrate.emit import dump_json
+
+    out_root = tmp_path / "out"
+    target = out_root / "problems" / "a_dir"
+    target.mkdir(parents=True)
+    target.joinpath("meta.json").write_text(
+        json.dumps({"problemId": 1, "promptOrigin": None}), encoding="utf-8"
+    )
+
+    written, skipped = prompts.write_drafts(
+        {"old_a": GOOD_DRAFT},
+        out_root,
+        {"old_a": "a_dir"},
+        prompts.ORIGIN_LEETCODE_STATEMENT,
+    )
+
+    assert written == 1
+    assert skipped == {}
+    meta_raw = target.joinpath("meta.json").read_text(encoding="utf-8")
+    assert meta_raw == dump_json({"problemId": 1, "promptOrigin": "leetcode-statement"})
 
 
 def test_write_drafts_skips_a_problem_whose_meta_json_is_missing_without_aborting_the_rest(
@@ -281,7 +307,9 @@ def test_write_drafts_skips_a_problem_whose_meta_json_is_missing_without_abortin
     drafts = {"old_a": GOOD_DRAFT, "old_b": GOOD_DRAFT}
     dir_for = {"old_a": "a_dir", "old_b": "b_dir"}
 
-    written, skipped = prompts.write_drafts(drafts, out_root, dir_for)
+    written, skipped = prompts.write_drafts(
+        drafts, out_root, dir_for, prompts.ORIGIN_MIGRATED_DRAFT
+    )
 
     assert written == 1
     assert set(skipped) == {"old_a"}
@@ -298,9 +326,74 @@ def test_write_drafts_skips_a_problem_whose_meta_json_is_unparseable(tmp_path):
     target.joinpath("meta.json").write_text("{not valid json", encoding="utf-8")
 
     written, skipped = prompts.write_drafts(
-        {"old_a": GOOD_DRAFT}, out_root, {"old_a": "a_dir"}
+        {"old_a": GOOD_DRAFT}, out_root, {"old_a": "a_dir"}, prompts.ORIGIN_MIGRATED_DRAFT
     )
 
     assert written == 0
     assert "old_a" in skipped
     assert not target.joinpath("prompt.md").exists()
+
+
+def _local_problem(tmp_path, name, problem_md_body):
+    folder = tmp_path / name
+    folder.mkdir()
+    (folder / "problem.md").write_text(problem_md_body, encoding="utf-8")
+    return inventory.SourceProblem(
+        old_dir=name,
+        slug=name,
+        legacy_question_id=1,
+        path=folder,
+        has_problem_md=True,
+        has_review_md=False,
+        solution_files=(),
+    )
+
+
+def test_build_local_draft_extracts_via_statement_of_and_strips_html(tmp_path):
+    # 2026-11-28 decision: the default path takes the statement straight from
+    # problem.md via problem_source.statement_of(), no API call.
+    problem = _local_problem(
+        tmp_path,
+        "a_dir",
+        "# 1004. 最大连续1的个数 III · 题目\n\n## 题目描述\n\n"
+        "<p>给定一个二进制数组 <code>nums</code> 和一个整数 <code>k</code>。</p>\n"
+        "<p>如果可以翻转最多 <code>k</code> 个 <code>0</code>，"
+        "则返回数组中连续 <code>1</code> 的最大个数。</p>\n",
+    )
+    draft = prompts.build_local_draft(problem)
+    assert "给定一个二进制数组" in draft
+    assert "<" not in draft
+
+
+def test_build_local_draft_raises_bad_draft_on_a_too_long_statement(tmp_path):
+    # validate() is reused unchanged — a statement that trips MAX_CHARS gets
+    # no prompt.md, exactly like a rejected Batch draft.
+    problem = _local_problem(
+        tmp_path, "a_dir", "## 题目描述\n\n<p>" + "字" * 401 + "</p>\n"
+    )
+    with pytest.raises(prompts.BadDraft) as caught:
+        prompts.build_local_draft(problem)
+    assert caught.value.reason == "too-long"
+
+
+def test_build_local_draft_raises_bad_draft_when_there_is_no_statement_marker(tmp_path):
+    # statement_of() returns "" when "## 题目描述" is absent — validate() must
+    # still reject that as "empty" rather than writing a blank prompt.md.
+    problem = _local_problem(tmp_path, "a_dir", "no marker here at all\n")
+    with pytest.raises(prompts.BadDraft) as caught:
+        prompts.build_local_draft(problem)
+    assert caught.value.reason == "empty"
+
+
+def test_collect_local_separates_drafts_from_failures(tmp_path):
+    ok = _local_problem(
+        tmp_path,
+        "ok_dir",
+        "## 题目描述\n\n<p>给定一个数组和一个整数，求满足条件的最长连续子数组长度。</p>\n",
+    )
+    bad = _local_problem(tmp_path, "bad_dir", "## 题目描述\n\n<p>太短</p>\n")
+
+    drafts, failures = prompts.collect_local([ok, bad])
+
+    assert set(drafts) == {"ok_dir"}
+    assert failures == {"bad_dir": "too-short"}
