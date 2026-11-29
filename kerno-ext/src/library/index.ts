@@ -1,0 +1,32 @@
+export interface TreeEntry {
+  path: string;
+  sha: string;
+}
+
+const META = /^problems\/[^/]+\/meta\.json$/;
+
+export function metaPathsOf(entries: readonly TreeEntry[]): TreeEntry[] {
+  return entries.filter((e) => META.test(e.path));
+}
+
+/**
+ * 该重读哪些、本地哪些已经不在树里了。
+ *
+ * SHA 相同就跳过 —— git 已经精确算好了「什么变了」，不用版本号、不用 diff、
+ * 不用比内容。实测：一次 recursive tree 975ms 就能拿到全部 2740 条的 SHA，
+ * 而逐个读 blob 是 188ms 一个。
+ *
+ * gone 只是报告，不是删除指令：§9 说截断的树不是有效的完整索引，
+ * 据此删本地题目是不可接受的失败模式。删不删由调用方决定。
+ */
+export function staleMetas(
+  entries: readonly TreeEntry[],
+  known: ReadonlyMap<string, string>,
+): { fetch: TreeEntry[]; gone: string[] } {
+  const metas = metaPathsOf(entries);
+  const seen = new Set(metas.map((e) => e.path));
+  return {
+    fetch: metas.filter((e) => known.get(e.path) !== e.sha),
+    gone: [...known.keys()].filter((p) => !seen.has(p)),
+  };
+}
