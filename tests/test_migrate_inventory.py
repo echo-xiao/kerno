@@ -48,9 +48,38 @@ def test_scan_lists_solution_files_in_a_stable_order(scanned):
     )
 
 
-def test_scan_ignores_pseudocode_and_elements_without_deleting_them(scanned):
-    # The product does not read them; the migration does not carry them; and
-    # nothing here removes them. Three different statements.
-    fields = inventory.SourceProblem.__dataclass_fields__
-    assert "pseudocode" not in " ".join(fields)
-    assert (FIXTURES / "1046_max-consecutive-ones-iii" / "pseudocode.md").exists()
+def test_solution_files_excludes_the_four_non_carried_files(scanned):
+    # The fixture directory holds seven files: problem.md, review.md,
+    # pseudocode.md, elements.md, README_CN.md, solution_1.py, solution_2.py.
+    # solution_files must report exactly the two solution_* files. Asserting
+    # the exact tuple (not just its length, not just "pseudocode.md is
+    # absent") means a future widening of solution_files -- e.g. to a glob
+    # over every file, or to include *.md -- fails this test instead of
+    # slipping through.
+    by_dir = {p.old_dir: p for p in scanned}
+    assert by_dir["1046_max-consecutive-ones-iii"].solution_files == (
+        "solution_1.py",
+        "solution_2.py",
+    )
+
+
+def _tree_snapshot(root):
+    """Map of relative path -> (size, mtime_ns) for every file under root."""
+    return {
+        str(p.relative_to(root)): (p.stat().st_size, p.stat().st_mtime_ns)
+        for p in root.rglob("*")
+        if p.is_file()
+    }
+
+
+def test_scan_does_not_modify_the_scanned_tree():
+    # scan() is documented as read-only. It must not delete, move, or touch
+    # (rewrite in place) a single file in the tree it scans -- including the
+    # four non-carried files, which stay on disk precisely because nothing
+    # ever removes them. Comparing size and mtime alongside the path set
+    # means an in-place rewrite that preserves the same path is caught too,
+    # not only a deletion.
+    before = _tree_snapshot(FIXTURES)
+    inventory.scan(FIXTURES)
+    after = _tree_snapshot(FIXTURES)
+    assert after == before
