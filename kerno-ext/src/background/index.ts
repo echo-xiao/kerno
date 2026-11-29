@@ -1,3 +1,137 @@
 import { CONFIG } from "../config.js";
+import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
+import { makeLcClient } from "../capture/lcClient.js";
+import { activityDay } from "../domain/dates.js";
+import { metaPath } from "../domain/paths.js";
+import { getKv, localCounts, openDb, setKv, type KernoDb } from "../store/db.js";
+import { flush } from "../sync/outbox.js";
+import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
+import { runCapture } from "./pipeline.js";
+import type { Policy, ProblemMeta, UnixSeconds } from "../domain/types.js";
 
-console.log("[kerno] service worker up", CONFIG.repo.repo);
+const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
+let dbPromise: Promise<KernoDb> | null = null;
+const db = (): Promise<KernoDb> => (dbPromise ??= openDb());
+
+const ALARM = "kerno-heartbeat";
+
+type Msg =
+  | { v: 1; type: "getState" }
+  | { v: 1; type: "retry" }
+  | { v: 1; type: "connect" }
+  | { v: 1; type: "startAuth" }
+  | { v: 1; type: "pollAuth"; deviceCode: string }
+  | { v: 1; type: "lcSubmissionObserved"; reason: string };
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.alarms.create(ALARM, { periodInMinutes: CONFIG.alarmPeriodMinutes });
+});
+
+// MV3 的 worker 会休眠，启动是唯一可靠的检查点：有积压就先推。
+chrome.runtime.onStartup.addListener(() => {
+  void tick("startup");
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM) void tick("alarm");
+});
+
+self.addEventListener("online", () => {
+  void tick("online");
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (!isTrusted(msg, sender)) return false;
+  void handle(msg as Msg)
+    .then(respond)
+    .catch((err: unknown) => respond({ error: String(err) }));
+  return true; // 异步回应
+});
+
+/** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
+function isTrusted(msg: unknown, sender: chrome.runtime.MessageSender): boolean {
+  if (typeof msg !== "object" || msg === null || (msg as { v?: number }).v !== 1) return false;
+  if ((msg as Msg).type === "lcSubmissionObserved") {
+    return (sender.url ?? "").startsWith("https://leetcode.com/");
+  }
+  return sender.id === chrome.runtime.id;
+}
+
+async function handle(msg: Msg): Promise<unknown> {
+  const d = await db();
+  switch (msg.type) {
+    case "getState":
+      return state(d);
+    case "connect":
+      return connect(d, now);
+    case "startAuth":
+      return requestDeviceCode(CONFIG.githubClientId, now());
+    case "pollAuth": {
+      const r = await pollOnce(CONFIG.githubClientId, msg.deviceCode, now());
+      if (r.kind === "ok") await putTokens(d, r.tokens);
+      return { kind: r.kind };
+    }
+    case "retry":
+    case "lcSubmissionObserved":
+      await tick(msg.type);
+      return state(d);
+  }
+}
+
+async function tick(reason: string): Promise<void> {
+  const d = await db();
+  if (!(await getTokens(d))) return; // 没授权就什么都不做
+  const policy = await getKv<Policy>(d, "policy");
+  if (!policy) return; // 没连接过
+  const epoch = await getKv<UnixSeconds>(d, "captureEpochStartedAt");
+
+  const git = gitFor(d, now);
+  if (reason !== "startup") {
+    const r = await runCapture({
+      db: d,
+      lc: makeLcClient(),
+      now,
+      newId: (p) => `${p}-${crypto.randomUUID()}`,
+      policy,
+      writerId: await getWriterId(d),
+      captureEpochStartedAt: epoch,
+      account: (await getKv<string>(d, "account")) ?? "",
+      readMeta: async (problemId, slug) => {
+        const head = await git.getHead();
+        const path = metaPath(problemId, slug);
+        const got = await git.readPaths(head, [path]);
+        const raw = got[path];
+        return raw ? (JSON.parse(raw) as ProblemMeta) : null;
+      },
+      firstRun: (await getKv<boolean>(d, "firstRunDone")) !== true,
+      lookbackDays: CONFIG.lookbackDays,
+      maxPages: CONFIG.maxPages,
+    });
+    if (r.kind === "ran") {
+      await chrome.storage.local.set({ lastRun: { ...r, at: now(), reason } });
+      await setKv(d, "firstRunDone", true);
+    }
+  }
+
+  await flush({
+    db: d,
+    git,
+    now,
+    timezone: policy.timezone,
+    today: activityDay(now(), policy.timezone),
+  });
+}
+
+async function state(d: KernoDb): Promise<unknown> {
+  const policy = await getKv<Policy>(d, "policy");
+  const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const counts = await localCounts(d, activityDay(now(), tz));
+  const { lastRun } = await chrome.storage.local.get("lastRun");
+  return {
+    connected: Boolean(policy) && Boolean(await getTokens(d)),
+    signedCommitsKnown: (await getKv<boolean>(d, "signedCommitsKnown")) ?? false,
+    coverage: await getKv(d, "coverage"),
+    counts,
+    lastRun: lastRun ?? null,
+  };
+}

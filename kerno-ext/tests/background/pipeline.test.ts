@@ -1,0 +1,247 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { runCapture, type PipelineDeps } from "../../src/background/pipeline.js";
+import { knownSubmissionIds, openDb, type KernoDb } from "../../src/store/db.js";
+import { defaultPolicyParams } from "../../src/practice/policy.js";
+import type { LcClient } from "../../src/capture/lcClient.js";
+import type { CapturedOp, ProblemMeta } from "../../src/domain/types.js";
+import type { RawSubmission } from "../../src/capture/cursor.js";
+
+const POLICY = {
+  schemaVersion: 1 as const,
+  policyVersion: "pol-test00000",
+  createdAt: 1,
+  ...defaultPolicyParams("UTC"),
+};
+const DAY = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000); // 2026-11-29 UTC
+const EPOCH = DAY - 86_400 * 7;
+
+function raw(id: string, over: Partial<RawSubmission> = {}): RawSubmission {
+  return {
+    id,
+    titleSlug: "two-sum",
+    lang: "python3",
+    statusDisplay: "Accepted",
+    timestamp: String(DAY),
+    ...over,
+  };
+}
+
+function fakeLc(pages: RawSubmission[][], over: Partial<LcClient> = {}): LcClient {
+  let call = 0;
+  return {
+    userStatus: vi.fn(async () => ({ kind: "signedIn" as const, username: "echo" })),
+    submissionList: vi.fn(async (_offset: number) => pages[call++] ?? []),
+    submissionDetail: vi.fn(async (id: string) => ({
+      problemId: 1,
+      slug: "two-sum",
+      code: `# ${id}\n`,
+      lang: "python3",
+    })),
+    ...over,
+  };
+}
+
+const migratedMeta = (): ProblemMeta => ({
+  schemaVersion: 1,
+  domain: "leetcode",
+  problemId: 1,
+  slug: "two-sum",
+  title: "两数之和",
+  difficulty: "Easy",
+  techniques: ["数组双指针"],
+  companies: null,
+  firstAcceptedAt: 1,
+  lastAcceptedAt: 2,
+  promptOrigin: "leetcode-statement",
+  solutions: [],
+  schedule: {
+    method: null,
+    state: "waitingForFirstReview",
+    stage: null,
+    dueAt: null,
+    lastCompletedAt: null,
+    timezone: null,
+    policyVersion: null,
+    projectionVersion: 1,
+  },
+});
+
+let db: KernoDb;
+let n = 0;
+beforeEach(async () => {
+  db = await openDb(`kerno-pipe-${n++}`);
+});
+
+function deps(lc: LcClient, over: Partial<PipelineDeps> = {}): PipelineDeps {
+  let seq = 0;
+  return {
+    db,
+    lc,
+    now: () => DAY + 60,
+    newId: (prefix) => `${prefix}-${++seq}`,
+    policy: POLICY,
+    writerId: "w-1",
+    captureEpochStartedAt: EPOCH,
+    account: "echo",
+    readMeta: async () => migratedMeta(),
+    firstRun: false,
+    lookbackDays: 30,
+    maxPages: 120,
+    ...over,
+  };
+}
+
+describe("登录三态", () => {
+  it("未登录就什么都不做", async () => {
+    const lc = fakeLc([], { userStatus: vi.fn(async () => ({ kind: "signedOut" as const })) });
+    expect(await runCapture(deps(lc))).toEqual({ kind: "signedOut" });
+    expect(lc.submissionList).not.toHaveBeenCalled();
+  });
+
+  it("接口故障和未登录分开报", async () => {
+    const lc = fakeLc([], {
+      userStatus: vi.fn(async () => ({ kind: "failure" as const, detail: "HTTP 503" })),
+    });
+    expect(await runCapture(deps(lc))).toEqual({ kind: "failure", detail: "HTTP 503" });
+  });
+});
+
+describe("一次完整的采集", () => {
+  it("一条新 AC → 归档 + 完成事件 + 代码 + 一条 outbox", async () => {
+    const lc = fakeLc([[raw("9001")], []]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ kind: "ran", archived: 1, completions: 1 });
+
+    expect(await knownSubmissionIds(db)).toEqual(new Set(["9001"]));
+    const [entry] = await db.getAll("outbox");
+    const ops = entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[];
+    expect(ops).toHaveLength(1);
+    expect(ops[0]!.event?.type).toBe("ReviewCompleted");
+    expect(ops[0]!.code?.content).toBe("# 9001\n");
+    expect(entry!.ops.some((o) => o.kind === "coverage")).toBe(true);
+  });
+
+  it("按提交时间与提交 ID 的稳定顺序处理（§6.1）", async () => {
+    const lc = fakeLc([
+      [
+        raw("9003", { timestamp: String(DAY + 20) }),
+        raw("9002", { timestamp: String(DAY + 10) }),
+        raw("9001"),
+      ],
+      [],
+    ]);
+    await runCapture(deps(lc));
+    const [entry] = await db.getAll("outbox");
+    const ids = (entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[]).map(
+      (o) => o.record.submissionId,
+    );
+    expect(ids).toEqual(["9001", "9002", "9003"]);
+  });
+});
+
+describe("同日同题连交三个 AC（§15 完成去重）", () => {
+  it("三条都归档，但只有一次阶段推进", async () => {
+    const lc = fakeLc([
+      [
+        raw("9003", { timestamp: String(DAY + 20) }),
+        raw("9002", { timestamp: String(DAY + 10) }),
+        raw("9001"),
+      ],
+      [],
+    ]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ archived: 3, completions: 1 });
+
+    const [entry] = await db.getAll("outbox");
+    const ops = entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[];
+    expect(ops.filter((o) => o.event !== null)).toHaveLength(1);
+    // 推进的是最早那一条，后两条只归档代码
+    expect(ops.find((o) => o.event)!.record.submissionId).toBe("9001");
+    expect(await db.getAll("events")).toHaveLength(1);
+  });
+
+  it("换一轮采集再来一条，当天也不再推进", async () => {
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+    const r = await runCapture(deps(fakeLc([[raw("9009", { timestamp: String(DAY + 600) })], []])));
+    expect(r).toMatchObject({ archived: 1, completions: 0 });
+    expect(await db.getAll("events")).toHaveLength(1);
+  });
+});
+
+describe("题号解析", () => {
+  it("非 AC 且 slug 没见过 → 待分类，不为它多花一次详情查询", async () => {
+    const lc = fakeLc([
+      [raw("9001", { statusDisplay: "Wrong Answer", titleSlug: "never-seen" })],
+      [],
+    ]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ archived: 1, completions: 0, unclassified: 1 });
+    expect(lc.submissionDetail).not.toHaveBeenCalled();
+  });
+
+  it("同一个 slug 的题号只查一次，之后走本地映射", async () => {
+    const lc = fakeLc([[raw("9002", { timestamp: String(DAY + 10) }), raw("9001")], []]);
+    await runCapture(deps(lc));
+    const slugMap = await db.get("kv", "slugMap");
+    expect((slugMap!.value as Record<string, number>)["two-sum"]).toBe(1);
+  });
+});
+
+describe("仓库里没有这道题", () => {
+  it("NewProblemSolved 带 metaSeed，promptOrigin 为 null", async () => {
+    const lc = fakeLc([[raw("9001", { titleSlug: "brand-new" })], []], {
+      submissionDetail: vi.fn(async (_id: string) => ({
+        problemId: 3684,
+        slug: "brand-new",
+        code: "x\n",
+        lang: "python3",
+      })),
+    });
+    await runCapture(deps(lc, { readMeta: async () => null }));
+    const [entry] = await db.getAll("outbox");
+    const op = (entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[])[0]!;
+    expect(op.event?.type).toBe("NewProblemSolved");
+    expect(op.metaSeed?.promptOrigin).toBeNull();
+    expect(op.metaSeed?.problemId).toBe(3684);
+    expect(op.schedule?.stage).toBe(0);
+  });
+});
+
+describe("接入前的回填", () => {
+  it("只归档，不产生完成", async () => {
+    const lc = fakeLc([[raw("9001", { timestamp: String(EPOCH - 10) })], []]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ archived: 1, completions: 0 });
+    expect(await db.getAll("events")).toHaveLength(0);
+  });
+});
+
+describe("采集边界", () => {
+  it("首次采集用 30 天回溯，并把 incomplete 记进 coverage", async () => {
+    const old = raw("8000", { timestamp: String(DAY - 86_400 * 40) });
+    const lc = fakeLc([[raw("9001"), old]]);
+    const r = await runCapture(deps(lc, { firstRun: true }));
+    expect(r).toMatchObject({ stopReason: "lookbackBoundary" });
+    const [entry] = await db.getAll("outbox");
+    const cov = entry!.ops.find((o) => o.kind === "coverage");
+    expect(cov).toMatchObject({
+      coverage: { incomplete: true, incompleteReason: "firstCaptureLookbackLimit" },
+    });
+  });
+
+  it("增量采集撞上已知 ID 就停", async () => {
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+    const lc = fakeLc([[raw("9002", { timestamp: String(DAY + 10) }), raw("9001")]]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ stopReason: "knownId", archived: 1 });
+  });
+
+  it("什么都没采到也更新 coverage 的采集时间，不写归档", async () => {
+    const lc = fakeLc([[]]);
+    const r = await runCapture(deps(lc));
+    expect(r).toMatchObject({ kind: "ran", archived: 0 });
+    const [entry] = await db.getAll("outbox");
+    expect(entry!.ops).toHaveLength(1);
+    expect(entry!.ops[0]!.kind).toBe("coverage");
+  });
+});
