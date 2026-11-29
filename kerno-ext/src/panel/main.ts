@@ -62,18 +62,39 @@ async function paint(): Promise<void> {
       }>({ type: "startAuth" });
       note.textContent = `打开 ${dc.verificationUri} 输入 ${dc.userCode}`;
 
+      const giveUp = (why: string): void => {
+        stopAuthPoll();
+        note.textContent = why;
+        btn.disabled = false;
+        btn.textContent = "重新授权 / 连接";
+      };
+
+      let ticks = 0;
       authPoll = setInterval(async () => {
-        const r = await send<{ kind: string }>({ type: "pollAuth", deviceCode: dc.deviceCode });
+        ticks += 1;
+        const r = await send<{ kind?: string; error?: string }>({
+          type: "pollAuth",
+          deviceCode: dc.deviceCode,
+        });
+        if (r.error) return giveUp(`轮询出错：${r.error}`);
+
         if (r.kind === "ok") {
           stopAuthPoll();
-          await send({ type: "connect" });
+          note.textContent = "已拿到 token，正在连接仓库…";
+          // connect 的失败原因必须显示出来。吞掉它只会让界面退回「还没连上」，
+          // 看起来像授权没成功，而真正的原因（没装 App、没权限、空仓库）谁都看不见。
+          const c = await send<{ ok?: boolean; problem?: string; detail?: string; error?: string }>({
+            type: "connect",
+          });
+          if (c.error) return giveUp(`连接出错：${c.error}`);
+          if (!c.ok) return giveUp(`连接失败：${c.problem ?? "未知"} —— ${c.detail ?? ""}`);
           await paint();
-        } else if (r.kind === "error") {
-          stopAuthPoll();
-          note.textContent = "授权失败或被拒绝，再点一次重来";
-          btn.disabled = false;
-          btn.textContent = "授权 GitHub";
+          return;
         }
+
+        if (r.kind === "error") return giveUp("授权失败或被拒绝，再点一次重来");
+        // pending / slowDown：把等待次数显示出来，免得「没反应」和「正在等」分不清
+        note.textContent = `打开 ${dc.verificationUri} 输入 ${dc.userCode}（已等待 ${ticks * dc.interval} 秒）`;
       }, dc.interval * 1000);
     });
   }

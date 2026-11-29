@@ -67,8 +67,13 @@ async function handle(msg: Msg): Promise<unknown> {
   switch (msg.type) {
     case "getState":
       return state(d);
-    case "connect":
-      return connect(d, now);
+    case "connect": {
+      const r = await connect(d, now);
+      // 连上就立刻推一次。等 5 分钟的心跳才让 journey.json 出现在仓库里，
+      // 会让人以为连接没成功。
+      if (r.ok) await tick("connect");
+      return r;
+    }
     case "startAuth":
       return requestDeviceCode(CONFIG.githubClientId, now());
     case "pollAuth": {
