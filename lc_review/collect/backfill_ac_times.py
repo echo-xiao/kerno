@@ -15,7 +15,8 @@ from __future__ import annotations
 import re
 import time
 
-from . import ac_times, paths
+from .. import paths
+from . import ac_times
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -61,7 +62,7 @@ def run(dry_run: bool = True, limit: int | None = None, pause: float = 0.7) -> i
     if dry_run or not pending:
         return 0
 
-    from . import leetcode_api as fetcher
+    from ..sources import leetcode_api as fetcher
 
     recorded = 0
     for position, folder_name in enumerate(pending, 1):

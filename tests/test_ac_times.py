@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from lc_review import ac_times
+from lc_review.collect import ac_times
 
 
 def test_latest_ac_timestamp_takes_the_most_recent_pass():

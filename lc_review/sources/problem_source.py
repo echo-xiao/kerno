@@ -9,7 +9,7 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
-from . import paths
+from .. import paths
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -112,6 +112,6 @@ def technique_map() -> dict[str, str]:
     model-inferred ``inferred_tags.tsv`` (99 rows). Reading only the latter
     would leave 303 problems with no technique at all.
     """
-    from .elements_render import load_map
+    from ..build.elements_render import load_map
 
     return load_map()

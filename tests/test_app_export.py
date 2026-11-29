@@ -1,6 +1,6 @@
 import json
 
-from lc_review import app_export
+from lc_review.exports import app_export
 
 TECHNIQUES = {
     "9999_fixture-long": "数组双指针",

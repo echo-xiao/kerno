@@ -17,9 +17,16 @@ import re
 import textwrap
 from pathlib import Path
 
-from . import ac_times, code_shape
-from .problem_source import PROBLEMS, REPO, elements_of, meta_of, statement_of, title_of
-from . import paths
+from ..build import code_shape
+from ..collect import ac_times
+from ..sources.problem_source import (
+    PROBLEMS,
+    elements_of,
+    meta_of,
+    statement_of,
+    title_of,
+)
+from .. import paths
 
 SCHEMA_VERSION = 4
 OUT_PATH = paths.APP_CONTENT
@@ -273,7 +280,7 @@ def write_if_changed(path: Path, payload: dict) -> bool:
 
 
 def run(dry_run: bool = False) -> None:
-    from .problem_source import technique_map
+    from ..sources.problem_source import technique_map
 
     payload = build_payload(PROBLEMS, technique_map())
     count = len(payload["problems"])

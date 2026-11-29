@@ -47,22 +47,22 @@ from lc_review.migrate import cli as migrate_cli
 
 def sync_review_md_command(apply: bool) -> None:
     """Notion retrospectives -> Problems/*/review.md."""
-    from .sync_review_md import sync
+    from .exports.sync_review_md import sync
 
     sync(dry_run=not apply)
 
 
 def sync_fupan_command(apply: bool) -> None:
     """Notion retrospectives -> the retrospective column of the review tracker."""
-    from .notion_pages import fetch_easy, fetch_medium
-    from .sync_fupan import sync
+    from .exports.notion_pages import fetch_easy, fetch_medium
+    from .exports.sync_fupan import sync
 
     sync(fetch_easy(), fetch_medium(), titles={}, dry_run=not apply)
 
 
 def sync_new_command(apply: bool, limit: int | None) -> None:
     """Newly solved LeetCode problems -> Problems/ + a row in the review tracker."""
-    from .sync_new import run
+    from .collect.sync_new import run
 
     run(dry_run=not apply, limit=limit)
 
@@ -74,7 +74,7 @@ def build_answers_command(apply: bool, limit: int | None) -> None:
     """
     import sys
 
-    from . import elements_build, elements_render
+    from .build import elements_build, elements_render
 
     argv = sys.argv
     sys.argv = ["build"] + ([f"--limit={limit}"] if limit else [])
@@ -88,7 +88,7 @@ def build_answers_command(apply: bool, limit: int | None) -> None:
 
 def export_anki_command() -> None:
     """Problems/*/ -> anki/*.tsv, ready to import."""
-    from .anki_export import run
+    from .exports.anki_export import run
 
     run()
 
@@ -101,7 +101,7 @@ def export_app_command(apply: bool = True) -> None:
     nothing to opt into. ``sync-all`` is the caller that passes ``apply``
     through so a dry run of the whole pipeline stays dry for this step too.
     """
-    from .app_export import run
+    from .exports.app_export import run
 
     run(dry_run=not apply)
 
@@ -113,7 +113,7 @@ def refresh_changed_command(apply: bool, limit: int | None) -> None:
     problems have arrived (they need no refresh) and before the elements are
     answered (a refresh rewrites the pseudocode they are answered against).
     """
-    from .refresh_changed import run
+    from .collect.refresh_changed import run
 
     run(dry_run=not apply, limit=limit)
 
@@ -124,7 +124,7 @@ def refresh_problem_command(slug: str, apply: bool) -> None:
     For a problem solved again after it was already in the library: sync-new
     never revisits those, so the repository keeps the old version.
     """
-    from .refresh_problem import run
+    from .collect.refresh_problem import run
 
     run(slug, dry_run=not apply)
 
@@ -136,7 +136,7 @@ def refresh_ac_times_command(apply: bool) -> None:
     packed. Without it, re-solving a problem already in the library leaves it
     looking as stale as the day it was first solved.
     """
-    from .refresh_ac_times import run
+    from .collect.refresh_ac_times import run
 
     run(dry_run=not apply)
 
@@ -149,7 +149,7 @@ def backfill_ac_times_command(apply: bool, limit: int | None) -> None:
     and running it on a schedule would be several hundred pointless
     requests a day.
     """
-    from .backfill_ac_times import run
+    from .collect.backfill_ac_times import run
 
     run(dry_run=not apply, limit=limit)
 

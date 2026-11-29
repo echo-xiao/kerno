@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from . import paths
+from .. import paths
 
 PATH = paths.AC_TIMES
 #: When each problem was solved for the *first* time. Kept apart from PATH

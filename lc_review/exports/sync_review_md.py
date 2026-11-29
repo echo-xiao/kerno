@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .fupan import Retrospective, parse_easy_page, parse_medium_page
 from .notion_pages import fetch_easy, fetch_medium
-from . import paths
+from .. import paths
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -83,7 +83,7 @@ def folder_index() -> dict[int, Path]:
                 index.setdefault(int(head), path)
 
     try:
-        from .notion_api import REVIEW_DB, query_all, read_number, read_url
+        from ..sources.notion_api import REVIEW_DB, query_all, read_number, read_url
     except Exception:
         return index
     try:

@@ -17,7 +17,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from . import ac_times, paths
+from .. import paths
+from . import ac_times
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -47,7 +48,7 @@ def run(slug: str, dry_run: bool = True) -> bool:
         print(f"{slug} is not in the repository; run sync-new first")
         return False
 
-    from . import leetcode_api as fetcher
+    from ..sources import leetcode_api as fetcher
 
     submissions = fetcher.get_all_ac_submissions(slug)
     if not submissions:
@@ -108,7 +109,7 @@ def _title_of(folder: Path) -> str:
 
 def _rebuild_elements(folder_name: str) -> None:
     """Re-answer this problem's framework slots against the new pseudocode."""
-    from . import elements_build, elements_render
+    from ..build import elements_build, elements_render
 
     argv = sys.argv
     sys.argv = ["build", f"--only={folder_name}"]

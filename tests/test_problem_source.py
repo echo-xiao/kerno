@@ -1,4 +1,4 @@
-from lc_review import problem_source
+from lc_review.sources import problem_source
 
 
 def test_statement_is_capped_for_anki(fixture_problems):

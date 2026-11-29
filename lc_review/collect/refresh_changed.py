@@ -16,7 +16,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import code_shape, paths, refresh_problem
+from .. import paths
+from ..build import code_shape
+from . import refresh_problem
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -69,7 +71,7 @@ def needs_refresh(slug: str, remote_codes: list[str]) -> bool:
 
 def run(dry_run: bool = True, limit: int | None = None) -> list[str]:
     """Returns the slugs that were refreshed, or would be on a dry run."""
-    from . import leetcode_api as fetcher
+    from ..sources import leetcode_api as fetcher
 
     submissions = fetcher.get_recent_ac_submissions(USERNAME)
     slugs = candidate_slugs(submissions)

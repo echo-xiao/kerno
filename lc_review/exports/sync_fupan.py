@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass
 
 from .fupan import Retrospective, parse_easy_page, parse_medium_page
-from .notion_api import (
+from ..sources.notion_api import (
     REVIEW_DB,
     create_page,
     prop_number,

@@ -16,8 +16,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from . import paths
-from .problem_source import (
+from .. import paths
+from ..sources.problem_source import (
     PROBLEMS,
     elements_of,
     meta_of,

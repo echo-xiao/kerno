@@ -1,4 +1,4 @@
-from lc_review import anki_export
+from lc_review.exports import anki_export
 
 TECHNIQUES = {
     "9999_fixture-long": "数组双指针",

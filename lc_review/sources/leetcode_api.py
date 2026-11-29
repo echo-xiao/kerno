@@ -1,10 +1,9 @@
 import os
 import requests
-import json
 import time
 import anthropic
 
-from . import config
+from .. import config
 
 # 1. Initialization
 # Secrets come from config, which reads a real environment variable first and

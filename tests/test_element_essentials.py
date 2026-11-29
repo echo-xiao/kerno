@@ -1,4 +1,4 @@
-from lc_review.element_essentials import ESSENTIALS, EXPLICIT_FRAMEWORK, FAMILIES, SLOTS
+from lc_review.build.element_essentials import ESSENTIALS, EXPLICIT_FRAMEWORK, FAMILIES, SLOTS
 
 # CARDS lived in lc_review.elements, which existed only to render the docs/
 # sheet that Notion replaced. ESSENTIALS is the definition now, so the three

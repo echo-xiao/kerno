@@ -12,7 +12,8 @@ successful no-op forever. ``require_session`` turns that into a loud failure.
 from __future__ import annotations
 
 
-from . import ac_times, paths
+from .. import paths
+from . import ac_times
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -64,7 +65,7 @@ def register_in_notion(entries: list[dict], dry_run: bool = True) -> int:
     duplicated — the table is the thing echo reviews from, and a double row
     would quietly split a problem's history in two.
     """
-    from .notion_api import (
+    from ..sources.notion_api import (
         REVIEW_DB,
         create_page,
         prop_number,

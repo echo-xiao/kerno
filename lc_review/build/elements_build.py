@@ -22,7 +22,7 @@ import concurrent.futures as cf
 
 import anthropic
 
-from . import config, paths
+from .. import config, paths
 from .elements_render import SPEC, PROBLEMS, SCRATCH, load_map
 
 MODEL = "claude-sonnet-5"

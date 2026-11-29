@@ -8,9 +8,8 @@ errors out and writes nothing.
 
 import os
 import json
-import sys
 
-from . import paths
+from .. import paths
 
 # Paths, like everywhere else in the package. These were derived here with
 # os.path, which made PROBLEMS a str while the other seven modules had it as a

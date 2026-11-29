@@ -13,7 +13,8 @@ honest rather than replacing the one-off backfill.
 from __future__ import annotations
 
 
-from . import ac_times, paths
+from .. import paths
+from . import ac_times
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -22,7 +23,7 @@ USERNAME = "echo666"
 
 def run(dry_run: bool = True) -> int:
     """Returns how many dates moved forward."""
-    from . import leetcode_api as fetcher
+    from ..sources import leetcode_api as fetcher
 
     submissions = fetcher.get_recent_ac_submissions(USERNAME)
     if not submissions:

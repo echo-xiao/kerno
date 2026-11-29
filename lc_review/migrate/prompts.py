@@ -41,7 +41,7 @@ import json
 import pathlib
 import re
 
-from .. import problem_source
+from ..sources import problem_source
 from . import inventory
 from .emit import dump_json
 

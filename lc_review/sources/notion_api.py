@@ -14,7 +14,7 @@ import time
 
 import requests
 
-from . import config
+from .. import config
 
 API = "https://api.notion.com/v1"
 NOTION_VERSION = "2022-06-28"
