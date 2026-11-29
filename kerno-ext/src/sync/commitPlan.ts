@@ -1,8 +1,10 @@
 import { monthKey } from "../domain/dates.js";
 import {
   coveragePath,
+  dailyPlanPath,
   extForLang,
   journeyPath,
+  planVersionPath,
   metaPath,
   policyPath,
   problemDir,
@@ -46,6 +48,9 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
     } else if (op.kind === "connect") {
       paths.add(journeyPath());
       if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
+    } else if (op.kind === "plan") {
+      paths.add(dailyPlanPath(op.plan.date));
+      paths.add(planVersionPath(op.plan.planId, op.plan.revision));
     }
   }
   return [...paths];
@@ -141,6 +146,13 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
   for (const op of ops) {
     if (op.kind === "coverage") {
       written.set(coveragePath(), jsonFile(op.coverage));
+      continue;
+    }
+    if (op.kind === "plan") {
+      // 当前计划会被覆盖（它就是「现在的样子」），版本快照不会 ——
+      // 新 revision 写新文件，旧的一字不动（§7）。
+      written.set(dailyPlanPath(op.plan.date), jsonFile(op.plan));
+      written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));
       continue;
     }
     if (op.kind === "connect") {

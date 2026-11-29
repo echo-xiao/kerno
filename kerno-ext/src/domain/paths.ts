@@ -51,6 +51,15 @@ export function policyPath(policyVersion: string): string {
   return `policies/${policyVersion}.json`;
 }
 
+export function dailyPlanPath(date: string): string {
+  return `plans/daily/${date}.json`;
+}
+
+/** 不可变版本快照。新 revision 是新文件，旧的一字不动（§7）。 */
+export function planVersionPath(planId: string, revision: number): string {
+  return `plans/versions/${planId}/${revision}.json`;
+}
+
 export function journeyPath(): string {
   return "journey.json";
 }

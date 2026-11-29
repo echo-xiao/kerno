@@ -128,10 +128,20 @@ export interface PolicyActivated {
   writerId: string;
 }
 
+/**
+ * 每日计划。结构定义在 practice/planToday.ts，这里只声明 outbox 要搬运的形状 ——
+ * types.ts 不依赖 practice/，否则 domain 会反过来认识业务。
+ */
+export interface PlanPayload {
+  plan: { planId: string; revision: number; date: CivilDate; [k: string]: unknown };
+  version: { planId: string; revision: number; [k: string]: unknown };
+}
+
 export type OutboxOp =
   | CapturedOp
   | { kind: "coverage"; coverage: Coverage }
-  | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null };
+  | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
+  | ({ kind: "plan" } & PlanPayload);
 
 export interface RepoFile {
   path: string;

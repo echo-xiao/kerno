@@ -442,3 +442,64 @@ describe("策略变更进同一个 commit", () => {
     expect(files.some((f) => f.path === "reviews/2026-11.jsonl")).toBe(false);
   });
 });
+
+describe("每日计划进同一个 commit（§7）", () => {
+  const dailyPlan = {
+    schemaVersion: 1 as const,
+    planId: "plan-2026-11-29",
+    revision: 1,
+    versionRef: "plans/versions/plan-2026-11-29/1.json",
+    date: "2026-11-29",
+    timezone: "UTC",
+    items: [
+      { itemId: "plan-2026-11-29:review:1", problemId: 1, kind: "review" as const, status: "done" as const, creditedBy: "evt-1" },
+    ],
+  };
+  const planVersion = {
+    schemaVersion: 1 as const,
+    planId: "plan-2026-11-29",
+    revision: 1,
+    createdAt: TS,
+    date: "2026-11-29",
+    timezone: "UTC",
+    settings: { mode: "review" as const, reviewLimit: 20, newGoal: 0 },
+    policyVersion: "pol-test00000",
+    itemOrder: ["plan-2026-11-29:review:1"],
+    roundRef: null,
+  };
+
+  it("完成日志、meta 调度、每日计划在同一次提交里", () => {
+    const { files } = plan([
+      captured({ event: event({ creditedPlanItems: ["plan-2026-11-29:review:1"] }) }),
+      { kind: "plan", plan: dailyPlan, version: planVersion },
+    ], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    const paths = files.map((f) => f.path);
+    expect(paths).toContain("reviews/2026-11.jsonl");
+    expect(paths).toContain("problems/0001-two-sum/meta.json");
+    expect(paths).toContain("plans/daily/2026-11-29.json");
+    expect(paths).toContain("plans/versions/plan-2026-11-29/1.json");
+  });
+
+  it("完成事件带上它抵扣的计划项", () => {
+    const { files } = plan([captured({ event: event({ creditedPlanItems: ["plan-2026-11-29:review:1"] }) })]);
+    expect(files.find((f) => f.path === "reviews/2026-11.jsonl")!.content).toContain("plan-2026-11-29:review:1");
+  });
+
+  it("旧版本快照不被覆盖 —— 新 revision 是新文件", () => {
+    const existing = { "plans/versions/plan-2026-11-29/1.json": '{"revision":1}\n' };
+    const { files } = plan(
+      [{ kind: "plan", plan: { ...dailyPlan, revision: 2, versionRef: "plans/versions/plan-2026-11-29/2.json" },
+         version: { ...planVersion, revision: 2 } }],
+      existing,
+    );
+    const paths = files.map((f) => f.path);
+    expect(paths).toContain("plans/versions/plan-2026-11-29/2.json");
+    expect(paths).not.toContain("plans/versions/plan-2026-11-29/1.json");
+  });
+
+  it("计划没变就不写 —— 重推不产生空 commit", () => {
+    const first = plan([{ kind: "plan", plan: dailyPlan, version: planVersion }]);
+    const existing = Object.fromEntries(first.files.map((f) => [f.path, f.content]));
+    expect(plan([{ kind: "plan", plan: dailyPlan, version: planVersion }], existing).files).toEqual([]);
+  });
+});
