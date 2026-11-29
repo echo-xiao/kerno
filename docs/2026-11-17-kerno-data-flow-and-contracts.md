@@ -481,7 +481,7 @@ UI 只认状态和一个可选的操作按钮。
 ```ts
 // Library —— 只管内容，不懂调度
 getIndex(): { problems: ProblemMeta[], coverage: Coverage }
-getContent(problemId): { prompt?, promptOrigin: null | "leetcode-statement" | "user", review?, solutions: CodeVersion[] }
+getContent(problemId): { prompt?, promptOrigin: null | "leetcode-statement" | "migrated-draft" | "user", review?, solutions: CodeVersion[] }
 getLists(): { listId, path, title, items: ProblemRef[], parseErrors: [] }[]
 
 // Practice —— 唯一能产生「完成」的地方

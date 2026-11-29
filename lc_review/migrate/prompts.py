@@ -108,6 +108,12 @@ MIN_CHARS = 20
 # two lines with a Show More control (§6.3 — 收的单位是段落，不是卡片), so this
 # bound exists only to catch true absurdity, e.g. a page of markup that
 # statement_of failed to strip.
+#
+# Where 4000 comes from, since a round number invites the question: the
+# longest real statement is 1689 and the longest raw problem.md on disk is
+# 7897 bytes. So 4000 sits above every real statement with room to spare and
+# below a whole unstripped file — it catches the failure it is for (extraction
+# broke and we got markup) without ever firing on the data it guards.
 MAX_CHARS = 400
 MAX_CHARS_LOCAL = 4000
 
@@ -163,6 +169,16 @@ def validate(text: str, *, max_chars: int = MAX_CHARS) -> str:
     those two constants for why one number cannot serve both. Every other
     rejection reason — empty, html, markdown, too-short — is shared: those
     catch genuine garbage regardless of where the text came from.
+
+    A review asked whether a defaulted keyword is the right shape here, since a
+    caller that forgets it silently gets the Batch ceiling. It is, and for one
+    reason worth recording: **the default is the stricter of the two.** A
+    forgetful caller therefore rejects too much, and everything it rejects is
+    named in the skip mapping the caller reports — visible, countable, and
+    recoverable by passing the right ceiling. The failure direction that would
+    justify a required parameter is the opposite one: silently accepting text
+    that should have been rejected and writing it to disk. That cannot happen
+    by omission here.
     """
     cleaned = text.strip().strip('"').strip("“”").strip()
     if not cleaned:
