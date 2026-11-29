@@ -46,6 +46,28 @@ ALLOWED = {
 }
 
 
+def _ci_count(haystack: str, needle: str) -> int:
+    """Case-insensitive substring count.
+
+    I7: the English mock carries 7 `Pseudocode` (capital P) alongside 4
+    `伪代码` (Chinese has no case, so this only changes anything for the
+    English needle). A case-sensitive `text.count("pseudocode")` misses all
+    7 of them outright. Today that is masked -- EN_MOCK is in DEFERRED, and
+    the Chinese needle alone is enough to flag it there -- but the DEFERRED
+    comment's own instruction is to delete that entry once the English mock
+    is brought across, and at that exact moment this check would start
+    comparing the normal, case-sensitive way and pass clean on a file still
+    carrying 7 `Pseudocode` chips. Matching case-insensitively here closes
+    that gap now, rather than leaving it for whoever deletes the entry to
+    rediscover.
+    """
+    return haystack.lower().count(needle.lower())
+
+
+def _ci_contains(haystack: str, needle: str) -> bool:
+    return needle.lower() in haystack.lower()
+
+
 def findings() -> tuple[list[str], list[str], list[str]]:
     out: list[str] = []
     deferred: list[str] = []
@@ -72,7 +94,7 @@ def findings() -> tuple[list[str], list[str], list[str]]:
 
         if path in DEFERRED:
             for needle in ("伪代码", "pseudocode"):
-                if needle in text:
+                if _ci_contains(text, needle):
                     deferred.append(f"{path.relative_to(ROOT)}: {DEFERRED[path]}")
                     break
             continue
@@ -92,11 +114,11 @@ def findings() -> tuple[list[str], list[str], list[str]]:
             allowed_occurrences.append((allowed_str, occ))
 
         for needle in ("伪代码", "pseudocode"):
-            n = text.count(needle)
+            n = _ci_count(text, needle)
             if n == 0:
                 continue
             accounted = sum(
-                allowed_str.count(needle) * occ
+                _ci_count(allowed_str, needle) * occ
                 for allowed_str, occ in allowed_occurrences
             )
             remaining = n - accounted

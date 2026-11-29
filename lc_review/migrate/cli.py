@@ -33,7 +33,7 @@ def show_inventory() -> None:
     print(f"no solution at all {sum(1 for p in problems if not p.solution_files)}")
 
 
-def _prompt_failures(out_root: pathlib.Path) -> dict[str, str]:
+def _prompt_failures(out_root: pathlib.Path) -> tuple[dict[str, str], bool]:
     """Why each problem has no `prompt.md`, as recorded by the prompts run.
 
     The disk alone cannot answer this: a missing `prompt.md` looks identical
@@ -44,23 +44,35 @@ def _prompt_failures(out_root: pathlib.Path) -> dict[str, str]:
     A missing file is not an error — verify is meant to run standalone, and
     someone may be verifying a tree whose statements have not been generated
     yet. It means "no reasons on record", not "no failures".
+
+    Returns `(failures, corrupt)`. M1: a corrupt record used to degrade into
+    a `{"__unreadable__": ...}` entry that no consumer ever read — it never
+    surfaced anywhere, and the report's own "无记录" explanation went on to
+    claim the file "不在" (absent), which is false when it is actually
+    present but unparseable. `corrupt` is how the caller surfaces that
+    honestly instead of printing a wrong reason for a true one.
     """
     path = out_root / "migration-prompt-failures.json"
     if not path.is_file():
-        return {}
+        return {}, False
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         # A corrupt record is itself worth surfacing, but not by crashing the
         # whole report — the fidelity and numbering sections are still valid.
-        return {"__unreadable__": str(path.name)}
-    return {**payload.get("failures", {}), **payload.get("skipped", {})}
+        return {}, True
+    return {**payload.get("failures", {}), **payload.get("skipped", {})}, False
 
 
-def _outcomes(out_root: pathlib.Path) -> list[report.Outcome]:
-    """Rebuild the outcome list from what is on disk, so verify is standalone."""
+def _outcomes(out_root: pathlib.Path, failures: dict[str, str]) -> list[report.Outcome]:
+    """Rebuild the outcome list from what is on disk, so verify is standalone.
+
+    `failures` is computed once by the caller (via `_prompt_failures`) and
+    passed in, rather than re-read here, so `run_verify` can also see
+    whether the failures file was corrupt without this function needing to
+    know or care about that distinction.
+    """
     sources = meta.load_sources(REPO_ROOT)
-    failures = _prompt_failures(out_root)
     outcomes = []
     for problem in inventory.scan(REPO_ROOT / "Problems"):
         try:
@@ -81,12 +93,56 @@ def _outcomes(out_root: pathlib.Path) -> list[report.Outcome]:
             prompt_status = f"failed:{failures[problem.old_dir]}"
         else:
             prompt_status = "absent"
+        # C1: the actual promptOrigin on disk, read independently of
+        # prompt_status above, so report.prompt_origin_mismatches() can
+        # catch the two disagreeing (prompt.md present, promptOrigin reset
+        # to None by a re-emit) instead of only ever seeing the disk-derived
+        # half of the picture. A missing or unparseable meta.json is not
+        # itself what C1 or this field is about, so it degrades to None
+        # rather than growing a second corruption-reporting path here.
+        prompt_origin = None
+        try:
+            prompt_origin = json.loads(
+                (target / "meta.json").read_text(encoding="utf-8")
+            ).get("promptOrigin")
+        except (OSError, json.JSONDecodeError):
+            pass
         outcomes.append(
             report.Outcome(
-                problem.old_dir, new_dir, built["problemId"], "migrated", prompt_status
+                problem.old_dir,
+                new_dir,
+                built["problemId"],
+                "migrated",
+                prompt_status,
+                prompt_origin,
             )
         )
     return outcomes
+
+
+def _current_commit() -> str | None:
+    """`git rev-parse HEAD` for REPO_ROOT, or None if that cannot be answered.
+
+    M9: nothing else ties the output tree to the state of this repo it was
+    emitted from, so after the next daily sync nobody can tell how stale the
+    pushed data repo is relative to Problems/. None (not an exception) on
+    any failure — a shallow clone, a missing git binary, CI without .git —
+    because "could not determine" is a fact worth recording as null, not a
+    reason to abort an emit.
+    """
+    import subprocess
+
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    sha = result.stdout.strip()
+    return sha or None
 
 
 def run_emit(apply: bool, out_root: pathlib.Path) -> None:
@@ -109,7 +165,7 @@ def run_emit(apply: bool, out_root: pathlib.Path) -> None:
         print("dry run; nothing written")
         return
 
-    emit.write_repo_skeleton(out_root)
+    emit.write_repo_skeleton(out_root, source_commit=_current_commit())
     for problem, built in planned:
         emit.write_problem(problem, built, out_root)
     print(f"wrote {len(planned)} problems")
@@ -169,25 +225,35 @@ def _run_prompts_local(apply: bool, out_root: pathlib.Path) -> None:
         return
 
     dir_for = _new_dir_mapping()
-    written, skipped = prompts.write_drafts(
-        drafts, out_root, dir_for, prompts.ORIGIN_LEETCODE_STATEMENT
-    )
+    written = 0
+    skipped: dict[str, str] = {}
+    # I2: write_drafts() now turns every failure mode it anticipates
+    # (unresolved old_dir, unreadable meta.json) into a `skipped` entry
+    # instead of raising, so this try/finally is a backstop for one it does
+    # not -- a crash here must not also take migration-prompt-failures.json
+    # down with it. Losing the record of what happened on top of the crash
+    # itself is two failures, not one.
+    try:
+        written, skipped = prompts.write_drafts(
+            drafts, out_root, dir_for, prompts.ORIGIN_LEETCODE_STATEMENT
+        )
+    finally:
+        (out_root / "migration-prompt-failures.json").write_text(
+            emit.dump_json(
+                {
+                    "batchId": None,
+                    "origin": prompts.ORIGIN_LEETCODE_STATEMENT,
+                    "failures": dict(sorted(failures.items())),
+                    "skipped": dict(sorted(skipped.items())),
+                }
+            ),
+            encoding="utf-8",
+        )
     print(f"wrote {written} prompt.md")
     if skipped:
-        print(f"skipped {len(skipped)} (meta.json unreadable):")
+        print(f"skipped {len(skipped)} (no prompt.md written; see reasons):")
         for old_dir, reason in sorted(skipped.items()):
             print(f"  - {old_dir}: {reason}")
-    (out_root / "migration-prompt-failures.json").write_text(
-        emit.dump_json(
-            {
-                "batchId": None,
-                "origin": prompts.ORIGIN_LEETCODE_STATEMENT,
-                "failures": dict(sorted(failures.items())),
-                "skipped": dict(sorted(skipped.items())),
-            }
-        ),
-        encoding="utf-8",
-    )
 
 
 def _run_prompts_batch(apply: bool, out_root: pathlib.Path, batch_id: str | None) -> None:
@@ -231,48 +297,65 @@ def _run_prompts_batch(apply: bool, out_root: pathlib.Path, batch_id: str | None
     dir_for = _new_dir_mapping()
 
     # write_drafts returns (written_count, skipped) — skipped maps old_dir to
-    # the reason its meta.json could not be read, which is the only record of
-    # why that problem ended up with no prompt.md. It must be surfaced, not
-    # discarded.
-    written, skipped = prompts.write_drafts(
-        drafts, out_root, dir_for, prompts.ORIGIN_MIGRATED_DRAFT
-    )
+    # the reason that problem got no prompt.md (unresolved old_dir, or its
+    # meta.json could not be read), which is the only record of why. It must
+    # be surfaced, not discarded. I2: the try/finally is a backstop so an
+    # unexpected exception here still leaves migration-prompt-failures.json
+    # on disk, same reasoning as the local path above.
+    written = 0
+    skipped: dict[str, str] = {}
+    try:
+        written, skipped = prompts.write_drafts(
+            drafts, out_root, dir_for, prompts.ORIGIN_MIGRATED_DRAFT
+        )
+    finally:
+        (out_root / "migration-prompt-failures.json").write_text(
+            emit.dump_json(
+                {
+                    "batchId": batch_id,
+                    "origin": prompts.ORIGIN_MIGRATED_DRAFT,
+                    "failures": dict(sorted(failures.items())),
+                    "skipped": dict(sorted(skipped.items())),
+                }
+            ),
+            encoding="utf-8",
+        )
     print(f"wrote {written} prompt.md")
     if skipped:
-        print(f"skipped {len(skipped)} (meta.json unreadable):")
+        print(f"skipped {len(skipped)} (no prompt.md written; see reasons):")
         for old_dir, reason in sorted(skipped.items()):
             print(f"  - {old_dir}: {reason}")
-    (out_root / "migration-prompt-failures.json").write_text(
-        emit.dump_json(
-            {
-                "batchId": batch_id,
-                "origin": prompts.ORIGIN_MIGRATED_DRAFT,
-                "failures": dict(sorted(failures.items())),
-                "skipped": dict(sorted(skipped.items())),
-            }
-        ),
-        encoding="utf-8",
-    )
 
 
 def run_verify(out_root: pathlib.Path) -> None:
     problems_root = REPO_ROOT / "Problems"
     problems = inventory.scan(problems_root)
-    outcomes = _outcomes(out_root)
+    failures, failures_corrupt = _prompt_failures(out_root)
+    outcomes = _outcomes(out_root, failures)
     # stray_directories() must actually be called and its result threaded
     # into render() — render()'s `stray` parameter defaults to None, which
     # renders "not executed" rather than a false-clean "no stray dirs".
     stray = report.stray_directories(outcomes, out_root)
+    mismatches, compared_files = report.fidelity(outcomes, problems_root, out_root)
+    # M1: _outcomes() above already ran with `failures = {}` for this call
+    # when the file is corrupt, so every problem missing a reason reads as
+    # "无记录" in the report -- honest (there is no reason on record) but
+    # incomplete without saying why there is no reason on record.
+    # `failures_corrupt` threaded into render() is how the report says it,
+    # instead of the old `{"__unreadable__": ...}` sentinel nothing read.
     text = report.render(
         outcomes,
         collisions=report.collide(outcomes),
-        mismatches=report.fidelity(outcomes, problems_root, out_root),
+        mismatches=mismatches,
         counts={
             "source_problems": len(problems),
             "review_md": sum(p.has_review_md for p in problems),
             "solution_files": sum(len(p.solution_files) for p in problems),
         },
         stray=stray,
+        compared_files=compared_files,
+        prompt_origin_mismatches=report.prompt_origin_mismatches(outcomes),
+        failures_corrupt=failures_corrupt,
     )
     path = out_root / "migration-report.md"
     path.write_text(text, encoding="utf-8")

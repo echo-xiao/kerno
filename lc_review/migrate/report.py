@@ -41,6 +41,19 @@ class Outcome:
     frontend_id: int | None
     status: str  # "migrated" | "unresolved"
     prompt_status: str  # "written" | "failed:<reason>" | "absent"
+    # C1: the actual `promptOrigin` value read from the output tree's
+    # meta.json, independent of `prompt_status` above. `prompt_status`
+    # answers "does prompt.md exist" by looking at disk; `prompt_origin`
+    # answers a different question -- "what does meta.json itself claim" --
+    # and the whole point of `prompt_origin_mismatches()` below is that these
+    # two can disagree (a re-emit wipes the second but not the first).
+    # Defaults to None so every existing caller that builds an Outcome
+    # without this field keeps working; `None` here reads as "not read /
+    # not applicable" for unresolved problems and must not be confused with
+    # a genuine `promptOrigin: null` on a migrated one -- callers that care
+    # about the distinction pass `prompt_status` too, which is what the
+    # mismatch check actually keys off of.
+    prompt_origin: str | None = None
 
 
 def collide(outcomes: list[Outcome]) -> dict[int, list[str]]:
@@ -59,14 +72,23 @@ def fidelity(
     outcomes: list[Outcome],
     problems_root: pathlib.Path,
     out_root: pathlib.Path,
-) -> list[str]:
+) -> tuple[list[str], int]:
     """Every carried file, compared byte-for-byte against its source.
 
     The carried files are the only irreplaceable thing in this migration — 336
     hand-written review.md and 1137 code files. Everything else can be
     regenerated from content.json and the id map.
+
+    Returns `(mismatches, compared)`. I3: outcomes with `new_dir is None`
+    (unresolved problems) are skipped above -- their files were never copied,
+    so there is nothing to compare -- which means the loop below silently
+    compares fewer files than the source totals whenever any problem is
+    unresolved. `compared` is the caller's only way to know that happened;
+    without it, render() can print a source total next to a checkmark that
+    describes a comparison smaller than the number sitting right next to it.
     """
     mismatches: list[str] = []
+    compared = 0
     for outcome in outcomes:
         if outcome.new_dir is None:
             continue
@@ -76,19 +98,57 @@ def fidelity(
         for source_file in carried:
             if source_file.name != "review.md" and not source_file.name.startswith("solution_"):
                 continue  # not carried by design — see emit.py
+            compared += 1
             target = dst / source_file.name
             if not target.is_file():
                 mismatches.append(f"{outcome.old_dir}/{source_file.name} (missing in output)")
             elif target.read_bytes() != source_file.read_bytes():
                 mismatches.append(f"{outcome.old_dir}/{source_file.name}")
+    return mismatches, compared
+
+
+def prompt_origin_mismatches(outcomes: list[Outcome]) -> list[str]:
+    """C1's second line of defence: catches the defect even if disk alone would not.
+
+    `prompt_status == "written"` is derived purely from whether prompt.md
+    exists on disk -- the exact signal that a destructive re-emit does NOT
+    disturb (emit.py never touches prompt.md), so the old "已写入 N" tally
+    kept reading clean after a re-emit wiped every promptOrigin. This checks
+    the other signal instead: `promptOrigin` as actually recorded in the
+    output tree's meta.json. The two must agree -- a statement exists if and
+    only if its origin is recorded -- and when they do not, that disagreement
+    is exactly what a second `migrate-emit --apply` produces.
+    """
+    mismatches: list[str] = []
+    for outcome in outcomes:
+        if outcome.status != "migrated":
+            continue
+        has_prompt_file = outcome.prompt_status == "written"
+        has_origin = outcome.prompt_origin is not None
+        if has_prompt_file != has_origin:
+            mismatches.append(
+                f"{outcome.old_dir} — prompt.md"
+                f"{'存在' if has_prompt_file else '不存在'}，"
+                f"但 meta.json 的 promptOrigin = {outcome.prompt_origin!r}"
+            )
     return mismatches
 
 
-# The shape emit.new_dir_name() produces: zero-padded-to-4 id, dash, slug.
-# Longer ids are not truncated there, so this matches any digit run, not just
-# four -- a directory named 10046-foo must still read as the write_problem
-# shape, not fall through to "the user's own" by accident of width.
-_NEW_DIR_NAME = re.compile(r"^\d+-.+$")
+# The shape emit.new_dir_name() produces: zero-padded-to-at-least-4 id, dash,
+# slug. Longer ids are not truncated there, so the digit run has a floor (4),
+# not a fixed width -- a directory named 10046-foo must still read as the
+# write_problem shape.
+#
+# M3: a floor on digit count is NOT enough by itself. "2026-todo" (a user's
+# own folder, e.g. a todo list for the year) has a 4-digit run followed by
+# "-" and a slug-looking remainder -- it satisfies this shape exactly, and a
+# shape-only test would call it a stale migration leftover needing manual
+# confirmation, the opposite of the neutral "not ours" treatment a foreign
+# directory is supposed to get. So stray_directories() below does not decide
+# stale-vs-foreign from the regex alone: the remainder after the first "-"
+# must ALSO match a slug this migration actually produced for some other
+# number (known_slugs), which "2026-todo"'s "todo" essentially never will.
+_NEW_DIR_NAME = re.compile(r"^(\d{4,})-(.+)$")
 
 
 def stray_directories(
@@ -99,13 +159,17 @@ def stray_directories(
     Returns `(stale_duplicates, foreign_directories)`. Split in two because
     they call for different reactions from the human reading the report:
 
-      - a name matching `<digits>-<slug>` is the shape write_problem() uses.
-        One that matches no outcome.new_dir is a probable leftover from an
-        earlier run that numbered this problem differently -- a stale
-        duplicate, worth a look before anyone deletes it by hand.
+      - a name matching `<digits>-<slug>` AND whose slug is one this
+        migration actually produced for some other number (`known_slugs`) is
+        a probable leftover from an earlier run that numbered this problem
+        differently -- a stale duplicate, worth a look before anyone deletes
+        it by hand.
       - anything else was not put there by this migration at all. It is the
         user's own, reported neutrally, same as inventory.scan() leaves a
-        same-shaped directory in Problems/ alone.
+        same-shaped directory in Problems/ alone. M3: shape alone is not
+        enough here -- "2026-todo" matches `<digits>-<slug>` too, and without
+        the known-slug check it would be misreported as a stale leftover
+        needing manual confirmation instead of the neutral "not ours".
 
     Never deletes, moves, or even opens either kind. Listing the name is the
     whole job; the decision belongs to the human.
@@ -114,12 +178,20 @@ def stray_directories(
     if not problems_dir.is_dir():
         return [], []
     known_new_dirs = {o.new_dir for o in outcomes if o.new_dir is not None}
+    known_slugs: set[str] = set()
+    for o in outcomes:
+        if o.new_dir is None:
+            continue
+        match = _NEW_DIR_NAME.match(o.new_dir)
+        if match:
+            known_slugs.add(match.group(2))
     stale: list[str] = []
     foreign: list[str] = []
     for entry in sorted(problems_dir.iterdir()):
         if not entry.is_dir() or entry.name in known_new_dirs:
             continue
-        if _NEW_DIR_NAME.match(entry.name):
+        match = _NEW_DIR_NAME.match(entry.name)
+        if match and match.group(2) in known_slugs:
             stale.append(entry.name)
         else:
             foreign.append(entry.name)
@@ -132,6 +204,9 @@ def render(
     mismatches: list[str],
     counts: dict[str, int],
     stray: tuple[list[str], list[str]] | None = None,
+    compared_files: int | None = None,
+    prompt_origin_mismatches: list[str] | None = None,
+    failures_corrupt: bool = False,
 ) -> str:
     migrated = [o for o in outcomes if o.status == "migrated"]
     unresolved = [o for o in outcomes if o.status == "unresolved"]
@@ -156,9 +231,17 @@ def render(
     # stray_directories() must not render the same ✅ as one that did.
     stale_dirs, foreign_dirs = (None, None) if stray is None else stray
 
-    lines = [
-        "# 迁移校验报告",
-        "",
+    lines = ["# 迁移校验报告", ""]
+    if failures_corrupt:
+        # M1: put where a reader sees it before anything else -- this is the
+        # fact that changes how to read "无记录" below (it means "the record
+        # exists and could not be read", not "there is no record file").
+        lines += [
+            "⚠️ **`migration-prompt-failures.json` 存在但解析失败**"
+            "（不是没有记录，是记录本身读不出来——下面「无记录」的说明按这个前提读）。",
+            "",
+        ]
+    lines += [
         "## 1. 总数对账",
         "",
         f"源仓库 **{counts['source_problems']} 道题**：",
@@ -193,8 +276,12 @@ def render(
         f"- 题意生成失败 {len(prompt_failed)}（留空态，不写坏文件）",
         f"- 无记录 {len(prompt_absent)}"
         + (
-            "（既没有 `prompt.md`，失败清单里也没有原因——**不等于没有失败**，"
-            "是这一项没有数据。题意尚未生成，或 `migration-prompt-failures.json` 不在）"
+            (
+                "（既没有 `prompt.md`，失败清单里也没有原因——**不等于没有失败**，"
+                "是这一项没有数据。题意尚未生成，或 `migration-prompt-failures.json` "
+                + ("存在但解析失败（见上方 ⚠️）" if failures_corrupt else "不在")
+                + "）"
+            )
             if prompt_absent
             else ""
         ),
@@ -202,16 +289,52 @@ def render(
         f" = {len(migrated)}"
         f"{'  ✅ 对上' if len(prompt_written) + len(prompt_failed) + len(prompt_absent) == len(migrated) else '  ❌ 对不上'}",
         "",
+    ]
+    # C1: a second signal, independent of the disk-only "已写入" tally above.
+    # `prompt_origin_mismatches` distinguishes "the check was never run"
+    # (None) from "it ran and found nothing" ([]) -- same reasoning as
+    # `stray` below. A caller that forgets to compute it must not get the
+    # same ✅ as one that did, because the whole point of this check is to
+    # catch what the disk-only tally above structurally cannot.
+    if prompt_origin_mismatches is None:
+        lines.append("⚠️ 未执行 promptOrigin 与 prompt.md 一致性检查。")
+    elif prompt_origin_mismatches:
+        lines.append(
+            f"**❌ {len(prompt_origin_mismatches)} 处 `promptOrigin` 与 `prompt.md` "
+            "是否存在不一致**（典型成因：对已跑过 migrate-prompts 的输出目录重跑了一次 "
+            "`migrate-emit --apply`）："
+        )
+        lines.append("")
+        lines += [f"- {m}" for m in prompt_origin_mismatches]
+    else:
+        lines.append("✅ `promptOrigin` 与 `prompt.md` 是否存在，逐题一致。")
+    lines += [
+        "",
         "## 2. 内容保真",
         "",
         f"源仓库 {counts['review_md']} 份 `review.md` + {counts['solution_files']} 个 `solution_*`。",
         "",
     ]
+    total_carried = counts["review_md"] + counts["solution_files"]
     if mismatches:
         lines += [f"**❌ {len(mismatches)} 处逐字节不一致：**", ""]
         lines += [f"- `{m}`" for m in mismatches]
+    elif compared_files is None:
+        # I3: do not print a bare ✅ that describes a comparison that was
+        # never run -- same "None means not executed" rule as `stray` below.
+        lines.append("⚠️ 未计算实际比对的文件数，无法确认是否逐字节一致。")
+    elif compared_files == total_carried:
+        lines.append(f"✅ 全部逐字节一致（{compared_files} 个文件，全部比对）。")
     else:
-        lines.append("✅ 全部逐字节一致。")
+        # I3: the real defect this guards against -- an unresolved problem's
+        # review.md/solution_* are never copied, so fidelity() never compares
+        # them, and a checkmark naming only the source total would read
+        # clean about files it never looked at.
+        lines.append(
+            f"✅ 已比对的 {compared_files} 个文件逐字节一致——"
+            f"但源仓库总数是 {total_carried}，少了 {total_carried - compared_files} 个："
+            "题号未解析的问题，其文件没有进入输出，因此没有被比对。"
+        )
     lines += ["", "## 3. 题号撞号", ""]
     if collisions:
         lines.append("**❌ 有题号被多道题占用：**")
@@ -221,12 +344,24 @@ def render(
     else:
         lines.append("✅ 没有撞号。")
 
+    # M2: sections 4 and 5 are always present and numbered consecutively,
+    # even when empty -- a report whose section numbers jump 3, 5, 6 because
+    # an empty §4 was omitted invites the question "where did 4 go", and the
+    # answer ("it's empty") belongs on the page, not inferred from its
+    # absence.
+    lines += ["", "## 4. 题号未解析（需人工决定）", ""]
     if unresolved:
-        lines += ["", "## 4. 题号未解析（需人工决定）", ""]
         lines += [f"- `{o.old_dir}`" for o in unresolved]
+    else:
+        lines.append("✅ 全部题号都解析成功，没有需要人工决定的。")
+    lines += ["", "## 5. 题意生成失败", ""]
     if prompt_failed:
-        lines += ["", "## 5. 题意生成失败", ""]
         lines += [f"- `{o.old_dir}` — {o.prompt_status.removeprefix('failed:')}" for o in prompt_failed]
+    else:
+        lines.append(
+            "✅ 没有记录到题意生成失败（若题意尚未生成，见第 1 节「无记录」，"
+            "那是没有数据，不是这里的「没有失败」）。"
+        )
 
     lines += ["", "## 6. 输出目录里无人认领的目录", ""]
     if stale_dirs is None:

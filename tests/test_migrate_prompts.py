@@ -319,6 +319,33 @@ def test_write_drafts_skips_a_problem_whose_meta_json_is_missing_without_abortin
     assert b_meta["promptOrigin"] == "migrated-draft"
 
 
+def test_write_drafts_skips_an_unresolved_old_dir_without_aborting_the_rest(tmp_path):
+    # I2: "old_a" has a draft but no entry in dir_for at all (its slug never
+    # resolved to a frontend id). Before the fix this raised a bare KeyError
+    # on dir_for[old_dir], aborting the whole sorted loop and losing "old_b"
+    # — which sorts after it — silently.
+    out_root = tmp_path / "out"
+    b_target = out_root / "problems" / "b_dir"
+    b_target.mkdir(parents=True)
+    b_target.joinpath("meta.json").write_text(
+        json.dumps({"problemId": 2, "promptOrigin": "none"}), encoding="utf-8"
+    )
+
+    drafts = {"old_a": GOOD_DRAFT, "old_b": GOOD_DRAFT}
+    dir_for = {"old_b": "b_dir"}  # "old_a" deliberately absent -- unresolved
+
+    written, skipped = prompts.write_drafts(
+        drafts, out_root, dir_for, prompts.ORIGIN_LEETCODE_STATEMENT
+    )
+
+    assert written == 1
+    assert skipped == {"old_a": "unresolved"}
+    assert not (out_root / "problems" / "old_a").exists()
+    assert b_target.joinpath("prompt.md").exists()
+    b_meta = json.loads(b_target.joinpath("meta.json").read_text(encoding="utf-8"))
+    assert b_meta["promptOrigin"] == "leetcode-statement"
+
+
 def test_write_drafts_skips_a_problem_whose_meta_json_is_unparseable(tmp_path):
     out_root = tmp_path / "out"
     target = out_root / "problems" / "a_dir"
@@ -437,6 +464,7 @@ def test_the_promptorigin_value_set_is_declared_the_same_in_every_place():
     the contract, a reviewer — so one of them being stale is not cosmetic: it
     is the contract saying two things at once.
     """
+    import inspect
     import pathlib
 
     from lc_review.migrate import meta
@@ -453,6 +481,13 @@ def test_the_promptorigin_value_set_is_declared_the_same_in_every_place():
         "data-flow spec getContent": (
             root / "docs/2026-11-17-kerno-data-flow-and-contracts.md"
         ).read_text(encoding="utf-8"),
+        # I4: the stale claim this test was written to catch ("The three
+        # `promptOrigin` values this module can write", prompts.py:120) is a
+        # `#` comment, not a docstring -- `prompts.write_drafts.__doc__`
+        # above cannot see it at all. Scanning the module's full source text
+        # closes that gap so the next stale count in a comment anywhere in
+        # this file is caught the same way.
+        "prompts.py source": inspect.getsource(prompts),
     }
 
     for where, text in sources.items():
@@ -460,7 +495,10 @@ def test_the_promptorigin_value_set_is_declared_the_same_in_every_place():
         assert not missing, f"{where} does not mention {missing}"
 
     # And none of them may claim a count that contradicts the set. "three"
-    # was the exact wording that went stale in three of the four places.
+    # was the exact wording that went stale in three of the four places, and
+    # "The three `promptOrigin`" (no "values" suffix) was the fifth, caught
+    # only by a deliberate sweep rather than this test -- both forms are
+    # guarded now.
     for where, text in sources.items():
-        for wrong in ("exactly three values", "三个取值"):
+        for wrong in ("exactly three values", "三个取值", "The three `promptOrigin`"):
             assert wrong not in text, f"{where} still says {wrong!r}"

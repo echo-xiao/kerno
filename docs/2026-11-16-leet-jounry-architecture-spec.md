@@ -321,7 +321,7 @@ lc-data/
   problems/                              只放题目内容与该题的当前元数据
     0104-maximum-depth-of-binary-tree/
       meta.json                          题号、标题、难度、标签、公司与当前调度投影
-      prompt.md                          自己复述的题意
+      prompt.md                          题意；来源见 promptOrigin，不假定是自己的话
       review.md                          自己的题解，支持 ==高亮==
       solution_<submissionId>.<ext>       自己的 AC 代码；扩展名由 LC 的 lang 映射，多语言并存
       assets/                            题解里插的图，正文按相对路径引用

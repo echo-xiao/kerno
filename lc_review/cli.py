@@ -13,9 +13,28 @@ exist locally before its retrospective can be filed next to it, its review
 row has to exist before the retrospective column can be written, and the app payload has to
 be packed last or it ships the previous run's markdown.
 
-Every command defaults to a dry run. Three of the five write outside the
-working tree — into Notion, which has no undo — so writing is opt-in via
-``--apply``. The two exporters only write inside the repository.
+I9: there are sixteen subcommands now, not five, and the one-paragraph rule
+below needs to be checked against all of them, not restated from memory.
+
+Every command defaults to a dry run and needs ``--apply`` to write, except
+three with nothing to opt into (``export-anki``, ``export-app``,
+``migrate-inventory`` — always write only inside the repo, or don't write at
+all) and ``migrate-verify``, which has no ``--apply`` gate at all: see below
+for why that one is deliberate.
+
+Writing outside the working tree happens in two unrelated places:
+
+- into Notion, which has no undo (``sync-new``, ``sync-fupan``);
+- into the migration output tree, default ``../kerno-data`` (``migrate-emit``,
+  ``migrate-prompts``), gated behind ``--apply`` like everything else that
+  writes.
+
+``migrate-verify`` also writes into that same output tree — unconditionally,
+with no ``--apply`` gate — but only its own ``migration-report.md``, which
+describes the tree it just read, not new migration data. That asymmetry is
+intentional: the command's whole job is to report, and gating a report
+behind "did you mean to write" would make it impossible to run read-only.
+It still never writes anywhere outside the output tree it is verifying.
 """
 
 from __future__ import annotations

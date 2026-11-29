@@ -117,10 +117,14 @@ MIN_CHARS = 20
 MAX_CHARS = 400
 MAX_CHARS_LOCAL = 4000
 
-# The three `promptOrigin` values this module can write — see
-# `lc_review/migrate/meta.py` and architecture spec §8 for the full,
-# declared contract (a fourth value, `None`, means no `prompt.md` and is
-# never written here since write_drafts() only runs for drafts that exist).
+# This module's own call sites write exactly two of the four declared
+# `promptOrigin` values: `_run_prompts_local` passes ORIGIN_LEETCODE_STATEMENT,
+# `_run_prompts_batch` passes ORIGIN_MIGRATED_DRAFT. The other two values in
+# the full contract — `None` ("no prompt.md yet", never written here since
+# write_drafts() only runs for drafts that exist) and `"user"` (set once a
+# human edits prompt.md, never by this migration) — belong to this module's
+# domain only by omission. See `lc_review/migrate/meta.py` and architecture
+# spec §8 for the full, declared four-value contract this is a subset of.
 ORIGIN_LEETCODE_STATEMENT = "leetcode-statement"
 ORIGIN_MIGRATED_DRAFT = "migrated-draft"
 
@@ -354,6 +358,13 @@ def write_drafts(
     then fails. One bad `meta.json` skips only that problem; it does not abort
     the rest of the sorted loop.
 
+    I2: the same tolerance applies to `old_dir` not being in `dir_for` at
+    all — a problem whose slug never resolved to a frontend id. `dir_for`
+    and the drafts fed in here come from two different filters (see
+    cli.py), so this can and does happen on a real run. That problem is
+    skipped with reason `"unresolved"`, not a `KeyError` that would abort
+    the loop and, with it, the only record of which problems made it.
+
     Returns `(written_count, skipped)`, where `skipped` maps old directory
     name → reason, so the caller can report what did not make it rather than
     losing that information in a bare count.
@@ -361,7 +372,25 @@ def write_drafts(
     written = 0
     skipped: dict[str, str] = {}
     for old_dir, body in sorted(drafts.items()):
-        target = out_root / "problems" / dir_for[old_dir]
+        # I2: `dir_for` and the `problems` fed into this module's collectors
+        # are built from two different domains -- `dir_for` only has an
+        # entry for a problem whose slug resolved to a frontend id (see
+        # cli.py's `_new_dir_mapping`), while `collect_local`/`collect` run
+        # over every problem that has a `problem.md`, resolved or not.
+        # `run_emit` already tolerates this gap by design ("unresolved
+        # (excluded from output)"); indexing `dir_for[old_dir]` here instead
+        # of checking first made this module disagree with that one -- one
+        # unresolved old_dir would KeyError mid-loop, abort before
+        # migration-prompt-failures.json is written, and lose every draft
+        # not yet written in the same call. Recording it as a skip, the same
+        # mechanism already used for an unreadable meta.json just below,
+        # keeps the loop total and keeps the two modules' tolerance for this
+        # condition consistent.
+        new_dir = dir_for.get(old_dir)
+        if new_dir is None:
+            skipped[old_dir] = "unresolved"
+            continue
+        target = out_root / "problems" / new_dir
         meta_path = target / "meta.json"
         try:
             payload = json.loads(meta_path.read_text(encoding="utf-8"))

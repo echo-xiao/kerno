@@ -23,6 +23,13 @@ promptOrigin records which statements are LeetCode's and which the user wrote.
 Copies are byte-for-byte with shutil.copyfile, so the verification report can
 diff the two trees and mean it. Nothing in this module opens a source file for
 writing.
+
+C1: `write_problem` and `write_repo_skeleton` both write into a tree a later
+migration step may have already touched (prompts.py sets `promptOrigin`;
+nothing yet sets a second-run `createdAt`, but something will). Each
+preserves exactly the fields it cannot itself recompute from source truth —
+see `_PRESERVE_FROM_EXISTING_META` and `write_repo_skeleton`'s docstring —
+rather than overwriting `meta.json` / `journey.json` wholesale on a re-run.
 """
 from __future__ import annotations
 
@@ -46,31 +53,70 @@ def dump_json(payload: dict) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
 
 
-def write_repo_skeleton(out_root: pathlib.Path) -> None:
+def write_repo_skeleton(out_root: pathlib.Path, source_commit: str | None = None) -> None:
     """Root layout per architecture spec §8. Everything but journey.json empty.
 
     There are no events, no plans and no capture coverage yet — the repo has
     never been connected to an account. `captureEpochStartedAt` is null rather
     than now(): §6.1 draws the before/after line at that timestamp, and setting
     it here would claim a capture epoch that has not started.
+
+    `createdAt` is preserved across runs, not restamped. A second emit into an
+    output tree that already has a `journey.json` is a re-sync, not a new
+    repo — restamping `createdAt` to now() would make the live file always
+    show the time of the *last* emit instead of the first, same defect family
+    as C1. Only a missing or unparseable `journey.json` gets a fresh
+    `createdAt`; everything else in the written dict is this function's own
+    and is always recomputed.
+
+    `source_commit` (M9) is the opposite case on purpose: it is NOT preserved.
+    It records which commit of this repo the emit was run against, so a
+    reader of the pushed data repo can tell how stale it is since the last
+    daily sync. That has to move forward on every run, unlike `createdAt`.
     """
     for name in _ROOT_DIRS:
         (out_root / name).mkdir(parents=True, exist_ok=True)
-    (out_root / "journey.json").write_text(
+    journey_path = out_root / "journey.json"
+    created_at = _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds")
+    if journey_path.is_file():
+        try:
+            existing = json.loads(journey_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing = {}
+        if existing.get("createdAt"):
+            created_at = existing["createdAt"]
+    journey_path.write_text(
         dump_json(
             {
                 "schemaVersion": meta.SCHEMA_VERSION,
                 "domain": "leetcode",
                 "contentRoot": "problems",
-                "createdAt": _dt.datetime.now(_dt.UTC).isoformat(timespec="seconds"),
+                "createdAt": created_at,
                 "captureEpochStartedAt": None,
                 "activeWriterId": None,
                 "currentPolicyVersion": None,
                 "migratedFrom": "Problems/",
+                "migratedFromCommit": source_commit,
             }
         ),
         encoding="utf-8",
     )
+
+
+# C1: fields meta.build() OWNS and recomputes from source truth on every run
+# — schemaVersion, domain, problemId, slug, title, difficulty, techniques,
+# companies, firstAcceptedAt, lastAcceptedAt, solutions, schedule,
+# migratedFrom — are never read back from an existing meta.json; meta_dict's
+# value for them always wins. Fields meta.build() CANNOT know, because they
+# are set by a later migration step and must survive a re-emit, go here
+# instead. `promptOrigin` is the one that exists today: meta.build() always
+# writes it `None` (no prompt.md exists yet from emit's point of view), but
+# prompts.py may have already flipped it on a previous run. Without this,
+# a second `migrate-emit --apply` silently wipes every `promptOrigin`
+# `prompts.py` had set, while `prompt.md` itself survives untouched — the
+# exact split-brain C1 is about. The next field that needs to survive a
+# re-emit belongs in this tuple, not inside meta.build().
+_PRESERVE_FROM_EXISTING_META = ("promptOrigin",)
 
 
 def write_problem(
@@ -81,7 +127,17 @@ def write_problem(
     target = out_root / "problems" / meta.new_dir_name(meta_dict["problemId"], problem.slug)
     target.mkdir(parents=True, exist_ok=True)
 
-    (target / "meta.json").write_text(dump_json(meta_dict), encoding="utf-8")
+    meta_path = target / "meta.json"
+    to_write = dict(meta_dict)
+    if meta_path.is_file():
+        try:
+            existing = json.loads(meta_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            existing = {}
+        for field in _PRESERVE_FROM_EXISTING_META:
+            if field in existing:
+                to_write[field] = existing[field]
+    meta_path.write_text(dump_json(to_write), encoding="utf-8")
 
     if problem.has_review_md:
         shutil.copyfile(problem.path / "review.md", target / "review.md")

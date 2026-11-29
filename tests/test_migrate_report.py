@@ -1,3 +1,4 @@
+import dataclasses
 import pathlib
 
 from lc_review.migrate import report
@@ -34,10 +35,11 @@ def test_fidelity_flags_a_byte_difference(tmp_path):
     (src / "solution_1.py").write_text("same", encoding="utf-8")
     (dst / "solution_1.py").write_text("same", encoding="utf-8")
 
-    mismatches = report.fidelity(
+    mismatches, compared = report.fidelity(
         [out("1046_a", "1004-a", 1004)], tmp_path / "Problems", tmp_path / "out"
     )
     assert mismatches == ["1046_a/review.md"]
+    assert compared == 2
 
 
 def test_fidelity_flags_a_file_that_never_arrived(tmp_path):
@@ -47,10 +49,11 @@ def test_fidelity_flags_a_file_that_never_arrived(tmp_path):
     dst.mkdir(parents=True)
     (src / "solution_1.py").write_text("code", encoding="utf-8")
 
-    mismatches = report.fidelity(
+    mismatches, compared = report.fidelity(
         [out("1046_a", "1004-a", 1004)], tmp_path / "Problems", tmp_path / "out"
     )
     assert mismatches == ["1046_a/solution_1.py (missing in output)"]
+    assert compared == 1
 
 
 def test_render_makes_the_totals_add_up():
@@ -149,6 +152,146 @@ def test_render_distinguishes_no_failures_from_no_failure_data():
     assert "总数 1 + 1 + 1 = 3  ✅ 对上" in text
     # And "no record" must carry its own explanation rather than reading as a pass.
     assert "不等于没有失败" in text
+
+
+def test_prompt_origin_mismatches_catches_prompt_md_with_no_recorded_origin():
+    # C1: exactly the defect a second migrate-emit --apply produces --
+    # prompt.md survives on disk (prompt_status == "written") but
+    # promptOrigin was reset to None by the overwritten meta.json.
+    mismatched = out("a", "1-a", 1, prompt_status="written")
+    mismatched = dataclasses.replace(mismatched, prompt_origin=None)
+    clean = dataclasses.replace(
+        out("b", "2-b", 2, prompt_status="written"), prompt_origin="leetcode-statement"
+    )
+    result = report.prompt_origin_mismatches([mismatched, clean])
+    assert len(result) == 1
+    assert "a" in result[0]
+
+
+def test_prompt_origin_mismatches_ignores_unresolved_problems():
+    unresolved = out("x", None, None, status="unresolved", prompt_status="absent")
+    assert report.prompt_origin_mismatches([unresolved]) == []
+
+
+def test_prompt_origin_mismatches_clean_when_consistent():
+    written = dataclasses.replace(
+        out("a", "1-a", 1, prompt_status="written"), prompt_origin="leetcode-statement"
+    )
+    absent = dataclasses.replace(out("b", "2-b", 2, prompt_status="absent"), prompt_origin=None)
+    assert report.prompt_origin_mismatches([written, absent]) == []
+
+
+def test_render_flags_a_promptorigin_mismatch_prominently():
+    mismatched = dataclasses.replace(
+        out("a", "1-a", 1, prompt_status="written"), prompt_origin=None
+    )
+    text = report.render(
+        [mismatched],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        prompt_origin_mismatches=["a — prompt.md存在，但 meta.json 的 promptOrigin = None"],
+    )
+    assert "❌" in text
+    assert "promptOrigin" in text
+    assert "a — prompt.md存在" in text
+
+
+def test_render_promptorigin_check_not_run_renders_as_not_run_not_clean():
+    text = report.render(
+        [out("a", "1-a", 1, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        # prompt_origin_mismatches omitted entirely
+    )
+    assert "未执行 promptOrigin" in text
+    assert "✅ `promptOrigin` 与 `prompt.md`" not in text
+
+
+def test_render_promptorigin_check_clean_when_supplied_and_empty():
+    text = report.render(
+        [out("a", "1-a", 1, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        prompt_origin_mismatches=[],
+    )
+    assert "✅ `promptOrigin` 与 `prompt.md`" in text
+
+
+def test_render_section_2_reports_compared_count_not_just_source_total():
+    # I3: on a tree with an unresolved problem, the source totals and the
+    # compared count differ, and the checkmark must say so rather than
+    # printing the source total next to an unqualified ✅.
+    text = report.render(
+        [out("a", "1-a", 1, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 2, "review_md": 1, "solution_files": 1},
+        compared_files=1,
+    )
+    assert "✅" in text
+    assert "1 个文件" in text
+    assert "少了 1 个" in text
+    assert "题号未解析" in text
+
+
+def test_render_section_2_clean_when_compared_matches_source_total():
+    text = report.render(
+        [out("a", "1-a", 1, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 1, "solution_files": 0},
+        compared_files=1,
+    )
+    assert "✅ 全部逐字节一致（1 个文件，全部比对）。" in text
+
+
+def test_render_section_2_not_run_when_compared_files_omitted():
+    text = report.render(
+        [out("a", "1-a", 1, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 1, "solution_files": 0},
+        # compared_files omitted
+    )
+    assert "未计算实际比对的文件数" in text
+    assert "✅ 全部逐字节一致" not in text
+
+
+def test_render_sections_4_and_5_always_present_and_numbered_consecutively():
+    # M2: no jump from 3 straight to 5 -- §4 and §5 render a clean message
+    # instead of disappearing when there is nothing to put in them.
+    text = report.render(
+        [out("a", "1-a", 1)],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+    )
+    assert "## 4. 题号未解析" in text
+    assert "## 5. 题意生成失败" in text
+    assert "✅ 全部题号都解析成功" in text
+    assert "✅ 没有记录到题意生成失败" in text
+
+
+def test_stray_directories_a_user_dir_shaped_like_a_migrated_one_is_foreign_not_stale(
+    tmp_path,
+):
+    # M3: "2026-todo" matches <digits>-<slug> exactly, but "todo" is not a
+    # slug this migration ever produced -- it must read as foreign (the
+    # user's own), not as a stale leftover demanding manual confirmation.
+    out_root = tmp_path / "out"
+    problems = out_root / "problems"
+    problems.mkdir(parents=True)
+    (problems / "1004-max-consecutive-ones-iii").mkdir()
+    (problems / "2026-todo").mkdir()
+
+    outcomes = [out("1046_max-consecutive-ones-iii", "1004-max-consecutive-ones-iii", 1004)]
+    stale, foreign = report.stray_directories(outcomes, out_root)
+
+    assert stale == []
+    assert foreign == ["2026-todo"]
 
 
 def test_render_shouts_when_a_collision_exists():
@@ -263,4 +406,4 @@ def test_render_section_6_clean_when_stray_supplied_and_empty():
         stray=([], []),
     )
     assert "✅ 没有无人认领的目录" in text
-    assert "未执行" not in text
+    assert "未执行无人认领目录检查" not in text
