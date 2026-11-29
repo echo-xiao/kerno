@@ -365,14 +365,36 @@ def test_build_local_draft_extracts_via_statement_of_and_strips_html(tmp_path):
     assert "<" not in draft
 
 
-def test_build_local_draft_raises_bad_draft_on_a_too_long_statement(tmp_path):
-    # validate() is reused unchanged — a statement that trips MAX_CHARS gets
-    # no prompt.md, exactly like a rejected Batch draft.
-    problem = _local_problem(
-        tmp_path, "a_dir", "## 题目描述\n\n<p>" + "字" * 401 + "</p>\n"
-    )
+def test_build_local_draft_raises_bad_draft_on_an_absurdly_long_statement(tmp_path):
+    # The local path still has an upper bound — it just is not the Batch
+    # path's. Derived from the constant so retuning it keeps this a boundary
+    # test rather than a stale literal.
+    too_long = "字" * (prompts.MAX_CHARS_LOCAL + 1)
+    problem = _local_problem(tmp_path, "a_dir", f"## 题目描述\n\n<p>{too_long}</p>\n")
     with pytest.raises(prompts.BadDraft) as caught:
         prompts.build_local_draft(problem)
+    assert caught.value.reason == "too-long"
+
+
+def test_the_two_paths_do_not_share_one_ceiling(tmp_path):
+    """A statement longer than the Batch ceiling is fine on the local path.
+
+    This is the test that has to fail if someone ever "unifies" MAX_CHARS and
+    MAX_CHARS_LOCAL back into one number. Measured across the real library,
+    184 of the 414 statements sit between the two bounds — so collapsing them
+    would silently strip the statement layer from 44% of the library, with
+    nothing else going red to say so.
+    """
+    assert prompts.MAX_CHARS_LOCAL > prompts.MAX_CHARS
+
+    between = "字" * (prompts.MAX_CHARS + 1)
+    problem = _local_problem(tmp_path, "a_dir", f"## 题目描述\n\n<p>{between}</p>\n")
+    assert prompts.build_local_draft(problem) == between
+
+    # The same text on the Batch path's default ceiling is still a failure,
+    # because there a long answer means generation ran away.
+    with pytest.raises(prompts.BadDraft) as caught:
+        prompts.validate(between)
     assert caught.value.reason == "too-long"
 
 

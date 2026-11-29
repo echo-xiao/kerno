@@ -90,7 +90,26 @@ def _has_markdown_heading(text: str) -> bool:
 # on a genuine restatement; it only catches a response that is not a
 # statement at all (a single word or fragment, e.g. "太短").
 MIN_CHARS = 20
+
+# Two upper bounds, because the two paths have different failure modes and a
+# single number cannot serve both. Do not "unify" these.
+#
+# MAX_CHARS guards the Batch path, where the model is asked for 2-4 sentences
+# and a long answer means generation ran away. 400 is far above a correct
+# answer, so it only fires on a genuine failure.
+#
+# MAX_CHARS_LOCAL guards the local path, where there is nothing to run away:
+# the length is whatever LeetCode wrote, already stripped of its constraints
+# tail by statement_of's TRIM_RE. Measured across all 414 problems the longest
+# is 1689 characters and the median 379 — so 400 would reject 184 of them (44%)
+# for being the length they legitimately are, and a cap set for a generated
+# restatement would be rejecting real statements. Length is not a problem the
+# data layer has to solve here: the reading chain clamps a long statement to
+# two lines with a Show More control (§6.3 — 收的单位是段落，不是卡片), so this
+# bound exists only to catch true absurdity, e.g. a page of markup that
+# statement_of failed to strip.
 MAX_CHARS = 400
+MAX_CHARS_LOCAL = 4000
 
 # The three `promptOrigin` values this module can write — see
 # `lc_review/migrate/meta.py` and architecture spec §8 for the full,
@@ -132,12 +151,18 @@ def build_request(problem: inventory.SourceProblem) -> dict:
     }
 
 
-def validate(text: str) -> str:
+def validate(text: str, *, max_chars: int = MAX_CHARS) -> str:
     """Return the cleaned draft, or raise. A rejected draft means no file.
 
     §2.6: 生成失败或输出可疑的题，prompt.md 不写，进失败清单. The reading chain
     already has a proper empty state for a missing layer (§6.1's dashed box);
     a paragraph of HTML debris is strictly worse than that.
+
+    `max_chars` defaults to the Batch path's ceiling so that path and its tests
+    are unaffected; the local path passes `MAX_CHARS_LOCAL`. See the comment on
+    those two constants for why one number cannot serve both. Every other
+    rejection reason — empty, html, markdown, too-short — is shared: those
+    catch genuine garbage regardless of where the text came from.
     """
     cleaned = text.strip().strip('"').strip("“”").strip()
     if not cleaned:
@@ -148,7 +173,7 @@ def validate(text: str) -> str:
         raise BadDraft("markdown")
     if len(cleaned) < MIN_CHARS:
         raise BadDraft("too-short")
-    if len(cleaned) > MAX_CHARS:
+    if len(cleaned) > max_chars:
         raise BadDraft("too-long")
     return cleaned
 
@@ -166,7 +191,7 @@ def build_local_draft(problem: inventory.SourceProblem) -> str:
     turns that into a skip reason instead of an exception.
     """
     text = problem_source.statement_of(problem.path, limit=None)
-    return validate(text)
+    return validate(text, max_chars=MAX_CHARS_LOCAL)
 
 
 def collect_local(

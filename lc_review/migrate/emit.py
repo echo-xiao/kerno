@@ -10,8 +10,15 @@ Per problem, four files at most:
 
 Not written: pseudocode.md (414, all AI-generated), elements.md (414, a §2 exit
 item), README_CN.md (a generated header whose contents are now in meta.json),
-problem.md (feeds prompt.md and stops — so the new repo holds no verbatim
-LeetCode statement at all).
+problem.md (the source for prompt.md, which prompts.py writes separately).
+
+Note what that does *not* claim. An earlier plan generated prompt.md with an
+AI call, so the new repo held no verbatim LeetCode statement and §2's "do not
+copy or distribute problem statements" was structural. The 2026-11-28 decision
+took the statement directly instead, so the new repo *does* hold LeetCode's
+text, de-HTML'd. What protects the constraint now is that the data repo is
+private and that share cards attribute the source — not structure. meta.json's
+promptOrigin records which statements are LeetCode's and which the user wrote.
 
 Copies are byte-for-byte with shutil.copyfile, so the verification report can
 diff the two trees and mean it. Nothing in this module opens a source file for

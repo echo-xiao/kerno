@@ -21,7 +21,7 @@ alternative sitting right next to it:
 `promptOrigin` (2026-11-28 decision — a declared contract, not a dead field):
 written `None` here at build() time, because no `prompt.md` has been produced
 yet for a problem that only just got a `meta.json`. `prompts.py` is what sets
-it for real, to one of exactly three values, once a `prompt.md` exists or is
+it for real, to one of exactly four values, once a `prompt.md` exists or is
 rewritten:
 
   null                   no prompt.md — the reading chain renders its empty
@@ -29,6 +29,12 @@ rewritten:
   "leetcode-statement"   LeetCode's statement, de-HTML'd — what
                           prompts.build_local_draft()/write_drafts() produce,
                           the default migration path (architecture spec §14)
+  "migrated-draft"       an AI-generated restatement, from the Batch path that
+                          this migration keeps reachable but does not use by
+                          default. Listed because it is a real fourth origin,
+                          not a synonym for the one above: a generated
+                          paraphrase is neither LeetCode's words nor the
+                          user's, so a consumer must be able to tell it apart.
   "user"                 written or rewritten by the user — never produced
                           by this migration; set once a human edits prompt.md
 
