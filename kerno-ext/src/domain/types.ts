@@ -135,7 +135,11 @@ export interface PolicyActivated {
 export interface PlanPayload {
   /** outbox 只认这三个字段（路径靠它们算），其余原样搬运、原样序列化。 */
   plan: { planId: string; revision: number; date: CivilDate } & Record<string, unknown>;
-  version: { planId: string; revision: number } & Record<string, unknown>;
+  /**
+   * 不可变的版本快照。只在「这份计划刚被排出来/被重排」时有东西 ——
+   * 抵扣一个计划项不改设置、不改题目顺序，所以它是 null：那一轮只覆盖日计划文件。
+   */
+  version: ({ planId: string; revision: number } & Record<string, unknown>) | null;
 }
 
 export type OutboxOp =

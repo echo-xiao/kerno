@@ -50,7 +50,7 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
     } else if (op.kind === "plan") {
       paths.add(dailyPlanPath(op.plan.date));
-      paths.add(planVersionPath(op.plan.planId, op.plan.revision));
+      if (op.version) paths.add(planVersionPath(op.plan.planId, op.plan.revision));
     }
   }
   return [...paths];
@@ -152,7 +152,10 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
       // 当前计划会被覆盖（它就是「现在的样子」），版本快照不会 ——
       // 新 revision 写新文件，旧的一字不动（§7）。
       written.set(dailyPlanPath(op.plan.date), jsonFile(op.plan));
-      written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));
+      // version 为 null 是「只抵扣了一项」：设置和题目顺序都没变，没有新快照要写。
+      if (op.version) {
+        written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));
+      }
       continue;
     }
     if (op.kind === "connect") {

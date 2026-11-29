@@ -7,6 +7,8 @@ import {
 import type { LcClient } from "../capture/lcClient.js";
 import { activityDay, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
+import { creditCompletion } from "../practice/credit.js";
+import type { DailyPlan } from "../practice/planToday.js";
 import {
   commitCapture,
   getKv,
@@ -77,6 +79,12 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
   const schedules =
     (await getKv<Record<number, { stage: number; dueAt: string | null }>>(deps.db, "schedules")) ?? {};
+  // 今天的队列。完成了队列里的题要把那一项翻成 done，而且翻的结果必须和
+  // 完成日志、meta 调度进同一个 commit（§7）—— 所以计划在这里读、在这里改，
+  // 最后作为同一条 outbox 条目里的一个 op 推出去。
+  let plan = (await getKv<DailyPlan>(deps.db, "dailyPlan")) ?? null;
+  let planCredited = false;
+
   const ops: OutboxOp[] = [];
   const records: SubmissionRecord[] = [];
   const events: CompletionEvent[] = [];
@@ -136,10 +144,30 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
     if (outcome.kind === "unclassified") unclassified += 1;
 
+    let event = outcome.kind === "completion" ? outcome.event : null;
+
+    // 抵扣只在同一天的计划上做。跨午夜那一项（§7.2 的 origin）要等队列界面
+    // 记下「是从哪天的计划点进来的」—— 采集这条路上没有那个信息，
+    // 与其猜一个，不如先只标当天那一项。
+    if (event && plan && plan.date === event.activityDay) {
+      const credited = creditCompletion({ today: plan, origin: null }, event);
+      if (credited.creditedItemIds.length > 0) {
+        event = {
+          ...event,
+          source: "queue",
+          originPlanId: plan.planId,
+          creditedPlanItems: credited.creditedItemIds,
+        };
+        // 同一批里后面的事件看到的是已经翻过的计划 —— 两条完成不会抢同一项。
+        plan = credited.today;
+        planCredited = true;
+      }
+    }
+
     const op: CapturedOp = {
       kind: "captured",
       record,
-      event: outcome.kind === "completion" ? outcome.event : null,
+      event,
       schedule: outcome.kind === "completion" ? outcome.schedule : null,
       code,
       metaSeed:
@@ -149,12 +177,13 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     };
     ops.push(op);
 
-    if (outcome.kind === "completion") {
-      events.push(outcome.event);
-      advances.set(outcome.event.problemId, outcome.event.activityDay);
+    if (outcome.kind === "completion" && event) {
+      // 存本地的是抵扣之后的那一条 —— 本地事件是额度和「哪一项被谁抵扣」的依据。
+      events.push(event);
+      advances.set(event.problemId, event.activityDay);
       // 面板要显示「下次什么时候」。投影的真身在仓库的 meta.json 里，
       // 本地留一份只为渲染，不当事实用。
-      schedules[outcome.event.problemId] = {
+      schedules[event.problemId] = {
         stage: outcome.schedule.stage ?? 0,
         dueAt: outcome.schedule.dueAt,
       };
@@ -165,6 +194,10 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 账号来自登录态，不是某个从没被写过的配置项。
   const coverage = buildCoverage(prevCoverage, state, login.username, deps.now());
   ops.push({ kind: "coverage", coverage });
+
+  // 抵扣不是改设置：题目顺序和当时的参数都没变，所以没有新的版本快照（version: null），
+  // 只覆盖日计划文件。它和完成日志在同一条 outbox 条目里 = 同一个 commit（§7）。
+  if (planCredited && plan) ops.push({ kind: "plan", plan, version: null });
 
   // 一轮什么都没采到、coverage 也没变的话，没有任何新事实要写进仓库。
   // 照样排一条队的话，心跳每响一次就多一条，而且每条都会推一个空 commit。
@@ -205,6 +238,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   await setKv(deps.db, "slugMap", slugMap);
   await setKv(deps.db, "coverage", coverage);
   await setKv(deps.db, "schedules", schedules);
+  // 翻过的计划写回本地，否则重启后面板又显示 pending，下一轮还会再抵扣一遍。
+  if (planCredited && plan) await setKv(deps.db, "dailyPlan", plan);
 
   return {
     kind: "ran",

@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runCapture, type PipelineDeps } from "../../src/background/pipeline.js";
-import { knownSubmissionIds, openDb, type KernoDb } from "../../src/store/db.js";
+import { getKv, knownSubmissionIds, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/capture/lcClient.js";
-import type { CapturedOp, ProblemMeta } from "../../src/domain/types.js";
+import type { CapturedOp, PlanPayload, ProblemMeta } from "../../src/domain/types.js";
+import type { DailyPlan } from "../../src/practice/planToday.js";
 import type { RawSubmission } from "../../src/capture/cursor.js";
 
 const POLICY = {
@@ -292,5 +293,106 @@ describe("空批次不排队", () => {
     const r = await runCapture(deps(fakeLc([[]])));
     expect(r.kind).toBe("ran");
     expect(await db.getAll("outbox")).toHaveLength(1);
+  });
+});
+
+describe("抵扣今天的计划项（§7.2）", () => {
+  const plan = (over: Partial<DailyPlan> = {}): DailyPlan => ({
+    schemaVersion: 1,
+    planId: "plan-2026-11-29",
+    revision: 1,
+    versionRef: "plans/versions/plan-2026-11-29/1.json",
+    date: "2026-11-29",
+    timezone: "UTC",
+    items: [
+      {
+        itemId: "plan-2026-11-29:review:1",
+        problemId: 1,
+        kind: "review",
+        status: "pending",
+        creditedBy: null,
+      },
+    ],
+    ...over,
+  });
+
+  const planOpOf = async () => {
+    const [entry] = await db.getAll("outbox");
+    return entry!.ops.find((o) => o.kind === "plan") as ({ kind: "plan" } & PlanPayload) | undefined;
+  };
+  const eventOf = async () => {
+    const [entry] = await db.getAll("outbox");
+    return (entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[])[0]!.event!;
+  };
+
+  it("完成的是计划里的题 → 事件引用计划项，计划更新进同一条 outbox", async () => {
+    await setKv(db, "dailyPlan", plan());
+    const r = await runCapture(deps(fakeLc([[raw("9001")], []])));
+    expect(r).toMatchObject({ completions: 1 });
+
+    const event = await eventOf();
+    expect(event.source).toBe("queue");
+    expect(event.originPlanId).toBe("plan-2026-11-29");
+    expect(event.creditedPlanItems).toEqual(["plan-2026-11-29:review:1"]);
+
+    // 同一条 outbox 条目 = 同一个 commit（§7）
+    const op = await planOpOf();
+    expect((op!.plan as DailyPlan).items[0]).toMatchObject({ status: "done", creditedBy: event.eventId });
+    expect(op!.plan.revision).toBe(1); // 抵扣不是改设置，不产生新 revision
+  });
+
+  it("更新后的计划写回本地，重启后不会再抵扣一遍", async () => {
+    await setKv(db, "dailyPlan", plan());
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+    const stored = await getKv<DailyPlan>(db, "dailyPlan");
+    expect(stored!.items[0]!.status).toBe("done");
+  });
+
+  it("自由复习：计划里没有这道题 → 照样算完成，但不塞一个推荐项（§6.2）", async () => {
+    await setKv(db, "dailyPlan", plan({ items: [] }));
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+
+    const event = await eventOf();
+    expect(event.source).toBe("free");
+    expect(event.originPlanId).toBeNull();
+    expect(event.creditedPlanItems).toEqual([]);
+    expect(await planOpOf()).toBeUndefined();
+  });
+
+  it("计划项已经抵扣过 → 不抢，也不排一个没有变化的计划", async () => {
+    await setKv(
+      db,
+      "dailyPlan",
+      plan({
+        items: [
+          {
+            itemId: "plan-2026-11-29:review:1",
+            problemId: 1,
+            kind: "review",
+            status: "done",
+            creditedBy: "evt-earlier",
+          },
+        ],
+      }),
+    );
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+
+    expect((await eventOf()).creditedPlanItems).toEqual([]);
+    expect(await planOpOf()).toBeUndefined();
+    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items[0]!.creditedBy).toBe("evt-earlier");
+  });
+
+  it("本地存的是别的日子的计划 → 不拿昨天的队列抵扣今天的完成", async () => {
+    await setKv(db, "dailyPlan", plan({ planId: "plan-2026-11-28", date: "2026-11-28" }));
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+
+    expect((await eventOf()).creditedPlanItems).toEqual([]);
+    expect(await planOpOf()).toBeUndefined();
+  });
+
+  it("没有计划也能完成 —— 队列还没生成不该挡住归档", async () => {
+    const r = await runCapture(deps(fakeLc([[raw("9001")], []])));
+    expect(r).toMatchObject({ archived: 1, completions: 1 });
+    expect((await eventOf()).source).toBe("free");
   });
 });

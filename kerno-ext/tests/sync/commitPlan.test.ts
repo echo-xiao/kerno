@@ -497,6 +497,18 @@ describe("每日计划进同一个 commit（§7）", () => {
     expect(paths).not.toContain("plans/versions/plan-2026-11-29/1.json");
   });
 
+  it("抵扣只改日计划，不碰版本快照 —— 完成一道题不是换一套设置", () => {
+    const { files } = plan([{ kind: "plan", plan: dailyPlan, version: null }]);
+    const paths = files.map((f) => f.path);
+    expect(paths).toEqual(["plans/daily/2026-11-29.json"]);
+  });
+
+  it("version 为 null 时不把版本文件算进要读的路径", () => {
+    expect(requiredPaths([{ kind: "plan", plan: dailyPlan, version: null }], "UTC")).toEqual([
+      "plans/daily/2026-11-29.json",
+    ]);
+  });
+
   it("计划没变就不写 —— 重推不产生空 commit", () => {
     const first = plan([{ kind: "plan", plan: dailyPlan, version: planVersion }]);
     const existing = Object.fromEntries(first.files.map((f) => [f.path, f.content]));
