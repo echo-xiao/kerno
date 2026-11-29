@@ -118,10 +118,20 @@ export interface CapturedOp {
   metaSeed: ProblemMeta | null;
 }
 
+/** 规则变更事件。放在 types 里是因为 commitPlan 和后台都要认它。 */
+export interface PolicyActivated {
+  eventId: string;
+  type: "PolicyActivated";
+  fromPolicyVersion: string | null;
+  toPolicyVersion: string;
+  occurredAt: UnixSeconds;
+  writerId: string;
+}
+
 export type OutboxOp =
   | CapturedOp
   | { kind: "coverage"; coverage: Coverage }
-  | { kind: "connect"; journey: Journey; policy: Policy };
+  | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null };
 
 export interface RepoFile {
   path: string;

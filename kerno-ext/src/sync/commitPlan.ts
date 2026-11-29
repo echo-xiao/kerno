@@ -45,6 +45,7 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       if (op.record.problemId !== null) paths.add(metaPath(op.record.problemId, op.record.slug));
     } else if (op.kind === "connect") {
       paths.add(journeyPath());
+      if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
     }
   }
   return [...paths];
@@ -146,6 +147,12 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
       const base = parseJson<Record<string, unknown>>(existing[journeyPath()]) ?? {};
       written.set(journeyPath(), jsonFile({ ...base, ...op.journey }));
       written.set(policyPath(op.policy.policyVersion), jsonFile(op.policy));
+      if (op.event) {
+        // 规则快照和「它被启用了」这条记录进同一个 commit：
+        // clone 下来的人在同一处看到规则本身和启用它的事实（§8.1）。
+        const month = monthKey(op.event.occurredAt, timezone);
+        appendOnce(reviewsPath(month), "eventId", op.event.eventId, JSON.stringify(op.event));
+      }
       continue;
     }
     applyCaptured(op);

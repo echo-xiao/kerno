@@ -294,6 +294,7 @@ describe("coverage 与 connect", () => {
       [
         {
           kind: "connect",
+          event: null,
           journey: {
             schemaVersion: 1,
             domain: "leetcode",
@@ -373,12 +374,12 @@ describe("内容没变就不写", () => {
       sameDayDedupe: "oneAdvancePerLocalDay" as const,
       timezone: "UTC",
     };
-    const first = plan([{ kind: "connect", journey, policy }]);
+    const first = plan([{ kind: "connect", journey, policy, event: null }]);
     expect(first.files.length).toBe(2);
 
     // 把第一次的产物当作远端现状，再推一次同样的 op
     const existing = Object.fromEntries(first.files.map((f) => [f.path, f.content]));
-    const again = plan([{ kind: "connect", journey, policy }], existing);
+    const again = plan([{ kind: "connect", journey, policy, event: null }], existing);
     expect(again.files).toEqual([]);
   });
 
@@ -388,5 +389,56 @@ describe("内容没变就不写", () => {
       "problems/0001-two-sum/meta.json": JSON.stringify(meta),
     });
     expect(files.some((f) => f.path === "problems/0001-two-sum/meta.json")).toBe(true);
+  });
+});
+
+describe("策略变更进同一个 commit", () => {
+  const journey = {
+    schemaVersion: 1 as const,
+    domain: "leetcode" as const,
+    contentRoot: "problems",
+    createdAt: "2026-11-29T03:24:38+00:00",
+    activeWriterId: "w-1",
+    captureEpochStartedAt: TS,
+    currentPolicyVersion: "pol-test00000",
+  };
+  const policy = {
+    schemaVersion: 1 as const,
+    policyVersion: "pol-test00000",
+    createdAt: TS,
+    method: "interval" as const,
+    intervals: [1, 3, 7, 14, 30, 60],
+    lastStageRepeats: true,
+    overdueResetsStage: false,
+    sameDayDedupe: "oneAdvancePerLocalDay" as const,
+    timezone: "UTC",
+  };
+  const event = {
+    eventId: "evt-p1",
+    type: "PolicyActivated" as const,
+    fromPolicyVersion: "pol-old",
+    toPolicyVersion: policy.policyVersion,
+    occurredAt: TS,
+    writerId: "w-1",
+  };
+
+  it("PolicyActivated 和策略快照进同一个 commit", () => {
+    const { files } = plan([{ kind: "connect", journey, policy, event }]);
+    const paths = files.map((f) => f.path);
+    expect(paths).toContain("policies/pol-test00000.json");
+    expect(paths).toContain("reviews/2026-11.jsonl");
+    expect(files.find((f) => f.path === "reviews/2026-11.jsonl")!.content).toContain("PolicyActivated");
+  });
+
+  it("事件按 eventId 幂等 —— 重推不会写第二条", () => {
+    const op = { kind: "connect" as const, journey, policy, event };
+    const first = plan([op]);
+    const existing = Object.fromEntries(first.files.map((f) => [f.path, f.content]));
+    expect(plan([op], existing).files).toEqual([]);
+  });
+
+  it("没有事件的 connect 照旧 —— 第一次连接不产生 PolicyActivated 也合法", () => {
+    const { files } = plan([{ kind: "connect", journey, policy, event: null }]);
+    expect(files.some((f) => f.path === "reviews/2026-11.jsonl")).toBe(false);
   });
 });

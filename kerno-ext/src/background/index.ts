@@ -1,14 +1,18 @@
 import { CONFIG } from "../config.js";
 import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
+import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
+import { slugFromUrl, tabFor } from "./activeProblem.js";
+import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
+import type { Tab } from "../panel/view.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath } from "../domain/paths.js";
-import { getKv, localCounts, openDb, setKv, type KernoDb } from "../store/db.js";
+import { commitCapture, getKv, openDb, setKv, type KernoDb } from "../store/db.js";
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { runCapture } from "./pipeline.js";
-import type { Policy, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
@@ -18,6 +22,11 @@ const ALARM = "kerno-heartbeat";
 
 type Msg =
   | { v: 1; type: "getState" }
+  | { v: 1; type: "setTab"; tab: Tab }
+  | { v: 1; type: "setMethod"; method: "interval" | "round" }
+  | { v: 1; type: "setDailyCap"; value: number }
+  | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
+  | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "retry" }
   | { v: 1; type: "connect" }
   | { v: 1; type: "startAuth" }
@@ -95,11 +104,44 @@ async function handle(msg: Msg): Promise<unknown> {
       if (r.kind === "ok") await putTokens(d, r.tokens);
       return { kind: r.kind };
     }
+    case "setTab":
+      // 手动选择要记住：用户点过「设置」就是想待在设置里，哪怕人还在题目页上。
+      await setKv(d, "manualTab", msg.tab);
+      return state(d);
+    case "setMethod":
+      // 轮次要等今日队列，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
+      if (msg.method === "round") return { ok: false, reason: "轮次复习要等今日队列做出来" };
+      return state(d);
+    case "setDailyCap": {
+      await setKv(d, "dailyCap", msg.value);
+      return state(d);
+    }
+    case "previewPolicy": {
+      const policy = await getKv<Policy>(d, "policy");
+      if (!policy) return { ok: false, reason: "还没连上数据仓库" };
+      return previewPolicy({ policy, dailyCap: await dailyCapOf(d) }, msg.params);
+    }
+    case "applyPolicy": {
+      const current = await getKv<Policy>(d, "policy");
+      const writerId = await getWriterId(d);
+      const { policy, event, dailyCap } = await applyPolicy(
+        current ? { policy: current, dailyCap: await dailyCapOf(d) } : null,
+        msg.params,
+        { eventId: `evt-${crypto.randomUUID()}`, now: now(), writerId },
+      );
+      await applySettings(d, policy, event, dailyCap, writerId);
+      void flushNow(d);
+      return { ok: true, policyVersion: policy.policyVersion };
+    }
     case "retry":
     case "lcSubmissionObserved":
       await tick(msg.type);
       return state(d);
   }
+}
+
+async function dailyCapOf(d: KernoDb): Promise<number> {
+  return (await getKv<number>(d, "dailyCap")) ?? 20;
 }
 
 /**
@@ -170,24 +212,120 @@ async function tick(reason: string): Promise<void> {
   await flushNow(d);
 }
 
+async function applySettings(
+  d: KernoDb,
+  policy: Policy,
+  event: PolicyActivated,
+  dailyCap: number,
+  writerId: string,
+): Promise<void> {
+  const existing = await getKv<Journey>(d, "journey");
+  const journey: Journey = {
+    schemaVersion: existing?.schemaVersion ?? 1,
+    domain: "leetcode",
+    contentRoot: existing?.contentRoot ?? "problems",
+    createdAt: existing?.createdAt ?? new Date(now() * 1000).toISOString(),
+    activeWriterId: writerId,
+    captureEpochStartedAt: (await getKv<UnixSeconds>(d, "captureEpochStartedAt")) ?? now(),
+    currentPolicyVersion: policy.policyVersion,
+  };
+  // 同一事务：策略 + 事件 + outbox（§5.3 a）。
+  await commitCapture(d, {
+    records: [],
+    events: [],
+    advances: [],
+    entry: {
+      opId: `op-${crypto.randomUUID()}`,
+      writerId,
+      ops: [{ kind: "connect", journey, policy, event }],
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      createdAt: now(),
+    },
+  });
+  await setKv(d, "policy", policy);
+  await setKv(d, "dailyCap", dailyCap);
+  await setKv(d, "journey", journey);
+}
+
+/** 当前标签页在哪道题上。拿不到 URL 就当作不在题目页，不猜。 */
+async function currentProblem(
+  d: KernoDb,
+): Promise<{ problemId: number; slug: string; title: string } | null> {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const slug = slugFromUrl(tab?.url);
+  if (!slug) return null;
+  const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
+  const problemId = slugMap[slug] ?? null;
+  // 还没见过这道题就只给 slug —— 题号要等采集到它那次提交才知道。
+  return { problemId: problemId ?? 0, slug, title: tab?.title?.split(" - ")[0] ?? slug };
+}
+
 async function state(d: KernoDb): Promise<unknown> {
   const policy = await getKv<Policy>(d, "policy");
-  const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const counts = await localCounts(d, activityDay(now(), tz));
-  const { lastRun } = await chrome.storage.local.get("lastRun");
   const tokens = await getTokens(d);
+  const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const today = activityDay(now(), tz);
+
   const outbox = await d.getAll("outbox");
-  const lastError =
-    outbox
-      .filter((e) => e.lastError && e.status !== "synced")
-      .sort((a, b) => b.createdAt - a.createdAt)[0]?.lastError ?? null;
+  const lastSyncedAt = await getKv<UnixSeconds>(d, "lastSyncedAt");
+
+  const connection: ConnectionStatus = !tokens
+    ? { kind: "needsAuth" }
+    : !policy
+      ? { kind: "needsConnect" }
+      : { kind: "connected", owner: CONFIG.repo.owner, repo: CONFIG.repo.repo };
+
+  const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
+  const lastLogin = await getKv<string>(d, "lastLoginState");
+  const capture: CaptureStatus =
+    lastLogin === "signedOut"
+      ? { kind: "signedOut" }
+      : lastLogin === "failure"
+        ? { kind: "failure" }
+        : coverage?.incomplete
+          ? { kind: "incomplete", reason: `首次只回溯了 ${CONFIG.lookbackDays} 天` }
+          : { kind: "ok" };
+
+  const problem = await currentProblem(d);
+  const manual = await getKv<Tab>(d, "manualTab");
+
+  // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
+  const schedules =
+    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
+  const events = await d.getAllFromIndex("events", "byDay", today);
+  const completedIds = new Set(events.map((e) => e.problemId));
+  const records = (await d.getAll("submissions")).filter(
+    (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,
+  );
+  const seen = new Set<number>();
+  const todayAc = records
+    .filter((r) => (seen.has(r.problemId as number) ? false : seen.add(r.problemId as number)))
+    .map((r) => ({
+      problemId: r.problemId as number,
+      slug: r.slug,
+      title: r.slug,
+      difficulty: null,
+      completed: completedIds.has(r.problemId as number),
+      dueAt: schedules[r.problemId as number]?.dueAt ?? null,
+    }));
+
   return {
-    connected: Boolean(policy) && Boolean(tokens),
-    hasTokens: Boolean(tokens),
-    lastError,
-    signedCommitsKnown: (await getKv<boolean>(d, "signedCommitsKnown")) ?? false,
-    coverage: await getKv(d, "coverage"),
-    counts,
-    lastRun: lastRun ?? null,
+    tab: tabFor({ slug: problem?.slug ?? null }, manual),
+    currentProblem: problem,
+    connection,
+    sync: syncStatus(outbox, lastSyncedAt),
+    capture,
+    policy: {
+      method: "interval" as const,
+      intervals: policy?.intervals ?? CONFIG.intervals,
+      dailyCap: await dailyCapOf(d),
+      timezone: tz,
+      policyVersion: policy?.policyVersion ?? "",
+    },
+    appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
+    todayAc,
   };
 }
