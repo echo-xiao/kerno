@@ -2,8 +2,7 @@
 
 The package is four stages of one pipeline: sources reads, build turns what was
 read into reviewable material, collect pulls new work in and regenerates what
-changed, exports writes the results out. migrate is a sibling that reads
-through sources and is not part of the nightly run.
+changed, exports writes the results out.
 
 Grouping modules into those directories only means something if the edges
 between them point one way. This is checked rather than documented because the
@@ -22,14 +21,12 @@ import pytest
 PACKAGE = pathlib.Path(__file__).resolve().parent.parent / "lc_review"
 
 # Position in the pipeline. A module may import from its own stage or any
-# stage below it, never above. migrate sits at the end next to exports: it
-# consumes the same readers and nothing in the nightly pipeline imports it.
+# stage below it, never above.
 STAGE = {
     "sources": 0,
     "build": 1,
     "collect": 2,
     "exports": 3,
-    "migrate": 3,
 }
 
 # Always importable from anywhere: they are the shared bottom, not a stage.

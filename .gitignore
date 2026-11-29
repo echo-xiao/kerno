@@ -10,11 +10,15 @@ docs/*
 !docs/design/
 !docs/brand/
 !docs/*.md
-# I6: docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md is the
-# spec this branch implements, cited by code comments ("§2.3"/"§2.6"/"§2.8"
-# in meta.py/prompts.py/report.py) -- those citations are false in any clone
-# that doesn't track this file. docs/superpowers/* stays ignored (plans/ and
-# the other specs in specs/ are not meant to ship); only this one file is
+# docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md is kept for
+# a different reason than when it was first un-ignored. It used to be cited by
+# code comments ("§2.3"/"§2.6"/"§2.8" in migrate/meta.py, prompts.py,
+# report.py), so a clone without it had dangling references; that code has
+# since been deleted, the migration having been carried out. What remains is
+# the design record for a one-way change whose output lives in another repo
+# (github.com/echo-xiao/kerno-data) -- the only written account of why the
+# layout there is what it is. docs/superpowers/* stays ignored (plans/ and the
+# other specs in specs/ are not meant to ship); only this one file is
 # re-included, which needs its own parent directories un-ignored first (a
 # negation cannot see inside a directory that is itself excluded) and then
 # re-excluded one level down so nothing else in specs/ comes along for free.

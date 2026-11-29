@@ -28,7 +28,6 @@ FIRST_AC = PROBLEMS / "_first_ac.json"
 # that reason. Hence inside the package rather than a gitignored temp dir.
 DATA_ELEMENTS = PACKAGE / "data_elements"
 ANSWERS = DATA_ELEMENTS / "answers.json"
-FRONTEND_IDS = DATA_ELEMENTS / "frontend_ids.json"
 
 # --- Outputs ---
 # content.json is tracked on purpose: the iOS app fetches it straight from
