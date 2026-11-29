@@ -272,7 +272,10 @@ def test_render_sections_4_and_5_always_present_and_numbered_consecutively():
     assert "## 4. 题号未解析" in text
     assert "## 5. 题意生成失败" in text
     assert "✅ 全部题号都解析成功" in text
-    assert "✅ 没有记录到题意生成失败" in text
+    # 措辞从「没有记录到题意生成失败」改成「没有处于失败状态的题」——前者在
+    # 失败记录已被后来写入的 prompt.md 覆盖时是假的。这条测的是「第 5 节存在
+    # 且印清爽消息」，不是那句话的字面，所以跟着改。
+    assert "✅ 没有处于失败状态的题" in text
 
 
 def test_stray_directories_a_user_dir_shaped_like_a_migrated_one_is_foreign_not_stale(
@@ -407,3 +410,63 @@ def test_render_section_6_clean_when_stray_supplied_and_empty():
     )
     assert "✅ 没有无人认领的目录" in text
     assert "未执行无人认领目录检查" not in text
+
+
+# --- A recorded failure that a later write superseded. Hand-writing the two
+# statements the HTML check had refused made section 5 print 「没有记录到题意
+# 生成失败」while migration-prompt-failures.json still held both records.
+# prompt_status is disk-first (prompt.md exists -> "written"), so no outcome
+# carried a `failed:` status and the section had nothing to render. The claim
+# 「当前没有处于失败状态的题」is true; 「没有记录到」is false -- the record was
+# read and then discarded. This report's whole value is that green means
+# checked, so it must not go green about a record it read.
+
+
+def test_render_does_not_claim_no_record_when_a_failure_was_superseded():
+    # prompt.md now exists for a problem the prompts run recorded as failed.
+    text = report.render(
+        [out("133_clone-graph", "0133-clone-graph", 133, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        stray=([], []),
+        superseded=[("133_clone-graph", "html")],
+    )
+    section = text.split("## 5. 题意生成失败")[1].split("## 6.")[0]
+    # The false claim must be gone...
+    assert "没有记录到" not in section
+    # ...and the superseded record named, with its reason and its own marker.
+    assert "133_clone-graph" in section
+    assert "html" in section
+    assert "覆盖" in section
+
+
+def test_render_section_5_stays_clean_when_nothing_was_superseded():
+    # The ordinary case must still read as a pass -- the fix must not turn
+    # every clean report into a warning.
+    text = report.render(
+        [out("a", "1-a", 1, prompt_status="written")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        stray=([], []),
+        superseded=[],
+    )
+    section = text.split("## 5. 题意生成失败")[1].split("## 6.")[0]
+    assert "✅" in section
+    assert "覆盖" not in section
+
+
+def test_render_section_5_still_lists_live_failures():
+    # Regression: a problem genuinely in a failed state is still the main
+    # thing this section reports.
+    text = report.render(
+        [out("b", "2-b", 2, prompt_status="failed:html")],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        stray=([], []),
+    )
+    section = text.split("## 5. 题意生成失败")[1].split("## 6.")[0]
+    assert "`b`" in section and "html" in section
+    assert "✅" not in section

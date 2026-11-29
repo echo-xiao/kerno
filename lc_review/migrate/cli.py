@@ -327,6 +327,23 @@ def _run_prompts_batch(apply: bool, out_root: pathlib.Path, batch_id: str | None
             print(f"  - {old_dir}: {reason}")
 
 
+def _superseded(
+    outcomes: list[report.Outcome], failures: dict[str, str]
+) -> list[tuple[str, str]]:
+    """Recorded failures that a later `prompt.md` has since overridden.
+
+    `_outcomes` is disk-first: a `prompt.md` on disk makes the problem
+    "written" regardless of what the prompts run recorded. That is the right
+    precedence -- the file is the current truth -- but it drops the record on
+    the floor, and section 5 then had nothing to render and printed
+    「没有记录到题意生成失败」 about a record it had just read. Hand-writing
+    the two statements the HTML check refused (133, 271) is exactly how that
+    happens in practice. Returned so the report can name them instead.
+    """
+    written = {o.old_dir for o in outcomes if o.prompt_status == "written"}
+    return [(old_dir, reason) for old_dir, reason in sorted(failures.items()) if old_dir in written]
+
+
 def run_verify(out_root: pathlib.Path) -> None:
     problems_root = REPO_ROOT / "Problems"
     problems = inventory.scan(problems_root)
@@ -356,6 +373,7 @@ def run_verify(out_root: pathlib.Path) -> None:
         compared_files=compared_files,
         prompt_origin_mismatches=report.prompt_origin_mismatches(outcomes),
         failures_corrupt=failures_corrupt,
+        superseded=_superseded(outcomes, failures),
     )
     path = out_root / "migration-report.md"
     path.write_text(text, encoding="utf-8")
