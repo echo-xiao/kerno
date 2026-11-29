@@ -69,9 +69,10 @@ async function handle(msg: Msg): Promise<unknown> {
   const d = await db();
   switch (msg.type) {
     case "getState":
-      // §1.3：面板打开时请求一次刷新。不等它完成 —— 推一次 commit 要走网络，
-      // 让界面卡在那儿等，比晚一秒看到新数字糟糕得多。
-      void flushNow(d);
+      // §1.3：面板打开时请求一次刷新。刷新是「采集 + 推送」，不是只推送 ——
+      // 只推的话，面板永远只显示上一次心跳的结果。
+      // 不等它完成：走网络的活挡在第一帧前面，比晚一秒看到新数字糟糕得多。
+      void tick("panel");
       return state(d);
     case "connect": {
       const r = await connect(d, now);
