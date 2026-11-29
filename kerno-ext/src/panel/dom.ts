@@ -105,7 +105,7 @@ function control(r: SettingRow, send: Send): HTMLElement {
       return wrap;
     }
     case "select": {
-      const sel = el("select", "num");
+      const sel = el("select", "sel");
       sel.disabled = r.disabled;
       const opts = r.options.length > 0 ? r.options : [r.value];
       for (const o of opts) sel.append(el("option", undefined, o));
@@ -113,7 +113,7 @@ function control(r: SettingRow, send: Send): HTMLElement {
       return sel;
     }
     case "pills": {
-      const wrap = el("span", "val");
+      const wrap = el("span", "val pills");
       for (const d of r.values) {
         const b = el("button", "pill", `${d}天`);
         b.setAttribute("aria-pressed", "true");

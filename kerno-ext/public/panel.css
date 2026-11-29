@@ -42,6 +42,7 @@
   --hl: rgba(255, 178, 46, .36);
   --lift: 0 1px 3px rgba(27, 35, 31, .11);
   --on-accent: #FFFFFF;
+  --accent-soft: rgba(48, 207, 121, .12);
 }
 
 /* 第二处指派。加一个 token 必须同时出现在两段里，缺一个会在另一套主题下露馅。 */
@@ -62,8 +63,13 @@
     --hl: rgba(255, 178, 46, .26);
     --lift: 0 1px 3px rgba(0, 0, 0, .55);
     --on-accent: #0E1310;
+    --accent-soft: rgba(48, 207, 121, .18);
   }
 }
+
+/* 没有这条，min-height 落在内容盒上：行会变成 40 + 内距 10 + 边框 1 = 51。
+   档位是「行高 40」，不是「内容 40」。 */
+*, *::before, *::after { box-sizing: border-box; }
 
 html, body { margin: 0; height: 100%; background: var(--ground); }
 
@@ -141,6 +147,8 @@ body {
 
 .ttl { flex: 1 0 auto; white-space: nowrap; color: var(--ink); }
 
+.val em { font-style: normal; color: var(--ink-4); font-size: var(--t-meta); }
+
 .val {
   margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
   min-height: var(--h-ctl);
@@ -161,7 +169,14 @@ body {
 .seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift); }
 .seg button:disabled { color: var(--ink-4); cursor: not-allowed; }
 
+.pills {
+  display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.pills::-webkit-scrollbar { display: none; }
+
 .pill {
+  flex: none; white-space: nowrap;
   height: var(--h-ctl); padding: 0 var(--s3);
   border: 1px solid var(--rule); border-radius: var(--rp);
   background: var(--card); color: var(--ink-2);
@@ -169,6 +184,12 @@ body {
 }
 
 .pill[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+.sel {
+  height: var(--h-ctl); max-width: 120px; padding: 0 6px;
+  border: 1px solid var(--rule); border-radius: var(--r1);
+  background: var(--card); color: var(--ink); font-size: var(--t-meta);
+}
 
 .num {
   height: var(--h-ctl); width: 56px; padding: 0 6px;
@@ -199,8 +220,8 @@ body {
 /* 稿子底部那条绿 bar。它报的是实话，不是「匹配 N 题」。 */
 .summary {
   padding: var(--s3); border-radius: var(--r3);
-  background: var(--inset); color: var(--ink-3);
-  font-size: var(--t-meta); text-align: center;
+  background: var(--accent-soft); color: var(--accent-text);
+  font-size: var(--t-meta); font-weight: 600; text-align: center;
 }
 
 /* ---- 状态条：一句话 + 可选动作。
