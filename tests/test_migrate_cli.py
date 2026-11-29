@@ -15,7 +15,7 @@ import pathlib
 import pytest
 
 from lc_review.migrate import cli as migrate_cli
-from lc_review.migrate import frontend_ids
+from lc_review.migrate import frontend_ids, report
 
 
 def _write_problem(problems_root: pathlib.Path, old_dir: str, statement: str) -> None:
@@ -162,3 +162,44 @@ def test_migrate_prompts_does_not_crash_on_an_unresolved_problem(fake_repo, tmp_
     assert failures_path.is_file()
     payload = json.loads(failures_path.read_text())
     assert payload["skipped"]["9999_unresolved-slug"] == "unresolved"
+
+
+# --- _superseded: the seam where disk-first precedence drops a record.
+
+
+def _written(old_dir: str) -> report.Outcome:
+    return report.Outcome(old_dir, f"1-{old_dir}", 1, "migrated", "written")
+
+
+def _absent(old_dir: str) -> report.Outcome:
+    return report.Outcome(old_dir, f"1-{old_dir}", 1, "migrated", "absent")
+
+
+def test_superseded_names_a_failure_whose_prompt_md_now_exists():
+    # The real case: 133's statement was refused (html), then hand-written.
+    # The record stays in migration-prompt-failures.json; the outcome reads
+    # "written". Without this the report printed 「没有记录到题意生成失败」.
+    assert migrate_cli._superseded(
+        [_written("133_clone-graph")], {"133_clone-graph": "html"}
+    ) == [("133_clone-graph", "html")]
+
+
+def test_superseded_excludes_failures_that_are_still_failures():
+    # No prompt.md -> the record is live, section 5 lists it as a failure
+    # already. Reporting it twice, once as live and once as superseded,
+    # would be worse than the bug being fixed.
+    assert migrate_cli._superseded([_absent("271_x")], {"271_x": "html"}) == []
+
+
+def test_superseded_empty_when_nothing_ever_failed():
+    assert migrate_cli._superseded([_written("a")], {}) == []
+
+
+def test_superseded_is_sorted_so_the_report_is_stable_across_runs():
+    outcomes = [_written("z_a"), _written("m_b"), _written("a_c")]
+    failures = {"z_a": "html", "m_b": "short", "a_c": "html"}
+    assert migrate_cli._superseded(outcomes, failures) == [
+        ("a_c", "html"),
+        ("m_b", "short"),
+        ("z_a", "html"),
+    ]

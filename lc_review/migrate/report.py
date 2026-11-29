@@ -207,6 +207,7 @@ def render(
     compared_files: int | None = None,
     prompt_origin_mismatches: list[str] | None = None,
     failures_corrupt: bool = False,
+    superseded: list[tuple[str, str]] | None = None,
 ) -> str:
     migrated = [o for o in outcomes if o.status == "migrated"]
     unresolved = [o for o in outcomes if o.status == "unresolved"]
@@ -358,10 +359,32 @@ def render(
     if prompt_failed:
         lines += [f"- `{o.old_dir}` — {o.prompt_status.removeprefix('failed:')}" for o in prompt_failed]
     else:
+        # Says 「没有处于失败状态的题」, not 「没有记录到题意生成失败」. The
+        # latter was false whenever a recorded failure had since been
+        # superseded: `prompt_status` is disk-first, so writing a prompt.md by
+        # hand flips the problem to "written" and empties this section while
+        # migration-prompt-failures.json still holds its record. The old
+        # wording then claimed nothing was on record about a record this
+        # report had just read. What is true without qualification is the
+        # current state: no problem is in a failed state right now.
         lines.append(
-            "✅ 没有记录到题意生成失败（若题意尚未生成，见第 1 节「无记录」，"
+            "✅ 没有处于失败状态的题（若题意尚未生成，见第 1 节「无记录」，"
             "那是没有数据，不是这里的「没有失败」）。"
         )
+    # Superseded records are additional detail, not a precondition for the
+    # section: `None` means the caller did not supply them, and section 5's
+    # primary claim above is true either way. So unlike `stray`, None does
+    # not render as "not executed" -- there is no false-clean to prevent,
+    # because removing the over-claim already fixed the only untrue sentence.
+    if superseded:
+        lines += [
+            "",
+            f"ℹ️ 失败记录里有 {len(superseded)} 条已被后来写入的 `prompt.md` 覆盖。"
+            "它们不在上面的失败列表里（磁盘优先：文件存在就算「写了」），"
+            "但记录仍在 `migration-prompt-failures.json` 中，列在这里以免"
+            "本节读起来像「从来没失败过」：",
+        ]
+        lines += [f"- `{old_dir}` — 原因 {reason}" for old_dir, reason in superseded]
 
     lines += ["", "## 6. 输出目录里无人认领的目录", ""]
     if stale_dirs is None:
