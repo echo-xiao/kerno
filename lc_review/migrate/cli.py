@@ -5,6 +5,7 @@ lc_review/cli.py already uses.
 """
 from __future__ import annotations
 
+import json
 import pathlib
 
 from . import emit, frontend_ids, inventory, meta, prompts, report
@@ -32,9 +33,34 @@ def show_inventory() -> None:
     print(f"no solution at all {sum(1 for p in problems if not p.solution_files)}")
 
 
+def _prompt_failures(out_root: pathlib.Path) -> dict[str, str]:
+    """Why each problem has no `prompt.md`, as recorded by the prompts run.
+
+    The disk alone cannot answer this: a missing `prompt.md` looks identical
+    whether its statement was rejected by the validator or whether the problem
+    was never attempted. `run_prompts` writes the reasons to this file for
+    exactly that purpose, so the report has to read it rather than infer.
+
+    A missing file is not an error — verify is meant to run standalone, and
+    someone may be verifying a tree whose statements have not been generated
+    yet. It means "no reasons on record", not "no failures".
+    """
+    path = out_root / "migration-prompt-failures.json"
+    if not path.is_file():
+        return {}
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        # A corrupt record is itself worth surfacing, but not by crashing the
+        # whole report — the fidelity and numbering sections are still valid.
+        return {"__unreadable__": str(path.name)}
+    return {**payload.get("failures", {}), **payload.get("skipped", {})}
+
+
 def _outcomes(out_root: pathlib.Path) -> list[report.Outcome]:
     """Rebuild the outcome list from what is on disk, so verify is standalone."""
     sources = meta.load_sources(REPO_ROOT)
+    failures = _prompt_failures(out_root)
     outcomes = []
     for problem in inventory.scan(REPO_ROOT / "Problems"):
         try:
@@ -46,7 +72,15 @@ def _outcomes(out_root: pathlib.Path) -> list[report.Outcome]:
             continue
         new_dir = meta.new_dir_name(built["problemId"], problem.slug)
         target = out_root / "problems" / new_dir
-        prompt_status = "written" if (target / "prompt.md").is_file() else "absent"
+        if (target / "prompt.md").is_file():
+            prompt_status = "written"
+        elif problem.old_dir in failures:
+            # The reason is on record, so say it instead of reporting a
+            # problem that is neither written nor failed — which is how 412
+            # + 0 came to be printed against a source count of 414.
+            prompt_status = f"failed:{failures[problem.old_dir]}"
+        else:
+            prompt_status = "absent"
         outcomes.append(
             report.Outcome(
                 problem.old_dir, new_dir, built["problemId"], "migrated", prompt_status

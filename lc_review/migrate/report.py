@@ -142,6 +142,15 @@ def render(
     unaccounted = [o for o in outcomes if o.status not in ("migrated", "unresolved")]
     prompt_failed = [o for o in migrated if o.prompt_status.startswith("failed:")]
     prompt_written = [o for o in migrated if o.prompt_status == "written"]
+    # Everything else: no prompt.md and no recorded reason. Counted and named
+    # rather than folded into either bucket, because "we found no failures" and
+    # "we have no failure data" are different claims and a report that renders
+    # them identically is the one failure mode this module exists to prevent.
+    prompt_absent = [
+        o
+        for o in migrated
+        if o.prompt_status != "written" and not o.prompt_status.startswith("failed:")
+    ]
     # `stray` distinguishes "the check was never run" (None) from "the check
     # ran and found nothing" ((), ()) -- a caller that forgets to call
     # stray_directories() must not render the same ✅ as one that did.
@@ -182,6 +191,16 @@ def render(
         "",
         f"- 已写入 {len(prompt_written)}",
         f"- 题意生成失败 {len(prompt_failed)}（留空态，不写坏文件）",
+        f"- 无记录 {len(prompt_absent)}"
+        + (
+            "（既没有 `prompt.md`，失败清单里也没有原因——**不等于没有失败**，"
+            "是这一项没有数据。题意尚未生成，或 `migration-prompt-failures.json` 不在）"
+            if prompt_absent
+            else ""
+        ),
+        f"总数 {len(prompt_written)} + {len(prompt_failed)} + {len(prompt_absent)}"
+        f" = {len(migrated)}"
+        f"{'  ✅ 对上' if len(prompt_written) + len(prompt_failed) + len(prompt_absent) == len(migrated) else '  ❌ 对不上'}",
         "",
         "## 2. 内容保真",
         "",

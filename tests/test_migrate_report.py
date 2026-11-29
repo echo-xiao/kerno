@@ -104,12 +104,51 @@ def test_render_fails_the_checkmark_when_an_outcome_belongs_to_neither_bucket():
         mismatches=[],
         counts={"source_problems": 3, "review_md": 0, "solution_files": 0},
     )
-    assert "❌ 对不上" in text
-    assert "✅ 对上" not in text
+    # Scoped to the line this test is about. The report now carries a second,
+    # independent checkmark for the statement-layer tally, and the two measure
+    # different invariants — whether every source problem landed somewhere, and
+    # whether every migrated problem's statement layer is accounted for. A
+    # reader has to be able to tell which check failed, so a blanket "no ✅
+    # anywhere" assertion would be asserting the wrong thing now. This still
+    # fails if section 1's own checkmark goes green.
+    totals_line = next(
+        line for line in text.splitlines() if line.startswith(f"总数 {len(migrated)} +")
+    )
+    assert "❌ 对不上" in totals_line
+    assert "✅ 对上" not in totals_line
     # The vanished problem must be named, not just imply a wrong number.
     for o in unaccounted:
         assert o.old_dir in text
         assert o.status in text
+
+
+def test_render_distinguishes_no_failures_from_no_failure_data():
+    """「检查没发现失败」and「这一项没有数据」must not render identically.
+
+    A problem with no `prompt.md` and no recorded reason is not a problem that
+    succeeded, and it is not one known to have failed. Folding it into either
+    bucket produced a real report that printed 已写入 412 / 失败 0 against a
+    source count of 414 — two problems silently in neither column.
+    """
+    written = out("a", "1-a", 1, status="migrated", prompt_status="written")
+    failed = out("b", "2-b", 2, status="migrated", prompt_status="failed:html")
+    no_record = out("c", "3-c", 3, status="migrated", prompt_status="absent")
+
+    text = report.render(
+        [written, failed, no_record],
+        collisions={},
+        mismatches=[],
+        stray=([], []),
+        counts={"source_problems": 3, "review_md": 0, "solution_files": 0},
+    )
+
+    assert "已写入 1" in text
+    assert "题意生成失败 1" in text
+    assert "无记录 1" in text
+    # The three buckets must account for every migrated problem.
+    assert "总数 1 + 1 + 1 = 3  ✅ 对上" in text
+    # And "no record" must carry its own explanation rather than reading as a pass.
+    assert "不等于没有失败" in text
 
 
 def test_render_shouts_when_a_collision_exists():
