@@ -6,6 +6,7 @@ import { metaPath } from "../domain/paths.js";
 import { getKv, localCounts, openDb, setKv, type KernoDb } from "../store/db.js";
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
+import { openPanelOnIconClick } from "./panelBehavior.js";
 import { runCapture } from "./pipeline.js";
 import type { Policy, ProblemMeta, UnixSeconds } from "../domain/types.js";
 
@@ -22,6 +23,10 @@ type Msg =
   | { v: 1; type: "startAuth" }
   | { v: 1; type: "pollAuth"; deviceCode: string }
   | { v: 1; type: "lcSubmissionObserved"; reason: string };
+
+// 模块顶层而不是只在 onInstalled 里：worker 每次唤醒都设一遍，幂等且便宜，
+// 不依赖「这次启动恰好是安装」。
+void openPanelOnIconClick(chrome.sidePanel);
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.alarms.create(ALARM, { periodInMinutes: CONFIG.alarmPeriodMinutes });
