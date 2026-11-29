@@ -63,6 +63,29 @@ describe("readPaths", () => {
     expect(got["missing.json"]).toBeNull();
   });
 
+  it("同一个 commit 的 tree 只取一次 —— 一轮采集里会逐题读 meta，每题重拉一遍 1700 条的树是灾难", async () => {
+    const { impl, calls } = routed({
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees/t1": {
+        status: 200,
+        body: {
+          truncated: false,
+          tree: [
+            { path: "a.json", type: "blob", sha: "b1" },
+            { path: "b.json", type: "blob", sha: "b2" },
+          ],
+        },
+      },
+      "git/blobs/b1": { status: 200, body: { encoding: "base64", content: btoa("1") } },
+      "git/blobs/b2": { status: 200, body: { encoding: "base64", content: btoa("2") } },
+    });
+    const git = makeGitClient(cfg(impl));
+    await git.readPaths("base1", ["a.json"]);
+    await git.readPaths("base1", ["b.json"]);
+    expect(calls.filter((c) => c.url.includes("git/trees/")).length).toBe(1);
+    expect(calls.filter((c) => c.url.includes("git/blobs/")).length).toBe(2);
+  });
+
   it("tree 被截断时报错，不把残缺的树当完整索引", async () => {
     const { impl } = routed({
       "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },

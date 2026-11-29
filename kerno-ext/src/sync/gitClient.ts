@@ -80,6 +80,27 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     return commit.tree.sha;
   }
 
+  // 一轮采集会逐题读 meta.json，而每次 readPaths 都要先拿整棵树。
+  // 仓库里是 414 道题、1700 多个文件，不缓存就是每题重拉一遍。
+  // 键是 commit sha，所以缓存只在「同一个快照」内复用，不会读到旧内容。
+  const treeCache = new Map<string, Map<string, string>>();
+
+  async function blobShaByPath(commitSha: string): Promise<Map<string, string>> {
+    const cached = treeCache.get(commitSha);
+    if (cached) return cached;
+
+    const tree = await api<{
+      truncated: boolean;
+      tree: { path: string; type: string; sha: string }[];
+    }>(`/git/trees/${await treeShaOf(commitSha)}?recursive=1`);
+    // 截断的树不是有效的完整索引，不能据此断言「这个文件不存在」。
+    if (tree.truncated) throw new GitError("other", 200, "tree truncated: 需要逐子树遍历");
+
+    const map = new Map(tree.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
+    treeCache.set(commitSha, map);
+    return map;
+  }
+
   return {
     async getHead(): Promise<string> {
       const ref = await api<{ object: { sha: string } }>(`/git/ref/heads/${cfg.branch}`);
@@ -87,15 +108,7 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     },
 
     async readPaths(commitSha, paths) {
-      const treeSha = await treeShaOf(commitSha);
-      const tree = await api<{
-        truncated: boolean;
-        tree: { path: string; type: string; sha: string }[];
-      }>(`/git/trees/${treeSha}?recursive=1`);
-      // 截断的树不是有效的完整索引，不能据此断言「这个文件不存在」。
-      if (tree.truncated) throw new GitError("other", 200, "tree truncated: 需要逐子树遍历");
-
-      const bySha = new Map(tree.tree.filter((e) => e.type === "blob").map((e) => [e.path, e.sha]));
+      const bySha = await blobShaByPath(commitSha);
       const out: Record<string, string | null> = {};
       for (const path of paths) {
         const sha = bySha.get(path);

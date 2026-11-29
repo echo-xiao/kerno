@@ -69,9 +69,10 @@ async function handle(msg: Msg): Promise<unknown> {
       return state(d);
     case "connect": {
       const r = await connect(d, now);
-      // 连上就立刻推一次。等 5 分钟的心跳才让 journey.json 出现在仓库里，
-      // 会让人以为连接没成功。
-      if (r.ok) await tick("connect");
+      // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
+      // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
+      // 看起来像连接失败，其实只是在等一件不相干的事。
+      if (r.ok) await flushNow(d);
       return r;
     }
     case "startAuth": {
@@ -92,6 +93,19 @@ async function handle(msg: Msg): Promise<unknown> {
       await tick(msg.type);
       return state(d);
   }
+}
+
+/** 只把 outbox 推出去，不采集。连接之后要立刻让仓库里看得见变化，就走这条。 */
+async function flushNow(d: KernoDb): Promise<void> {
+  const policy = await getKv<Policy>(d, "policy");
+  if (!policy) return;
+  await flush({
+    db: d,
+    git: gitFor(d, now),
+    now,
+    timezone: policy.timezone,
+    today: activityDay(now(), policy.timezone),
+  });
 }
 
 async function tick(reason: string): Promise<void> {
