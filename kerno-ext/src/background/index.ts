@@ -101,8 +101,22 @@ async function handle(msg: Msg): Promise<unknown> {
   }
 }
 
+/**
+ * 同一时刻只允许一次推送在飞。面板打开、扩展重载、心跳、采集结束会同时想推，
+ * 而它们推的是同一个分支 —— 并发只会让后到的那个撞上 422 not a fast forward。
+ * §10.2 的「单个账号/仓库串行写」指的就是这个。
+ */
+let flushing: Promise<void> | null = null;
+
+function flushNow(d: KernoDb): Promise<void> {
+  flushing ??= doFlush(d).finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
 /** 只把 outbox 推出去，不采集。连接之后要立刻让仓库里看得见变化，就走这条。 */
-async function flushNow(d: KernoDb): Promise<void> {
+async function doFlush(d: KernoDb): Promise<void> {
   const policy = await getKv<Policy>(d, "policy");
   if (!policy) return;
   const tally = await flush({
@@ -152,13 +166,7 @@ async function tick(reason: string): Promise<void> {
     }
   }
 
-  await flush({
-    db: d,
-    git,
-    now,
-    timezone: policy.timezone,
-    today: activityDay(now(), policy.timezone),
-  });
+  await flushNow(d);
 }
 
 async function state(d: KernoDb): Promise<unknown> {

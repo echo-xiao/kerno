@@ -278,3 +278,19 @@ describe("采集边界", () => {
     expect(entry!.ops[0]!.kind).toBe("coverage");
   });
 });
+
+describe("空批次不排队", () => {
+  it("什么都没采到、coverage 也没变 → 不生成新的 outbox 条目", async () => {
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+    const before = (await db.getAll("outbox")).length;
+    const r = await runCapture(deps(fakeLc([[raw("9001")]])));
+    expect(r).toMatchObject({ archived: 0, opId: null });
+    expect(await db.getAll("outbox")).toHaveLength(before);
+  });
+
+  it("第一轮即使只有 coverage 也要排 —— 那是新信息", async () => {
+    const r = await runCapture(deps(fakeLc([[]])));
+    expect(r.kind).toBe("ran");
+    expect(await db.getAll("outbox")).toHaveLength(1);
+  });
+});

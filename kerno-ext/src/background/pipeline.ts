@@ -158,6 +158,24 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const coverage = buildCoverage(prevCoverage, state, login.username, deps.now());
   ops.push({ kind: "coverage", coverage });
 
+  // 一轮什么都没采到、coverage 也没变的话，没有任何新事实要写进仓库。
+  // 照样排一条队的话，心跳每响一次就多一条，而且每条都会推一个空 commit。
+  // 只有 lastCaptureAt 变了不算新事实 —— 那只是「我刚才看过了」。
+  const coverageChanged =
+    prevCoverage === null ||
+    canonicalCoverage(prevCoverage) !== canonicalCoverage(coverage);
+  if (records.length === 0 && !coverageChanged) {
+    await setKv(deps.db, "coverage", coverage);
+    return {
+      kind: "ran",
+      archived: 0,
+      completions: 0,
+      unclassified: 0,
+      stopReason: state.stopReason,
+      opId: null,
+    };
+  }
+
   const opId = deps.newId("op");
   const entry: OutboxEntry = {
     opId,
@@ -219,4 +237,10 @@ function seedMeta(problemId: number, slug: string, record: SubmissionRecord): Pr
 
 export function todayIn(policy: Policy, now: UnixSeconds): CivilDate {
   return activityDay(now, policy.timezone);
+}
+
+/** coverage 里只有 lastCaptureAt 变了，不算新事实 —— 那只说明「我刚才看过了」。 */
+function canonicalCoverage(c: Coverage): string {
+  const { lastCaptureAt: _ignored, ...rest } = c;
+  return JSON.stringify(rest, Object.keys(rest).sort());
 }

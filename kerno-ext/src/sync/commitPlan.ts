@@ -153,7 +153,11 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
 
   for (const [key, meta] of metas) written.set(key, jsonFile(meta));
 
-  const files: RepoFile[] = [...written].map(([path, content]) => ({ path, content }));
+  // 和远端一字不差的文件不进计划。重推一条已经到过远端的队列（响应丢了、worker 被杀）
+  // 否则会产生一个内容完全相同的空 commit。
+  const files: RepoFile[] = [...written]
+    .filter(([path, content]) => existing[path] !== content)
+    .map(([path, content]) => ({ path, content }));
   for (const [path, lines] of appended) {
     if (lines.length === 0) continue;
     const prev = existing[path] ?? "";

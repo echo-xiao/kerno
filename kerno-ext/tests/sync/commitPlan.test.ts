@@ -247,8 +247,9 @@ describe("只归档的提交", () => {
     const { files } = plan([op], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
     expect(files.some((f) => f.path === "reviews/2026-11.jsonl")).toBe(false);
     expect(files.some((f) => f.path.startsWith("problems/0001-two-sum/solution_"))).toBe(false);
-    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
-    expect(meta.schedule.state).toBe("waitingForFirstReview"); // 没有 schedule 就不动投影
+    // 它不改 meta 的任何字段（不是 AC，没有 schedule，没有代码），
+    // 所以合并结果和远端一字不差 —— 这个文件根本不该进计划。
+    expect(files.some((f) => f.path === "problems/0001-two-sum/meta.json")).toBe(false);
   });
 });
 
@@ -347,5 +348,45 @@ describe("无关文件", () => {
     const paths = files.map((f) => f.path);
     expect(paths).not.toContain("problems/0001-two-sum/notes.md");
     expect(paths).not.toContain("problems/0001-two-sum/README.md");
+  });
+});
+
+describe("内容没变就不写", () => {
+  it("重推同一条队列时，和远端一字不差的文件不进计划 —— 否则产生一个空 commit", () => {
+    const journey = {
+      schemaVersion: 1 as const,
+      domain: "leetcode" as const,
+      contentRoot: "problems",
+      createdAt: "2026-11-29T03:24:38+00:00",
+      activeWriterId: "w-1",
+      captureEpochStartedAt: TS,
+      currentPolicyVersion: "pol-test00000",
+    };
+    const policy = {
+      schemaVersion: 1 as const,
+      policyVersion: "pol-test00000",
+      createdAt: TS,
+      method: "interval" as const,
+      intervals: [1, 3, 7, 14, 30, 60],
+      lastStageRepeats: true,
+      overdueResetsStage: false,
+      sameDayDedupe: "oneAdvancePerLocalDay" as const,
+      timezone: "UTC",
+    };
+    const first = plan([{ kind: "connect", journey, policy }]);
+    expect(first.files.length).toBe(2);
+
+    // 把第一次的产物当作远端现状，再推一次同样的 op
+    const existing = Object.fromEntries(first.files.map((f) => [f.path, f.content]));
+    const again = plan([{ kind: "connect", journey, policy }], existing);
+    expect(again.files).toEqual([]);
+  });
+
+  it("内容确实变了就照写", () => {
+    const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+    const { files } = plan([captured()], {
+      "problems/0001-two-sum/meta.json": JSON.stringify(meta),
+    });
+    expect(files.some((f) => f.path === "problems/0001-two-sum/meta.json")).toBe(true);
   });
 });
