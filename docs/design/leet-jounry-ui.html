@@ -513,6 +513,12 @@
   .sync-note.warn { color:var(--overdue); }
   .sn-act { margin-left:auto; border:0; background:none; color:var(--tag-ink);
     font-size:var(--t-meta); font-weight:600; cursor:pointer; padding:0; white-space:nowrap; }
+
+  /* 面板里的 device code：#auth-device 那套用的是 ios token，这里是面板档。 */
+  .auth-code{ font:var(--t-display)/1.2 var(--mono); letter-spacing:.12em; color:var(--ink); }
+  .auth-why{ margin:0; font-size:var(--t-meta); line-height:1.7; color:var(--ink-3); }
+  .auth-why b{ color:var(--ink-2); font-weight:600; }
+
   /* 空题解：这是新用户的默认状态，不是异常。规格 §7.4 的待开始池里全是这种题。 */
   .recap-empty { display:flex; flex-direction:column; gap:var(--s1);
     padding:var(--s3); border:1px dashed var(--rule); border-radius:var(--r2);
@@ -1427,7 +1433,33 @@
           </div>
         </div>
       </div>
-      </div>
+      
+          <div class="unit">
+            <div class="cap"><b>Chrome</b> 等待确认 <em>· 授权页由扩展自己打开</em></div>
+            <div class="panel">
+              <div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+              <div class="pbody auth-pbody">
+                <p class="auth-why">授权页已经在新标签页打开了。<b>码只认这一串</b> —— 屏幕上要是还留着上一次的授权页，在那边输旧的码不会有任何反应：token 只发给正在等这串码的人。</p>
+                <div class="auth-code">B93B-7856</div>
+                <p class="sync-note"><span class="sn-text">等待你在 GitHub 上确认…（已等待 15 秒）</span><button class="sn-act">复制</button></p>
+                <p class="auth-why">装 App 时只勾数据仓库那一个。手机那端是另一个 App，拿到的是只读权限 —— 这是 GitHub 强制的，不是我们的代码自觉。</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="unit">
+            <div class="cap"><b>Chrome</b> 连不上 <em>· 原因要说出来</em></div>
+            <div class="panel">
+              <div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+              <div class="pbody auth-pbody">
+                <div class="lists"><div class="row"><span class="ttl">数据仓库</span><span class="rv">连不上</span></div></div>
+                <p class="sync-note"><span class="sn-text">App 没装到这个仓库（GitHub 对「没装」和「不存在」都回 404，分不出来）</span><button class="sn-act">重试</button></p>
+                <p class="auth-why">另外两种长一样的形状：<br><b>空仓库</b> —— 一个 commit 都没有的仓库没有 HEAD，读分支就 404。<br><b>强制签名</b> —— 分支开了 require signed commits，而扩展写出的 commit 未签名，推不上去。</p>
+                <p class="auth-why">授权成功 ≠ 连上了。token 还在手上时不要重走一遍 Device Flow —— 原因在仓库那一侧，再授权一次也不会变。</p>
+              </div>
+            </div>
+          </div>
+</div>
   </section>
 
   <!-- ========================= CHROME ========================= -->
@@ -1526,7 +1558,7 @@
             <div class="row"><span class="ttl">外观</span><div class="schedule-control" role="group" aria-label="外观"><button type="button" data-theme-choice="system" aria-pressed="true">跟随系统</button><button type="button" data-theme-choice="light" aria-pressed="false">白天</button><button type="button" data-theme-choice="dark" aria-pressed="false">黑夜</button></div></div>
           </div>
           <div class="lists">
-            <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / lc-data · 已连接</span></div>
+            <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / kerno-data · 已连接</span></div>
             <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
           </div>
           <div class="scope-result" aria-live="polite"><strong id="scope-count"></strong><span id="scope-empty" hidden>试试减少条件，或清空后查看全部。</span></div>
