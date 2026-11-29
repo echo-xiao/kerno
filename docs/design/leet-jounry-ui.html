@@ -295,6 +295,15 @@
     --t-title:   16px;
     --t-body:    13px;
     --t-meta:    11px;
+    /* 行高档 —— 面板只有两档，都是设计系统 §6 的实测值：
+       --h-bar 36  标题栏 .pbar（四处全是 36）
+       --h-row 40  列表行 —— 队列行 .q 实测 40.1，设置行 .lists .row 对齐它。
+                   同一块面板里不该有两种列表行高。
+       控件不在这张表里：§10 ③ 已经定了「视觉尺寸不动（23），可点区由实现
+       外扩到 28」，因为 330px 面板里按 28 画实体会臃肿。所以行高由行自己定，
+       不跟着控件走 —— 跟着走就会同一张卡里行距忽紧忽松。 */
+    --h-bar:     36px;
+    --h-row:     40px;
     width: 330px; flex: none;
     background: var(--panel);
     border: 1px solid var(--rule);
@@ -311,7 +320,7 @@
      导航 114px，栏内可用约 296px，余量充足。 */
   .pbar { position: relative;
     display: flex; align-items: center; gap: 8px;
-    padding: 9px 12px; background: var(--chrome);
+    padding: 9px 12px; min-height: var(--h-bar); background: var(--chrome);
     border-bottom: 1px solid var(--rule);
   }
   .pbar .pnav { position:absolute; left:50%; transform:translateX(-50%); }
@@ -398,7 +407,7 @@
      在两个独立的 .qlist 里（JS 要分别显隐），nth-child 在第二组会从 1 重新
      数 —— 复习条数是奇数那天，交界处就会连着两行同色。真实数据里这个数
      天天变，所以那是必然会发生的 bug，不是理论风险。 */
-  .q { background: var(--card); }
+  .q { background: var(--card); min-height: var(--h-row); }
   .q.alt { background: var(--inset); }
   .q:hover, .q:focus-visible { background: var(--accent-soft); outline: none; }
   .q .flag { font-size: var(--t-body); color: var(--ink-3); text-align: center; }
@@ -555,7 +564,10 @@
      的做法。整组切圆角，首尾两行自动被裁圆。 */
   .lists { display: flex; flex-direction: column; gap: 0;
     background: var(--card); border-radius: var(--r2); overflow: hidden; }
-  .lists .row { border-radius: 0; }
+  /* 上下内距 6 → 5：行高 = 内容 + 内距 + 边框，而最高的内容是 .text-button 28，
+     6 的话算出来是 42，落不进 40 这一档。5 之后 28+10+2 = 40，其余行靠
+     min-height 顶上来，整列就只有一种行高了。 */
+  .lists .row { border-radius: 0; min-height: var(--h-row); padding-top: 5px; padding-bottom: 5px; }
   /* 只有设置面板需要这层下陷底色当画布，好让白色的组浮出来。做题中是单块
      内容，正文直接落在白底上，不能跟着改。 */
   /* 上内距给 0：别的面板正文是白的、紧贴灰条，白色从标题栏下边缘就开始；
@@ -1485,10 +1497,10 @@
         <div class="panel">
           <div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b class="here">今天</b><b>本题</b><b>设置</b></span><button class="pcheck" aria-label="今天打卡" title="今天打卡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg></button></div>
           <div class="pbody">
-            <div class="qlist">
-                            <a class="q late" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="1004. 最大连续1的个数 III">1004. 最大连续1的个数 III</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">3 天</span></span></div></a>
+            <div class="today-reviews"><div class="qlist">
+              <a class="q late" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="1004. 最大连续1的个数 III">1004. 最大连续1的个数 III</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">3 天</span></span></div></a>
               <a class="q late" href="https://leetcode.com/problems/sliding-window-maximum/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="239. 滑动窗口最大值">239. 滑动窗口最大值</b><span class="qsub"><em class="difficulty hard">Hard</em> · <span class="due">1 天</span></span></div></a>
-                            <a class="q " href="https://leetcode.com/problems/maximum-depth-of-binary-tree/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="104. 二叉树的最大深度">104. 二叉树的最大深度</b><span class="qsub"><em class="difficulty easy">Easy</em></span></div></a>
+              <a class="q " href="https://leetcode.com/problems/maximum-depth-of-binary-tree/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="104. 二叉树的最大深度">104. 二叉树的最大深度</b><span class="qsub"><em class="difficulty easy">Easy</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/course-schedule/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="207. 课程表">207. 课程表</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/house-robber/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="198. 打家劫舍">198. 打家劫舍</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/climbing-stairs/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="70. 爬楼梯">70. 爬楼梯</b><span class="qsub"><em class="difficulty easy">Easy</em></span></div></a>
@@ -1500,13 +1512,15 @@
               <a class="q " href="https://leetcode.com/problems/longest-increasing-subsequence/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="300. 最长递增子序列">300. 最长递增子序列</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/3sum/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="15. 三数之和">15. 三数之和</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/binary-tree-maximum-path-sum/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="124. 二叉树中的最大路径和">124. 二叉树中的最大路径和</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></a>
-                            <a class="q fresh" href="https://leetcode.com/problems/find-peak-element/" target="_blank" rel="noopener noreferrer"><span class="flag" title="新题" aria-label="新题">+</span><div class="qmain"><b title="162. 寻找峰值">162. 寻找峰值</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">秋招冲刺</span></span></div></a>
-                            <a class="q done" href="https://leetcode.com/problems/maximum-average-subarray-i/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天已完成" aria-label="今天已完成">✓</span><div class="qmain"><b title="643. 最大平均子数组 I">643. 最大平均子数组 I</b><span class="qsub"><em class="difficulty easy">Easy</em> · <span class="due">下次 12-02</span></span></div></a>
+              <a class="q done" href="https://leetcode.com/problems/maximum-average-subarray-i/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天已完成" aria-label="今天已完成">✓</span><div class="qmain"><b title="643. 最大平均子数组 I">643. 最大平均子数组 I</b><span class="qsub"><em class="difficulty easy">Easy</em> · <span class="due">下次 12-02</span></span></div></a>
               <a class="q done" href="https://leetcode.com/problems/invert-binary-tree/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天已完成" aria-label="今天已完成">✓</span><div class="qmain"><b title="226. 翻转二叉树">226. 翻转二叉树</b><span class="qsub"><em class="difficulty easy">Easy</em> · <span class="due">下次 12-06</span></span></div></a>
               <a class="q done" href="https://leetcode.com/problems/valid-parentheses/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天已完成" aria-label="今天已完成">✓</span><div class="qmain"><b title="20. 有效的括号">20. 有效的括号</b><span class="qsub"><em class="difficulty easy">Easy</em> · <span class="due">下次 12-13</span></span></div></a>
               <a class="q done" href="https://leetcode.com/problems/best-time-to-buy-and-sell-stock/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天已完成" aria-label="今天已完成">✓</span><div class="qmain"><b title="121. 买卖股票的最佳时机">121. 买卖股票的最佳时机</b><span class="qsub"><em class="difficulty easy">Easy</em> · <span class="due">下次 12-29</span></span></div></a>
               <a class="q done" href="https://leetcode.com/problems/reverse-linked-list/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天已完成" aria-label="今天已完成">✓</span><div class="qmain"><b title="206. 反转链表">206. 反转链表</b><span class="qsub"><em class="difficulty easy">Easy</em> · <span class="due">下次 01-28</span></span></div></a>
-            </div>
+            </div></div>
+            <div class="new-problems" hidden><div class="qlist">
+              <a class="q fresh" href="https://leetcode.com/problems/find-peak-element/" target="_blank" rel="noopener noreferrer"><span class="flag" title="新题" aria-label="新题">+</span><div class="qmain"><b title="162. 寻找峰值">162. 寻找峰值</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">秋招冲刺</span></span></div></a>
+            </div></div>
           </div>
           
         </div>
@@ -1580,7 +1594,7 @@
             <div class="row"><span class="ttl">外观</span><div class="schedule-control" role="group" aria-label="外观"><button type="button" data-theme-choice="system" aria-pressed="true">跟随系统</button><button type="button" data-theme-choice="light" aria-pressed="false">白天</button><button type="button" data-theme-choice="dark" aria-pressed="false">黑夜</button></div></div>
           </div>
           <div class="lists">
-            <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / kerno-data · 已连接</span></div>
+            <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / kerno-data</span></div>
             <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
           </div>
           <div class="scope-result" aria-live="polite"><strong id="scope-count"></strong><span id="scope-empty" hidden>试试减少条件，或清空后查看全部。</span></div>
