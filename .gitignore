@@ -37,5 +37,11 @@ app/ios/DerivedData/
 # 本机 IDE 的 MCP 配置（写死 localhost 端口），不进版本控制
 .codex/
 
+# 本机的 Claude Code 权限 allowlist。此前只被全局 ~/.config/git/ignore 挡着，
+# 也就是说在没有那份全局配置的机器上 clone 本仓库，它会变成待提交状态。
+# 只忽略 settings.local.json —— .claude/ 下将来如果放共享配置（settings.json、
+# 技能、命令），那些是该进版本库的。
+.claude/settings.local.json
+
 # spike 是一次性验证代码，不进版本库
 spike/
