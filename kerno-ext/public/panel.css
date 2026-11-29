@@ -26,6 +26,24 @@
   --r1: 4px; --r2: 8px; --r3: 12px; --rp: 999px;
   --ease: cubic-bezier(.22, .61, .36, 1);
 
+  /* 行高按用途分，不跟字号算（§3.4）。设计稿里它们是字面量（1.55/1.6/1.7），
+     设计系统说产品代码应当重新立成 token —— 这三个数是从中英行高需求推出来的
+     结论，不是随手挑的。 */
+  --lh-tight: 1.2;   /* display */
+  --lh-snug: 1.4;    /* title、meta、界面文字 */
+  --lh-body: 1.7;    /* 成段的话 */
+
+  /* 字重四档（§3.5）。不用 300 和 800+：前者小字号发虚，后者界面里永远过重。
+     700 只给衬线 display —— 面板里没有衬线，所以这里根本不该出现 700。 */
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semi: 600;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Source Han Sans SC",
+          "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Consolas,
+          "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+
   --accent: #30CF79;
   --ground: #F0F5F2;
   --card: #FFFFFF;
@@ -74,9 +92,9 @@
 html, body { margin: 0; height: 100%; background: var(--ground); }
 
 body {
-  font-family: -apple-system, "SF Pro SC", "PingFang SC", system-ui, sans-serif;
+  font-family: var(--sans);
   font-size: var(--t-body);
-  line-height: 1.55;
+  line-height: var(--lh-snug);
   color: var(--ink);
 }
 
@@ -91,17 +109,20 @@ body {
   border-bottom: 1px solid var(--rule);
 }
 
-.plogo { flex: none; width: 16px; height: 16px; color: var(--accent-text); font-weight: 700; }
+.plogo { flex: none; width: 16px; height: 16px; color: var(--accent-text); font-weight: var(--w-semi); }
 
 .pnav { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: var(--s3); }
 
 .pnav button {
+  /* 实测 30×20.1。选中态从 400 变 600 会让这一项变宽，而整条导航是绝对居中的 ——
+     不预留宽度，切一次 tab 中线就歪一次（§3.5 明确点名了这个坑）。 */
+  min-width: 30px;
   border: 0; background: none; padding: 0;
   font-size: var(--t-body); color: var(--ink-3);
   cursor: pointer; transition: color .15s var(--ease);
 }
 
-.pnav button[aria-current="true"] { color: var(--ink); font-weight: 600; }
+.pnav button[aria-current="true"] { color: var(--ink); font-weight: var(--w-semi); }
 
 .pslot { margin-left: auto; min-width: 16px; min-height: 16px; }
 
@@ -126,7 +147,7 @@ body {
 .q.done .qtitle { color: var(--ink-3); }
 
 .qmain { min-width: 0; display: flex; align-items: baseline; gap: var(--s2); }
-.qtitle { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qtitle { font-weight: var(--w-semi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .qsub {
   flex: none; margin-left: auto;
   font-size: var(--t-meta); color: var(--ink-3);
@@ -135,15 +156,16 @@ body {
 .qsub .late { color: var(--overdue); }
 
 /* ---- 设置：卡片 + 行。行高由行自己定，不跟控件走 ---- */
-.card { background: var(--card); border-radius: var(--r3); overflow: hidden; }
+.card { display: flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r2); overflow: hidden; }
 
 .row {
   display: flex; align-items: center; gap: 9px;
   min-height: var(--h-row); padding: 5px 10px;
-  border-bottom: 1px solid var(--rule);
+  /* 稿子里是 border: 1px solid transparent —— 没有分隔线。
+     行与行靠卡片内的节奏分开，不靠画线。 */
+  border: 1px solid transparent; border-radius: var(--r2);
+  background: var(--card);
 }
-
-.card .row:last-child { border-bottom: 0; }
 
 .ttl { flex: 1 0 auto; white-space: nowrap; color: var(--ink); }
 
@@ -201,7 +223,7 @@ body {
 .link {
   height: var(--h-ctl); padding: 0;
   border: 0; background: none; color: var(--tag-ink);
-  font-size: var(--t-meta); font-weight: 600; cursor: pointer;
+  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
 }
 
 /* 禁用的行整行压暗 —— 看得见它存在，看得出它现在不能用。 */
@@ -221,7 +243,7 @@ body {
 .summary {
   padding: var(--s3); border-radius: var(--r3);
   background: var(--accent-soft); color: var(--accent-text);
-  font-size: var(--t-meta); font-weight: 600; text-align: center;
+  font-size: var(--t-meta); font-weight: var(--w-semi); text-align: center;
 }
 
 /* ---- 状态条：一句话 + 可选动作。
@@ -234,12 +256,15 @@ body {
 .note.bad { color: var(--overdue); }
 .note button { margin-left: auto; }
 
-.empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: 1.7; }
+.empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--lh-body); }
 
 .code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: var(--t-display);
-  line-height: 1.2; letter-spacing: .12em; color: var(--ink);
+  line-height: var(--lh-tight);
+  /* 字距只适用于拉丁（§3.6）。device code 是大写字母加数字，走「全大写小标签」那档。 */
+  letter-spacing: .09em;
+  color: var(--ink);
 }
 
 mark { background: var(--hl); color: inherit; }

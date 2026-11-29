@@ -27,6 +27,25 @@ describe("面板样式的铁律", () => {
     expect(withoutAssignments.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
   });
 
+  it("行高按用途分三档，且是 token（§3.4）", () => {
+    expect(css).toContain("--lh-tight: 1.2");
+    expect(css).toContain("--lh-snug: 1.4");
+    expect(css).toContain("--lh-body: 1.7");
+    const literals = [...css.matchAll(/line-height:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    expect(literals.filter((v) => !v.startsWith("var(--lh-"))).toEqual([]);
+  });
+
+  it("字重四档且 700 不出现 —— 700 只给衬线 display，面板里没有衬线（§3.5）", () => {
+    expect(css).toContain("--w-regular: 400");
+    expect(css).toContain("--w-semi: 600");
+    const weights = [...css.matchAll(/font-weight:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    expect(weights.filter((v) => !v.startsWith("var(--w-"))).toEqual([]);
+  });
+
+  it("导航项预留宽度 —— 选中态 600 变宽会把绝对居中的导航推歪（§3.5）", () => {
+    expect(css).toMatch(/\.pnav button\s*\{[^}]*min-width:\s*30px/s);
+  });
+
   it("面板宽度 330", () => {
     expect(css).toMatch(/--panel-w:\s*330px/);
   });
