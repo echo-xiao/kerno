@@ -46,9 +46,8 @@ def test_validate_accepts_a_plain_short_paragraph():
 
 
 def test_validate_strips_surrounding_whitespace_and_quotes():
-    assert prompts.validate('  "这是题意，说清输入输出和约束的那部分。"  ') == (
-        "这是题意，说清输入输出和约束的那部分。"
-    )
+    text = "这是这道题的题意复述，说清楚了输入、输出，以及约束里真正影响解法的那一部分内容。"
+    assert prompts.validate(f'  "{text}"  ') == text
 
 
 @pytest.mark.parametrize(
@@ -71,6 +70,17 @@ def test_validate_rejects_output_that_should_not_become_a_file(bad, reason):
     with pytest.raises(prompts.BadDraft) as caught:
         prompts.validate(bad)
     assert caught.value.reason == reason
+
+
+def test_validate_min_chars_boundary():
+    # Pin the floor deliberately, derived from the constant so the test keeps
+    # testing the boundary if MIN_CHARS is ever retuned.
+    too_short = "字" * (prompts.MIN_CHARS - 1)
+    exactly_long_enough = "字" * prompts.MIN_CHARS
+    with pytest.raises(prompts.BadDraft) as caught:
+        prompts.validate(too_short)
+    assert caught.value.reason == "too-short"
+    assert prompts.validate(exactly_long_enough) == exactly_long_enough
 
 
 def test_collect_separates_drafts_from_failures():

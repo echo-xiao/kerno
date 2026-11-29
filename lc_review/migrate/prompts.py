@@ -42,12 +42,11 @@ SYSTEM = """你在把 LeetCode 的原始题面改写成一段「自己复述的�
 _HTML = re.compile(r"<\s*/?\s*[A-Za-z]")
 _MARKDOWN_HEADING = re.compile(r"^\s*#{1,6}\s")
 
-#  19, not a rounder 20: the quote-stripped fixture in
-# tests/test_migrate_prompts.py (test_validate_strips_surrounding_whitespace_and_quotes)
-# is exactly 19 characters after cleaning and is meant to pass validate(), not
-# be rejected as too-short. 20 would reject it; the "太短" case (2 chars) is
-# rejected at any threshold above 2, so this loses no real discrimination.
-MIN_CHARS = 19
+# 20: the instruction asks for 2-4 Chinese sentences, so a real draft runs
+# roughly 40-200 characters. A floor of 20 is far below that and never fires
+# on a genuine restatement; it only catches a response that is not a
+# statement at all (a single word or fragment, e.g. "太短").
+MIN_CHARS = 20
 MAX_CHARS = 400
 
 
