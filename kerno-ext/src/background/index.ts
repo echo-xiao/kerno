@@ -170,6 +170,9 @@ async function doFlush(d: KernoDb): Promise<void> {
     today: activityDay(now(), policy.timezone),
   });
   console.log("[kerno] flush ->", tally);
+  // 队列清空过一次才算「同步过」。没推成任何东西时不动这个时刻 ——
+  // 否则面板会在一次失败之后显示「已同步 · 刚刚」。
+  if (tally.synced > 0) await setKv(d, "lastSyncedAt", now());
   for (const e of await d.getAll("outbox")) {
     if (e.lastError) console.log("[kerno] outbox", e.opId, e.status, e.lastError);
   }
@@ -203,6 +206,8 @@ async function tick(reason: string): Promise<void> {
       lookbackDays: CONFIG.lookbackDays,
       maxPages: CONFIG.maxPages,
     });
+    // 登录态是界面状态的产地之一（§4.3）：未登录 / 故障 / 正常要分开。
+    await setKv(d, "lastLoginState", r.kind === "ran" ? "ok" : r.kind);
     if (r.kind === "ran") {
       await chrome.storage.local.set({ lastRun: { ...r, at: now(), reason } });
       await setKv(d, "firstRunDone", true);
