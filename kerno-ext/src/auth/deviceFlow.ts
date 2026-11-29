@@ -1,0 +1,151 @@
+import { GitError, type GitClient } from "../sync/gitClient.js";
+import type { UnixSeconds } from "../domain/types.js";
+
+const DEVICE_CODE_URL = "https://github.com/login/device/code";
+const TOKEN_URL = "https://github.com/login/oauth/access_token";
+/** 提前这么多秒就换 token，别等请求被打回来才发现过期。 */
+const REFRESH_SKEW = 120;
+
+export interface Tokens {
+  accessToken: string;
+  expiresAt: UnixSeconds;
+  refreshToken: string;
+  refreshExpiresAt: UnixSeconds;
+}
+
+export interface DeviceCode {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  interval: number;
+  expiresAt: UnixSeconds;
+}
+
+export type PollResult =
+  | { kind: "ok"; tokens: Tokens }
+  | { kind: "pending" }
+  | { kind: "slowDown"; interval: number }
+  | { kind: "error"; code: string };
+
+async function postForm(
+  url: string,
+  params: Record<string, string>,
+  fetchImpl: typeof fetch,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const res = await fetchImpl(url, {
+    method: "POST",
+    headers: { Accept: "application/json", "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(params).toString(),
+  });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+export async function requestDeviceCode(
+  clientId: string,
+  now: UnixSeconds,
+  fetchImpl: typeof fetch = fetch,
+): Promise<DeviceCode> {
+  // GitHub App 的 Device Flow 不需要 client_secret，也不需要 scope。
+  const { body } = await postForm(DEVICE_CODE_URL, { client_id: clientId }, fetchImpl);
+  if (typeof body.device_code !== "string") {
+    throw new Error(`Device Flow 起步失败: ${redact(JSON.stringify(body))}`);
+  }
+  return {
+    deviceCode: body.device_code,
+    userCode: String(body.user_code),
+    verificationUri: String(body.verification_uri),
+    interval: Number(body.interval ?? 5),
+    expiresAt: now + Number(body.expires_in ?? 900),
+  };
+}
+
+function tokensFrom(body: Record<string, unknown>, now: UnixSeconds): Tokens {
+  return {
+    accessToken: String(body.access_token),
+    expiresAt: now + Number(body.expires_in ?? 28_800),
+    refreshToken: String(body.refresh_token ?? ""),
+    refreshExpiresAt: now + Number(body.refresh_token_expires_in ?? 0),
+  };
+}
+
+export async function pollOnce(
+  clientId: string,
+  deviceCode: string,
+  now: UnixSeconds,
+  fetchImpl: typeof fetch = fetch,
+): Promise<PollResult> {
+  const { body } = await postForm(
+    TOKEN_URL,
+    {
+      client_id: clientId,
+      device_code: deviceCode,
+      grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+    },
+    fetchImpl,
+  );
+  if (typeof body.access_token === "string") return { kind: "ok", tokens: tokensFrom(body, now) };
+  if (body.error === "authorization_pending") return { kind: "pending" };
+  if (body.error === "slow_down") return { kind: "slowDown", interval: Number(body.interval ?? 10) };
+  return { kind: "error", code: String(body.error ?? "unknown") };
+}
+
+export async function refreshTokens(
+  clientId: string,
+  refreshToken: string,
+  now: UnixSeconds,
+  fetchImpl: typeof fetch = fetch,
+): Promise<Tokens> {
+  const { body } = await postForm(
+    TOKEN_URL,
+    { client_id: clientId, grant_type: "refresh_token", refresh_token: refreshToken },
+    fetchImpl,
+  );
+  if (typeof body.access_token !== "string") {
+    throw new Error(`刷新失败: ${redact(JSON.stringify(body))}`);
+  }
+  return tokensFrom(body, now);
+}
+
+export function needsRefresh(tokens: Tokens, now: UnixSeconds): boolean {
+  return tokens.expiresAt - REFRESH_SKEW <= now;
+}
+
+/** 打码覆盖响应里每一个凭证字段，不挑。user_code 不是秘密，用户要照着念。 */
+export function redact(text: string): string {
+  return text
+    .replace(/"(access_token|refresh_token|device_code)"\s*:\s*"[^"]*"/g, '"$1":"<redacted>"')
+    .replace(/\b(gho_|ghu_|ghr_|ghs_)[A-Za-z0-9_]+/g, "$1<redacted>");
+}
+
+export type PreflightProblem = "repoUnreachable" | "emptyRepo" | "signedCommitsRequired";
+
+export async function preflight(
+  git: GitClient,
+  probeSignedCommits: () => Promise<boolean | null>,
+): Promise<
+  | { ok: true; headSha: string; signedCommitsKnown: boolean }
+  | { ok: false; problem: PreflightProblem; detail: string }
+> {
+  let headSha: string;
+  try {
+    headSha = await git.getHead();
+  } catch (err) {
+    if (err instanceof GitError && err.kind === "notFound") {
+      // 空仓库和「没装 App / 仓库不存在」都是 404。GitHub 连「它存在」都不告诉你，
+      // 唯一的线索是 message 里的 empty。两种原因在界面上要分开说。
+      const empty = /empty/i.test(err.message);
+      return { ok: false, problem: empty ? "emptyRepo" : "repoUnreachable", detail: err.message };
+    }
+    throw err;
+  }
+
+  const signed = await probeSignedCommits();
+  if (signed === true) {
+    return {
+      ok: false,
+      problem: "signedCommitsRequired",
+      detail: "分支开了强制签名，而扩展写出的 commit 未签名，推不上去",
+    };
+  }
+  return { ok: true, headSha, signedCommitsKnown: signed !== null };
+}
