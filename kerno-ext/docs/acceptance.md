@@ -154,3 +154,60 @@
   题号则应当有一张能预热的 slug → 题号映射，而不是逐条查。这条没做之前，回溯天数调不回去
 - **采集触发的覆盖面**：目前是心跳（5 分钟）、面板打开、content script 发现提交、网络恢复、
   扩展启动。content script 那条**在真实 AC 上没有被单独确认过** —— 这次的完成是打开面板时采到的
+
+---
+
+# 第二片 2B-1：今日队列与调度器（2026-11-29）
+
+真仓库：`echo-xiao/kerno-data`。全部证据都是 push 后从远端读回来的，不是本地状态。
+
+## 排计划
+
+`aa13aab` —— `plans/daily/2026-11-29.json`（19 项）+ `plans/versions/plan-2026-11-29/1.json`。
+
+额度算得对：上限 20 − 今天已完成 1 题 = 19，且今天已完成的那道（643）**没有**被排进去
+（§7：今天完成过的题不再排，它已经占掉额度了）。
+
+## 完成 → 抵扣 → 一个 commit
+
+`4830e91`（AC 第 22 题「括号生成」）。一个 commit 里同时有：
+
+| §7 要求 | 文件 | 内容 |
+|---|---|---|
+| 完成日志 | `reviews/2026-11.jsonl` | `evt-791c21b4…`、`source: "queue"` |
+| 题目调度 | `problems/0022-…/meta.json` | `stage 1`、`dueAt 2026-12-02` |
+| 每日计划 | `plans/daily/2026-11-29.json` | `done 1 / pending 18` |
+
+双向引用对得上：事件的 `creditedPlanItems = ["plan-2026-11-29:review:22"]`、
+`originPlanId = "plan-2026-11-29"`；计划项的 `creditedBy` = 那条事件的 `eventId`。
+
+**抵扣不产生新 revision**：`revision` 仍是 1，`plans/versions/` 一个文件没被碰 ——
+抵扣不改设置、不改题目顺序，没有新快照要写（`PlanPayload.version` 为 null 的那条路）。
+
+## 同日同题重交（§6.2 完成去重）
+
+`6fdc492` —— 643 当天第二次 AC（12:51 已完成过一次，15:32 再交一次）。
+
+两次提交都归档（`2206055764`、`2206093818`），但完成事件只有第一次那一条，
+`schedule` 一个字段没动（`stage 1`、`dueAt 2026-12-02`、`lastCompletedAt` 还是第一次那个时刻）。
+代码照样两份都存。
+
+## 这一片抓到的真问题
+
+`683c5f7`（AC 1462）**没有**抵扣：`creditedPlanItems` 是 `[]`，计划项还是 `pending`,
+日计划根本没进那个 commit。原因是 Task 10 只接了 `syncLibrary` + `ensureTodayPlan`，
+`creditCompletion` 压根没进 `pipeline.ts` —— 本地 328 个测试全绿，但
+`grep creditCompletion dist/background.js` 是 0。修在 `e311894`。
+
+**这是这一片第二次出现同类问题**（第一次是 `syncLibrary` 被 import 而从未调用），
+两次都只能靠 grep 产物包发现。**接线类任务的收尾必须包括 grep `dist/`**。
+
+因此 1462 那一项今天不会再被抵扣（提交已归档，不会再产生完成事件），要等明天重排。
+
+## 还没验的
+
+- [ ] **改每日上限 → 新 revision**：`rebuild` 的代码和测试都在，但面板上那一行
+      **在 2A 里是禁用的**（等 2B-2），没有入口能触发它。不声称已验。
+- [ ] **跨午夜抵扣**（§7.2 的 origin 项）：`credit.ts` 支持两项同标，但采集这条路上
+      传的是 `origin: null` —— 「从哪天的计划点进来的」要队列界面记，等 2B-2。
+- [ ] **队列界面本身**：今天 tab 现在还是 2A 的占位文案，没渲染这 19 项。
