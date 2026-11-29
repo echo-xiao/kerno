@@ -304,6 +304,11 @@
        不跟着控件走 —— 跟着走就会同一张卡里行距忽紧忽松。 */
     --h-bar:     36px;
     --h-row:     40px;
+    /* --h-ctl 24  行里的控件只有一种高度。原本是 chip 21 / select 21 /
+       分段外壳 27 / 文字按钮 28 —— 行距明明一样（40），看起来却一张卡紧
+       一张卡松，差的就是这几像素。24 是四个值里最小改动的落点：chip 只长 3。
+       这条让「一行里只有一种控件高度」成为规则，而不是又记一条偏离。 */
+    --h-ctl:     24px;
     width: 330px; flex: none;
     background: var(--panel);
     border: 1px solid var(--rule);
@@ -568,6 +573,21 @@
      6 的话算出来是 42，落不进 40 这一档。5 之后 28+10+2 = 40，其余行靠
      min-height 顶上来，整列就只有一种行高了。 */
   .lists .row { border-radius: 0; min-height: var(--h-row); padding-top: 5px; padding-bottom: 5px; }
+  /* 统一到 --h-ctl：盒子高度一致，行里的留白才一致。
+     文字按钮（选择 › / 清空）本来 28，也收进来 —— 它和 chip 同处一行。 */
+  .lists .row .mode-control,
+  .lists .row .schedule-control,
+  .lists .row .selected-tags > *,
+  .lists .row .capfield,
+  .lists .row .pg { min-height: var(--h-ctl); display: inline-flex; align-items: center; }
+  /* 文字按钮自带 28 的高（内距 + 行高），min-height 压不下来，直接定高。
+     它的可点区由实现外扩，不靠视觉盒子撑 —— 和 §10 ③ 同一条规矩。 */
+  .lists .row .text-button { height: var(--h-ctl); padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; }
+  .lists .row select,
+  .lists .row input.cap,
+  .lists .row .interval-preview button { height: var(--h-ctl); padding-top: 0; padding-bottom: 0; }
+  .lists .row .mode-control button,
+  .lists .row .schedule-control button { padding-top: 0; padding-bottom: 0; }
   /* 只有设置面板需要这层下陷底色当画布，好让白色的组浮出来。做题中是单块
      内容，正文直接落在白底上，不能跟着改。 */
   /* 上内距给 0：别的面板正文是白的、紧贴灰条，白色从标题栏下边缘就开始；
