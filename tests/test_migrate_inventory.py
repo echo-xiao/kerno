@@ -14,22 +14,25 @@ def scanned():
 
 def test_scan_finds_only_problem_directories(scanned):
     # _ac_times.json sits in the same directory and is not a problem.
+    # my-notes/ is a user's own directory and is not a problem either --
+    # see test_scan_skips_a_directory_that_does_not_match_the_pattern.
     assert [p.old_dir for p in scanned] == [
         "0104_maximum-depth-of-binary-tree",
+        "0200_ordering-check",
         "1046_max-consecutive-ones-iii",
     ]
 
 
-def test_scan_splits_the_legacy_number_from_the_slug(scanned):
+def test_scan_splits_the_legacy_question_id_from_the_slug(scanned):
     by_dir = {p.old_dir: p for p in scanned}
     p = by_dir["1046_max-consecutive-ones-iii"]
-    assert p.legacy_number == 1046
+    assert p.legacy_question_id == 1046
     assert p.slug == "max-consecutive-ones-iii"
 
 
-def test_scan_handles_a_zero_padded_legacy_number(scanned):
+def test_scan_handles_a_zero_padded_legacy_question_id(scanned):
     by_dir = {p.old_dir: p for p in scanned}
-    assert by_dir["0104_maximum-depth-of-binary-tree"].legacy_number == 104
+    assert by_dir["0104_maximum-depth-of-binary-tree"].legacy_question_id == 104
 
 
 def test_scan_records_which_optional_files_exist(scanned):
@@ -40,11 +43,27 @@ def test_scan_records_which_optional_files_exist(scanned):
     assert all(p.has_problem_md for p in scanned)
 
 
-def test_scan_lists_solution_files_in_a_stable_order(scanned):
+def test_scan_lists_solution_files_in_numeric_order(scanned):
+    # The 0200_ordering-check fixture has solution_1.py .. solution_12.py --
+    # a count where lexicographic order ("solution_1.py", "solution_10.py",
+    # "solution_11.py", "solution_12.py", "solution_2.py", ...) and numeric
+    # order disagree. Asserting the full tuple fails against the old string
+    # sort and only passes once solution_files is ordered by the integer in
+    # the filename.
     by_dir = {p.old_dir: p for p in scanned}
-    assert by_dir["1046_max-consecutive-ones-iii"].solution_files == (
+    assert by_dir["0200_ordering-check"].solution_files == (
         "solution_1.py",
         "solution_2.py",
+        "solution_3.py",
+        "solution_4.py",
+        "solution_5.py",
+        "solution_6.py",
+        "solution_7.py",
+        "solution_8.py",
+        "solution_9.py",
+        "solution_10.py",
+        "solution_11.py",
+        "solution_12.py",
     )
 
 
@@ -61,6 +80,16 @@ def test_solution_files_excludes_the_four_non_carried_files(scanned):
         "solution_1.py",
         "solution_2.py",
     )
+
+
+def test_scan_skips_a_directory_that_does_not_match_the_pattern(scanned):
+    # my-notes/ is a user's own directory dropped into Problems/, not a
+    # migrated problem (it fails ^(\d+)_(.+)$). The rule is 「保留、不读、
+    # 不删、不显示」 -- preserved, not read, not deleted, not displayed:
+    # scan() must skip it rather than crash or mistake it for a problem, and
+    # must leave it untouched on disk.
+    assert "my-notes" not in [p.old_dir for p in scanned]
+    assert (FIXTURES / "my-notes" / "notes.txt").is_file()
 
 
 def _tree_snapshot(root):
