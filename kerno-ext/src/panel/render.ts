@@ -2,6 +2,8 @@ import type { Coverage } from "../domain/types.js";
 
 export interface PanelState {
   connected: boolean;
+  /** 手上有没有 token。授权成功但连接失败时，这两件事会分开 */
+  hasTokens: boolean;
   signedCommitsKnown: boolean;
   coverage: Coverage | null;
   counts: { archivedToday: number; completedToday: number; pending: number; failed: number };
@@ -14,6 +16,15 @@ export function renderText(s: PanelState): {
   action: "connect" | "authorize" | "retry" | null;
 } {
   if (!s.connected) {
+    // 授权和连接是两件事。token 还在手上时，重走一遍 Device Flow 是白费功夫 ——
+    // 没连上的原因在仓库那一侧（没装 App、没权限、空仓库），再授权一次也不会变。
+    if (s.hasTokens) {
+      return {
+        title: "已授权，但还没连上数据仓库",
+        lines: ["token 还在，直接重试连接即可。失败的话会把原因写在这里。"],
+        action: "connect",
+      };
+    }
     return {
       title: "还没连上你的数据仓库",
       lines: ["需要先授权 GitHub，并把 App 装到数据仓库那一个仓库上。"],

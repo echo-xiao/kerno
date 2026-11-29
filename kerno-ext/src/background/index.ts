@@ -157,8 +157,10 @@ async function state(d: KernoDb): Promise<unknown> {
   const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const counts = await localCounts(d, activityDay(now(), tz));
   const { lastRun } = await chrome.storage.local.get("lastRun");
+  const tokens = await getTokens(d);
   return {
-    connected: Boolean(policy) && Boolean(await getTokens(d)),
+    connected: Boolean(policy) && Boolean(tokens),
+    hasTokens: Boolean(tokens),
     signedCommitsKnown: (await getKv<boolean>(d, "signedCommitsKnown")) ?? false,
     coverage: await getKv(d, "coverage"),
     counts,

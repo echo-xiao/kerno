@@ -42,6 +42,25 @@ async function paint(): Promise<void> {
     root.append(btn);
   }
 
+  if (view.action === "connect") {
+    const btn = document.createElement("button");
+    btn.textContent = "连接数据仓库";
+    const note = document.createElement("div");
+    root.append(btn, note);
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      note.textContent = "正在连接…";
+      const c = await send<{ ok?: boolean; problem?: string; detail?: string; error?: string }>({
+        type: "connect",
+      });
+      if (c.ok) return void paint();
+      note.textContent = c.error
+        ? `连接出错：${c.error}`
+        : `连接失败：${c.problem ?? "未知"} —— ${c.detail ?? ""}`;
+      btn.disabled = false;
+    });
+  }
+
   if (view.action === "authorize") {
     const btn = document.createElement("button");
     btn.textContent = "授权 GitHub";

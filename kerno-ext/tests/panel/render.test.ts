@@ -3,6 +3,7 @@ import { renderText, type PanelState } from "../../src/panel/render.js";
 
 const base: PanelState = {
   connected: true,
+  hasTokens: true,
   signedCommitsKnown: true,
   coverage: {
     schemaVersion: 1,
@@ -19,8 +20,14 @@ const base: PanelState = {
 
 describe("未连接", () => {
   it("没授权时让人去授权", () => {
-    const r = renderText({ ...base, connected: false });
+    const r = renderText({ ...base, connected: false, hasTokens: false });
     expect(r.action).toBe("authorize");
+  });
+
+  it("已经授权过但还没连上仓库时，直接连 —— 不要让人再走一遍 Device Flow", () => {
+    const r = renderText({ ...base, connected: false, hasTokens: true });
+    expect(r.action).toBe("connect");
+    expect(r.title).toContain("已授权");
   });
 });
 
