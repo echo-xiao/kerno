@@ -74,10 +74,16 @@ async function handle(msg: Msg): Promise<unknown> {
       if (r.ok) await tick("connect");
       return r;
     }
-    case "startAuth":
-      return requestDeviceCode(CONFIG.githubClientId, now());
+    case "startAuth": {
+      const dc = await requestDeviceCode(CONFIG.githubClientId, now());
+      console.log("[kerno] startAuth ->", dc.userCode, "client_id", CONFIG.githubClientId);
+      return dc;
+    }
     case "pollAuth": {
       const r = await pollOnce(CONFIG.githubClientId, msg.deviceCode, now());
+      // GitHub 回的错误码是这里唯一有用的信号：authorization_pending（还没确认）、
+      // incorrect_device_code（码对不上）、expired_token、access_denied 各是不同的事。
+      console.log("[kerno] pollAuth ->", r.kind, r.kind === "error" ? r.code : "");
       if (r.kind === "ok") await putTokens(d, r.tokens);
       return { kind: r.kind };
     }
