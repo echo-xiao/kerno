@@ -244,10 +244,12 @@
   }
 
   .rail {
-    display: flex; align-items: flex-start; flex-wrap: wrap;
+    display: flex; align-items: stretch; flex-wrap: wrap;
     gap: 22px 16px; padding: 4px 2px 4px;
   }
   .unit { display: flex; flex-direction: column; gap: 12px; flex: none; }
+  .rail > .unit > .panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .rail > .unit > .panel > .pbody { flex: 1; min-height: 0; overflow: auto; }
   .cap {
     font-family: var(--mono); font-size: 11.5px;
     letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
@@ -456,8 +458,7 @@
      同一个盒子里」生效，而图是按插入位置和正文混排的 —— 一旦盒子里有
      <figure>，clamp 直接失效。3 行 = 3 × 1.75em，和原来收的高度一样。 */
   .recap-body { margin: 0; font-size: var(--t-body); line-height: 1.75; color: var(--ink-2);
-    max-height: 5.25em; overflow: hidden; }
-  .recap-body.open { max-height: none; overflow: visible; }
+     }
   .recap-body > p { margin: 0; }
   .recap-body > p + p { margin-top: var(--s2); }
   .recap > .text-button { align-self: flex-start; }
@@ -1468,8 +1469,7 @@
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
-              <button class="text-button" id="recap-more">Show More</button>
-              <div class="recap-editor" id="recap-editor" hidden>
+                <div class="recap-editor" id="recap-editor" hidden>
                 <textarea id="recap-draft" spellcheck="false" aria-label="编辑题解"></textarea>
                 <div class="editor-foot">
                   <div class="editor-tools" role="toolbar" aria-label="格式">
