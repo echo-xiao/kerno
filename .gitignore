@@ -9,6 +9,19 @@ docs/*
 !docs/design/
 !docs/brand/
 !docs/*.md
+# I6: docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md is the
+# spec this branch implements, cited by code comments ("§2.3"/"§2.6"/"§2.8"
+# in meta.py/prompts.py/report.py) -- those citations are false in any clone
+# that doesn't track this file. docs/superpowers/* stays ignored (plans/ and
+# the other specs in specs/ are not meant to ship); only this one file is
+# re-included, which needs its own parent directories un-ignored first (a
+# negation cannot see inside a directory that is itself excluded) and then
+# re-excluded one level down so nothing else in specs/ comes along for free.
+!docs/superpowers/
+docs/superpowers/*
+!docs/superpowers/specs/
+docs/superpowers/specs/*
+!docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md
 .DS_Store
 /data/
 logs/

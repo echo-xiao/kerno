@@ -13,14 +13,36 @@ exist locally before its retrospective can be filed next to it, its review
 row has to exist before the retrospective column can be written, and the app payload has to
 be packed last or it ships the previous run's markdown.
 
-Every command defaults to a dry run. Three of the five write outside the
-working tree — into Notion, which has no undo — so writing is opt-in via
-``--apply``. The two exporters only write inside the repository.
+I9: there are sixteen subcommands now, not five, and the one-paragraph rule
+below needs to be checked against all of them, not restated from memory.
+
+Every command defaults to a dry run and needs ``--apply`` to write, except
+three with nothing to opt into (``export-anki``, ``export-app``,
+``migrate-inventory`` — always write only inside the repo, or don't write at
+all) and ``migrate-verify``, which has no ``--apply`` gate at all: see below
+for why that one is deliberate.
+
+Writing outside the working tree happens in two unrelated places:
+
+- into Notion, which has no undo (``sync-new``, ``sync-fupan``);
+- into the migration output tree, default ``../kerno-data`` (``migrate-emit``,
+  ``migrate-prompts``), gated behind ``--apply`` like everything else that
+  writes.
+
+``migrate-verify`` also writes into that same output tree — unconditionally,
+with no ``--apply`` gate — but only its own ``migration-report.md``, which
+describes the tree it just read, not new migration data. That asymmetry is
+intentional: the command's whole job is to report, and gating a report
+behind "did you mean to write" would make it impossible to run read-only.
+It still never writes anywhere outside the output tree it is verifying.
 """
 
 from __future__ import annotations
 
 import argparse
+import pathlib
+
+from lc_review.migrate import cli as migrate_cli
 
 
 def sync_review_md_command(apply: bool) -> None:
@@ -200,6 +222,30 @@ def main() -> None:
     backfill.add_argument("--apply", action="store_true", help="actually request and write")
     backfill.add_argument("--limit", type=int, help="only process the first N, as a trial")
 
+    mig_ids = subparsers.add_parser("migrate-fetch-ids", help="crawl slug -> frontend problem id")
+    mig_ids.add_argument("--apply", action="store_true", help="actually write the cache")
+
+    subparsers.add_parser("migrate-inventory", help="count what is in Problems/")
+
+    mig_emit = subparsers.add_parser("migrate-emit", help="write the lc-data tree")
+    mig_emit.add_argument("--apply", action="store_true", help="actually write files")
+    mig_emit.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+
+    mig_prompts = subparsers.add_parser(
+        "migrate-prompts", help="write prompt.md; local by default, no API call"
+    )
+    mig_prompts.add_argument("--apply", action="store_true", help="actually write")
+    mig_prompts.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+    mig_prompts.add_argument(
+        "--batch",
+        action="store_true",
+        help="use the paid Batch API path instead of the default local extraction",
+    )
+    mig_prompts.add_argument("--batch-id", default=None, help="collect an already-submitted batch")
+
+    mig_verify = subparsers.add_parser("migrate-verify", help="write the verification report")
+    mig_verify.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+
     args = parser.parse_args()
     if args.command == "sync-all":
         sync_all_command(args.apply)
@@ -223,6 +269,18 @@ def main() -> None:
         refresh_ac_times_command(args.apply)
     elif args.command == "backfill-ac-times":
         backfill_ac_times_command(args.apply, args.limit)
+    elif args.command == "migrate-fetch-ids":
+        migrate_cli.fetch_ids(args.apply)
+    elif args.command == "migrate-inventory":
+        migrate_cli.show_inventory()
+    elif args.command == "migrate-emit":
+        migrate_cli.run_emit(args.apply, args.out or migrate_cli.DEFAULT_OUT)
+    elif args.command == "migrate-prompts":
+        migrate_cli.run_prompts(
+            args.apply, args.out or migrate_cli.DEFAULT_OUT, args.batch_id, args.batch
+        )
+    elif args.command == "migrate-verify":
+        migrate_cli.run_verify(args.out or migrate_cli.DEFAULT_OUT)
 
 
 if __name__ == "__main__":
