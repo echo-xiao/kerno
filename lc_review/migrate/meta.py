@@ -50,7 +50,7 @@ class UnresolvedProblem(Exception):
         self.old_dir = old_dir
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class Sources:
     content_by_old_dir: dict[str, dict]
     first_ac: dict[str, int]

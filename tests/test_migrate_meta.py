@@ -93,6 +93,46 @@ def test_an_unmapped_slug_raises_rather_than_falling_back(problem, sources):
     assert caught.value.old_dir == "1046_max-consecutive-ones-iii"
 
 
+def test_a_problem_missing_from_content_json_falls_back_without_guessing(sources):
+    # content.json is a derived bundle that can be stale or partial. A problem
+    # absent from it must still resolve a number (that lookup never touches
+    # content.json), but every content.json-derived field has to show its
+    # fallback honestly rather than inventing a value.
+    problem = inventory.SourceProblem(
+        old_dir="9999_maximum-depth-of-binary-tree",  # deliberately not a key in content.json
+        slug="maximum-depth-of-binary-tree",
+        legacy_question_id=9999,
+        path=FIXTURES / "problems" / "9999_maximum-depth-of-binary-tree",
+        has_problem_md=True,
+        has_review_md=False,
+        solution_files=("solution_1.py",),
+    )
+    built = meta.build(problem, sources)
+    assert built["problemId"] == 104
+    assert built["title"] == "maximum-depth-of-binary-tree"
+    assert built["difficulty"] is None
+    assert built["techniques"] == []
+
+
+def test_a_solution_file_with_an_unmapped_extension_keeps_lang_null_not_dropped(sources):
+    # The rule is "record unknown as unknown", not "guess from the suffix" and
+    # not "drop the file". All three would be plausible-looking bugs, so pin
+    # the one actually chosen.
+    problem = inventory.SourceProblem(
+        old_dir="1046_max-consecutive-ones-iii",
+        slug="max-consecutive-ones-iii",
+        legacy_question_id=1046,
+        path=FIXTURES / "problems" / "1046_max-consecutive-ones-iii",
+        has_problem_md=True,
+        has_review_md=False,
+        solution_files=("solution_1.py", "solution_2.rs"),
+    )
+    assert meta.build(problem, sources)["solutions"] == [
+        {"file": "solution_1.py", "lang": "python3", "submissionId": None, "origin": "migrated"},
+        {"file": "solution_2.rs", "lang": None, "submissionId": None, "origin": "migrated"},
+    ]
+
+
 def test_new_dir_name_pads_to_four_digits_and_does_not_truncate_beyond():
     assert meta.new_dir_name(1004, "max-consecutive-ones-iii") == "1004-max-consecutive-ones-iii"
     assert meta.new_dir_name(1, "two-sum") == "0001-two-sum"
