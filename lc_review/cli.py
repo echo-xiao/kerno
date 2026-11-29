@@ -21,6 +21,9 @@ working tree — into Notion, which has no undo — so writing is opt-in via
 from __future__ import annotations
 
 import argparse
+import pathlib
+
+from lc_review.migrate import cli as migrate_cli
 
 
 def sync_review_md_command(apply: bool) -> None:
@@ -200,6 +203,23 @@ def main() -> None:
     backfill.add_argument("--apply", action="store_true", help="actually request and write")
     backfill.add_argument("--limit", type=int, help="only process the first N, as a trial")
 
+    mig_ids = subparsers.add_parser("migrate-fetch-ids", help="crawl slug -> frontend problem id")
+    mig_ids.add_argument("--apply", action="store_true", help="actually write the cache")
+
+    subparsers.add_parser("migrate-inventory", help="count what is in Problems/")
+
+    mig_emit = subparsers.add_parser("migrate-emit", help="write the lc-data tree")
+    mig_emit.add_argument("--apply", action="store_true", help="actually write files")
+    mig_emit.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+
+    mig_prompts = subparsers.add_parser("migrate-prompts", help="generate prompt.md in a batch")
+    mig_prompts.add_argument("--apply", action="store_true", help="actually submit / write")
+    mig_prompts.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+    mig_prompts.add_argument("--batch-id", default=None, help="collect an already-submitted batch")
+
+    mig_verify = subparsers.add_parser("migrate-verify", help="write the verification report")
+    mig_verify.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
+
     args = parser.parse_args()
     if args.command == "sync-all":
         sync_all_command(args.apply)
@@ -223,6 +243,16 @@ def main() -> None:
         refresh_ac_times_command(args.apply)
     elif args.command == "backfill-ac-times":
         backfill_ac_times_command(args.apply, args.limit)
+    elif args.command == "migrate-fetch-ids":
+        migrate_cli.fetch_ids(args.apply)
+    elif args.command == "migrate-inventory":
+        migrate_cli.show_inventory()
+    elif args.command == "migrate-emit":
+        migrate_cli.run_emit(args.apply, args.out or migrate_cli.DEFAULT_OUT)
+    elif args.command == "migrate-prompts":
+        migrate_cli.run_prompts(args.apply, args.out or migrate_cli.DEFAULT_OUT, args.batch_id)
+    elif args.command == "migrate-verify":
+        migrate_cli.run_verify(args.out or migrate_cli.DEFAULT_OUT)
 
 
 if __name__ == "__main__":
