@@ -1,0 +1,170 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  commitCapture,
+  dueOutbox,
+  knownSubmissionIds,
+  lastAdvanceDay,
+  localCounts,
+  openDb,
+  patchOutbox,
+  type KernoDb,
+  type OutboxEntry,
+} from "../../src/store/db.js";
+import type { CompletionEvent, SubmissionRecord } from "../../src/domain/types.js";
+
+const TS = 1_800_000_000;
+
+function record(id: string, over: Partial<SubmissionRecord> = {}): SubmissionRecord {
+  return {
+    submissionId: id,
+    problemId: 1,
+    slug: "two-sum",
+    lang: "python3",
+    status: "Accepted",
+    accepted: true,
+    submittedAt: TS,
+    capturedAt: TS,
+    ...over,
+  };
+}
+
+function event(id: string): CompletionEvent {
+  return {
+    eventId: id,
+    type: "ReviewCompleted",
+    occurredAt: TS,
+    recordedAt: TS,
+    problemId: 1,
+    slug: "two-sum",
+    submissionId: "s1",
+    source: "free",
+    attemptId: null,
+    originPlanId: null,
+    creditedPlanItems: [],
+    policyVersion: "pol-x",
+    timezone: "UTC",
+    activityDay: "2027-01-15",
+    writerId: "w-1",
+  };
+}
+
+function entry(opId: string, over: Partial<OutboxEntry> = {}): OutboxEntry {
+  return {
+    opId,
+    ops: [],
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: null,
+    lastError: null,
+    createdAt: TS,
+    ...over,
+  };
+}
+
+let db: KernoDb;
+let n = 0;
+
+beforeEach(async () => {
+  db = await openDb(`kerno-test-${n++}`);
+});
+
+describe("commitCapture", () => {
+  it("一次写进归档、事件、推进日和 outbox", async () => {
+    await commitCapture(db, {
+      records: [record("s1")],
+      events: [event("evt-1")],
+      advances: [{ problemId: 1, day: "2027-01-15" }],
+      entry: entry("op-1"),
+    });
+    expect(await knownSubmissionIds(db)).toEqual(new Set(["s1"]));
+    expect(await lastAdvanceDay(db, 1)).toBe("2027-01-15");
+    expect(await dueOutbox(db, TS)).toHaveLength(1);
+  });
+
+  it("中途失败不留半条 —— 这就是「同一个事务」要保的东西", async () => {
+    const poison = { ...entry("op-2"), ops: [{ kind: "captured", boom: () => 1 } as never] };
+    await expect(
+      commitCapture(db, { records: [record("s9")], events: [], advances: [], entry: poison }),
+    ).rejects.toThrow();
+    expect(await knownSubmissionIds(db)).toEqual(new Set());
+  });
+
+  it("重复提交 ID 只留一条", async () => {
+    await commitCapture(db, { records: [record("s1")], events: [], advances: [], entry: entry("op-1") });
+    await commitCapture(db, { records: [record("s1")], events: [], advances: [], entry: entry("op-2") });
+    expect((await knownSubmissionIds(db)).size).toBe(1);
+  });
+});
+
+describe("耐久", () => {
+  it("重开数据库，待同步的队列还在", async () => {
+    await commitCapture(db, { records: [record("s1")], events: [], advances: [], entry: entry("op-1") });
+    db.close();
+    const again = await openDb(`kerno-test-${n - 1}`);
+    expect(await dueOutbox(again, TS)).toHaveLength(1);
+  });
+
+  it("重启后把卡在 sending 的任务当作要恢复的", async () => {
+    await commitCapture(db, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: entry("op-1", { status: "sending" }),
+    });
+    expect((await dueOutbox(db, TS)).map((e) => e.opId)).toEqual(["op-1"]);
+  });
+
+  it("retryWait 要等到时间才领", async () => {
+    await commitCapture(db, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: entry("op-1", { status: "retryWait", nextAttemptAt: TS + 100 }),
+    });
+    expect(await dueOutbox(db, TS)).toHaveLength(0);
+    expect(await dueOutbox(db, TS + 100)).toHaveLength(1);
+  });
+
+  it("authRequired 和 conflict 不自动领 —— 要人来决定", async () => {
+    await commitCapture(db, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: entry("op-1", { status: "authRequired" }),
+    });
+    await commitCapture(db, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: entry("op-2", { status: "conflict" }),
+    });
+    expect(await dueOutbox(db, TS + 10_000)).toHaveLength(0);
+  });
+
+  it("synced 的不再出现", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-1") });
+    await patchOutbox(db, "op-1", { status: "synced" });
+    expect(await dueOutbox(db, TS)).toHaveLength(0);
+  });
+});
+
+describe("localCounts", () => {
+  it("今天的归档数、完成数、待同步数、失败数分开算", async () => {
+    await commitCapture(db, {
+      records: [record("s1", { submittedAt: TS }), record("s2", { submittedAt: TS })],
+      events: [event("evt-1")],
+      advances: [],
+      entry: entry("op-1"),
+    });
+    await commitCapture(db, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: entry("op-2", { status: "authRequired" }),
+    });
+    const c = await localCounts(db, "2027-01-15");
+    expect(c.completedToday).toBe(1);
+    expect(c.pending).toBe(1);
+    expect(c.failed).toBe(1);
+  });
+});
