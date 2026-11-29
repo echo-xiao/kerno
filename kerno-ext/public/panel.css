@@ -1,0 +1,204 @@
+/* ============================================================
+   Kerno 面板
+   值全部来自 docs/2026-11-17-kerno-design-system.md 与设计稿
+   docs/design/leet-jounry-ui.html 的 .panel 作用域。
+   这个文件里唯一允许出现颜色字面量的地方是下面两段指派。
+   ============================================================ */
+
+:root {
+  color-scheme: light dark;
+  --panel-w: 330px;
+
+  /* 字阶四档（设计系统 §3.1）。档位比层级多，多出来的就是噪音。 */
+  --t-display: 20px;
+  --t-title: 16px;
+  --t-body: 13px;
+  --t-meta: 11px;
+
+  /* 高度三档（§6 实测）：标题栏 / 列表行 / 行内控件。
+     控件 24 小于 28 的点击区目标，这是 §10 ③ 的决定 ——
+     可点区靠内距外扩，不把控件画大。 */
+  --h-bar: 36px;
+  --h-row: 40px;
+  --h-ctl: 24px;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
+  --r1: 4px; --r2: 8px; --r3: 12px; --rp: 999px;
+  --ease: cubic-bezier(.22, .61, .36, 1);
+
+  --accent: #30CF79;
+  --ground: #F0F5F2;
+  --card: #FFFFFF;
+  --inset: #F6FAF8;
+  --ink: #1B231F;
+  --ink-2: #4C5450;
+  --ink-3: #66726C;
+  --ink-4: #7E9287;
+  --rule: #E3EAE6;
+  --accent-text: #1E7F4B;
+  --overdue: #BA4E2A;
+  --tag-bg: #F0F3FC;
+  --tag-ink: #3A64EB;
+  --hl: rgba(255, 178, 46, .36);
+  --lift: 0 1px 3px rgba(27, 35, 31, .11);
+  --on-accent: #FFFFFF;
+}
+
+/* 第二处指派。加一个 token 必须同时出现在两段里，缺一个会在另一套主题下露馅。 */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0E1310;
+    --card: #181E1B;
+    --inset: #141916;
+    --ink: #E6EEEA;
+    --ink-2: #9AA59F;
+    --ink-3: #7C8680;
+    --ink-4: #5F6964;
+    --rule: #262D29;
+    --accent-text: #30CF79;
+    --overdue: #D97757;
+    --tag-bg: #1E2535;
+    --tag-ink: #8FA6F0;
+    --hl: rgba(255, 178, 46, .26);
+    --lift: 0 1px 3px rgba(0, 0, 0, .55);
+    --on-accent: #0E1310;
+  }
+}
+
+html, body { margin: 0; height: 100%; background: var(--ground); }
+
+body {
+  font-family: -apple-system, "SF Pro SC", "PingFang SC", system-ui, sans-serif;
+  font-size: var(--t-body);
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+#root { min-width: 0; }
+
+/* ---- 标题栏：三个 tab 居中，右槽按 tab 变（本片先留空位） ---- */
+.pbar {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; gap: var(--s2);
+  min-height: var(--h-bar); padding: 0 var(--s3);
+  background: var(--inset);
+  border-bottom: 1px solid var(--rule);
+}
+
+.plogo { flex: none; width: 16px; height: 16px; color: var(--accent-text); font-weight: 700; }
+
+.pnav { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: var(--s3); }
+
+.pnav button {
+  border: 0; background: none; padding: 0;
+  font-size: var(--t-body); color: var(--ink-3);
+  cursor: pointer; transition: color .15s var(--ease);
+}
+
+.pnav button[aria-current="true"] { color: var(--ink); font-weight: 600; }
+
+.pslot { margin-left: auto; min-width: 16px; min-height: 16px; }
+
+/* ---- 内容区 ---- */
+.pbody { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+
+/* ---- 列表：行与行贴合、通栏细线、不描圆角 ---- */
+.qlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s4)); }
+
+.q {
+  display: grid; grid-template-columns: 14px 1fr; align-items: center; gap: 9px;
+  min-height: var(--h-row); padding: 0 var(--s4);
+  background: var(--card);
+  border-bottom: 1px solid var(--rule);
+  color: inherit; text-decoration: none;
+}
+
+.q.alt { background: var(--inset); }
+.q .flag { font-size: var(--t-body); color: var(--ink-3); text-align: center; }
+.q.late .flag { color: var(--overdue); }
+.q.done .flag { color: var(--accent-text); }
+.q.done .qtitle { color: var(--ink-3); }
+
+.qmain { min-width: 0; display: flex; align-items: baseline; gap: var(--s2); }
+.qtitle { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qsub {
+  flex: none; margin-left: auto;
+  font-size: var(--t-meta); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.qsub .late { color: var(--overdue); }
+
+/* ---- 设置：卡片 + 行。行高由行自己定，不跟控件走 ---- */
+.card { background: var(--card); border-radius: var(--r3); overflow: hidden; }
+
+.row {
+  display: flex; align-items: center; gap: 9px;
+  min-height: var(--h-row); padding: 5px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.card .row:last-child { border-bottom: 0; }
+
+.ttl { flex: 1 0 auto; white-space: nowrap; color: var(--ink); }
+
+.val {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--h-ctl);
+  font-size: var(--t-meta); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 分段控件：inset 凹槽 + 浮片。整屏唯一的实心绿在这儿 ---- */
+.seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--r3); }
+
+.seg button {
+  height: var(--h-ctl); padding: 0 9px;
+  border: 0; border-radius: var(--r2);
+  background: transparent; color: var(--ink-2);
+  font-size: var(--t-body); cursor: pointer;
+}
+
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift); }
+.seg button:disabled { color: var(--ink-4); cursor: not-allowed; }
+
+.pill {
+  height: var(--h-ctl); padding: 0 var(--s3);
+  border: 1px solid var(--rule); border-radius: var(--rp);
+  background: var(--card); color: var(--ink-2);
+  font-size: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer;
+}
+
+.pill[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+
+.num {
+  height: var(--h-ctl); width: 56px; padding: 0 6px;
+  border: 1px solid var(--rule); border-radius: var(--r1);
+  background: var(--card); color: var(--ink);
+  font-size: var(--t-meta); text-align: center;
+}
+
+.link {
+  height: var(--h-ctl); padding: 0;
+  border: 0; background: none; color: var(--tag-ink);
+  font-size: var(--t-meta); font-weight: 600; cursor: pointer;
+}
+
+/* ---- 状态条：一句话 + 可选动作。
+       失败不用红底，用橙色文字 —— 整屏只留一块实心色给「选中」。 ---- */
+.note {
+  display: flex; align-items: center; gap: var(--s2); margin: 0;
+  font-size: var(--t-meta); color: var(--ink-3);
+}
+
+.note.bad { color: var(--overdue); }
+.note button { margin-left: auto; }
+
+.empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: 1.7; }
+
+.code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--t-display);
+  line-height: 1.2; letter-spacing: .12em; color: var(--ink);
+}
+
+mark { background: var(--hl); color: inherit; }
