@@ -1,0 +1,241 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GitError, type GitClient } from "../../src/sync/gitClient.js";
+import { flush, nextBackoff, statusForError } from "../../src/sync/outbox.js";
+import {
+  commitCapture,
+  dueOutbox,
+  openDb,
+  type KernoDb,
+  type OutboxEntry,
+} from "../../src/store/db.js";
+import type { CapturedOp, SubmissionRecord } from "../../src/domain/types.js";
+
+const TS = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
+
+function record(id = "9001"): SubmissionRecord {
+  return {
+    submissionId: id,
+    problemId: 1,
+    slug: "two-sum",
+    lang: "python3",
+    status: "Accepted",
+    accepted: true,
+    submittedAt: TS,
+    capturedAt: TS,
+  };
+}
+
+function op(id = "9001"): CapturedOp {
+  return { kind: "captured", record: record(id), event: null, schedule: null, code: null, metaSeed: null };
+}
+
+function entry(opId = "op-1", over: Partial<OutboxEntry> = {}): OutboxEntry {
+  return {
+    opId,
+    ops: [op()],
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: null,
+    lastError: null,
+    createdAt: TS,
+    ...over,
+  };
+}
+
+function fakeGit(over: Partial<GitClient> = {}): GitClient {
+  return {
+    getHead: vi.fn(async () => "base1"),
+    readPaths: vi.fn(async () => ({})),
+    createCommit: vi.fn(async () => "new1"),
+    updateRef: vi.fn(async () => {}),
+    findCommitByOpId: vi.fn(async () => null),
+    ...over,
+  };
+}
+
+let db: KernoDb;
+let n = 0;
+beforeEach(async () => {
+  db = await openDb(`kerno-outbox-${n++}`);
+});
+
+const deps = (git: GitClient) => ({
+  db,
+  git,
+  now: () => TS,
+  timezone: "UTC",
+  today: "2026-11-29",
+});
+
+describe("nextBackoff", () => {
+  it("指数退避并有上限", () => {
+    expect(nextBackoff(1)).toBe(30);
+    expect(nextBackoff(2)).toBe(60);
+    expect(nextBackoff(3)).toBe(120);
+    expect(nextBackoff(10)).toBe(900);
+  });
+});
+
+describe("statusForError", () => {
+  it("五种错误形状各去各的分支", () => {
+    expect(statusForError("auth")).toBe("authRequired");
+    expect(statusForError("forbidden")).toBe("authRequired");
+    expect(statusForError("notFound")).toBe("authRequired");
+    expect(statusForError("rateLimited")).toBe("retryWait");
+    expect(statusForError("network")).toBe("retryWait");
+    expect(statusForError("other")).toBe("retryWait");
+  });
+});
+
+describe("正常路径", () => {
+  it("推成功就标 synced，不再被领走", async () => {
+    await commitCapture(db, { records: [record()], events: [], advances: [], entry: entry() });
+    const git = fakeGit();
+    const r = await flush(deps(git));
+    expect(r.synced).toBe(1);
+    expect(await dueOutbox(db, TS + 10_000)).toHaveLength(0);
+    expect(git.updateRef).toHaveBeenCalledTimes(1);
+  });
+
+  it("远端已经有这批内容时计划为空 —— 直接标 synced，不空推一个 commit", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });
+    const git = fakeGit({
+      readPaths: vi.fn(async () => ({
+        "activity/submissions/2026-11.jsonl": JSON.stringify(record()) + "\n",
+      })),
+    });
+    const r = await flush(deps(git));
+    expect(r.synced).toBe(1);
+    expect(git.createCommit).not.toHaveBeenCalled();
+  });
+});
+
+describe("422：base 过期", () => {
+  it("重读 HEAD 在新 base 上重建，不 force", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });
+    let pushes = 0;
+    const git = fakeGit({
+      getHead: vi.fn(async () => (pushes === 0 ? "base1" : "base2")),
+      updateRef: vi.fn(async () => {
+        if (pushes++ === 0) throw new GitError("notFastForward", 422, "Update is not a fast forward");
+      }),
+    });
+    const r = await flush(deps(git));
+    expect(r.synced).toBe(1);
+    expect(git.getHead).toHaveBeenCalledTimes(2);
+    expect(git.createCommit).toHaveBeenCalledTimes(2); // 在新 base 上重建
+  });
+
+  it("一直被拒就进 retryWait，不无限循环", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });
+    const git = fakeGit({
+      updateRef: vi.fn(async () => {
+        throw new GitError("notFastForward", 422, "Update is not a fast forward");
+      }),
+    });
+    const r = await flush(deps(git));
+    expect(r.retryWait).toBe(1);
+    expect(git.updateRef).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("授权与限流", () => {
+  it("401 进 authRequired，等人重新授权", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });
+    const git = fakeGit({
+      getHead: vi.fn(async () => {
+        throw new GitError("auth", 401, "Bad credentials");
+      }),
+    });
+    const r = await flush(deps(git));
+    expect(r.authRequired).toBe(1);
+    expect(await dueOutbox(db, TS + 10_000)).toHaveLength(0); // 不自动重试
+  });
+
+  it("限流进 retryWait 并排好下次时间", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });
+    const git = fakeGit({
+      getHead: vi.fn(async () => {
+        throw new GitError("rateLimited", 429, "Too many requests");
+      }),
+    });
+    await flush(deps(git));
+    const [e] = await db.getAll("outbox");
+    expect(e!.status).toBe("retryWait");
+    expect(e!.nextAttemptAt).toBe(TS + 30);
+    expect(e!.lastError).toContain("429");
+  });
+
+  it("错误信息里不留 token", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });
+    const git = fakeGit({
+      getHead: vi.fn(async () => {
+        throw new GitError("other", 500, 'oops {"access_token":"gho_leak"}');
+      }),
+    });
+    await flush(deps(git));
+    const [e] = await db.getAll("outbox");
+    expect(e!.lastError).not.toContain("gho_leak");
+  });
+});
+
+describe("响应丢了", () => {
+  it("推送其实成功了：先按 op id 查，再决定要不要重试", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-7") });
+    const git = fakeGit({
+      updateRef: vi.fn(async () => {
+        throw new GitError("network", 0, "Failed to fetch");
+      }),
+      findCommitByOpId: vi.fn(async (opId: string) => (opId === "op-7" ? "c-already" : null)),
+    });
+    const r = await flush(deps(git));
+    expect(r.synced).toBe(1);
+    expect(git.findCommitByOpId).toHaveBeenCalledWith("op-7");
+  });
+
+  it("查不到才真的重试", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-8") });
+    const git = fakeGit({
+      updateRef: vi.fn(async () => {
+        throw new GitError("network", 0, "Failed to fetch");
+      }),
+      findCommitByOpId: vi.fn(async () => null),
+    });
+    const r = await flush(deps(git));
+    expect(r.retryWait).toBe(1);
+  });
+});
+
+describe("串行", () => {
+  it("两条队列按入队顺序一条一条推，不并发写同一个分支", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-1", { createdAt: TS }) });
+    await commitCapture(db, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: entry("op-2", { createdAt: TS + 1 }),
+    });
+    const order: string[] = [];
+    const git = fakeGit({
+      createCommit: vi.fn(async (input: { baseSha: string; files: unknown[]; message: string }) => {
+        order.push(input.message.match(/Kerno-Op-Id: (\S+)/)![1]!);
+        return "c";
+      }),
+    });
+    await flush(deps(git));
+    expect(order).toEqual(["op-1", "op-2"]);
+  });
+
+  it("重试同一条不生成新的事件 —— ops 原样复用", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-1") });
+    const git = fakeGit({
+      updateRef: vi.fn(async () => {
+        throw new GitError("rateLimited", 429, "x");
+      }),
+    });
+    await flush(deps(git));
+    const [e] = await db.getAll("outbox");
+    expect(e!.ops).toEqual(entry().ops);
+    expect(e!.attempts).toBe(1);
+  });
+});

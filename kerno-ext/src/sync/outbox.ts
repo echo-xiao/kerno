@@ -1,0 +1,120 @@
+import { redact } from "../auth/deviceFlow.js";
+import {
+  dueOutbox,
+  patchOutbox,
+  type KernoDb,
+  type OpStatus,
+  type OutboxEntry,
+} from "../store/db.js";
+import { planCommit, requiredPaths } from "./commitPlan.js";
+import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
+import type { CivilDate, UnixSeconds } from "../domain/types.js";
+
+export const MAX_FAST_FORWARD_RETRIES = 3;
+
+export function nextBackoff(attempts: number): number {
+  return Math.min(30 * 2 ** Math.max(attempts - 1, 0), 900);
+}
+
+export function statusForError(kind: GitErrorKind): OpStatus {
+  switch (kind) {
+    case "auth":
+    case "forbidden":
+    case "notFound":
+      // 都要人去处理：重新授权、给权限、或者把 App 装到那个仓库上。
+      return "authRequired";
+    default:
+      return "retryWait";
+  }
+}
+
+export interface FlushDeps {
+  db: KernoDb;
+  git: GitClient;
+  now: () => UnixSeconds;
+  timezone: string;
+  today: CivilDate;
+}
+
+export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpStatus> {
+  const { db, git, now } = deps;
+  await patchOutbox(db, entry.opId, { status: "sending", attempts: entry.attempts + 1 });
+
+  for (let attempt = 1; attempt <= MAX_FAST_FORWARD_RETRIES; attempt++) {
+    try {
+      const baseSha = await git.getHead();
+      const existing = await git.readPaths(baseSha, requiredPaths(entry.ops, deps.timezone));
+      const plan = planCommit({
+        ops: entry.ops,
+        existing,
+        writerId: writerIdOf(entry),
+        opId: entry.opId,
+        timezone: deps.timezone,
+        today: deps.today,
+      });
+
+      // 远端已经有这批内容：没有文件要写，也就没有 commit 要推。
+      if (plan.files.length === 0) {
+        await patchOutbox(db, entry.opId, { status: "synced", lastError: null });
+        return "synced";
+      }
+
+      const commitSha = await git.createCommit({ baseSha, files: plan.files, message: plan.message });
+      await git.updateRef(commitSha);
+      await patchOutbox(db, entry.opId, { status: "synced", lastError: null, nextAttemptAt: null });
+      return "synced";
+    } catch (err) {
+      const gitErr = err instanceof GitError ? err : new GitError("other", 0, String(err));
+
+      // base 过期：重读 HEAD、在新 base 上重建这批变更。绝不 force。
+      if (gitErr.kind === "notFastForward" && attempt < MAX_FAST_FORWARD_RETRIES) continue;
+
+      // 可能是「远端成功而响应丢失」：先按稳定的 op id 查，再决定要不要重试。
+      if (gitErr.kind === "network" || gitErr.kind === "other") {
+        const already = await git.findCommitByOpId(entry.opId).catch(() => null);
+        if (already) {
+          await patchOutbox(db, entry.opId, { status: "synced", lastError: null });
+          return "synced";
+        }
+      }
+
+      const status = statusForError(gitErr.kind);
+      await patchOutbox(db, entry.opId, {
+        status,
+        lastError: redact(`${gitErr.status} ${gitErr.kind}: ${gitErr.message}`),
+        nextAttemptAt: status === "retryWait" ? now() + nextBackoff(entry.attempts + 1) : null,
+      });
+      return status;
+    }
+  }
+
+  await patchOutbox(db, entry.opId, {
+    status: "retryWait",
+    lastError: "422 notFastForward: 连续被拒，等下一轮重试",
+    nextAttemptAt: now() + nextBackoff(entry.attempts + 1),
+  });
+  return "retryWait";
+}
+
+export async function flush(
+  deps: FlushDeps,
+): Promise<{ synced: number; retryWait: number; authRequired: number; conflict: number }> {
+  const tally = { synced: 0, retryWait: 0, authRequired: 0, conflict: 0 };
+  // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
+  for (const entry of await dueOutbox(deps.db, deps.now())) {
+    const status = await flushOne(deps, entry);
+    if (status === "synced") tally.synced += 1;
+    else if (status === "authRequired") tally.authRequired += 1;
+    else if (status === "conflict") tally.conflict += 1;
+    else tally.retryWait += 1;
+  }
+  return tally;
+}
+
+function writerIdOf(entry: OutboxEntry): string {
+  for (const op of entry.ops) {
+    if (op.kind === "captured" && op.event) return op.event.writerId;
+    if (op.kind === "connect") return op.journey.activeWriterId ?? "w-unknown";
+  }
+  return "w-unknown";
+}
