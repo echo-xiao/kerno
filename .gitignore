@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.coverage
 .idea/
 # 排除 docs/ 的内容而不是目录本身 —— 写成 docs/ 的话 git 不再往里看，
 # 下面的 ! 规则会失效。设计稿和品牌资产要留在版本控制里。

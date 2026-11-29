@@ -23,7 +23,8 @@ import concurrent.futures as cf
 import anthropic
 
 from .. import config, paths
-from .elements_render import SPEC, PROBLEMS, SCRATCH, load_map
+from ..sources.technique_tags import load_map
+from .elements_render import SPEC, PROBLEMS, SCRATCH
 
 MODEL = "claude-sonnet-5"
 ANSWERS_PATH = paths.ANSWERS

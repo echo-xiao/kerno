@@ -10,6 +10,7 @@ import os
 import json
 
 from .. import paths
+from ..sources.technique_tags import load_map
 
 # Paths, like everywhere else in the package. These were derived here with
 # os.path, which made PROBLEMS a str while the other seven modules had it as a
@@ -27,22 +28,6 @@ SPEC = {
     name: (FAMILIES[name], list(SLOTS[name]), list(ESSENTIALS[name]))
     for name in ESSENTIALS
 }
-
-
-def load_map():
-    """Patterns tagged in Notion + model-inferred ones (the latter cover untagged problems)."""
-    m = {}
-    for name in ("yaosu_map.tsv", "inferred_tags.tsv"):
-        p = os.path.join(SCRATCH, name)
-        if not os.path.exists(p):
-            continue
-        with open(p, encoding="utf-8") as f:
-            for line in f:
-                line = line.rstrip("\n")
-                if line:
-                    k, v = line.split("\t")
-                    m.setdefault(k, v)
-    return m
 
 
 def title_of(folder):
