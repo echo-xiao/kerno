@@ -183,6 +183,26 @@ body {
   font-size: var(--t-meta); font-weight: 600; cursor: pointer;
 }
 
+/* 禁用的行整行压暗 —— 看得见它存在，看得出它现在不能用。 */
+.row.off .ttl { color: var(--ink-3); }
+.row.off .val, .row.off .seg { opacity: .55; }
+
+.chip {
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 9px;
+  border-radius: var(--rp); background: var(--tag-bg); color: var(--tag-ink);
+  font-size: var(--t-meta);
+}
+
+.dot { width: 6px; height: 6px; border-radius: var(--rp); background: var(--accent); }
+.dot.bad { background: var(--overdue); }
+
+/* 稿子底部那条绿 bar。它报的是实话，不是「匹配 N 题」。 */
+.summary {
+  padding: var(--s3); border-radius: var(--r3);
+  background: var(--inset); color: var(--ink-3);
+  font-size: var(--t-meta); text-align: center;
+}
+
 /* ---- 状态条：一句话 + 可选动作。
        失败不用红底，用橙色文字 —— 整屏只留一块实心色给「选中」。 ---- */
 .note {

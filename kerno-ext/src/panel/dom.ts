@@ -1,4 +1,4 @@
-import type { PanelView, SettingsView, Tab } from "./view.js";
+import type { PanelView, SettingRow, SettingsView, Tab } from "./view.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -67,66 +67,105 @@ function notes(view: PanelView, send: Send): HTMLElement[] {
   });
 }
 
-function row(title: string): HTMLElement {
-  const r = el("div", "row");
-  r.append(el("span", "ttl", title));
-  return r;
+function rowShell(r: { title: string; disabled: boolean; note: string | null }): HTMLElement {
+  const el_ = el("div", `row${r.disabled ? " off" : ""}`);
+  el_.append(el("span", "ttl", r.title));
+  // 禁用的行必须说得出原因。悬停能看到，不占那 330px 的宽。
+  if (r.note) el_.title = r.note;
+  return el_;
+}
+
+function control(r: SettingRow, send: Send): HTMLElement {
+  switch (r.kind) {
+    case "seg": {
+      const seg = el("div", "seg");
+      for (const o of r.options) {
+        const b = el("button", undefined, o.label);
+        b.setAttribute("aria-pressed", String(o.value === r.current));
+        b.disabled = r.disabled || o.disabled;
+        if (!b.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action, value: o.value }));
+        seg.append(b);
+      }
+      return seg;
+    }
+    case "num": {
+      const wrap = el("span", "val");
+      const input = el("input", "num");
+      input.type = "number";
+      input.min = "0";
+      input.max = "200";
+      input.value = String(r.value);
+      input.disabled = r.disabled;
+      if (!r.disabled) {
+        input.addEventListener("change", () =>
+          send({ v: 1, type: r.action, value: Number(input.value) }),
+        );
+      }
+      wrap.append(input, el("em", undefined, r.unit));
+      return wrap;
+    }
+    case "select": {
+      const sel = el("select", "num");
+      sel.disabled = r.disabled;
+      const opts = r.options.length > 0 ? r.options : [r.value];
+      for (const o of opts) sel.append(el("option", undefined, o));
+      sel.value = r.value;
+      return sel;
+    }
+    case "pills": {
+      const wrap = el("span", "val");
+      for (const d of r.values) {
+        const b = el("button", "pill", `${d}天`);
+        b.setAttribute("aria-pressed", "true");
+        b.disabled = r.disabled;
+        wrap.append(b);
+      }
+      return wrap;
+    }
+    case "tags": {
+      const wrap = el("span", "val");
+      for (const t of r.tags) wrap.append(el("span", "chip", t));
+      const b = el("button", "link", r.label);
+      b.disabled = r.disabled;
+      wrap.append(b);
+      return wrap;
+    }
+    case "link": {
+      const b = el("button", "link", r.label);
+      b.disabled = r.disabled;
+      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
+      return b;
+    }
+    case "text": {
+      const wrap = el("span", "val");
+      if (r.dot) wrap.append(el("i", `dot ${r.dot}`));
+      wrap.append(el("span", undefined, r.value));
+      return wrap;
+    }
+  }
 }
 
 function settings(s: SettingsView, send: Send): HTMLElement[] {
   const out: HTMLElement[] = [];
 
-  const rules = el("div", "card");
-
-  const method = row("复习方式");
-  const seg = el("div", "seg");
-  for (const o of s.method.options) {
-    const b = el("button", undefined, o.label);
-    b.setAttribute("aria-pressed", String(o.value === s.method.current));
-    b.disabled = o.disabled;
-    if (o.disabled) b.title = s.method.note;
-    else b.addEventListener("click", () => send({ v: 1, type: "setMethod", method: o.value }));
-    seg.append(b);
+  for (const card of s.cards) {
+    const c = el("div", "card");
+    for (const r of card.rows) {
+      const shell = rowShell(r);
+      shell.append(control(r, send));
+      c.append(shell);
+    }
+    out.push(c);
   }
-  method.append(seg);
-  rules.append(method);
 
-  const cap = row("每日复习上限");
-  const num = el("input", "num");
-  num.type = "number";
-  num.min = "1";
-  num.max = "200";
-  num.value = String(s.dailyCap);
-  num.addEventListener("change", () => send({ v: 1, type: "setDailyCap", value: Number(num.value) }));
-  cap.append(num);
-  rules.append(cap);
-
-  const ladder = row("间隔阶梯");
-  const pills = el("div", "val");
-  for (const d of s.intervals) {
-    const b = el("button", "pill", `${d}天`);
-    b.setAttribute("aria-pressed", "true");
-    pills.append(b);
-  }
-  ladder.append(pills);
-  rules.append(ladder);
-
-  const tz = row("分日时区");
-  tz.append(el("span", "val", s.timezone));
-  rules.append(tz);
-
-  const conn = el("div", "card");
-  const repo = row("数据仓库");
-  repo.append(el("span", "val", s.repo ?? "还没连上"));
-  conn.append(repo);
   if (s.connectionNote) {
     const note = el("p", "note bad");
     note.append(el("span", undefined, s.connectionNote));
-    conn.append(note);
+    out.push(note);
   }
 
-  // first 决定谁在上面：没连上的时候，规则改了也没地方存。
-  out.push(...(s.first === "rules" ? [rules, conn] : [conn, rules]));
+  // 稿子底部那条绿 bar。队列没做出来之前它说的是实话，不是「匹配 N 题」。
+  out.push(el("div", "summary", s.summary));
   return out;
 }
 

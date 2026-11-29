@@ -44,17 +44,25 @@ export interface NoteView {
   action: { label: string; type: string } | null;
 }
 
+/** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
+export type SettingRow =
+  | { kind: "seg"; title: string; disabled: boolean; note: string | null;
+      options: Array<{ value: string; label: string; disabled: boolean }>; current: string; action: string }
+  | { kind: "num"; title: string; disabled: boolean; note: string | null;
+      value: number; unit: string; action: string }
+  | { kind: "select"; title: string; disabled: boolean; note: string | null;
+      value: string; options: string[]; action: string }
+  | { kind: "pills"; title: string; disabled: boolean; note: string | null; values: number[] }
+  | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[]; label: string }
+  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: string }
+  | { kind: "text"; title: string; disabled: boolean; note: string | null;
+      value: string; dot: "ok" | "bad" | null };
+
 export interface SettingsView {
   first: "connection" | "rules";
-  method: {
-    options: Array<{ value: "interval" | "round"; label: string; disabled: boolean }>;
-    current: "interval" | "round";
-    note: string;
-  };
-  intervals: number[];
-  dailyCap: number;
-  timezone: string;
-  repo: string | null;
+  cards: Array<{ rows: SettingRow[] }>;
+  /** 稿子底部那条绿 bar。队列没做出来之前不报「匹配 N 题」那种假数字。 */
+  summary: string;
   connectionNote: string | null;
   appearance: PanelState["appearance"];
 }
@@ -161,30 +169,89 @@ function notesFor(state: PanelState): NoteView[] {
   return notes;
 }
 
+const NEEDS_QUEUE = "要等今日队列那一片做出来";
+const NEEDS_SCOPE = "复习范围要等队列能用了才有意义";
+
 function settingsFor(state: PanelState): SettingsView {
-  return {
-    // 没连上的时候，规则改了也没地方存 —— 先让人连上。
-    first: state.connection.kind === "connected" ? "rules" : "connection",
-    method: {
+  const connected = state.connection.kind === "connected";
+
+  // 稿子里 03 屏是四张卡十六行。做不了的行照样画，但禁用并写明原因 ——
+  // 藏起来会让设置页看着只有一半，留着能点又点不动则更糟。
+  const rules: SettingRow[] = [
+    { kind: "seg", title: "练习内容", disabled: true, note: NEEDS_QUEUE, current: "review",
+      action: "setPracticeMode",
+      options: [
+        { value: "review", label: "复习", disabled: true },
+        { value: "new", label: "新题", disabled: true },
+        { value: "learn", label: "复习+新题", disabled: true },
+      ] },
+    { kind: "num", title: "每天新题", disabled: true, note: NEEDS_QUEUE, value: 0, unit: "道",
+      action: "setNewGoal" },
+    { kind: "select", title: "主线题单", disabled: true, note: "题单要等仓库里的 lists/ 有内容",
+      value: "还没有题单", options: [], action: "setMainList" },
+    { kind: "seg", title: "复习方式", disabled: false, note: `轮次复习${NEEDS_QUEUE}`,
+      current: state.policy.method, action: "setMethod",
       options: [
         { value: "interval", label: "阶梯复习", disabled: false },
-        // 轮次是规格 §5.2 的一等公民，藏起来会让设置页看起来只有一半；
-        // 但它要等今日队列，所以画出来并禁用。
         { value: "round", label: "轮次复习", disabled: true },
-      ],
-      current: state.policy.method,
-      note: "轮次复习要等今日队列做出来",
-    },
-    intervals: state.policy.intervals,
-    dailyCap: state.policy.dailyCap,
-    timezone: state.policy.timezone,
-    repo:
-      state.connection.kind === "connected"
+      ] },
+    { kind: "num", title: "每日复习上限", disabled: false, note: null,
+      value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
+    { kind: "pills", title: "间隔阶梯", disabled: false, note: null, values: state.policy.intervals },
+    { kind: "text", title: "轮次进度", disabled: true, note: `轮次${NEEDS_QUEUE}`, value: "—", dot: null },
+  ];
+
+  const scope: SettingRow[] = [
+    { kind: "tags", title: "公司", disabled: true, note: NEEDS_SCOPE, tags: [], label: "选择 ›" },
+    { kind: "tags", title: "标签", disabled: true, note: NEEDS_SCOPE, tags: [], label: "选择 ›" },
+    { kind: "tags", title: "题单", disabled: true, note: NEEDS_SCOPE, tags: [], label: "选择 ›" },
+    { kind: "select", title: "时间", disabled: true, note: NEEDS_SCOPE, value: "不限", options: [], action: "setScopeTime" },
+    { kind: "link", title: "重置筛选", disabled: true, note: NEEDS_SCOPE, label: "清空", action: "clearScope" },
+  ];
+
+  const prefs: SettingRow[] = [
+    { kind: "seg", title: "语言", disabled: false, note: null, current: "system", action: "setLanguage",
+      options: [
+        { value: "system", label: "跟随系统", disabled: false },
+        { value: "zh", label: "中文", disabled: false },
+        { value: "en", label: "EN", disabled: false },
+      ] },
+    { kind: "seg", title: "外观", disabled: false, note: null, current: state.appearance, action: "setAppearance",
+      options: [
+        { value: "system", label: "跟随系统", disabled: false },
+        { value: "light", label: "白天", disabled: false },
+        { value: "dark", label: "黑夜", disabled: false },
+      ] },
+  ];
+
+  const repo: SettingRow[] = [
+    { kind: "text", title: "GitHub 仓库", disabled: false, note: null,
+      value: connected && state.connection.kind === "connected"
         ? `${state.connection.owner} / ${state.connection.repo}`
-        : null,
+        : "还没连上",
+      dot: null },
+    { kind: "text", title: "同步状态", disabled: false, note: null,
+      value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
+  ];
+
+  return {
+    first: connected ? "rules" : "connection",
+    cards: [{ rows: rules }, { rows: scope }, { rows: prefs }, { rows: repo }],
+    // 稿子这里是「匹配 3 题 · 今天到期 2 题」。那两个数要队列才算得出来，
+    // 现在报出来就是编的 —— 所以说实话。
+    summary: `今日队列还没做出来（${NEEDS_QUEUE}）`,
     connectionNote: connectionNote(state.connection),
     appearance: state.appearance,
   };
+}
+
+function syncLabel(sync: PanelState["sync"]): string {
+  switch (sync.kind) {
+    case "synced": return "已同步";
+    case "pending": return `待同步 ${sync.count} 条`;
+    case "failed": return sync.reason;
+    case "never": return "还没同步过";
+  }
 }
 
 export function viewFor(state: PanelState): PanelView {

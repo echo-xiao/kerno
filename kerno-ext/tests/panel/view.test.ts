@@ -122,21 +122,9 @@ describe("设置", () => {
     expect(v.settings!.first).toBe("rules");
   });
 
-  it("轮次复习画出来但禁用，并说明原因", () => {
+  it("设置页给的是四张卡 —— 逐行的细节在 settingsView 那组用例里", () => {
     const v = viewFor({ ...base, tab: "settings" });
-    const seg = v.settings!.method;
-    expect(seg.options.find((o) => o.value === "round")).toMatchObject({ disabled: true });
-    expect(seg.note).toContain("队列");
-  });
-
-  it("间隔阶梯按当前策略点亮", () => {
-    const v = viewFor({ ...base, tab: "settings" });
-    expect(v.settings!.intervals).toEqual([1, 3, 7, 14, 30, 60]);
-  });
-
-  it("仓库那行显示 owner/repo，不重复说「已连接」—— 下面有同步状态", () => {
-    const v = viewFor({ ...base, tab: "settings" });
-    expect(v.settings!.repo).toBe("echo-xiao / kerno-data");
+    expect(v.settings!.cards).toHaveLength(4);
   });
 
   it("连接失败时把原因摆出来", () => {

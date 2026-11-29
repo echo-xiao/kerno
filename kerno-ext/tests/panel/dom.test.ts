@@ -78,7 +78,7 @@ describe("renderPanel", () => {
     expect(root.querySelector(".qlist")).toBeNull();
   });
 
-  it("设置页：轮次那一档是禁用的", () => {
+  it("设置页：四张卡逐行渲染，禁用的行带原因，底部有汇总", () => {
     const root = document.createElement("div");
     renderPanel(
       root,
@@ -88,26 +88,57 @@ describe("renderPanel", () => {
         rows: [],
         settings: {
           first: "rules",
-          method: {
-            options: [
-              { value: "interval", label: "阶梯复习", disabled: false },
-              { value: "round", label: "轮次复习", disabled: true },
-            ],
-            current: "interval",
-            note: "轮次复习要等今日队列做出来",
-          },
-          intervals: [1, 3, 7, 14, 30, 60],
-          dailyCap: 20,
-          timezone: "UTC",
-          repo: "echo-xiao / kerno-data",
+          summary: "今日队列还没做出来（要等今日队列那一片做出来）",
           connectionNote: null,
           appearance: "system",
+          cards: [
+            {
+              rows: [
+                {
+                  kind: "seg",
+                  title: "复习方式",
+                  disabled: false,
+                  note: "轮次复习要等今日队列那一片做出来",
+                  current: "interval",
+                  action: "setMethod",
+                  options: [
+                    { value: "interval", label: "阶梯复习", disabled: false },
+                    { value: "round", label: "轮次复习", disabled: true },
+                  ],
+                },
+                {
+                  kind: "tags",
+                  title: "公司",
+                  disabled: true,
+                  note: "复习范围要等队列能用了才有意义",
+                  tags: [],
+                  label: "选择 ›",
+                },
+              ],
+            },
+            {
+              rows: [
+                { kind: "text", title: "GitHub 仓库", disabled: false, note: null, value: "echo-xiao / kerno-data", dot: null },
+              ],
+            },
+          ],
         },
       },
       () => {},
     );
+
+    const rows = [...root.querySelectorAll(".row")];
+    expect(rows).toHaveLength(3);
+
     const round = [...root.querySelectorAll(".seg button")].find((b) => b.textContent === "轮次复习")!;
     expect((round as HTMLButtonElement).disabled).toBe(true);
+
+    const company = rows.find((r) => r.textContent?.startsWith("公司"))!;
+    expect(company.classList.contains("off")).toBe(true);
+    // 禁用必须说得出原因 —— 悬停看得到
+    expect(company.getAttribute("title")).toContain("队列");
+
+    expect(root.querySelector(".summary")!.textContent).toContain("队列");
     expect(root.textContent).toContain("echo-xiao / kerno-data");
   });
 });
