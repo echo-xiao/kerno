@@ -17,6 +17,7 @@ from pathlib import Path
 from .fupan import Retrospective, parse_easy_page, parse_medium_page
 from .notion_pages import fetch_easy, fetch_medium
 from .. import paths
+from ..sources import problem_source
 
 REPO = paths.REPO
 PROBLEMS = paths.PROBLEMS
@@ -103,14 +104,6 @@ def folder_index() -> dict[int, Path]:
     return index
 
 
-def title_of(folder: Path) -> str:
-    problem = folder / "problem.md"
-    if problem.exists():
-        first = problem.read_text(encoding="utf-8").splitlines()[0]
-        return first.lstrip("# ").replace(" · 题目", "").strip()
-    return folder.name
-
-
 def render(title: str, entries: list[Retrospective]) -> str:
     """One review.md. Multiple passes over a problem are kept in order.
 
@@ -144,7 +137,7 @@ def sync(dry_run: bool = True) -> tuple[int, int]:
         if folder is None:
             orphans.append(problem_id)
             continue
-        content = render(title_of(folder), entries)
+        content = render(problem_source.title_of(folder), entries)
         if not content:
             empty.append(problem_id)     # heading with no body in the source
             continue

@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from .. import paths
+from ..sources import problem_source
 from . import ac_times
 
 REPO = paths.REPO
@@ -29,12 +30,26 @@ _LANG_EXT = {
 }
 
 
-def folder_for(slug: str) -> Path | None:
-    suffix = "_" + slug
-    for path in PROBLEMS.iterdir():
-        if path.is_dir() and path.name.endswith(suffix):
-            return path
-    return None
+def folder_for(slug: str, problems: Path | None = None) -> Path | None:
+    """`3sum` -> `Problems/15_3sum`, as a Path.
+
+    The matching rule is ac_times.folder_for_slug's, and deliberately not
+    re-implemented here: this function and refresh_changed each had their own
+    copy of the loop, and only one of the two carried the comment explaining
+    why the match has to be on the whole part after the number. A copy without
+    that reasoning is the one someone shortens to a substring test.
+
+    ``problems`` is explicit because the caller's library root, not this
+    module's, is the one that matters. Reading this module's PROBLEMS
+    unconditionally broke refresh_changed's tests the moment they shared the
+    lookup: they patch their own module's PROBLEMS, and a global read here
+    silently ignored it.
+    """
+    root = PROBLEMS if problems is None else problems
+    name = ac_times.folder_for_slug(
+        slug, [p.name for p in root.iterdir() if p.is_dir()]
+    )
+    return root / name if name else None
 
 
 def local_solution_count(folder: Path) -> int:
@@ -81,7 +96,7 @@ def run(slug: str, dry_run: bool = True) -> bool:
     for index, (ext, code) in enumerate(fetched, 1):
         (folder / f"solution_{index}.{ext}").write_text(code, encoding="utf-8")
 
-    title = _title_of(folder)
+    title = problem_source.title_of(folder)
     analysis = fetcher.ai_analyze_all_versions(title, codes)
     (folder / "pseudocode.md").write_text(
         f"# {title} · 解题思路与伪代码\n\n{analysis}\n", encoding="utf-8"
@@ -97,14 +112,6 @@ def run(slug: str, dry_run: bool = True) -> bool:
     _rebuild_elements(folder.name)
     print(f"{folder.name}: refreshed {len(fetched)} code versions, pseudocode and elements")
     return True
-
-
-def _title_of(folder: Path) -> str:
-    path = folder / "problem.md"
-    if path.exists():
-        first = path.read_text(encoding="utf-8").splitlines()[0]
-        return first.lstrip("# ").replace(" · 题目", "").strip()
-    return folder.name
 
 
 def _rebuild_elements(folder_name: str) -> None:

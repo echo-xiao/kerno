@@ -10,6 +10,7 @@ import os
 import json
 
 from .. import paths
+from ..sources import problem_source
 from ..sources.technique_tags import load_map
 
 # Paths, like everywhere else in the package. These were derived here with
@@ -31,10 +32,14 @@ SPEC = {
 
 
 def title_of(folder):
-    p = os.path.join(PROBLEMS, folder, "problem.md")
-    with open(p, encoding="utf-8") as f:
-        first = f.readline().strip()
-    return first[2:].replace(" · 题目", "").strip()
+    """Title from a folder *name*, which is what everything in build/ passes.
+
+    The parsing itself lives in sources/problem_source, which takes a Path.
+    This module and elements_build work in names throughout (see
+    read_pseudocode), so the join happens here rather than at seven call
+    sites. Both spellings produced identical titles for all 414 problems.
+    """
+    return problem_source.title_of(PROBLEMS / folder)
 
 
 def render(folder, tag, answers):

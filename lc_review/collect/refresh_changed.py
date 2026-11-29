@@ -14,7 +14,6 @@ costs nothing.
 
 from __future__ import annotations
 
-from pathlib import Path
 
 from .. import paths
 from ..build import code_shape
@@ -38,26 +37,13 @@ def candidate_slugs(submissions: list[dict]) -> list[str]:
     return slugs
 
 
-def _local_folder(slug: str) -> Path | None:
-    """`3sum` -> `Problems/15_3sum`, matching the whole part after the number.
-
-    A substring match would let `3sum` land on `18_4sum`, and a refresh
-    writing into the wrong folder would be silent and hard to notice.
-    """
-    suffix = "_" + slug
-    for path in PROBLEMS.iterdir():
-        if path.is_dir() and path.name.endswith(suffix):
-            return path
-    return None
-
-
 def needs_refresh(slug: str, remote_codes: list[str]) -> bool:
     """True when LeetCode holds a shape this problem's folder does not.
 
     A problem not in the library returns False: downloading it is sync-new's
     job, and doing it here would duplicate that path.
     """
-    folder = _local_folder(slug)
+    folder = refresh_problem.folder_for(slug, PROBLEMS)
     if folder is None:
         return False
     local = [
@@ -81,7 +67,7 @@ def run(dry_run: bool = True, limit: int | None = None) -> list[str]:
 
     changed: list[str] = []
     for slug in slugs:
-        if _local_folder(slug) is None:
+        if refresh_problem.folder_for(slug, PROBLEMS) is None:
             continue
         remote = []
         for submission in fetcher.get_all_ac_submissions(slug):

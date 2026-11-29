@@ -24,7 +24,7 @@ import anthropic
 
 from .. import config, paths
 from ..sources.technique_tags import load_map
-from .elements_render import SPEC, PROBLEMS, SCRATCH
+from .elements_render import SPEC, PROBLEMS, SCRATCH, title_of
 
 MODEL = "claude-sonnet-5"
 ANSWERS_PATH = paths.ANSWERS
@@ -91,13 +91,6 @@ def read_pseudocode(folder, limit_chars=6000):
     with open(p, encoding="utf-8") as f:
         text = f.read()
     return text[:limit_chars]
-
-
-def title_of(folder):
-    p = os.path.join(PROBLEMS, folder, "problem.md")
-    with open(p, encoding="utf-8") as f:
-        first = f.readline().strip()
-    return first[2:].replace(" · 题目", "").strip()
 
 
 def build_schema(slots):
