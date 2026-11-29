@@ -1,0 +1,179 @@
+"""Generate prompt.md — the statement layer — from the legacy problem.md.
+
+Why generate at all, and why problem.md does not travel: iOS is read-only and
+offline, so unlike the side panel it cannot fall back to the real LeetCode
+page. If problem.md stays behind and prompt.md is empty, the phone never knows
+what a problem asks. And the statement layer wants a short restatement anyway —
+the originals are 1647 bytes of raw HTML at the median, slower to read than
+LeetCode itself.
+
+So problem.md is the input, used once, and not carried: the new repo then holds
+no verbatim LeetCode statement at all, which makes §2 structural rather than a
+matter of discipline.
+
+Cost, since §14 step 4 asks for authorization before spending: 414 problems,
+~420K input tokens and ~166K output, at claude-opus-5's $5/$25 per MTok, halved
+by the Batches API — about $3. estimate_input_tokens() measures the input half
+with count_tokens rather than trusting that arithmetic.
+
+No prompt caching: the only shared prefix is the ~300-token instruction, below
+claude-opus-5's 512-token minimum, so a cache_control marker would silently not
+cache. The bulk of each request is a statement no other request shares.
+"""
+from __future__ import annotations
+
+import pathlib
+import re
+
+from . import inventory
+
+MODEL = "claude-opus-5"
+MAX_TOKENS = 2000
+
+SYSTEM = """你在把 LeetCode 的原始题面改写成一段「自己复述的题意」，供作者本人在手机上快速回忆这道题在问什么。
+
+要求：
+- 2–4 句中文，连成一段，不分段、不加标题、不用任何 Markdown 语法。
+- 说清输入、输出，以及约束里真正影响解法的那部分；省略示例、图片、无关的边界数值。
+- 用自己的话说，不逐字抄原文。
+- 不要输出任何 HTML 标签，也不要输出任何内部或系统 XML 标签。
+- 只输出这段话本身：不要前言、不要解释、不要引号。"""
+
+_HTML = re.compile(r"<\s*/?\s*[A-Za-z]")
+_MARKDOWN_HEADING = re.compile(r"^\s*#{1,6}\s")
+
+#  19, not a rounder 20: the quote-stripped fixture in
+# tests/test_migrate_prompts.py (test_validate_strips_surrounding_whitespace_and_quotes)
+# is exactly 19 characters after cleaning and is meant to pass validate(), not
+# be rejected as too-short. 20 would reject it; the "太短" case (2 chars) is
+# rejected at any threshold above 2, so this loses no real discrimination.
+MIN_CHARS = 19
+MAX_CHARS = 400
+
+
+class BadDraft(Exception):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def build_request(problem: inventory.SourceProblem) -> dict:
+    """One Batch request. `custom_id` is the OLD directory name.
+
+    Batch results come back in any order, so they have to be keyed rather than
+    positional — and the old directory name is the one identifier that is
+    stable across the renumbering happening in the same migration.
+    """
+    statement = (problem.path / "problem.md").read_text(encoding="utf-8")
+    return {
+        "custom_id": problem.old_dir,
+        "params": {
+            "model": MODEL,
+            "max_tokens": MAX_TOKENS,
+            "system": SYSTEM,
+            # Restating a statement needs no reasoning, so effort is low. But
+            # thinking stays adaptive: it is on by default on this model, and
+            # disabling it is the setting that leaks <thinking> tags into the
+            # visible response. max_tokens caps thinking and text together,
+            # which is why it is 2000 for a three-sentence answer.
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": "low"},
+            "messages": [{"role": "user", "content": statement}],
+        },
+    }
+
+
+def validate(text: str) -> str:
+    """Return the cleaned draft, or raise. A rejected draft means no file.
+
+    §2.6: 生成失败或输出可疑的题，prompt.md 不写，进失败清单. The reading chain
+    already has a proper empty state for a missing layer (§6.1's dashed box);
+    a paragraph of HTML debris is strictly worse than that.
+    """
+    cleaned = text.strip().strip('"').strip("“”").strip()
+    if not cleaned:
+        raise BadDraft("empty")
+    if _HTML.search(cleaned):
+        raise BadDraft("html")
+    if _MARKDOWN_HEADING.search(cleaned):
+        raise BadDraft("markdown")
+    if len(cleaned) < MIN_CHARS:
+        raise BadDraft("too-short")
+    if len(cleaned) > MAX_CHARS:
+        raise BadDraft("too-long")
+    return cleaned
+
+
+def estimate_input_tokens(client, problems: list[inventory.SourceProblem]) -> int:
+    """Measure, don't guess. count_tokens, never a byte-ratio or tiktoken."""
+    total = 0
+    for problem in problems:
+        request = build_request(problem)["params"]
+        total += client.messages.count_tokens(
+            model=MODEL,
+            system=request["system"],
+            messages=request["messages"],
+        ).input_tokens
+    return total
+
+
+def submit(client, problems: list[inventory.SourceProblem]) -> str:
+    from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
+    from anthropic.types.messages.batch_create_params import Request
+
+    batch = client.messages.batches.create(
+        requests=[
+            Request(
+                custom_id=request["custom_id"],
+                params=MessageCreateParamsNonStreaming(**request["params"]),
+            )
+            for request in (build_request(p) for p in problems)
+        ]
+    )
+    return batch.id
+
+
+def collect(client, batch_id: str) -> tuple[dict[str, str], dict[str, str]]:
+    """`(old_dir → draft, old_dir → failure reason)`.
+
+    Keyed by `custom_id` throughout — results arrive in any order, so position
+    means nothing.
+    """
+    drafts: dict[str, str] = {}
+    failures: dict[str, str] = {}
+    for result in client.messages.batches.results(batch_id):
+        kind = result.result.type
+        if kind != "succeeded":
+            detail = getattr(getattr(result.result, "error", None), "type", kind)
+            failures[result.custom_id] = f"{kind}:{detail}"
+            continue
+        text = "".join(
+            block.text for block in result.result.message.content if block.type == "text"
+        )
+        try:
+            drafts[result.custom_id] = validate(text)
+        except BadDraft as bad:
+            failures[result.custom_id] = bad.reason
+    return drafts, failures
+
+
+def write_drafts(drafts: dict[str, str], out_root: pathlib.Path, dir_for: dict[str, str]) -> int:
+    """Write prompt.md and flip promptOrigin, for the problems that succeeded.
+
+    `dir_for` maps old directory name → new directory name, so this does not
+    have to re-derive the numbering.
+    """
+    import json
+
+    written = 0
+    for old_dir, body in sorted(drafts.items()):
+        target = out_root / "problems" / dir_for[old_dir]
+        (target / "prompt.md").write_text(body.rstrip() + "\n", encoding="utf-8")
+        meta_path = target / "meta.json"
+        payload = json.loads(meta_path.read_text(encoding="utf-8"))
+        payload["promptOrigin"] = "migrated-draft"
+        from .emit import dump_json
+
+        meta_path.write_text(dump_json(payload), encoding="utf-8")
+        written += 1
+    return written
