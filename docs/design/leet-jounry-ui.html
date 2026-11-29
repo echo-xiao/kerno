@@ -1272,6 +1272,9 @@
      系统标的「读者必须看懂的内容」色阶下限——不用 --ink-4，那一档留给
      装饰，不能单独承担含义。 */
   .leaf p.share-attrib { font-size: var(--t-meta); color: var(--ink-3); }
+  /* 「还没写」是必选层空着时的内容，不是装饰——所以落在 --ink-3（可读下限），
+     不用 --ink-4。设计系统规定 --ink-4 永远不能是意义的唯一载体。 */
+  .leaf .layer-todo { color: var(--ink-3); }
   /* 页脚是分享卡唯一的品牌位：卡片会被截图丢进群里，脱离 app 之后
      只剩这一行能说明它从哪来 —— 所以这里必须是 logo，不是"Kerno"四个字母。
      左署名右 wordmark，和截图里的社交卡一个路子。 */
@@ -1788,7 +1791,11 @@
               <div class="link" data-part="题意">
                 <div class="leaf">
                   <h3><span class="layer">题意</span><a class="tlink" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer">1004. 最大连续1的个数 III</a></h3>
-                  <p>给一个 0/1 数组和一个 k，最多可以把 k 个 0 翻成 1，问能得到的最长连续 1 有多长。</p>
+                  <!-- .layer-body: 题意是必选层，空了也要留在卡上（见下方 JS），
+                       所以它需要一个「题面本身」的钩子。这一块里除了题面还有
+                       标题和来源行，两者永远在，拿整块的 textContent 判空会把
+                       空题面读成有内容。另外两层没有这个问题，走兜底判断。 -->
+                  <p class="layer-body">给一个 0/1 数组和一个 k，最多可以把 k 个 0 翻成 1，问能得到的最长连续 1 有多长。</p>
                   <p class="share-attrib">来源：LeetCode 题面，已去除 HTML</p>
                 </div>
               </div>
@@ -2327,18 +2334,36 @@
   });
   /* ··· 菜单。页面上现在有 5 个（4 条标题栏 + 题解卡），所以按类绑而不是按 id。
      打开任一个之前先关掉其余的，否则会同时挂着两个浮层。 */
-  /* 勾选决定哪几块进图。两条规则：
+  /* 勾选决定哪几块进图。三条规则：
      · 有内容的默认勾上 —— 「点一下分享」的路径不变长，取消是逃生口不是必答题
-     · 没内容的自动灰掉 —— 这道题还没写题解，就不该给一个勾了也是空的框。
-       状态从数据推导，不写死：换一道题，哪几块可选自己就对了。 */
+     · 没内容的自动灰掉 —— 这道题还没写题解，就不该给一个勾了也是空的框
+     · 必选层（label.locked，即题意）例外：空了也不取消、不灰、不隐藏，
+       卡里写「还没写」。架构规格 §8 把题意定成分享卡的上下文——没有它，
+       分享出去的题解无从读起——所以它只有「写了」和「还没写」两种状态，
+       从来不是「勾不上」。§6.1 的两种灰因此分得开：题意永远是「锁住了」，
+       题解才会是「勾不上」。空的时候同时撤掉来源行：没有题面，就没有来源可标。
+     状态从数据推导，不写死：换一道题，哪几块可选自己就对了。 */
   $$('.share-pick input').forEach(box=>{
     const part=box.dataset.part;
+    const lab=box.closest('label');
     const blocks=$$('.share-chain .link[data-part="'+part+'"]');
-    const filled=blocks.some(b=>b.textContent.replace(/\s/g,'').length>part.length);
+    const filled=blocks.some(el=>{
+      const body=el.querySelector('.layer-body');
+      return body ? body.textContent.trim().length>0
+                  : el.textContent.replace(/\s/g,'').length>part.length;
+    });
     if(!filled){
-      box.checked=false; box.disabled=true;
-      const lab=box.closest('label');
-      lab.classList.add('empty'); lab.title='这道题还没有'+part;
+      if(lab.classList.contains('locked')){
+        blocks.forEach(el=>{
+          const body=el.querySelector('.layer-body');
+          if(body) body.innerHTML='<span class="layer-todo">还没写</span>';
+          const attrib=el.querySelector('.share-attrib');
+          if(attrib) attrib.hidden=true;
+        });
+      }else{
+        box.checked=false; box.disabled=true;
+        lab.classList.add('empty'); lab.title='这道题还没有'+part;
+      }
     }
     blocks.forEach(el=>el.hidden=!box.checked);
     box.addEventListener('change',()=>blocks.forEach(el=>el.hidden=!box.checked));
