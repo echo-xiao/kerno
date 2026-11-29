@@ -75,6 +75,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   );
 
   const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
+  const schedules =
+    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(deps.db, "schedules")) ?? {};
   const ops: OutboxOp[] = [];
   const records: SubmissionRecord[] = [];
   const events: CompletionEvent[] = [];
@@ -150,6 +152,12 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     if (outcome.kind === "completion") {
       events.push(outcome.event);
       advances.set(outcome.event.problemId, outcome.event.activityDay);
+      // 面板要显示「下次什么时候」。投影的真身在仓库的 meta.json 里，
+      // 本地留一份只为渲染，不当事实用。
+      schedules[outcome.event.problemId] = {
+        stage: outcome.schedule.stage ?? 0,
+        dueAt: outcome.schedule.dueAt,
+      };
     }
   }
 
@@ -196,6 +204,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   });
   await setKv(deps.db, "slugMap", slugMap);
   await setKv(deps.db, "coverage", coverage);
+  await setKv(deps.db, "schedules", schedules);
 
   return {
     kind: "ran",
