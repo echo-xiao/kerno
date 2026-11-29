@@ -248,7 +248,9 @@
     gap: 22px 16px; padding: 4px 2px 4px;
   }
   .unit { display: flex; flex-direction: column; gap: 12px; flex: none; }
-  .rail > .unit > .panel { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  /* 侧栏的形状：同一行靠 stretch 对齐，换行之后那一排靠 min-height。
+     能滚的是 .pbody，所以 min-height:0 要给它，不是给面板自己。 */
+  .rail > .unit > .panel { flex: 1; display: flex; flex-direction: column; min-height: 660px; }
   .rail > .unit > .panel > .pbody { flex: 1; min-height: 0; overflow: auto; }
   .cap {
     font-family: var(--mono); font-size: 11.5px;
