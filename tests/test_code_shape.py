@@ -1,4 +1,4 @@
-from lc_review import code_shape
+from lc_review.build import code_shape
 
 SUM_LOOP = """
 def f(x):

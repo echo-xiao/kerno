@@ -13,56 +13,40 @@ exist locally before its retrospective can be filed next to it, its review
 row has to exist before the retrospective column can be written, and the app payload has to
 be packed last or it ships the previous run's markdown.
 
-I9: there are sixteen subcommands now, not five, and the one-paragraph rule
+I9: there are eleven subcommands now, not five, and the one-paragraph rule
 below needs to be checked against all of them, not restated from memory.
 
 Every command defaults to a dry run and needs ``--apply`` to write, except
-three with nothing to opt into (``export-anki``, ``export-app``,
-``migrate-inventory`` — always write only inside the repo, or don't write at
-all) and ``migrate-verify``, which has no ``--apply`` gate at all: see below
-for why that one is deliberate.
+two with nothing to opt into: ``export-anki`` and ``export-app`` always write
+only inside the repo, or don't write at all.
 
-Writing outside the working tree happens in two unrelated places:
-
-- into Notion, which has no undo (``sync-new``, ``sync-fupan``);
-- into the migration output tree, default ``../kerno-data`` (``migrate-emit``,
-  ``migrate-prompts``), gated behind ``--apply`` like everything else that
-  writes.
-
-``migrate-verify`` also writes into that same output tree — unconditionally,
-with no ``--apply`` gate — but only its own ``migration-report.md``, which
-describes the tree it just read, not new migration data. That asymmetry is
-intentional: the command's whole job is to report, and gating a report
-behind "did you mean to write" would make it impossible to run read-only.
-It still never writes anywhere outside the output tree it is verifying.
+The one place anything is written outside the working tree is Notion, which
+has no undo (``sync-new``, ``sync-fupan``). Both are behind ``--apply``.
 """
 
 from __future__ import annotations
 
 import argparse
-import pathlib
-
-from lc_review.migrate import cli as migrate_cli
 
 
 def sync_review_md_command(apply: bool) -> None:
     """Notion retrospectives -> Problems/*/review.md."""
-    from .sync_review_md import sync
+    from .exports.sync_review_md import sync
 
     sync(dry_run=not apply)
 
 
 def sync_fupan_command(apply: bool) -> None:
     """Notion retrospectives -> the retrospective column of the review tracker."""
-    from .notion_pages import fetch_easy, fetch_medium
-    from .sync_fupan import sync
+    from .exports.notion_pages import fetch_easy, fetch_medium
+    from .exports.sync_fupan import sync
 
     sync(fetch_easy(), fetch_medium(), titles={}, dry_run=not apply)
 
 
 def sync_new_command(apply: bool, limit: int | None) -> None:
     """Newly solved LeetCode problems -> Problems/ + a row in the review tracker."""
-    from .sync_new import run
+    from .collect.sync_new import run
 
     run(dry_run=not apply, limit=limit)
 
@@ -74,7 +58,7 @@ def build_answers_command(apply: bool, limit: int | None) -> None:
     """
     import sys
 
-    from . import elements_build, elements_render
+    from .build import elements_build, elements_render
 
     argv = sys.argv
     sys.argv = ["build"] + ([f"--limit={limit}"] if limit else [])
@@ -88,7 +72,7 @@ def build_answers_command(apply: bool, limit: int | None) -> None:
 
 def export_anki_command() -> None:
     """Problems/*/ -> anki/*.tsv, ready to import."""
-    from .anki_export import run
+    from .exports.anki_export import run
 
     run()
 
@@ -101,7 +85,7 @@ def export_app_command(apply: bool = True) -> None:
     nothing to opt into. ``sync-all`` is the caller that passes ``apply``
     through so a dry run of the whole pipeline stays dry for this step too.
     """
-    from .app_export import run
+    from .exports.app_export import run
 
     run(dry_run=not apply)
 
@@ -113,7 +97,7 @@ def refresh_changed_command(apply: bool, limit: int | None) -> None:
     problems have arrived (they need no refresh) and before the elements are
     answered (a refresh rewrites the pseudocode they are answered against).
     """
-    from .refresh_changed import run
+    from .collect.refresh_changed import run
 
     run(dry_run=not apply, limit=limit)
 
@@ -124,7 +108,7 @@ def refresh_problem_command(slug: str, apply: bool) -> None:
     For a problem solved again after it was already in the library: sync-new
     never revisits those, so the repository keeps the old version.
     """
-    from .refresh_problem import run
+    from .collect.refresh_problem import run
 
     run(slug, dry_run=not apply)
 
@@ -136,7 +120,7 @@ def refresh_ac_times_command(apply: bool) -> None:
     packed. Without it, re-solving a problem already in the library leaves it
     looking as stale as the day it was first solved.
     """
-    from .refresh_ac_times import run
+    from .collect.refresh_ac_times import run
 
     run(dry_run=not apply)
 
@@ -149,7 +133,7 @@ def backfill_ac_times_command(apply: bool, limit: int | None) -> None:
     and running it on a schedule would be several hundred pointless
     requests a day.
     """
-    from .backfill_ac_times import run
+    from .collect.backfill_ac_times import run
 
     run(dry_run=not apply, limit=limit)
 
@@ -222,30 +206,6 @@ def main() -> None:
     backfill.add_argument("--apply", action="store_true", help="actually request and write")
     backfill.add_argument("--limit", type=int, help="only process the first N, as a trial")
 
-    mig_ids = subparsers.add_parser("migrate-fetch-ids", help="crawl slug -> frontend problem id")
-    mig_ids.add_argument("--apply", action="store_true", help="actually write the cache")
-
-    subparsers.add_parser("migrate-inventory", help="count what is in Problems/")
-
-    mig_emit = subparsers.add_parser("migrate-emit", help="write the lc-data tree")
-    mig_emit.add_argument("--apply", action="store_true", help="actually write files")
-    mig_emit.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
-
-    mig_prompts = subparsers.add_parser(
-        "migrate-prompts", help="write prompt.md; local by default, no API call"
-    )
-    mig_prompts.add_argument("--apply", action="store_true", help="actually write")
-    mig_prompts.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
-    mig_prompts.add_argument(
-        "--batch",
-        action="store_true",
-        help="use the paid Batch API path instead of the default local extraction",
-    )
-    mig_prompts.add_argument("--batch-id", default=None, help="collect an already-submitted batch")
-
-    mig_verify = subparsers.add_parser("migrate-verify", help="write the verification report")
-    mig_verify.add_argument("--out", type=pathlib.Path, default=None, help="output directory")
-
     args = parser.parse_args()
     if args.command == "sync-all":
         sync_all_command(args.apply)
@@ -269,18 +229,6 @@ def main() -> None:
         refresh_ac_times_command(args.apply)
     elif args.command == "backfill-ac-times":
         backfill_ac_times_command(args.apply, args.limit)
-    elif args.command == "migrate-fetch-ids":
-        migrate_cli.fetch_ids(args.apply)
-    elif args.command == "migrate-inventory":
-        migrate_cli.show_inventory()
-    elif args.command == "migrate-emit":
-        migrate_cli.run_emit(args.apply, args.out or migrate_cli.DEFAULT_OUT)
-    elif args.command == "migrate-prompts":
-        migrate_cli.run_prompts(
-            args.apply, args.out or migrate_cli.DEFAULT_OUT, args.batch_id, args.batch
-        )
-    elif args.command == "migrate-verify":
-        migrate_cli.run_verify(args.out or migrate_cli.DEFAULT_OUT)
 
 
 if __name__ == "__main__":

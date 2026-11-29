@@ -1,4 +1,4 @@
-from lc_review.fupan import (
+from lc_review.exports.fupan import (
     parse_easy_page,
     parse_medium_page,
 )

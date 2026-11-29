@@ -5,7 +5,7 @@ from lc_review import cli
 
 def test_export_app_subcommand_calls_run(monkeypatch):
     called = []
-    monkeypatch.setattr("lc_review.app_export.run", lambda dry_run=False: called.append(dry_run))
+    monkeypatch.setattr("lc_review.exports.app_export.run", lambda dry_run=False: called.append(dry_run))
     monkeypatch.setattr(sys, "argv", ["lc_review", "export-app"])
     cli.main()
     # The standalone subcommand always writes: it only touches files inside
@@ -46,7 +46,7 @@ def test_sync_all_dry_run_does_not_write_app_content(monkeypatch, tmp_path):
     monkeypatch.setattr(cli, "sync_fupan_command", lambda *a: None)
 
     out_path = tmp_path / "content.json"
-    monkeypatch.setattr("lc_review.app_export.OUT_PATH", out_path)
+    monkeypatch.setattr("lc_review.exports.app_export.OUT_PATH", out_path)
 
     cli.sync_all_command(apply=False)
 

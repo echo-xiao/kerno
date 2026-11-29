@@ -1,4 +1,4 @@
-from lc_review import refresh_changed
+from lc_review.collect import refresh_changed
 
 
 def test_candidate_slugs_are_deduplicated_keeping_order():
