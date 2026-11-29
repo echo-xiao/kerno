@@ -34,6 +34,7 @@ docs/superpowers/specs/*
 !docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md
 !docs/superpowers/specs/2026-11-29-kerno-extension-capture-to-commit-design.md
 !docs/superpowers/specs/2026-11-29-kerno-panel-three-tabs-design.md
+!docs/superpowers/specs/2026-11-29-kerno-today-queue-design.md
 .DS_Store
 /data/
 logs/
