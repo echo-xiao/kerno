@@ -22,11 +22,17 @@ docs/*
 # re-included, which needs its own parent directories un-ignored first (a
 # negation cannot see inside a directory that is itself excluded) and then
 # re-excluded one level down so nothing else in specs/ comes along for free.
+#
+# 2026-11-29-kerno-extension-capture-to-commit-design.md is un-ignored for the
+# same reason: the code it designs lives in another repo (kerno-ext), so this
+# is the only place the argument for that slice is written down. Two files now,
+# both of them specs for work that happens outside this repo.
 !docs/superpowers/
 docs/superpowers/*
 !docs/superpowers/specs/
 docs/superpowers/specs/*
 !docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md
+!docs/superpowers/specs/2026-11-29-kerno-extension-capture-to-commit-design.md
 .DS_Store
 /data/
 logs/
