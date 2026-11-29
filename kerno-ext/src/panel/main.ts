@@ -60,7 +60,26 @@ async function paint(): Promise<void> {
         deviceCode: string;
         interval: number;
       }>({ type: "startAuth" });
-      note.textContent = `打开 ${dc.verificationUri} 输入 ${dc.userCode}`;
+
+      // 自己开一个新标签页到验证页。只把网址和码打在面板上，用户屏幕上要是还躺着
+      // 上一次的成功页，就会去那个旧页面确认旧的码 —— 那串码没人轮询，token 永远取不到。
+      void chrome.tabs.create({ url: dc.verificationUri });
+
+      note.textContent = "";
+      const line = document.createElement("div");
+      line.textContent = "在刚打开的页面输入这串码：";
+      const code = document.createElement("div");
+      code.textContent = dc.userCode;
+      code.style.cssText = "font:600 20px/1.4 ui-monospace,monospace;letter-spacing:.08em";
+      const copy = document.createElement("button");
+      copy.textContent = "复制";
+      copy.addEventListener("click", () => {
+        void navigator.clipboard.writeText(dc.userCode);
+        copy.textContent = "已复制";
+      });
+      note.append(line, code, copy);
+      const waiting = document.createElement("div");
+      note.append(waiting);
 
       const giveUp = (why: string): void => {
         stopAuthPoll();
@@ -94,7 +113,7 @@ async function paint(): Promise<void> {
 
         if (r.kind === "error") return giveUp("授权失败或被拒绝，再点一次重来");
         // pending / slowDown：把等待次数显示出来，免得「没反应」和「正在等」分不清
-        note.textContent = `打开 ${dc.verificationUri} 输入 ${dc.userCode}（已等待 ${ticks * dc.interval} 秒）`;
+        waiting.textContent = `等待你在 GitHub 上确认…（已等待 ${ticks * dc.interval} 秒）`;
       }, dc.interval * 1000);
     });
   }
