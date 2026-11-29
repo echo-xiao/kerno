@@ -1,0 +1,38 @@
+{
+ "companies": null,
+ "difficulty": "Easy",
+ "domain": "leetcode",
+ "firstAcceptedAt": 1753734385,
+ "lastAcceptedAt": 1787172054,
+ "migratedFrom": "Problems/1_two-sum",
+ "problemId": 1,
+ "promptOrigin": "leetcode-statement",
+ "schedule": {
+  "dueAt": null,
+  "lastCompletedAt": null,
+  "method": null,
+  "projectionVersion": 1,
+  "stage": null,
+  "state": "waitingForFirstReview"
+ },
+ "schemaVersion": 1,
+ "slug": "two-sum",
+ "solutions": [
+  {
+   "file": "solution_1.py",
+   "lang": "python3",
+   "origin": "migrated",
+   "submissionId": null
+  },
+  {
+   "file": "solution_2.py",
+   "lang": "python3",
+   "origin": "migrated",
+   "submissionId": null
+  }
+ ],
+ "techniques": [
+  "数组双指针"
+ ],
+ "title": "两数之和"
+}
