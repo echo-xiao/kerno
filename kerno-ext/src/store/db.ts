@@ -3,9 +3,27 @@ import type {
   CivilDate,
   CompletionEvent,
   OutboxOp,
+  Schedule,
   SubmissionRecord,
   UnixSeconds,
 } from "../domain/types.js";
+
+/**
+ * 本地题库索引的一条。`planToday` 读它，不读网络 —— 实测全量读仓库是 78s /
+ * 414 个请求，而这张表配合 blob SHA 增量，平时一次 tree（975ms）就够。
+ */
+export interface LibraryEntry {
+  problemId: number;
+  path: string;
+  /** 缓存键：和仓库 tree 里的 blob SHA 一致就不用重读 */
+  blobSha: string;
+  slug: string;
+  title: string;
+  difficulty: string | null;
+  techniques: string[] | null;
+  lastAcceptedAt: UnixSeconds | null;
+  schedule: Schedule;
+}
 
 export type OpStatus = "pending" | "sending" | "retryWait" | "authRequired" | "conflict" | "synced";
 
@@ -27,22 +45,61 @@ interface KernoSchema extends DBSchema {
   advances: { key: number; value: { problemId: number; day: CivilDate } };
   outbox: { key: string; value: OutboxEntry };
   kv: { key: string; value: { key: string; value: unknown } };
+  library: { key: number; value: LibraryEntry; indexes: { byPath: string } };
 }
 
 export type KernoDb = IDBPDatabase<KernoSchema>;
 
 export function openDb(name = "kerno"): Promise<KernoDb> {
-  return openDB<KernoSchema>(name, 1, {
-    upgrade(db) {
-      const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
-      subs.createIndex("byTime", "submittedAt");
-      const events = db.createObjectStore("events", { keyPath: "eventId" });
-      events.createIndex("byDay", "activityDay");
-      db.createObjectStore("advances", { keyPath: "problemId" });
-      db.createObjectStore("outbox", { keyPath: "opId" });
-      db.createObjectStore("kv", { keyPath: "key" });
+  // 按 oldVersion 增量升级：已经装着的那份扩展里有未同步的 outbox 和全部事件，
+  // 无脑重建会把它们抹掉。
+  return openDB<KernoSchema>(name, 2, {
+    upgrade(db, oldVersion) {
+      if (oldVersion < 1) {
+        const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
+        subs.createIndex("byTime", "submittedAt");
+        const events = db.createObjectStore("events", { keyPath: "eventId" });
+        events.createIndex("byDay", "activityDay");
+        db.createObjectStore("advances", { keyPath: "problemId" });
+        db.createObjectStore("outbox", { keyPath: "opId" });
+        db.createObjectStore("kv", { keyPath: "key" });
+      }
+      if (oldVersion < 2) {
+        const lib = db.createObjectStore("library", { keyPath: "problemId" });
+        lib.createIndex("byPath", "path");
+      }
     },
   });
+}
+
+/** 一批一起落盘：半份索引比没有索引更糟 —— 它看起来像「这就是全部题目」。 */
+export async function putLibrary(db: KernoDb, entries: LibraryEntry[]): Promise<void> {
+  const tx = db.transaction("library", "readwrite");
+  try {
+    for (const e of entries) await tx.store.put(e);
+    await tx.done;
+  } catch (err) {
+    tx.done.catch(() => {});
+    try {
+      tx.abort();
+    } catch {
+      // 已经 abort 过了
+    }
+    throw err;
+  }
+}
+
+export async function allLibrary(db: KernoDb): Promise<LibraryEntry[]> {
+  return db.getAll("library");
+}
+
+export async function libraryCount(db: KernoDb): Promise<number> {
+  return db.count("library");
+}
+
+/** path → blobSha，给增量比对用（见 library/index.ts 的 staleMetas）。 */
+export async function librarySHAs(db: KernoDb): Promise<Map<string, string>> {
+  return new Map((await db.getAll("library")).map((e) => [e.path, e.blobSha]));
 }
 
 export async function commitCapture(
