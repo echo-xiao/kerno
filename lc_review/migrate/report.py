@@ -1,18 +1,17 @@
 """The verification report. A deliverable, not a log.
 
-§2.8 asks it to answer five things, and the shape here is one section per
+§2.8 asks it to answer four things, and the shape here is one section per
 question:
 
   1. where each of the 414 problems went, with the totals adding up
   2. whether the carried files are byte-for-byte identical
-  3. whether any meta.json is missing a required field
-  4. whether two problems claim the same frontend id
-  5. the full old→new number table, for spot-checking by hand
+  3. whether two problems claim the same frontend id
+  4. the full old→new number table, for spot-checking by hand
 
-The fifth exists because this migration's whole point is that the old numbers
+The fourth exists because this migration's whole point is that the old numbers
 were wrong. A reviewer has to be able to check a few by hand.
 
-A sixth question is not in §2.8 but came out of an earlier review: does the
+A fifth question is not in §2.8 but came out of an earlier review: does the
 output tree contain a directory no source problem produced? write_problem()
 (emit.py) creates the directory for the problem it is given and never removes
 any other, so if a problem's number changes between two runs into the same
@@ -132,13 +131,21 @@ def render(
     collisions: dict[int, list[str]],
     mismatches: list[str],
     counts: dict[str, int],
-    stray: tuple[list[str], list[str]] = ((), ()),
+    stray: tuple[list[str], list[str]] | None = None,
 ) -> str:
     migrated = [o for o in outcomes if o.status == "migrated"]
     unresolved = [o for o in outcomes if o.status == "unresolved"]
+    # Anything whose status is neither "migrated" nor "unresolved" belongs to
+    # no section of this report -- it would otherwise vanish silently while
+    # the totals checkmark below kept comparing against len(outcomes), which
+    # still counted it. Name it loudly instead of just failing a number.
+    unaccounted = [o for o in outcomes if o.status not in ("migrated", "unresolved")]
     prompt_failed = [o for o in migrated if o.prompt_status.startswith("failed:")]
     prompt_written = [o for o in migrated if o.prompt_status == "written"]
-    stale_dirs, foreign_dirs = stray
+    # `stray` distinguishes "the check was never run" (None) from "the check
+    # ran and found nothing" ((), ()) -- a caller that forgets to call
+    # stray_directories() must not render the same ✅ as one that did.
+    stale_dirs, foreign_dirs = (None, None) if stray is None else stray
 
     lines = [
         "# 迁移校验报告",
@@ -150,9 +157,27 @@ def render(
         f"- 迁移成功 {len(migrated)}",
         f"- 题号未解析 {len(unresolved)}（**不在输出里**）",
         "",
-        f"总数 {len(migrated)} + {len(unresolved)} = {len(outcomes)}"
-        f"{'  ✅ 对上' if len(outcomes) == counts['source_problems'] else '  ❌ 对不上'}",
+    ]
+    accounted = len(migrated) + len(unresolved)
+    # ✅ requires migrated+unresolved to agree with BOTH len(outcomes) and
+    # source_problems -- not just the latter. Comparing only the latter is
+    # exactly the bug: an Outcome with any other status disappears from both
+    # lists above, and len(outcomes) == source_problems could still hold.
+    totals_ok = accounted == len(outcomes) == counts["source_problems"]
+    lines += [
+        f"总数 {len(migrated)} + {len(unresolved)} = {accounted}"
+        f"{'  ✅ 对上' if totals_ok else '  ❌ 对不上'}",
         "",
+    ]
+    if unaccounted:
+        lines += [
+            f"**❌ {len(unaccounted)} 条记录既不是「迁移成功」也不是「题号未解析」，"
+            "从上面两类统计里都消失了：**",
+            "",
+        ]
+        lines += [f"- `{o.old_dir}` — status=`{o.status}`" for o in unaccounted]
+        lines.append("")
+    lines += [
         "题意层：",
         "",
         f"- 已写入 {len(prompt_written)}",
@@ -185,7 +210,9 @@ def render(
         lines += [f"- `{o.old_dir}` — {o.prompt_status.removeprefix('failed:')}" for o in prompt_failed]
 
     lines += ["", "## 6. 输出目录里无人认领的目录", ""]
-    if stale_dirs or foreign_dirs:
+    if stale_dirs is None:
+        lines.append("⚠️ 未执行无人认领目录检查。")
+    elif stale_dirs or foreign_dirs:
         if stale_dirs:
             lines.append(
                 f"**⚠️ {len(stale_dirs)} 个疑似上一次迁移留下的旧目录**"

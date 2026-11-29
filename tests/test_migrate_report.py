@@ -59,6 +59,8 @@ def test_render_makes_the_totals_add_up():
         out("0104_c", "0104-c", 104, prompt_status="failed:html"),
         out("x_d", None, None, status="unresolved", prompt_status="absent"),
     ]
+    migrated = [o for o in outcomes if o.status == "migrated"]
+    unresolved = [o for o in outcomes if o.status == "unresolved"]
     text = report.render(
         outcomes,
         collisions={},
@@ -73,6 +75,41 @@ def test_render_makes_the_totals_add_up():
     assert "1046_a" in text and "1004-a" in text
     # And the one fact that is easiest to get wrong and worst to get wrong.
     assert "x_d" in text
+    # This set is internally consistent (len(migrated)+len(unresolved) ==
+    # len(outcomes) == source_problems), so the checkmark must read ✅.
+    assert len(migrated) + len(unresolved) == len(outcomes) == 3
+    assert "✅ 对上" in text
+    assert "❌ 对不上" not in text
+
+
+def test_render_fails_the_checkmark_when_an_outcome_belongs_to_neither_bucket():
+    # §Finding 1: an Outcome whose status is neither "migrated" nor
+    # "unresolved" must not be able to disappear from the totals while the
+    # checkmark still reads ✅. The checkmark must compare what it displays
+    # (migrated + unresolved) against both len(outcomes) and source_problems.
+    outcomes = [
+        out("a", "1-a", 1, status="migrated"),
+        out("b", None, None, status="unresolved", prompt_status="absent"),
+        out("c", None, None, status="weird-status", prompt_status="absent"),
+    ]
+    migrated = [o for o in outcomes if o.status == "migrated"]
+    unresolved = [o for o in outcomes if o.status == "unresolved"]
+    unaccounted = [o for o in outcomes if o.status not in ("migrated", "unresolved")]
+    assert len(migrated) + len(unresolved) != len(outcomes)  # the gap Finding 1 is about
+    assert unaccounted  # "c" is the problem that would otherwise vanish
+
+    text = report.render(
+        outcomes,
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 3, "review_md": 0, "solution_files": 0},
+    )
+    assert "❌ 对不上" in text
+    assert "✅ 对上" not in text
+    # The vanished problem must be named, not just imply a wrong number.
+    for o in unaccounted:
+        assert o.old_dir in text
+        assert o.status in text
 
 
 def test_render_shouts_when_a_collision_exists():
@@ -126,7 +163,25 @@ def test_stray_directories_handles_missing_problems_dir(tmp_path):
     assert report.stray_directories([], tmp_path / "out") == ([], [])
 
 
+def _heading_above(text: str, needle: str) -> str:
+    """Nearest preceding non-bullet, non-blank line above the line containing
+    `needle`. Used to check WHICH category heading introduces a name, not
+    merely that the name appears somewhere in the report."""
+    lines = text.splitlines()
+    idx = next(i for i, line in enumerate(lines) if needle in line)
+    for j in range(idx - 1, -1, -1):
+        line = lines[j]
+        if line.strip() and not line.strip().startswith("- `"):
+            return line
+    raise AssertionError(f"no heading found above {needle!r}")
+
+
 def test_render_names_stale_duplicates_and_user_directories_separately():
+    # A render() that collapsed stale duplicates and foreign directories into
+    # one undifferentiated list would still satisfy "1046-a" in text and
+    # "my-notes" in text -- that is not what this test's name promises. It
+    # must prove the two names are introduced by two DIFFERENT category
+    # headings, and that the stale one is specifically flagged as such.
     text = report.render(
         [out("1046_a", "1004-a", 1004)],
         collisions={},
@@ -136,3 +191,37 @@ def test_render_names_stale_duplicates_and_user_directories_separately():
     )
     assert "1046-a" in text
     assert "my-notes" in text
+    stale_heading = _heading_above(text, "1046-a")
+    foreign_heading = _heading_above(text, "my-notes")
+    assert stale_heading != foreign_heading
+    assert "旧目录" in stale_heading
+    assert "旧目录" not in foreign_heading
+
+
+def test_render_section_6_not_run_when_stray_omitted():
+    # §Finding 2: a caller that forgets to call stray_directories() and pass
+    # its result must NOT get the same ✅ as a caller who ran the check and
+    # found nothing. "Not supplied" must render as "not run", not as "clean".
+    text = report.render(
+        [out("1046_a", "1004-a", 1004)],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        # stray omitted entirely
+    )
+    assert "未执行" in text
+    assert "✅ 没有无人认领的目录" not in text
+
+
+def test_render_section_6_clean_when_stray_supplied_and_empty():
+    # The check genuinely ran and found nothing -- this is the one case that
+    # should still read ✅.
+    text = report.render(
+        [out("1046_a", "1004-a", 1004)],
+        collisions={},
+        mismatches=[],
+        counts={"source_problems": 1, "review_md": 0, "solution_files": 0},
+        stray=([], []),
+    )
+    assert "✅ 没有无人认领的目录" in text
+    assert "未执行" not in text
