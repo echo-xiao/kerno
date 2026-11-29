@@ -1,0 +1,351 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { jsonFile, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
+import type {
+  CapturedOp,
+  CompletionEvent,
+  OutboxOp,
+  ProblemMeta,
+  Schedule,
+  SubmissionRecord,
+} from "../../src/domain/types.js";
+
+const MIGRATED_RAW = readFileSync(new URL("../fixtures/meta-migrated-0001.json", import.meta.url), "utf8");
+const TS = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000); // 2026-11-29 UTC
+
+function record(over: Partial<SubmissionRecord> = {}): SubmissionRecord {
+  return {
+    submissionId: "9001",
+    problemId: 1,
+    slug: "two-sum",
+    lang: "python3",
+    status: "Accepted",
+    accepted: true,
+    submittedAt: TS,
+    capturedAt: TS + 10,
+    ...over,
+  };
+}
+
+function event(over: Partial<CompletionEvent> = {}): CompletionEvent {
+  return {
+    eventId: "evt-1",
+    type: "ReviewCompleted",
+    occurredAt: TS,
+    recordedAt: TS + 10,
+    problemId: 1,
+    slug: "two-sum",
+    submissionId: "9001",
+    source: "free",
+    attemptId: null,
+    originPlanId: null,
+    creditedPlanItems: [],
+    policyVersion: "pol-test00000",
+    timezone: "UTC",
+    activityDay: "2026-11-29",
+    writerId: "w-1",
+    ...over,
+  };
+}
+
+const schedule: Schedule = {
+  method: "interval",
+  state: "scheduled",
+  stage: 1,
+  dueAt: "2026-12-02",
+  lastCompletedAt: TS,
+  timezone: "UTC",
+  policyVersion: "pol-test00000",
+  projectionVersion: 1,
+};
+
+function captured(over: Partial<CapturedOp> = {}): CapturedOp {
+  return {
+    kind: "captured",
+    record: record(),
+    event: event(),
+    schedule,
+    code: { lang: "python3", content: "class Solution:\n    pass\n" },
+    metaSeed: null,
+    ...over,
+  };
+}
+
+function plan(ops: OutboxOp[], existing: Record<string, string | null> = {}) {
+  return planCommit({ ops, existing, writerId: "w-1", opId: "op-1", timezone: "UTC", today: "2026-11-29" });
+}
+
+describe("jsonFile", () => {
+  it("和迁移产出逐字节一致 —— 不改语义就不该产生 diff", () => {
+    expect(jsonFile(JSON.parse(MIGRATED_RAW))).toBe(MIGRATED_RAW);
+  });
+});
+
+describe("requiredPaths", () => {
+  it("列出提交前必须先读的路径", () => {
+    expect(requiredPaths([captured()], "UTC").sort()).toEqual(
+      [
+        "activity/submissions/2026-11.jsonl",
+        "problems/0001-two-sum/meta.json",
+        "reviews/2026-11.jsonl",
+      ].sort(),
+    );
+  });
+});
+
+describe("JSONL 追加", () => {
+  it("当月文件不存在就新建一行", () => {
+    const { files } = plan([captured()]);
+    const subs = files.find((f) => f.path === "activity/submissions/2026-11.jsonl");
+    expect(subs?.content).toBe(JSON.stringify(record()) + "\n");
+  });
+
+  it("已有内容时接在后面，原有行一字不改", () => {
+    const old = '{"submissionId":"8000"}\n';
+    const { files } = plan([captured()], { "activity/submissions/2026-11.jsonl": old });
+    const subs = files.find((f) => f.path === "activity/submissions/2026-11.jsonl");
+    expect(subs?.content.startsWith(old)).toBe(true);
+    expect(subs?.content.trimEnd().split("\n")).toHaveLength(2);
+  });
+
+  it("远端已经有这条提交就不再追加 —— 响应丢失后的重试不能补第二份", () => {
+    const old = JSON.stringify(record()) + "\n";
+    const { files } = plan([captured()], { "activity/submissions/2026-11.jsonl": old });
+    expect(files.find((f) => f.path === "activity/submissions/2026-11.jsonl")).toBeUndefined();
+  });
+
+  it("远端已经有这条完成事件就不再追加", () => {
+    const old = JSON.stringify(event()) + "\n";
+    const { files } = plan([captured()], { "reviews/2026-11.jsonl": old });
+    expect(files.find((f) => f.path === "reviews/2026-11.jsonl")).toBeUndefined();
+  });
+
+  it("缺尾换行的旧文件不会被粘成一行", () => {
+    const old = '{"submissionId":"8000"}';
+    const { files } = plan([captured()], { "activity/submissions/2026-11.jsonl": old });
+    const subs = files.find((f) => f.path === "activity/submissions/2026-11.jsonl");
+    expect(subs?.content.split("\n").filter(Boolean)).toHaveLength(2);
+  });
+
+  it("月份跟着当地日走", () => {
+    // 2026-12-01 03:00 UTC = 2026-11-30 19:00 PST
+    const ts = Math.floor(Date.UTC(2026, 11, 1, 3) / 1000);
+    const { files } = planCommit({
+      ops: [captured({ record: record({ submittedAt: ts }), event: null, schedule: null })],
+      existing: {},
+      writerId: "w-1",
+      opId: "op-1",
+      timezone: "America/Los_Angeles",
+      today: "2026-11-30",
+    });
+    expect(files.some((f) => f.path === "activity/submissions/2026-11.jsonl")).toBe(true);
+  });
+});
+
+describe("meta.json 合并", () => {
+  it("写入 schedule、推进 lastAcceptedAt、追加 solutions，其余字段一字不动", () => {
+    const { files } = plan([captured()], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    const before = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+
+    expect(meta.schedule).toEqual(schedule);
+    expect(meta.lastAcceptedAt).toBe(TS);
+    expect(meta.firstAcceptedAt).toBe(before.firstAcceptedAt);
+    expect(meta.solutions).toHaveLength(before.solutions.length + 1);
+    expect(meta.solutions.at(-1)).toEqual({
+      file: "solution_9001.py",
+      lang: "python3",
+      origin: "captured",
+      submissionId: "9001",
+    });
+    // 迁移写进去的字段必须透传
+    expect(meta.migratedFrom).toBe(before.migratedFrom);
+    expect(meta.promptOrigin).toBe(before.promptOrigin);
+    expect(meta.techniques).toEqual(before.techniques);
+    expect(meta.title).toBe(before.title);
+    // origin: "migrated" 的既有条目不碰
+    expect(meta.solutions.slice(0, before.solutions.length)).toEqual(before.solutions);
+  });
+
+  it("lastAcceptedAt 只前进，不被更早的回填拉回去", () => {
+    const { files } = plan([captured({ record: record({ submittedAt: 1 }), event: null, schedule: null })], {
+      "problems/0001-two-sum/meta.json": MIGRATED_RAW,
+    });
+    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    expect(meta.lastAcceptedAt).toBe((JSON.parse(MIGRATED_RAW) as ProblemMeta).lastAcceptedAt);
+    expect(meta.firstAcceptedAt).toBe(1);
+  });
+
+  it("同一个 submissionId 不会被追加两次", () => {
+    const { files } = plan([captured(), captured()], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    const ids = meta.solutions.map((s) => s.submissionId);
+    expect(ids.filter((i) => i === "9001")).toHaveLength(1);
+  });
+
+  it("仓库里没有这道题时用 metaSeed 新建", () => {
+    const seed: ProblemMeta = {
+      schemaVersion: 1,
+      domain: "leetcode",
+      problemId: 3684,
+      slug: "maximize-sum",
+      title: "Maximize Sum",
+      difficulty: "Medium",
+      techniques: null,
+      companies: null,
+      firstAcceptedAt: null,
+      lastAcceptedAt: null,
+      promptOrigin: null,
+      solutions: [],
+      schedule: {
+        method: null,
+        state: "waitingForFirstReview",
+        stage: null,
+        dueAt: null,
+        lastCompletedAt: null,
+        timezone: null,
+        policyVersion: null,
+        projectionVersion: 1,
+      },
+    };
+    const op = captured({
+      record: record({ problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
+      event: event({ type: "NewProblemSolved", problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
+      schedule: { ...schedule, stage: 0, dueAt: "2026-11-30" },
+      metaSeed: seed,
+    });
+    const { files } = plan([op]);
+    const meta = JSON.parse(files.find((f) => f.path === "problems/3684-maximize-sum/meta.json")!.content) as ProblemMeta;
+    expect(meta.promptOrigin).toBeNull();
+    expect(meta.firstAcceptedAt).toBe(TS);
+    expect(meta.schedule.stage).toBe(0);
+    expect(files.some((f) => f.path === "problems/3684-maximize-sum/solution_9100.py")).toBe(true);
+  });
+
+  it("未知语言落 .txt，meta 里记原始 lang 串", () => {
+    const op = captured({
+      record: record({ lang: "elixir", submissionId: "9200" }),
+      code: { lang: "elixir", content: "defmodule S do\nend\n" },
+      event: null,
+      schedule: null,
+    });
+    const { files } = plan([op], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    expect(files.some((f) => f.path === "problems/0001-two-sum/solution_9200.txt")).toBe(true);
+    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    expect(meta.solutions.at(-1)?.lang).toBe("elixir");
+  });
+});
+
+describe("只归档的提交", () => {
+  it("非 AC 终态只进 submissions，不碰 reviews 和代码", () => {
+    const op = captured({
+      record: record({ accepted: false, status: "Wrong Answer" }),
+      event: null,
+      schedule: null,
+      code: null,
+    });
+    const { files } = plan([op], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    expect(files.some((f) => f.path === "reviews/2026-11.jsonl")).toBe(false);
+    expect(files.some((f) => f.path.startsWith("problems/0001-two-sum/solution_"))).toBe(false);
+    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    expect(meta.schedule.state).toBe("waitingForFirstReview"); // 没有 schedule 就不动投影
+  });
+});
+
+describe("coverage 与 connect", () => {
+  it("coverage 单独成文件", () => {
+    const { files } = plan([
+      {
+        kind: "coverage",
+        coverage: {
+          schemaVersion: 1,
+          account: "echo",
+          newestSubmittedAt: TS,
+          oldestCoveredAt: 1,
+          lastCaptureAt: TS,
+          incomplete: true,
+          incompleteReason: "firstCaptureLookbackLimit",
+        },
+      },
+    ]);
+    const f = files.find((x) => x.path === "activity/coverage.json");
+    expect(f).toBeDefined();
+    expect(JSON.parse(f!.content).incompleteReason).toBe("firstCaptureLookbackLimit");
+  });
+
+  it("connect 写 journey 与不可变的策略快照，且 journey 的未知字段透传", () => {
+    const existingJourney =
+      JSON.stringify(
+        {
+          schemaVersion: 1,
+          domain: "leetcode",
+          contentRoot: "problems",
+          createdAt: "2026-11-29T03:24:38+00:00",
+          migratedFrom: "Problems/",
+          activeWriterId: null,
+          captureEpochStartedAt: null,
+          currentPolicyVersion: null,
+        },
+        null,
+        1,
+      ) + "\n";
+    const { files } = plan(
+      [
+        {
+          kind: "connect",
+          journey: {
+            schemaVersion: 1,
+            domain: "leetcode",
+            contentRoot: "problems",
+            createdAt: "2026-11-29T03:24:38+00:00",
+            activeWriterId: "w-1",
+            captureEpochStartedAt: TS,
+            currentPolicyVersion: "pol-test00000",
+          },
+          policy: {
+            schemaVersion: 1,
+            policyVersion: "pol-test00000",
+            createdAt: TS,
+            method: "interval",
+            intervals: [1, 3, 7, 14, 30, 60],
+            lastStageRepeats: true,
+            overdueResetsStage: false,
+            sameDayDedupe: "oneAdvancePerLocalDay",
+            timezone: "UTC",
+          },
+        },
+      ],
+      { "journey.json": existingJourney },
+    );
+    const journey = JSON.parse(files.find((f) => f.path === "journey.json")!.content);
+    expect(journey.activeWriterId).toBe("w-1");
+    expect(journey.captureEpochStartedAt).toBe(TS);
+    expect(journey.migratedFrom).toBe("Problems/"); // 迁移留下的字段不能被覆盖掉
+    expect(files.some((f) => f.path === "policies/pol-test00000.json")).toBe(true);
+  });
+});
+
+describe("commit message", () => {
+  it("带两个 trailer，响应丢失时靠 op id 确认", () => {
+    const { message } = plan([
+      captured(),
+      captured({ record: record({ submissionId: "9002" }), event: null, schedule: null }),
+    ]);
+    expect(message.split("\n")[0]).toBe("kerno: 归档 2 条提交 · 完成 1 题 · 2026-11-29");
+    expect(message).toContain("Kerno-Op-Id: op-1");
+    expect(message).toContain("Kerno-Writer: w-1");
+  });
+});
+
+describe("无关文件", () => {
+  it("计划里只有自己要改的路径 —— 其余一概不出现，靠 base_tree 留着", () => {
+    const { files } = plan([captured()], {
+      "problems/0001-two-sum/meta.json": MIGRATED_RAW,
+      "problems/0001-two-sum/notes.md": "我自己写的笔记",
+      "problems/0001-two-sum/README.md": "LeetHub 写的题面",
+    });
+    const paths = files.map((f) => f.path);
+    expect(paths).not.toContain("problems/0001-two-sum/notes.md");
+    expect(paths).not.toContain("problems/0001-two-sum/README.md");
+  });
+});

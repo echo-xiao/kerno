@@ -1,0 +1,187 @@
+import { monthKey } from "../domain/dates.js";
+import {
+  coveragePath,
+  extForLang,
+  journeyPath,
+  metaPath,
+  policyPath,
+  problemDir,
+  reviewsPath,
+  submissionsPath,
+} from "../domain/paths.js";
+import type {
+  CapturedOp,
+  CivilDate,
+  OutboxOp,
+  ProblemMeta,
+  RepoFile,
+  SolutionEntry,
+} from "../domain/types.js";
+
+/** 和迁移管线逐字节一致：键名排序、缩进 1、非 ASCII 不转义、带尾换行。 */
+export function jsonFile(value: unknown): string {
+  return JSON.stringify(sortDeep(value), null, 1) + "\n";
+}
+
+function sortDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortDeep);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value as Record<string, unknown>)
+        .sort()
+        .map((k) => [k, sortDeep((value as Record<string, unknown>)[k])]),
+    );
+  }
+  return value;
+}
+
+export function requiredPaths(ops: readonly OutboxOp[], timezone: string): string[] {
+  const paths = new Set<string>();
+  for (const op of ops) {
+    if (op.kind === "captured") {
+      const month = monthKey(op.record.submittedAt, timezone);
+      paths.add(submissionsPath(month));
+      if (op.event) paths.add(reviewsPath(month));
+      if (op.record.problemId !== null) paths.add(metaPath(op.record.problemId, op.record.slug));
+    } else if (op.kind === "connect") {
+      paths.add(journeyPath());
+    }
+  }
+  return [...paths];
+}
+
+export interface CommitInput {
+  ops: readonly OutboxOp[];
+  /** 基础提交上这些路径的当前内容；null 表示远端没有这个文件 */
+  existing: Record<string, string | null>;
+  writerId: string;
+  opId: string;
+  timezone: string;
+  today: CivilDate;
+}
+
+export function planCommit(input: CommitInput): { files: RepoFile[]; message: string } {
+  const { ops, existing, timezone } = input;
+  const appended = new Map<string, string[]>();
+  const written = new Map<string, string>();
+  const metas = new Map<string, ProblemMeta>();
+  let archived = 0;
+  let completed = 0;
+
+  const idsIn = (path: string, field: "submissionId" | "eventId"): Set<string> => {
+    const raw = existing[path];
+    const ids = new Set<string>();
+    if (!raw) return ids;
+    for (const line of raw.split("\n")) {
+      const t = line.trim();
+      if (!t) continue;
+      try {
+        const v = JSON.parse(t) as Record<string, unknown>;
+        const id = v[field];
+        if (typeof id === "string") ids.add(id);
+      } catch {
+        // 坏行隔离：留着不动，也不因为它放弃追加
+      }
+    }
+    return ids;
+  };
+
+  const appendOnce = (
+    path: string,
+    field: "submissionId" | "eventId",
+    id: string,
+    line: string,
+  ): void => {
+    const pending = appended.get(path) ?? [];
+    if (idsIn(path, field).has(id)) return; // 远端已有，重试不补第二份
+    if (pending.some((l) => (JSON.parse(l) as Record<string, unknown>)[field] === id)) return;
+    pending.push(line);
+    appended.set(path, pending);
+  };
+
+  const applyCaptured = (op: CapturedOp): void => {
+    const { record } = op;
+    const month = monthKey(record.submittedAt, timezone);
+    archived += 1;
+    appendOnce(submissionsPath(month), "submissionId", record.submissionId, JSON.stringify(record));
+
+    if (op.event) {
+      completed += 1;
+      appendOnce(reviewsPath(month), "eventId", op.event.eventId, JSON.stringify(op.event));
+    }
+    if (record.problemId === null) return;
+
+    const key = metaPath(record.problemId, record.slug);
+    const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? op.metaSeed ?? null;
+    if (!base) return; // 没有既有 meta 也没有种子：这条留给待分类，不凭空造一道题
+
+    const meta: ProblemMeta = { ...base, solutions: [...base.solutions] };
+    if (record.accepted) {
+      meta.firstAcceptedAt = minOrNull(meta.firstAcceptedAt, record.submittedAt);
+      meta.lastAcceptedAt = maxOrNull(meta.lastAcceptedAt, record.submittedAt);
+    }
+    if (op.schedule) meta.schedule = op.schedule;
+    if (op.code) {
+      const file = `solution_${record.submissionId}${extForLang(op.code.lang)}`;
+      written.set(`${problemDir(record.problemId, record.slug)}/${file}`, op.code.content);
+      if (!meta.solutions.some((s) => s.submissionId === record.submissionId)) {
+        const entry: SolutionEntry = {
+          file,
+          lang: op.code.lang, // 原始 lang 串，不是扩展名反推
+          origin: "captured",
+          submissionId: record.submissionId,
+        };
+        meta.solutions.push(entry);
+      }
+    }
+    metas.set(key, meta);
+  };
+
+  for (const op of ops) {
+    if (op.kind === "coverage") {
+      written.set(coveragePath(), jsonFile(op.coverage));
+      continue;
+    }
+    if (op.kind === "connect") {
+      const base = parseJson<Record<string, unknown>>(existing[journeyPath()]) ?? {};
+      written.set(journeyPath(), jsonFile({ ...base, ...op.journey }));
+      written.set(policyPath(op.policy.policyVersion), jsonFile(op.policy));
+      continue;
+    }
+    applyCaptured(op);
+  }
+
+  for (const [key, meta] of metas) written.set(key, jsonFile(meta));
+
+  const files: RepoFile[] = [...written].map(([path, content]) => ({ path, content }));
+  for (const [path, lines] of appended) {
+    if (lines.length === 0) continue;
+    const prev = existing[path] ?? "";
+    const head = prev.length === 0 || prev.endsWith("\n") ? prev : prev + "\n";
+    files.push({ path, content: head + lines.join("\n") + "\n" });
+  }
+
+  const message =
+    `kerno: 归档 ${archived} 条提交 · 完成 ${completed} 题 · ${input.today}\n\n` +
+    `Kerno-Op-Id: ${input.opId}\n` +
+    `Kerno-Writer: ${input.writerId}\n`;
+
+  return { files, message };
+}
+
+function parseJson<T>(raw: string | null | undefined): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function maxOrNull(a: number | null, b: number): number {
+  return a === null ? b : Math.max(a, b);
+}
+
+function minOrNull(a: number | null, b: number): number {
+  return a === null ? b : Math.min(a, b);
+}
