@@ -7,7 +7,7 @@ import type { Tab } from "../panel/view.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath } from "../domain/paths.js";
-import { commitCapture, getKv, openDb, setKv, type KernoDb } from "../store/db.js";
+import { commitCapture, getKv, libraryCount, openDb, setKv, type KernoDb } from "../store/db.js";
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary } from "./library.js";
@@ -220,7 +220,10 @@ async function tick(reason: string): Promise<void> {
   // 题库索引：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
   // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上，
   // 所以只在心跳和刚连上时做。
-  if (reason === "alarm" || reason === "connect" || reason === "startup") {
+  // 成本论据管的是**重读**：平时只在心跳和刚连上时刷。
+  // 但索引空着的时候没有「重读」可言 —— 没索引就没有计划，第一次灌入抓住任何机会。
+  const haveLibrary = (await libraryCount(d)) > 0;
+  if (!haveLibrary || reason === "alarm" || reason === "connect" || reason === "startup") {
     try {
       const lib = makeLibraryClient({
         owner: CONFIG.repo.owner,
