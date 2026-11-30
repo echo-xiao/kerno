@@ -104,7 +104,8 @@ export type SettingRow =
   | { kind: "select"; title: string; disabled: boolean; note: string | null;
       value: string; options: string[]; action: string }
   | { kind: "pills"; title: string; disabled: boolean; note: string | null; values: number[] }
-  | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[]; label: string }
+  | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
+      label: string; action: string }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: string }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null };
@@ -112,7 +113,7 @@ export type SettingRow =
 export interface SettingsView {
   first: "connection" | "rules";
   cards: Array<{ rows: SettingRow[] }>;
-  /** 稿子底部那条绿 bar。只报算得出来的数，不报「匹配 N 题」—— 那是范围的数。 */
+  /** 稿子底部那条绿 bar：「匹配 N 题 · 今天到期 K 题 · 已完成 M / 上限 L」 */
   summary: string;
   connectionNote: string | null;
   appearance: PanelState["appearance"];
@@ -266,46 +267,78 @@ function notesFor(state: PanelState): NoteView[] {
     notes.push({ text: `更早的历史未采集（${state.capture.reason}）`, bad: false, action: null });
   }
 
+  // 题单读坏了要说出来（§8.2：保留上次有效版本**并显示错误**）。不标 bad ——
+  // 题单还能用，只是有几行没读懂，这不是一个需要立刻处理的故障。
+  for (const e of state.scope.listErrors) {
+    notes.push({ text: e.text, bad: false, action: null });
+  }
+
   return notes;
 }
 
-const NEEDS_LIST = "还没有主线题单（要等仓库里的 lists/ 有内容）";
-const NEEDS_SCOPE = "复习范围要等范围筛选那一片";
 const NEEDS_ROUND = "轮次复习要等轮次那一片";
 
+/** 稿子 `#scope-empty` 的原文。 */
+const SCOPE_EMPTY = "试试减少条件，或清空后查看全部。";
+
+const TIME_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "all", label: "不限" },
+  { value: "30", label: "最近 30 天" },
+  { value: "7", label: "最近 7 天" },
+];
+
+function timeLabel(time: ScopeTime): string {
+  return time.kind === "all" ? "不限" : `最近 ${time.days} 天`;
+}
+
 /**
- * 稿子这里是「匹配 3 题 · 今天到期 2 题」。「匹配」是范围筛选算出来的数
- * （稿子里 `#scope-count` 由公司/标签/题单/时间驱动），范围还没做 ——
- * 印一个「匹配 414 题」等于把「没有筛选」说成「筛出了全部」。
+ * 稿子这里是「匹配 3 题 · 今天到期 2 题」。2B-2 时「匹配」还算不出来（范围没做），
+ * 所以只印后半句；这一片范围做出来了，前半句补上。
+ *
+ * 匹配 0 题时只说空态：那种情况下「今天到期 0 题」是真的，但它解释不了原因 ——
+ * 原因是范围太窄，而解法写在稿子那句话里。
  */
-function summaryFor(queue: QueueState): string {
+function summaryFor(queue: QueueState, scope: ScopeView): string {
+  const matched = `匹配 ${scope.matched} 题`;
+  if (queue.kind === "libraryEmpty") return "还在读仓库里的题库";
+  if (scope.matched === 0) return `${matched} · ${SCOPE_EMPTY}`;
   switch (queue.kind) {
     case "ready":
-      return `今天到期 ${queue.progress.due} 题 · 已完成 ${queue.progress.completed} / 上限 ${queue.progress.cap}`;
+      return `${matched} · 今天到期 ${queue.progress.due} 题 · 已完成 ${queue.progress.completed} / 上限 ${queue.progress.cap}`;
     case "notPlanned":
-      return "今日计划尚未同步";
-    case "libraryEmpty":
-      return "还在读仓库里的题库";
+      return `${matched} · 今日计划尚未同步`;
   }
 }
 
 function settingsFor(state: PanelState): SettingsView {
   const connected = state.connection.kind === "connected";
+  const sc = state.scope;
+
+  // 解禁判据是**数据**，不是写死的常量：有题单才解开新题那三行，有公司数据才
+  // 解开公司。2B-2 的 NEEDS_SCOPE（「要等范围筛选那一片」）从这一片起不存在了
+  // —— 范围做完了，那句话从今天起是错的。
+  const listsReason = sc.options.lists.reason;
+  const hasLists = listsReason === null;
+  const mainListTitle = sc.options.lists.values.find((l) => l.listId === sc.mainListId)?.title;
 
   // 稿子里 03 屏是四张卡十六行。做不了的行照样画，但禁用并写明原因 ——
   // 藏起来会让设置页看着只有一半，留着能点又点不动则更糟。
   const rules: SettingRow[] = [
-    { kind: "seg", title: "练习内容", disabled: true, note: NEEDS_LIST, current: "review",
+    { kind: "seg", title: "练习内容", disabled: !hasLists, note: listsReason,
+      current: state.practiceMode,
       action: "setPracticeMode",
       options: [
-        { value: "review", label: "复习", disabled: true },
-        { value: "new", label: "新题", disabled: true },
-        { value: "learn", label: "复习+新题", disabled: true },
+        // 「只复习」这一档本身不需要题单，但没有题单时整行都不可动 ——
+        // 一行里两档能点一档不能点，比整行灰着更难理解。
+        { value: "review", label: "复习", disabled: !hasLists },
+        { value: "new", label: "新题", disabled: !hasLists },
+        { value: "learn", label: "复习+新题", disabled: !hasLists },
       ] },
-    { kind: "num", title: "每天新题", disabled: true, note: NEEDS_LIST, value: 0, unit: "道",
-      action: "setNewGoal" },
-    { kind: "select", title: "主线题单", disabled: true, note: NEEDS_LIST,
-      value: "还没有题单", options: [], action: "setMainList" },
+    { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
+      value: state.newGoal, unit: "道", action: "setNewGoal" },
+    { kind: "select", title: "主线题单", disabled: !hasLists, note: listsReason,
+      value: mainListTitle ?? "还没有题单",
+      options: sc.options.lists.values.map((l) => l.title), action: "setMainList" },
     { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
       current: state.policy.method, action: "setMethod",
       options: [
@@ -318,12 +351,22 @@ function settingsFor(state: PanelState): SettingsView {
     { kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND, value: "—", dot: null },
   ];
 
+  // 已选项**全部**渲染，一行放不下由 CSS 横向滚动，不折叠成 +N（§7：
+  // 被折进计数里的恰好是「我这次筛了什么」）。
   const scope: SettingRow[] = [
-    { kind: "tags", title: "公司", disabled: true, note: NEEDS_SCOPE, tags: [], label: "选择 ›" },
-    { kind: "tags", title: "标签", disabled: true, note: NEEDS_SCOPE, tags: [], label: "选择 ›" },
-    { kind: "tags", title: "题单", disabled: true, note: NEEDS_SCOPE, tags: [], label: "选择 ›" },
-    { kind: "select", title: "时间", disabled: true, note: NEEDS_SCOPE, value: "不限", options: [], action: "setScopeTime" },
-    { kind: "link", title: "重置筛选", disabled: true, note: NEEDS_SCOPE, label: "清空", action: "clearScope" },
+    { kind: "tags", title: "公司", disabled: sc.options.companies.reason !== null,
+      note: sc.options.companies.reason, tags: sc.companies, label: "选择 ›",
+      action: "openPicker:companies" },
+    { kind: "tags", title: "标签", disabled: sc.options.techniques.reason !== null,
+      note: sc.options.techniques.reason, tags: sc.techniques, label: "选择 ›",
+      action: "openPicker:techniques" },
+    { kind: "tags", title: "题单", disabled: !hasLists, note: listsReason,
+      tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
+    { kind: "select", title: "时间", disabled: false, note: null,
+      value: timeLabel(sc.time), options: TIME_OPTIONS.map((o) => o.label),
+      action: "setScopeTime" },
+    { kind: "link", title: "重置筛选", disabled: false, note: null, label: "清空",
+      action: "clearScope" },
   ];
 
   const prefs: SettingRow[] = [
@@ -354,7 +397,7 @@ function settingsFor(state: PanelState): SettingsView {
   return {
     first: connected ? "rules" : "connection",
     cards: [{ rows: rules }, { rows: scope }, { rows: prefs }, { rows: repo }],
-    summary: summaryFor(state.queue),
+    summary: summaryFor(state.queue, state.scope),
     connectionNote: connectionNote(state.connection),
     appearance: state.appearance,
   };

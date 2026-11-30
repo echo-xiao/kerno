@@ -111,7 +111,8 @@ describe("renderPanel", () => {
                   kind: "tags",
                   title: "公司",
                   disabled: true,
-                  note: "复习范围要等队列能用了才有意义",
+                  note: "LeetCode 公司标签需要会员，仓库里还没有任何公司数据",
+                  action: "openPicker:companies",
                   tags: [],
                   label: "选择 ›",
                 },
@@ -136,8 +137,9 @@ describe("renderPanel", () => {
 
     const company = rows.find((r) => r.textContent?.startsWith("公司"))!;
     expect(company.classList.contains("off")).toBe(true);
-    // 禁用必须说得出原因 —— 悬停看得到
-    expect(company.getAttribute("title")).toContain("队列");
+    // 禁用必须说得出原因 —— 悬停看得到。断言原因**被带到了 DOM 上**，
+    // 不断言具体那句话：理由会随「这一维为什么没数据」变，而规矩不变。
+    expect(company.getAttribute("title")).toContain("会员");
 
     expect(root.querySelector(".summary")!.textContent).toContain("队列");
     expect(root.textContent).toContain("echo-xiao / kerno-data");
