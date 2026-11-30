@@ -11,6 +11,7 @@ import { commitCapture, getKv, libraryCount, openDb, setKv, type KernoDb } from 
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
+import { dailyCapOf, panelState } from "./state.js";
 import { rebuildToday, todayQueue, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
@@ -69,6 +70,14 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   return true; // 异步回应
 });
 
+/** 面板状态在 state.ts 里算；这里只把三样环境依赖交给它。 */
+const stateOf = (d: KernoDb) =>
+  panelState(d, {
+    now,
+    fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    currentProblem: () => currentProblem(d),
+  });
+
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
 function isTrusted(msg: unknown, sender: chrome.runtime.MessageSender): boolean {
   if (typeof msg !== "object" || msg === null || (msg as { v?: number }).v !== 1) return false;
@@ -86,7 +95,7 @@ async function handle(msg: Msg): Promise<unknown> {
       // 只推的话，面板永远只显示上一次心跳的结果。
       // 不等它完成：走网络的活挡在第一帧前面，比晚一秒看到新数字糟糕得多。
       void tick("panel");
-      return state(d);
+      return stateOf(d);
     case "connect": {
       const r = await connect(d, now);
       // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
@@ -111,17 +120,17 @@ async function handle(msg: Msg): Promise<unknown> {
     case "setTab":
       // 手动选择要记住：用户点过「设置」就是想待在设置里，哪怕人还在题目页上。
       await setKv(d, "manualTab", msg.tab);
-      return state(d);
+      return stateOf(d);
     case "setMethod":
       // 轮次要等今日队列，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
       if (msg.method === "round") return { ok: false, reason: "轮次复习要等今日队列做出来" };
-      return state(d);
+      return stateOf(d);
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
       // 改上限不只是改一个数：当天的队列要跟着重建，而且要推上去（§7.1）。
       await rebuildToday(await rebuildDepsFor(d, msg.value));
       void flushNow(d);
-      return state(d);
+      return stateOf(d);
     }
     case "previewPolicy": {
       const policy = await getKv<Policy>(d, "policy");
@@ -143,13 +152,10 @@ async function handle(msg: Msg): Promise<unknown> {
     case "retry":
     case "lcSubmissionObserved":
       await tick(msg.type);
-      return state(d);
+      return stateOf(d);
   }
 }
 
-async function dailyCapOf(d: KernoDb): Promise<number> {
-  return (await getKv<number>(d, "dailyCap")) ?? 20;
-}
 
 /**
  * 同一时刻只允许一次推送在飞。面板打开、扩展重载、心跳、采集结束会同时想推，
@@ -335,70 +341,3 @@ async function rebuildDepsFor(d: KernoDb, cap: number): Promise<RebuildDeps> {
   };
 }
 
-async function state(d: KernoDb): Promise<unknown> {
-  const policy = await getKv<Policy>(d, "policy");
-  const tokens = await getTokens(d);
-  const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const today = activityDay(now(), tz);
-
-  const outbox = await d.getAll("outbox");
-  const lastSyncedAt = await getKv<UnixSeconds>(d, "lastSyncedAt");
-
-  const connection: ConnectionStatus = !tokens
-    ? { kind: "needsAuth" }
-    : !policy
-      ? { kind: "needsConnect" }
-      : { kind: "connected", owner: CONFIG.repo.owner, repo: CONFIG.repo.repo };
-
-  const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
-  const lastLogin = await getKv<string>(d, "lastLoginState");
-  const capture: CaptureStatus =
-    lastLogin === "signedOut"
-      ? { kind: "signedOut" }
-      : lastLogin === "failure"
-        ? { kind: "failure" }
-        : coverage?.incomplete
-          ? { kind: "incomplete", reason: `首次只回溯了 ${CONFIG.lookbackDays} 天` }
-          : { kind: "ok" };
-
-  const problem = await currentProblem(d);
-  const manual = await getKv<Tab>(d, "manualTab");
-
-  // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
-  const schedules =
-    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
-  const events = await d.getAllFromIndex("events", "byDay", today);
-  const completedIds = new Set(events.map((e) => e.problemId));
-  const records = (await d.getAll("submissions")).filter(
-    (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,
-  );
-  const seen = new Set<number>();
-  const todayAc = records
-    .filter((r) => (seen.has(r.problemId as number) ? false : seen.add(r.problemId as number)))
-    .map((r) => ({
-      problemId: r.problemId as number,
-      slug: r.slug,
-      title: r.slug,
-      difficulty: null,
-      completed: completedIds.has(r.problemId as number),
-      dueAt: schedules[r.problemId as number]?.dueAt ?? null,
-    }));
-
-  return {
-    tab: tabFor({ slug: problem?.slug ?? null }, manual),
-    currentProblem: problem,
-    connection,
-    sync: syncStatus(outbox, lastSyncedAt),
-    capture,
-    policy: {
-      method: "interval" as const,
-      intervals: policy?.intervals ?? CONFIG.intervals,
-      dailyCap: await dailyCapOf(d),
-      timezone: tz,
-      policyVersion: policy?.policyVersion ?? "",
-    },
-    appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
-    queue: await todayQueue({ db: d, today, cap: await dailyCapOf(d) }),
-    todayAc,
-  };
-}

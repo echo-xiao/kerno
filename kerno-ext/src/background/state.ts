@@ -1,0 +1,104 @@
+import { CONFIG } from "../config.js";
+import { tabFor } from "./activeProblem.js";
+import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
+import { todayQueue } from "./queue.js";
+import { getTokens } from "./connection.js";
+import { activityDay } from "../domain/dates.js";
+import { getKv, type KernoDb } from "../store/db.js";
+import type { PanelState, Tab } from "../panel/view.js";
+import type { Policy, UnixSeconds } from "../domain/types.js";
+
+/**
+ * 面板状态的唯一产地（数据流 §4.3：状态码到此为止）。
+ *
+ * 它从 index.ts 搬出来的原因是**可测性**：index.ts 是 service worker 入口，
+ * 模块级就调 chrome.runtime.onInstalled，import 它直接崩，于是 2B-2 的
+ * setDailyCap 那条路由一直没有单元测试。搬出来之后这个函数和调它的那些路由
+ * 都能直接测。
+ *
+ * 两样环境依赖走参数而不是直接取：`chrome.tabs` 在测试环境里不存在，而
+ * `Intl` 的本机时区会让同一个断言在不同机器上得到不同结果。
+ */
+export interface StateEnv {
+  now: () => UnixSeconds;
+  /** policy 还没有时用哪个时区。生产里是 Intl 解析出来的本机时区 */
+  fallbackTimezone: string;
+  /** 当前标签页在哪道题上。生产里读 chrome.tabs */
+  currentProblem: () => Promise<{ problemId: number; slug: string; title: string } | null>;
+}
+
+export async function dailyCapOf(d: KernoDb): Promise<number> {
+  return (await getKv<number>(d, "dailyCap")) ?? 20;
+}
+
+export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState> {
+  const policy = await getKv<Policy>(d, "policy");
+  const tokens = await getTokens(d);
+  const tz = policy?.timezone ?? env.fallbackTimezone;
+  const today = activityDay(env.now(), tz);
+
+  const outbox = await d.getAll("outbox");
+  const lastSyncedAt = await getKv<UnixSeconds>(d, "lastSyncedAt");
+
+  const connection: ConnectionStatus = !tokens
+    ? { kind: "needsAuth" }
+    : !policy
+      ? { kind: "needsConnect" }
+      : { kind: "connected", owner: CONFIG.repo.owner, repo: CONFIG.repo.repo };
+
+  const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
+  const lastLogin = await getKv<string>(d, "lastLoginState");
+  const capture: CaptureStatus =
+    lastLogin === "signedOut"
+      ? { kind: "signedOut" }
+      : lastLogin === "failure"
+        ? { kind: "failure" }
+        : coverage?.incomplete
+          ? { kind: "incomplete", reason: `首次只回溯了 ${CONFIG.lookbackDays} 天` }
+          : { kind: "ok" };
+
+  const problem = await env.currentProblem();
+  const manual = await getKv<Tab>(d, "manualTab");
+
+  // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
+  const schedules =
+    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
+  const events = await d.getAllFromIndex("events", "byDay", today);
+  const completedIds = new Set(events.map((e) => e.problemId));
+  const records = (await d.getAll("submissions")).filter(
+    (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,
+  );
+  const seen = new Set<number>();
+  const todayAc = records
+    .filter((r) => (seen.has(r.problemId as number) ? false : seen.add(r.problemId as number)))
+    .map((r) => ({
+      problemId: r.problemId as number,
+      slug: r.slug,
+      title: r.slug,
+      difficulty: null,
+      completed: completedIds.has(r.problemId as number),
+      dueAt: schedules[r.problemId as number]?.dueAt ?? null,
+    }));
+
+  const cap = await dailyCapOf(d);
+
+  return {
+    tab: tabFor({ slug: problem?.slug ?? null }, manual),
+    currentProblem: problem,
+    connection,
+    sync: syncStatus(outbox, lastSyncedAt),
+    capture,
+    policy: {
+      method: "interval" as const,
+      // 复制一份：CONFIG.intervals 是 readonly 元组，而面板状态要的是普通数组。
+      // 以前 state() 的返回类型是 unknown，这个差别被 unknown 吃掉了。
+      intervals: [...(policy?.intervals ?? CONFIG.intervals)],
+      dailyCap: cap,
+      timezone: tz,
+      policyVersion: policy?.policyVersion ?? "",
+    },
+    appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
+    queue: await todayQueue({ db: d, today, cap }),
+    todayAc,
+  };
+}
