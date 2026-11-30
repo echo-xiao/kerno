@@ -164,3 +164,71 @@ describe("rebuildToday", () => {
     expect(await rebuildToday(deps())).toBeNull();
   });
 });
+
+// 2B-3 的真仓库验收查出来的缺口：选了主线题单，今天面板一点不变。
+// 这条断言钉的是**整条路**：改设置 → rebuildToday → 计划里真的多出新题。
+// 之前新题那条路的测试全部直接调 planToday（它支持新题），而用户改设置时
+// 走的只有 rebuild —— 那一层从来没人从新题的角度看过。
+describe("选了主线题单之后，今天的计划里要出现新题", () => {
+  const planOnlyReview: DailyPlan = {
+    schemaVersion: 1,
+    planId: "plan-2026-11-29",
+    revision: 1,
+    versionRef: "plans/versions/plan-2026-11-29/1.json",
+    date: "2026-11-29",
+    timezone: "UTC",
+    items: [
+      {
+        itemId: "plan-2026-11-29:review:1",
+        problemId: 1,
+        kind: "review",
+        status: "pending",
+        creditedBy: null,
+      },
+    ],
+  };
+
+  const deps = (over: Partial<RebuildDeps> = {}): RebuildDeps => ({
+    db,
+    today: "2026-11-29",
+    timezone: "UTC",
+    policyVersion: "pol-x",
+    limits: { reviewLimit: 20, newGoal: 3 },
+    mode: "learn",
+    scope: ANY_SCOPE,
+    listMembers: null,
+    mainList: [1, 1929, 14, 912],
+    mainListId: "lists/neetcode-250.md",
+    now: () => 1_795_985_000,
+    writerId: "w-1",
+    newId: (p) => `${p}-1`,
+    ...over,
+  });
+
+  it("mode=learn + 有主线题单 → 计划里有 kind:new 的项，顺序照题单", async () => {
+    // 题库里有 1 和 2 —— 在题库里就是做过了，1 要被跳过（§5.1：取尚未做过的）
+    await putLibrary(db, [entry(1, "2026-11-01"), entry(2, "2026-11-01")]);
+    await setKv(db, "dailyPlan", planOnlyReview);
+
+    const plan = await rebuildToday(deps());
+
+    expect(plan!.items.filter((i) => i.kind === "new").map((i) => i.problemId)).toEqual([
+      1929, 14, 912,
+    ]);
+    expect(plan!.revision).toBe(2);
+  });
+
+  it("新题也写进这一版的快照里 —— 重放时要能看出当时排了哪些", async () => {
+    await putLibrary(db, [entry(1, "2026-11-01")]);
+    await setKv(db, "dailyPlan", planOnlyReview);
+
+    await rebuildToday(deps());
+
+    const [entryOut] = await db.getAll("outbox");
+    const op = entryOut!.ops.find((o) => o.kind === "plan") as {
+      version: { settings: { mainListId: string | null }; itemOrder: string[] };
+    };
+    expect(op.version.settings.mainListId).toBe("lists/neetcode-250.md");
+    expect(op.version.itemOrder.filter((id) => id.includes(":new:"))).toHaveLength(3);
+  });
+});
