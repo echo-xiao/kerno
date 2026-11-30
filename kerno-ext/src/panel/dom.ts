@@ -45,9 +45,17 @@ function list(view: PanelView): HTMLElement {
     a.target = "_blank";
     a.rel = "noopener noreferrer";
     a.append(el("span", "flag", r.flag));
+
     const main = el("div", "qmain");
-    main.append(el("b", "qtitle", r.title));
-    main.append(el("span", "qsub", r.meta));
+    main.append(el("b", undefined, r.title));
+
+    const sub = el("span", "qsub");
+    if (r.difficulty) sub.append(el("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    // 间隔点只在两边都有东西时才出现 —— 否则行尾会留一个孤立的「·」。
+    if (r.difficulty && r.due) sub.append(document.createTextNode(" · "));
+    if (r.due) sub.append(el("span", "due", r.due));
+    main.append(sub);
+
     a.append(main);
     wrap.append(a);
   }

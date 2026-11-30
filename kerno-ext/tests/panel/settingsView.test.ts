@@ -4,6 +4,7 @@ import { viewFor, type PanelState } from "../../src/panel/view.js";
 const base: PanelState = {
   tab: "settings",
   currentProblem: null,
+  queue: { kind: "ready", date: "2026-11-29", items: [], progress: { completed: 0, due: 0, cap: 20 } },
   connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 },
   capture: { kind: "ok" },

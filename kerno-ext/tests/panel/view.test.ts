@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewFor, type PanelState } from "../../src/panel/view.js";
+import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
 const base: PanelState = {
   tab: "today",
@@ -15,6 +16,7 @@ const base: PanelState = {
     policyVersion: "pol-x",
   },
   appearance: "system",
+  queue: { kind: "libraryEmpty" },
   todayAc: [],
 };
 
@@ -28,40 +30,29 @@ const ac = (over: Partial<PanelState["todayAc"][number]> = {}): PanelState["toda
   ...over,
 });
 
-describe("今天", () => {
-  it("已完成用 ✓，题名带下次日期", () => {
-    const v = viewFor({ ...base, todayAc: [ac()] });
+describe("本题 tab 的行来自今天的提交", () => {
+  const onProblem = (over: Partial<PanelState> = {}) =>
+    viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 643, slug: "maximum-average-subarray-i", title: "最大平均子数组 I" },
+      ...over,
+    });
+
+  it("已完成用 ✓，带下次日期", () => {
+    const v = onProblem({ todayAc: [ac()] });
     expect(v.rows[0]).toMatchObject({ flag: "✓", cls: "done" });
-    expect(v.rows[0]!.meta).toContain("12-02");
+    expect(v.rows[0]!.due).toContain("12-02");
   });
 
   it("只归档没完成的不编下次日期", () => {
-    const v = viewFor({ ...base, todayAc: [ac({ completed: false, dueAt: null })] });
+    const v = onProblem({ todayAc: [ac({ completed: false, dueAt: null })] });
     expect(v.rows[0]!.flag).toBe("·");
-    expect(v.rows[0]!.meta).not.toContain("下次");
+    expect(v.rows[0]!.due).toBeNull();
   });
+});
 
-  it("斑马纹隔行", () => {
-    const v = viewFor({
-      ...base,
-      todayAc: [ac(), ac({ problemId: 1 }), ac({ problemId: 2 })],
-    });
-    expect(v.rows.map((r) => r.alt)).toEqual([false, true, false]);
-  });
-
-  it("已完成排在未完成后面 —— 做完的沉底", () => {
-    const v = viewFor({
-      ...base,
-      todayAc: [ac(), ac({ problemId: 1, completed: false, dueAt: null })],
-    });
-    expect(v.rows.map((r) => r.flag)).toEqual(["·", "✓"]);
-  });
-
-  it("空的时候说清楚队列还没做，不假装没题可做", () => {
-    const v = viewFor(base);
-    expect(v.empty).toContain("复习队列");
-  });
-
+describe("今天 tab 的空态有优先级", () => {
   it("LC 没登录是另一回事，不能说成「今天还没做题」", () => {
     const v = viewFor({ ...base, capture: { kind: "signedOut" } });
     expect(v.empty).toContain("LeetCode");
@@ -164,5 +155,93 @@ describe("本题", () => {
       currentProblem: { problemId: 1, slug: "two-sum", title: "两数之和" },
     });
     expect(v.empty).toContain("今天还没有");
+  });
+});
+
+describe("今天 tab 渲染真实队列", () => {
+  const ready = (items: QueueItem[], progress = { completed: 0, due: items.length, cap: 20 }) =>
+    ({ kind: "ready", date: "2026-11-29", items, progress }) as QueueState;
+
+  const qi = (over: Partial<QueueItem> = {}): QueueItem => ({
+    problemId: 1,
+    slug: "two-sum",
+    title: "两数之和",
+    difficulty: "Easy",
+    kind: "review",
+    done: false,
+    nextDueAt: null,
+    overdueDays: 0,
+    inPlan: true,
+    ...over,
+  });
+
+  const onToday = (queue: QueueState, over: Partial<PanelState> = {}) =>
+    viewFor({ ...base, tab: "today", queue, ...over });
+
+  it("四种旗标和类名", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 20, overdueDays: 3 }),
+        qi({ problemId: 10, overdueDays: 0 }),
+        qi({ problemId: 30, kind: "new", overdueDays: null }),
+        qi({ problemId: 40, done: true, nextDueAt: "2026-12-02" }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.flag)).toEqual(["!", "·", "+", "✓"]);
+    expect(rows.map((r) => r.cls)).toEqual(["late", "", "fresh", "done"]);
+  });
+
+  it("逾期写天数，已完成写下次日期，今天到期什么都不写", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 20, overdueDays: 3 }),
+        qi({ problemId: 10 }),
+        qi({ problemId: 40, done: true, nextDueAt: "2026-12-02" }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.due)).toEqual(["3 天", null, "下次 12-02"]);
+  });
+
+  it("难度按稿子的三档写，未知不编一个出来", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 1, difficulty: "Easy" }),
+        qi({ problemId: 2, difficulty: "Medium" }),
+        qi({ problemId: 3, difficulty: "Hard" }),
+        qi({ problemId: 4, difficulty: null }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.difficulty!.label)).toEqual(["Easy", "Med.", "Hard", "未知"]);
+    expect(rows.map((r) => r.difficulty!.cls)).toEqual(["easy", "medium", "hard", "unknown"]);
+  });
+
+  it("斑马纹跨组连续计数 —— 分组是语义，斑马纹是可读性", () => {
+    const rows = onToday(
+      ready([qi({ problemId: 1 }), qi({ problemId: 2 }), qi({ problemId: 3, done: true })]),
+    ).rows;
+    expect(rows.map((r) => r.alt)).toEqual([false, true, false]);
+  });
+
+  it("「今日计划尚未同步」和「今天没有到期题」是两句话（§7）", () => {
+    const notPlanned = onToday({ kind: "notPlanned" });
+    const empty = onToday(ready([], { completed: 0, due: 0, cap: 20 }));
+    expect(notPlanned.empty).toContain("今日计划尚未同步");
+    expect(empty.empty).not.toContain("今日计划尚未同步");
+    expect(empty.empty).toBeTruthy();
+  });
+
+  it("题库还没读到时说的是「还在读」，不是「今天没事做」", () => {
+    expect(onToday({ kind: "libraryEmpty" }).empty).toMatch(/题库|还没读/);
+  });
+
+  it("「本题」tab 不受队列影响 —— 它显示的是这道题今天的提交", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 1, slug: "two-sum", title: "两数之和" },
+      queue: ready([qi({ problemId: 999 })]),
+      todayAc: [ac({ problemId: 1, slug: "two-sum", title: "两数之和" })],
+    });
+    expect(v.rows.map((r) => r.id)).toEqual(["1"]);
   });
 });

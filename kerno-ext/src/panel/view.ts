@@ -1,5 +1,6 @@
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
+import type { QueueItem, QueueState } from "../practice/queueView.js";
 
 export type Tab = "today" | "problem" | "settings";
 
@@ -18,6 +19,8 @@ export interface PanelState {
     policyVersion: string;
   };
   appearance: "system" | "light" | "dark";
+  /** 今天的队列。后台算好，面板不推断（数据流 §4.3） */
+  queue: QueueState;
   todayAc: Array<{
     problemId: number;
     slug: string;
@@ -33,7 +36,10 @@ export interface RowView {
   flag: "!" | "·" | "+" | "✓";
   cls: string;
   title: string;
-  meta: string;
+  /** 稿子里是 <em class="difficulty easy">Easy</em>，所以这里是结构不是字串 */
+  difficulty: { label: string; cls: string } | null;
+  /** 「3 天」/「下次 12-02」；今天到期的行没有它 */
+  due: string | null;
   href: string;
   alt: boolean;
 }
@@ -90,30 +96,70 @@ function connectionNote(c: ConnectionStatus): string | null {
   }
 }
 
-function rowsFor(state: PanelState): RowView[] {
-  const source =
-    state.tab === "problem" && state.currentProblem
-      ? state.todayAc.filter((a) => a.problemId === state.currentProblem!.problemId)
-      : state.todayAc;
+/** 稿子里的三档写法：Easy / Med. / Hard。未知就写未知，不编一个 Medium。 */
+const DIFFICULTY: Record<string, { label: string; cls: string }> = {
+  Easy: { label: "Easy", cls: "easy" },
+  Medium: { label: "Med.", cls: "medium" },
+  Hard: { label: "Hard", cls: "hard" },
+};
 
+function difficultyOf(d: string | null): { label: string; cls: string } {
+  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "未知", cls: "unknown" };
+}
+
+function queueRows(items: readonly QueueItem[]): RowView[] {
+  return items.map((i, idx) => {
+    const flag: RowView["flag"] = i.done
+      ? "✓"
+      : i.kind === "new"
+        ? "+"
+        : i.overdueDays !== null && i.overdueDays > 0
+          ? "!"
+          : "·";
+    const cls = i.done ? "done" : i.kind === "new" ? "fresh" : flag === "!" ? "late" : "";
+    return {
+      id: String(i.problemId),
+      flag,
+      cls,
+      title: `${i.problemId}. ${i.title}`,
+      difficulty: difficultyOf(i.difficulty),
+      // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
+      due:
+        i.done && i.nextDueAt
+          ? `下次 ${i.nextDueAt.slice(5)}`
+          : flag === "!"
+            ? `${i.overdueDays} 天`
+            : null,
+      href: PROBLEM_URL(i.slug),
+      // 斑马纹按最终顺序连续打，跨组不重新计数。
+      alt: idx % 2 === 1,
+    };
+  });
+}
+
+function rowsFor(state: PanelState): RowView[] {
+  // 「今天」是队列；「本题」是这道题今天的提交记录。两件事，两个来源。
+  if (state.tab === "today") {
+    return state.queue.kind === "ready" ? queueRows(state.queue.items) : [];
+  }
+
+  const source = state.currentProblem
+    ? state.todayAc.filter((a) => a.problemId === state.currentProblem!.problemId)
+    : state.todayAc;
   // 顺序固定：未完成在前，已完成沉底（设计稿 01 屏）。
   const ordered = [...source].sort((a, b) => Number(a.completed) - Number(b.completed));
 
-  return ordered.map((a, i) => {
-    const bits = [a.difficulty ?? "未知"];
+  return ordered.map((a, i) => ({
+    id: String(a.problemId),
+    flag: a.completed ? ("✓" as const) : ("·" as const),
+    cls: a.completed ? "done" : "",
+    title: `${a.problemId}. ${a.title}`,
+    difficulty: difficultyOf(a.difficulty),
     // 没有日期就不写日期 —— 只归档没产生完成的题，没有「下次」可言。
-    if (a.completed && a.dueAt) bits.push(`下次 ${a.dueAt.slice(5)}`);
-    return {
-      id: String(a.problemId),
-      flag: a.completed ? "✓" : "·",
-      cls: a.completed ? "done" : "",
-      title: `${a.problemId}. ${a.title}`,
-      meta: bits.join(" · "),
-      href: PROBLEM_URL(a.slug),
-      // 斑马纹在排序之后按下标打，跨「未完成 / 已完成」连续计数。
-      alt: i % 2 === 1,
-    };
-  });
+    due: a.completed && a.dueAt ? `下次 ${a.dueAt.slice(5)}` : null,
+    href: PROBLEM_URL(a.slug),
+    alt: i % 2 === 1,
+  }));
 }
 
 /** 空态有优先级：最靠前的是「你还没接上」，最靠后的才是「今天还没动」。 */
@@ -134,7 +180,16 @@ function emptyFor(state: PanelState, rowCount: number): string | null {
       ? "这道题今天还没有提交记录。"
       : "打开一道 LeetCode 题目，这里会跟着切过去。";
   }
-  return "今天的复习队列还没做出来（要等计划与每日额度那一片）。这里先显示今天采到的 AC。";
+  switch (state.queue.kind) {
+    case "libraryEmpty":
+      // 「我还没读到题库」≠「今天没事做」。两种都显示空列表，但说的不是一件事。
+      return "还在读仓库里的题库。读完之后今天的队列就会出现在这里。";
+    case "notPlanned":
+      // §7：不拿旧计划改个日期冒充今天。
+      return "今日计划尚未同步。扩展还没为今天排出队列 —— 可以先去「设置」看调度规则。";
+    case "ready":
+      return "今天没有到期的题。想练就直接去 LeetCode，做了照样会被记下来。";
+  }
 }
 
 function notesFor(state: PanelState): NoteView[] {
