@@ -9,6 +9,13 @@ export function metaPathsOf(entries: readonly TreeEntry[]): TreeEntry[] {
   return entries.filter((e) => META.test(e.path));
 }
 
+const LIST = /^lists\/[^/]+\.md$/;
+
+/** 题单文件。只认 lists/ 下**一层**：子目录留给用户自己组织，我们不猜它的含义。 */
+export function listPathsOf(entries: readonly TreeEntry[]): TreeEntry[] {
+  return entries.filter((e) => LIST.test(e.path));
+}
+
 /**
  * 该重读哪些、本地哪些已经不在树里了。
  *

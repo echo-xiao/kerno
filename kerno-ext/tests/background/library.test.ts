@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ensureTodayPlan, syncLibrary, type LibraryDeps, type PlanDeps } from "../../src/background/library.js";
-import { libraryCount, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import {
+  ensureTodayPlan,
+  syncLibrary,
+  syncLists,
+  type LibraryDeps,
+  type PlanDeps,
+  type StoredList,
+} from "../../src/background/library.js";
+import { getKv, libraryCount, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 
 const META = (problemId: number, dueAt: string | null) =>
   JSON.stringify({
@@ -162,5 +169,65 @@ describe("ensureTodayPlan", () => {
     const tomorrow = await ensureTodayPlan(planDeps({ today: "2026-11-30" }));
     expect(tomorrow!.planId).toBe("plan-2026-11-30");
     expect(await db.getAll("outbox")).toHaveLength(2);
+  });
+});
+
+describe("题单同步", () => {
+  it("SHA 没变就不重读，结果进 kv lists", async () => {
+    const db = await openDb(`kerno-lists-${Math.random()}`);
+    const md = "# 秋招\n\n| 题号 |\n| --- |\n| 1 |\n| 2 |\n";
+    let reads = 0;
+    const deps: LibraryDeps = {
+      db,
+      head: async () => "c1",
+      tree: async () => [{ path: "lists/fall.md", sha: "s1" }],
+      readMetas: async (_c, paths) => {
+        reads += paths.length;
+        return { "lists/fall.md": md };
+      },
+    };
+
+    expect((await syncLists(deps)).read).toBe(1);
+    expect(reads).toBe(1);
+
+    expect((await syncLists(deps)).read).toBe(0);
+    expect(reads).toBe(1); // 没有再读一次
+
+    const stored = await getKv<StoredList[]>(db, "lists");
+    expect(stored?.[0]?.items.map((i) => i.problemId)).toEqual([1, 2]);
+    expect(stored?.[0]?.title).toBe("秋招");
+  });
+
+  it("某份题单读不回来时保留上次有效版本，不当成空题单（§8.2）", async () => {
+    const db = await openDb(`kerno-lists-${Math.random()}`);
+    let fail = false;
+    const deps: LibraryDeps = {
+      db,
+      head: async () => (fail ? "c2" : "c1"),
+      tree: async () => [{ path: "lists/fall.md", sha: fail ? "s2" : "s1" }],
+      readMetas: async () => ({ "lists/fall.md": fail ? null : "| 题号 |\n| --- |\n| 1 |\n" }),
+    };
+
+    await syncLists(deps);
+    fail = true;
+    expect((await syncLists(deps)).kept).toBe(1);
+
+    const stored = await getKv<StoredList[]>(db, "lists");
+    expect(stored?.[0]?.items).toHaveLength(1); // 上次有效版本还在
+  });
+
+  it("仓库里的题单被删掉后，本地也不再有它", async () => {
+    const db = await openDb(`kerno-lists-${Math.random()}`);
+    let present = true;
+    const deps: LibraryDeps = {
+      db,
+      head: async () => "c1",
+      tree: async () => (present ? [{ path: "lists/fall.md", sha: "s1" }] : []),
+      readMetas: async () => ({ "lists/fall.md": "| 题号 |\n| --- |\n| 1 |\n" }),
+    };
+    await syncLists(deps);
+    present = false;
+    await syncLists(deps);
+    expect(await getKv<StoredList[]>(db, "lists")).toEqual([]);
   });
 });

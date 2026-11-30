@@ -1,4 +1,5 @@
-import { staleMetas, type TreeEntry } from "../library/index.js";
+import { listPathsOf, staleMetas, type TreeEntry } from "../library/index.js";
+import { parseList, type ParsedList } from "../library/lists.js";
 import { planToday, type DailyPlan, type PracticeMode } from "../practice/planToday.js";
 import { ANY_SCOPE } from "../practice/candidates.js";
 import type { Limits } from "../practice/quota.js";
@@ -18,7 +19,65 @@ export interface LibraryDeps {
   db: KernoDb;
   head: () => Promise<string>;
   tree: (commitSha: string) => Promise<TreeEntry[]>;
+  /** 按路径批量读 blob。名字里的 meta 是历史 —— 题单也走这条路 */
   readMetas: (commitSha: string, paths: string[]) => Promise<Record<string, string | null>>;
+}
+
+export interface StoredList extends ParsedList {
+  /** 缓存键：和仓库 tree 里的 blob SHA 一致就不用重读 */
+  blobSha: string;
+}
+
+/**
+ * 把题单刷进本地（kv `lists`）。
+ *
+ * 和题库走同一条路：一次 tree 拿到全部 blob SHA，只重读变了的那几份。
+ * 不新建 object store —— 题单是几个文件，不是几百条记录。
+ *
+ * 读不回来的那份**保留上次有效版本**（§8.2：文件错误只隔离该题单，不让其他
+ * 内容一起消失）。把它当成空题单，会让「网络抖了一下」表现为「用户的题单空了」，
+ * 进而排出一份没有新题的计划。
+ */
+export async function syncLists(deps: LibraryDeps): Promise<{ read: number; kept: number }> {
+  const commitSha = await deps.head();
+  const entries = listPathsOf(await deps.tree(commitSha));
+  const previous = (await getKv<StoredList[]>(deps.db, "lists")) ?? [];
+  const byId = new Map(previous.map((l) => [l.listId, l]));
+
+  const stale = entries.filter((e) => byId.get(e.path)?.blobSha !== e.sha);
+  const contents =
+    stale.length === 0
+      ? {}
+      : await deps.readMetas(
+          commitSha,
+          stale.map((e) => e.path),
+        );
+
+  let read = 0;
+  let kept = 0;
+  const next: StoredList[] = [];
+  for (const e of entries) {
+    const cached = byId.get(e.path);
+    if (cached && cached.blobSha === e.sha) {
+      next.push(cached);
+      continue;
+    }
+    const raw = contents[e.path];
+    if (raw === null || raw === undefined) {
+      if (cached) {
+        next.push(cached);
+        kept += 1;
+      }
+      continue;
+    }
+    next.push({ ...parseList(e.path, raw), blobSha: e.sha });
+    read += 1;
+  }
+
+  // 整份替换而不是合并：树里没有的题单就是被删了，留着它会让 picker 里
+  // 出现一份点下去筛不出任何题的题单。
+  await setKv(deps.db, "lists", next);
+  return { read, kept };
 }
 
 function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {

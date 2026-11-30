@@ -10,7 +10,7 @@ import { metaPath } from "../domain/paths.js";
 import { commitCapture, getKv, libraryCount, openDb, setKv, type KernoDb } from "../store/db.js";
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
-import { ensureTodayPlan, syncLibrary } from "./library.js";
+import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { rebuildToday, todayQueue, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
@@ -234,13 +234,17 @@ async function tick(reason: string): Promise<void> {
         repo: CONFIG.repo.repo,
         token: tokenProvider(d, now),
       });
-      const r = await syncLibrary({
+      const libraryDeps = {
         db: d,
         head: () => git.getHead(),
-        tree: (sha) => git.treeEntries(sha),
-        readMetas: (sha, paths) => lib.readMetas(sha, paths),
-      });
-      console.log("[kerno] library ->", r);
+        tree: (sha: string) => git.treeEntries(sha),
+        readMetas: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
+      };
+      const r = await syncLibrary(libraryDeps);
+      // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
+      // SHA 没变时是 0 个请求。
+      const l = await syncLists(libraryDeps);
+      console.log("[kerno] library ->", r, "lists ->", l);
     } catch (err) {
       // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] library 同步失败:", String(err));

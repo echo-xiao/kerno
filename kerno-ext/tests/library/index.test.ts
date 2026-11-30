@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { metaPathsOf, staleMetas } from "../../src/library/index.js";
+import { listPathsOf, metaPathsOf, staleMetas } from "../../src/library/index.js";
 
 const e = (path: string, sha: string) => ({ path, sha });
 
@@ -38,5 +38,18 @@ describe("staleMetas", () => {
     const known = new Map([["problems/0009-old/meta.json", "k"]]);
     const { gone } = staleMetas([], known);
     expect(gone).toEqual(["problems/0009-old/meta.json"]);
+  });
+});
+
+describe("题单路径", () => {
+  it("只认 lists/ 下一层的 .md", () => {
+    const got = listPathsOf([
+      e("lists/fall.md", "a"),
+      e("lists/sub/deep.md", "b"),
+      e("lists/notes.txt", "c"),
+      e("problems/0001-two-sum/meta.json", "d"),
+      e("README.md", "f"),
+    ]);
+    expect(got.map((x) => x.path)).toEqual(["lists/fall.md"]);
   });
 });
