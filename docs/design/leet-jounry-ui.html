@@ -810,9 +810,11 @@
   .note-block { margin:var(--s3) 0 0; }
   /* 图满宽。面板只有 330px，再往里缩一圈内距，一张图+矩阵的截图就彻底
      读不了了 —— 宽度是这里最稀缺的东西，不该拿去画留白。 */
+  /* 不画边框：题解里的图多半是截图，本身就带自己的边界（卡片、代码块、
+     白底）。再套一圈灰线等于给边框加边框，而且 330px 宽里那 2px 是实打实的。
+     底色留着 —— 透明 PNG 没有它会直接糊在面板底色上。 */
   .note-block img { display:block; width:100%; height:auto; border-radius:var(--r2);
-    border:1px solid var(--rule); background:var(--inset); cursor:zoom-in; }
-  .note-block img:hover { border-color:var(--accent); }
+    background:var(--inset); cursor:zoom-in; }
   .note-block figcaption { margin-top:var(--s1); font-size:var(--t-meta); color:var(--ink-3); }
 
 
