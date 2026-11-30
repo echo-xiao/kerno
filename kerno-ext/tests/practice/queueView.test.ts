@@ -223,3 +223,35 @@ describe("两种「没有队列」是两个断言", () => {
     expect(r.items).toEqual([]);
   });
 });
+
+describe("同组内的顺序", () => {
+  it("保留计划里的顺序 —— 那是调度器选出来的（§7.4：最近 AC 降序），不是任意的", () => {
+    // 三项都来自待开始池（dueAt 为 null），逾期天数分不出先后，
+    // 这时候唯一有信息的顺序就是计划里的顺序。
+    const r = run({
+      plan: plan([item(900), item(5), item(300)]),
+      library: [entry(900, null), entry(5, null), entry(300, null)],
+    });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.items.map((i) => i.problemId)).toEqual([900, 5, 300]);
+  });
+
+  it("逾期天数仍然压过计划顺序 —— 逾期最久的在最前（§7.4）", () => {
+    const r = run({
+      plan: plan([item(1), item(2)]),
+      library: [entry(1, "2026-11-28"), entry(2, "2026-11-20")],
+    });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.items.map((i) => i.problemId)).toEqual([2, 1]);
+  });
+
+  it("不在计划里的自由完成排在计划项之后，彼此按题号", () => {
+    const r = run({
+      plan: plan([item(900, { status: "done", creditedBy: "e" })]),
+      library: [entry(900, "2026-12-02"), entry(5, "2026-12-02"), entry(300, "2026-12-02")],
+      events: [done(900), done(300), done(5)],
+    });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.items.map((i) => i.problemId)).toEqual([900, 5, 300]);
+  });
+});

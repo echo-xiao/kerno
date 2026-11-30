@@ -60,6 +60,10 @@ export function queueView(input: QueueInput): QueueState {
 
   const items: QueueItem[] = [];
   const placed = new Set<number>();
+  // 计划里的位置。同组内按它排 —— 那是调度器挑出来的顺序（§7.4：待开始池按最近
+  // 实际 AC 时间降序），不是任意的。按题号重排会把这条信息扔掉，而今天的真实数据
+  // 恰好全来自待开始池、dueAt 都是 null，那样排序就完全退化成题号大小。
+  const planIndex = new Map<number, number>();
 
   const push = (problemId: number, kind: "review" | "new", inPlan: boolean, isDone: boolean) => {
     const entry = byId.get(problemId);
@@ -81,10 +85,12 @@ export function queueView(input: QueueInput): QueueState {
     });
   };
 
-  for (const i of input.plan.items) {
+  input.plan.items.forEach((i, idx) => {
+    planIndex.set(i.problemId, idx);
     push(i.problemId, i.kind, true, i.status === "done" || completed.has(i.problemId));
-  }
-  // 自由完成：按题号升序。按完成时刻排会让队列在一天之内不断重排。
+  });
+  // 自由完成不在计划里，没有位置可继承，排在计划项之后、彼此按题号升序。
+  // 按完成时刻排会让队列在一天之内不断重排。
   for (const problemId of [...completed].sort((a, b) => a - b)) {
     push(problemId, "review", false, true);
   }
@@ -92,7 +98,9 @@ export function queueView(input: QueueInput): QueueState {
   const ordered = [...items].sort(
     (a, b) =>
       group(a) - group(b) ||
+      // 逾期天数压过计划顺序：逾期最久的必须在最前（§7.4）
       (b.overdueDays ?? 0) - (a.overdueDays ?? 0) ||
+      (planIndex.get(a.problemId) ?? Infinity) - (planIndex.get(b.problemId) ?? Infinity) ||
       a.problemId - b.problemId,
   );
 
