@@ -130,6 +130,12 @@ body {
 
 /* ---- 内容区 ---- */
 .pbody { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+/* 队列是主体时上内距归零，第一行紧贴标题栏 —— 稿子的
+   `.pbody:has(> .today-reviews) { padding-top:0; gap:0 }`。
+   330px 的面板里，标题栏下面那条 16px 空带白白吃掉半行。 */
+.pbody:has(> .qlist) { padding-top: 0; gap: 0; }
+/* gap 归零之后，列表后面的说明条要自己带间距，否则会贴在最后一行上。 */
+.pbody:has(> .qlist) > .qlist ~ * { margin-top: var(--s3); }
 
 /* ---- 列表：行与行贴合、通栏细线、不描圆角 ---- */
 .qlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s4)); }

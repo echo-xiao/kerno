@@ -68,3 +68,7 @@ describe("队列行的样式", () => {
     expect(css).toMatch(/\.q \.due\s*\{[^}]*tabular-nums/);
   });
 });
+
+it("队列是主体时上内距归零 —— 第一行紧贴标题栏（稿子实测空隙 0）", () => {
+  expect(css).toMatch(/\.pbody:has\(> \.qlist\)\s*\{[^}]*padding-top:\s*0/);
+});

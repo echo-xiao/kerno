@@ -51,6 +51,11 @@ window.addEventListener("load", () => {
     const cs = getComputedStyle(node);
     out[name] = Object.fromEntries(${JSON.stringify(PROPS)}.map((p) => [p, cs.getPropertyValue(p)]));
   }
+  const bar = root.querySelector(".pbar") ?? root.closest(".panel")?.querySelector(".pbar");
+  const first = root.querySelector(".q");
+  out["__gap"] = bar && first
+    ? Math.round(first.getBoundingClientRect().top - bar.getBoundingClientRect().bottom)
+    : null;
   const pre = document.createElement("pre");
   pre.id = "kerno-measure";
   pre.textContent = JSON.stringify(out);
@@ -115,6 +120,16 @@ const ALLOWED = new Map([
 ]);
 
 let bad = 0;
+
+// 标题栏到第一行的空隙。2B-2 在这里查出面板多了 16px —— 稿子用
+// `.pbody:has(> .today-reviews) { padding-top: 0 }` 把它压掉了，面板漏了这条。
+// 这个差异不在任何单个选择器的计算值里，只有量布局才看得见。
+{
+  const same = theirs.__gap === mine.__gap;
+  if (!same) bad += 1;
+  console.log(`\n标题栏到第一行：稿子 ${theirs.__gap} | 面板 ${mine.__gap}${same ? "" : "  ✗"}`);
+}
+
 for (const [name] of TARGETS) {
   const a = theirs[name];
   const b = mine[name];
