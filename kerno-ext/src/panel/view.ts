@@ -67,7 +67,7 @@ export type SettingRow =
 export interface SettingsView {
   first: "connection" | "rules";
   cards: Array<{ rows: SettingRow[] }>;
-  /** 稿子底部那条绿 bar。队列没做出来之前不报「匹配 N 题」那种假数字。 */
+  /** 稿子底部那条绿 bar。只报算得出来的数，不报「匹配 N 题」—— 那是范围的数。 */
   summary: string;
   connectionNote: string | null;
   appearance: PanelState["appearance"];
@@ -224,8 +224,25 @@ function notesFor(state: PanelState): NoteView[] {
   return notes;
 }
 
-const NEEDS_QUEUE = "要等今日队列那一片做出来";
-const NEEDS_SCOPE = "复习范围要等队列能用了才有意义";
+const NEEDS_LIST = "还没有主线题单（要等仓库里的 lists/ 有内容）";
+const NEEDS_SCOPE = "复习范围要等范围筛选那一片";
+const NEEDS_ROUND = "轮次复习要等轮次那一片";
+
+/**
+ * 稿子这里是「匹配 3 题 · 今天到期 2 题」。「匹配」是范围筛选算出来的数
+ * （稿子里 `#scope-count` 由公司/标签/题单/时间驱动），范围还没做 ——
+ * 印一个「匹配 414 题」等于把「没有筛选」说成「筛出了全部」。
+ */
+function summaryFor(queue: QueueState): string {
+  switch (queue.kind) {
+    case "ready":
+      return `今天到期 ${queue.progress.due} 题 · 已完成 ${queue.progress.completed} / 上限 ${queue.progress.cap}`;
+    case "notPlanned":
+      return "今日计划尚未同步";
+    case "libraryEmpty":
+      return "还在读仓库里的题库";
+  }
+}
 
 function settingsFor(state: PanelState): SettingsView {
   const connected = state.connection.kind === "connected";
@@ -233,18 +250,18 @@ function settingsFor(state: PanelState): SettingsView {
   // 稿子里 03 屏是四张卡十六行。做不了的行照样画，但禁用并写明原因 ——
   // 藏起来会让设置页看着只有一半，留着能点又点不动则更糟。
   const rules: SettingRow[] = [
-    { kind: "seg", title: "练习内容", disabled: true, note: NEEDS_QUEUE, current: "review",
+    { kind: "seg", title: "练习内容", disabled: true, note: NEEDS_LIST, current: "review",
       action: "setPracticeMode",
       options: [
         { value: "review", label: "复习", disabled: true },
         { value: "new", label: "新题", disabled: true },
         { value: "learn", label: "复习+新题", disabled: true },
       ] },
-    { kind: "num", title: "每天新题", disabled: true, note: NEEDS_QUEUE, value: 0, unit: "道",
+    { kind: "num", title: "每天新题", disabled: true, note: NEEDS_LIST, value: 0, unit: "道",
       action: "setNewGoal" },
-    { kind: "select", title: "主线题单", disabled: true, note: "题单要等仓库里的 lists/ 有内容",
+    { kind: "select", title: "主线题单", disabled: true, note: NEEDS_LIST,
       value: "还没有题单", options: [], action: "setMainList" },
-    { kind: "seg", title: "复习方式", disabled: false, note: `轮次复习${NEEDS_QUEUE}`,
+    { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
       current: state.policy.method, action: "setMethod",
       options: [
         { value: "interval", label: "阶梯复习", disabled: false },
@@ -253,7 +270,7 @@ function settingsFor(state: PanelState): SettingsView {
     { kind: "num", title: "每日复习上限", disabled: false, note: null,
       value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
     { kind: "pills", title: "间隔阶梯", disabled: false, note: null, values: state.policy.intervals },
-    { kind: "text", title: "轮次进度", disabled: true, note: `轮次${NEEDS_QUEUE}`, value: "—", dot: null },
+    { kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND, value: "—", dot: null },
   ];
 
   const scope: SettingRow[] = [
@@ -292,9 +309,7 @@ function settingsFor(state: PanelState): SettingsView {
   return {
     first: connected ? "rules" : "connection",
     cards: [{ rows: rules }, { rows: scope }, { rows: prefs }, { rows: repo }],
-    // 稿子这里是「匹配 3 题 · 今天到期 2 题」。那两个数要队列才算得出来，
-    // 现在报出来就是编的 —— 所以说实话。
-    summary: `今日队列还没做出来（${NEEDS_QUEUE}）`,
+    summary: summaryFor(state.queue),
     connectionNote: connectionNote(state.connection),
     appearance: state.appearance,
   };

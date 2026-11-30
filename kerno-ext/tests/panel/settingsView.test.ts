@@ -132,9 +132,45 @@ describe("能用的那几行拿到真值", () => {
 });
 
 describe("底部汇总", () => {
-  it("队列还没做，就不报「匹配 N 题」那种假数字", () => {
+  it("永远不报「匹配 N 题」—— 那是范围筛选的数，范围还没做", () => {
     const s = viewFor(base).settings!;
-    expect(s.summary).toContain("队列");
     expect(s.summary).not.toMatch(/匹配\s*\d+\s*题/);
+  });
+});
+
+describe("队列能用之后的设置页", () => {
+  const withQueue = (progress: { completed: number; due: number; cap: number }) =>
+    viewFor({
+      ...base,
+      queue: { kind: "ready", date: "2026-11-29", items: [], progress },
+    }).settings!;
+
+  it("汇总条是真数字，不是稿子那句「匹配 N 题」", () => {
+    expect(withQueue({ completed: 2, due: 17, cap: 20 }).summary).toBe(
+      "今天到期 17 题 · 已完成 2 / 上限 20",
+    );
+  });
+
+  it("完成超过上限照实说（§7.1 不截断）", () => {
+    expect(withQueue({ completed: 25, due: 0, cap: 20 }).summary).toContain("已完成 25 / 上限 20");
+  });
+
+  it("还没有今天的计划时汇总条不报数 —— 没算出来的数不印", () => {
+    const s = viewFor({ ...base, queue: { kind: "notPlanned" } }).settings!;
+    expect(s.summary).toContain("今日计划尚未同步");
+  });
+
+  it("练习内容与每天新题仍然禁用 —— 没有主线题单，解禁了也排不出新题（§5.1）", () => {
+    const [mode, newGoal] = withQueue({ completed: 0, due: 0, cap: 20 }).cards[0]!.rows;
+    expect(mode!.disabled).toBe(true);
+    expect(newGoal!.disabled).toBe(true);
+  });
+
+  it("但禁用的理由要换成缺题单 —— 队列已经做出来了，旧理由从今天起是错的", () => {
+    for (const row of withQueue({ completed: 0, due: 0, cap: 20 }).cards[0]!.rows.slice(0, 3)) {
+      if (!row.disabled) continue;
+      expect(row.note).toContain("题单");
+      expect(row.note).not.toContain("队列");
+    }
   });
 });
