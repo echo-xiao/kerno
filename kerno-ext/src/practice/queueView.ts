@@ -1,0 +1,109 @@
+import { daysBetween } from "../domain/dates.js";
+import type { CivilDate, CompletionEvent } from "../domain/types.js";
+import type { LibraryEntry } from "../store/db.js";
+import type { DailyPlan } from "./planToday.js";
+
+export interface QueueItem {
+  problemId: number;
+  slug: string;
+  title: string;
+  difficulty: string | null;
+  kind: "review" | "new";
+  done: boolean;
+  /** 已完成的题的下一次到期日 */
+  nextDueAt: CivilDate | null;
+  /** 逾期天数；0 = 今天到期；null = 待开始池（§7.4，不是逾期） */
+  overdueDays: number | null;
+  /** 在今天的计划里吗。false = 自由完成（§6.2） */
+  inPlan: boolean;
+}
+
+export interface Progress {
+  /** 今天去重完成题数。可以大于 cap —— §7.1 不允许截断 */
+  completed: number;
+  /** 今天到期且未完成 */
+  due: number;
+  cap: number;
+}
+
+export type QueueState =
+  | { kind: "ready"; date: CivilDate; items: QueueItem[]; progress: Progress }
+  /** 本地还没有今天的计划。§7：不拿旧计划改个日期冒充今天 */
+  | { kind: "notPlanned" }
+  /** 题库还没读到。「我还不知道」，不是「今天没事做」 */
+  | { kind: "libraryEmpty" };
+
+export interface QueueInput {
+  plan: DailyPlan | null;
+  library: readonly LibraryEntry[];
+  /** 今天的完成事件（多给几天也没关系，这里会按 activityDay 过滤） */
+  events: readonly CompletionEvent[];
+  today: CivilDate;
+  cap: number;
+}
+
+/** 组内序号。四组的顺序是硬的：! · + ✓（新题在已完成之前）。 */
+function group(i: QueueItem): number {
+  if (i.done) return 3;
+  if (i.kind === "new") return 2;
+  return i.overdueDays !== null && i.overdueDays > 0 ? 0 : 1;
+}
+
+export function queueView(input: QueueInput): QueueState {
+  if (input.library.length === 0) return { kind: "libraryEmpty" };
+  // 日期不对的计划不是今天的计划，一项都不能借用。
+  if (!input.plan || input.plan.date !== input.today) return { kind: "notPlanned" };
+
+  const byId = new Map(input.library.map((e) => [e.problemId, e]));
+  const todayEvents = input.events.filter((e) => e.activityDay === input.today);
+  const completed = new Set(todayEvents.map((e) => e.problemId));
+
+  const items: QueueItem[] = [];
+  const placed = new Set<number>();
+
+  const push = (problemId: number, kind: "review" | "new", inPlan: boolean, isDone: boolean) => {
+    const entry = byId.get(problemId);
+    // 题库里没有这道题就不渲染：一行没有标题、没有难度的占位比少一行更糟。
+    if (!entry || placed.has(problemId)) return;
+    placed.add(problemId);
+    const dueAt = entry.schedule.dueAt;
+    items.push({
+      problemId,
+      slug: entry.slug,
+      title: entry.title,
+      difficulty: entry.difficulty,
+      kind,
+      done: isDone,
+      nextDueAt: isDone ? dueAt : null,
+      // 待开始池没有 dueAt —— 它今天被排进来，但它不逾期（§7.4）
+      overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
+      inPlan,
+    });
+  };
+
+  for (const i of input.plan.items) {
+    push(i.problemId, i.kind, true, i.status === "done" || completed.has(i.problemId));
+  }
+  // 自由完成：按题号升序。按完成时刻排会让队列在一天之内不断重排。
+  for (const problemId of [...completed].sort((a, b) => a - b)) {
+    push(problemId, "review", false, true);
+  }
+
+  const ordered = [...items].sort(
+    (a, b) =>
+      group(a) - group(b) ||
+      (b.overdueDays ?? 0) - (a.overdueDays ?? 0) ||
+      a.problemId - b.problemId,
+  );
+
+  return {
+    kind: "ready",
+    date: input.today,
+    items: ordered,
+    progress: {
+      completed: completed.size,
+      due: ordered.filter((i) => !i.done && i.kind === "review").length,
+      cap: input.cap,
+    },
+  };
+}
