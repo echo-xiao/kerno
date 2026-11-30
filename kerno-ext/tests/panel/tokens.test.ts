@@ -72,3 +72,9 @@ describe("队列行的样式", () => {
 it("队列是主体时上内距归零 —— 第一行紧贴标题栏（稿子实测空隙 0）", () => {
   expect(css).toMatch(/\.pbody:has\(> \.qlist\)\s*\{[^}]*padding-top:\s*0/);
 });
+
+it("队列行不画分隔线 —— 斑马纹就是分隔，稿子实测 border 是 none", () => {
+  // 先剥注释：规则里为什么没有 border 是要写清楚的，但那段话不是声明。
+  const rule = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/\n\.q \{[^}]*\}/)![0];
+  expect(rule).not.toMatch(/border/);
+});

@@ -27,6 +27,9 @@ const PROPS = [
   "padding-top",
   "padding-left",
   "background-color",
+  "border-bottom-width",
+  "border-bottom-style",
+  "border-bottom-color",
 ];
 
 // 两边的选择器。稿子的 01 屏在第一个 .today-reviews 里。
@@ -115,6 +118,8 @@ const ALLOWED = new Map([
   // 行里每一处文字（b / .qsub / .flag / .due）都自己指定了颜色。面板写了
   // color: inherit，不依赖「反正看不见」。
   ["行/color", "稿子是 UA 链接蓝但从不可见；面板显式 inherit"],
+  // 两边 border-bottom-width 都是 0 / none，颜色跟着各自的 color 走，画不出来。
+  ["行/border-bottom-color", "宽度是 0，这个颜色永远画不出来；跟着上面那条 color"],
   // 同一个行高用两种方式达成：稿子给内边距，面板给 min-height + 居中。
   ["行/padding-top", "稿子靠 padding 撑高，面板靠 min-height 居中，结果同为 40"],
 ]);

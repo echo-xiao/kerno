@@ -137,14 +137,16 @@ body {
 /* gap 归零之后，列表后面的说明条要自己带间距，否则会贴在最后一行上。 */
 .pbody:has(> .qlist) > .qlist ~ * { margin-top: var(--s3); }
 
-/* ---- 列表：行与行贴合、通栏细线、不描圆角 ---- */
+/* ---- 列表：行与行贴合、斑马纹分隔、不描圆角 ---- */
 .qlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s4)); }
 
 .q {
   display: grid; grid-template-columns: 14px 1fr; align-items: center; gap: 9px;
   min-height: var(--h-row); padding: 0 var(--s4);
   background: var(--card);
-  border-bottom: 1px solid var(--rule);
+  /* 不画分隔线。稿子实测 border-bottom 是 0 / none —— 斑马纹本身就是分隔，
+     再加一条线是两套分隔叠在一起，20 行就是 20 条灰线。
+     （架构规格 §7 那句「靠细线分隔」写在斑马纹定下来之前，以设计稿为准。） */
   color: inherit; text-decoration: none;
 }
 
