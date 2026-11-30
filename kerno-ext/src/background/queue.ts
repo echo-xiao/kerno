@@ -1,7 +1,10 @@
 import { queueView, type QueueState } from "../practice/queueView.js";
-import { allLibrary, getKv, type KernoDb } from "../store/db.js";
-import type { DailyPlan } from "../practice/planToday.js";
-import type { CivilDate } from "../domain/types.js";
+import { rebuild } from "../practice/rebuild.js";
+import { ANY_SCOPE } from "../practice/candidates.js";
+import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
+import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
+import type { Limits } from "../practice/quota.js";
+import type { CivilDate, UnixSeconds } from "../domain/types.js";
 
 export interface QueueDeps {
   db: KernoDb;
@@ -22,4 +25,60 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     today: deps.today,
     cap: deps.cap,
   });
+}
+
+export interface RebuildDeps {
+  db: KernoDb;
+  today: CivilDate;
+  timezone: string;
+  policyVersion: string;
+  limits: Limits;
+  mode: PracticeMode;
+  now: () => UnixSeconds;
+  writerId: string;
+  newId: (prefix: string) => string;
+}
+
+/**
+ * 当天改了设置：只重建未完成部分（§7）。
+ *
+ * 和抵扣不同，这次**设置真的变了**，所以要产生新的版本快照（`version` 不为 null）：
+ * 新 revision 写新文件，旧的一字不动。
+ */
+export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null> {
+  const current = await getKv<DailyPlan>(deps.db, "dailyPlan");
+  // 今天还没有计划就没什么可重建的。这里新造一份会绕过 ensureTodayPlan 的那套条件
+  // （题库为空时不生成计划），于是「我还没读到题库」会被写成一份空计划。
+  if (!current || current.date !== deps.today) return null;
+
+  const { plan, version } = rebuild(current, {
+    library: await allLibrary(deps.db),
+    events: await deps.db.getAllFromIndex("events", "byDay", deps.today),
+    mode: deps.mode,
+    limits: deps.limits,
+    mainList: [],   // 题单要等 2B-3
+    scope: ANY_SCOPE,
+    today: deps.today,
+    timezone: deps.timezone,
+    policyVersion: deps.policyVersion,
+    createdAt: deps.now(),
+  });
+
+  await commitCapture(deps.db, {
+    records: [],
+    events: [],
+    advances: [],
+    entry: {
+      opId: deps.newId("op"),
+      writerId: deps.writerId,
+      ops: [{ kind: "plan", plan, version }],
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      createdAt: deps.now(),
+    },
+  });
+  await setKv(deps.db, "dailyPlan", plan);
+  return plan;
 }

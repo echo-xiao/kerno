@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { todayQueue } from "../../src/background/queue.js";
-import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { rebuildToday, todayQueue, type RebuildDeps } from "../../src/background/queue.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
 
 let db: KernoDb;
@@ -90,5 +90,71 @@ describe("todayQueue", () => {
     const r = await todayQueue({ db, today: "2026-11-29", cap: 20 });
     if (r.kind !== "ready") throw new Error("应当 ready");
     expect(r.items.map((i) => i.problemId)).toEqual([1]);
+  });
+});
+
+describe("rebuildToday", () => {
+  const deps = (over: Partial<RebuildDeps> = {}): RebuildDeps => ({
+    db,
+    today: "2026-11-29",
+    timezone: "UTC",
+    policyVersion: "pol-x",
+    limits: { reviewLimit: 1, newGoal: 0 },
+    mode: "review",
+    now: () => 1_795_985_000,
+    writerId: "w-1",
+    newId: (p) => `${p}-1`,
+    ...over,
+  });
+
+  const pending = (problemId: number) => ({
+    itemId: `plan-2026-11-29:review:${problemId}`,
+    problemId,
+    kind: "review" as const,
+    status: "pending" as const,
+    creditedBy: null,
+  });
+
+  it("调小上限：产生新 revision，并排进 outbox", async () => {
+    await putLibrary(db, [entry(1, "2026-11-20"), entry(2, "2026-11-21")]);
+    await setKv(db, "dailyPlan", { ...plan, items: [pending(1), pending(2)] });
+
+    const next = await rebuildToday(deps());
+    expect(next!.revision).toBe(2);
+    expect(next!.items.map((i) => i.problemId)).toEqual([1]);
+
+    const [out] = await db.getAll("outbox");
+    const op = out!.ops.find((o) => o.kind === "plan")!;
+    // 重建**产生**新快照 —— 和抵扣不同，这次设置真的变了
+    expect((op as { version: unknown }).version).not.toBeNull();
+  });
+
+  it("新计划写回本地", async () => {
+    await putLibrary(db, [entry(1, "2026-11-20")]);
+    await setKv(db, "dailyPlan", plan);
+    await rebuildToday(deps());
+    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.revision).toBe(2);
+  });
+
+  it("上限调到比已完成数还低也不撤销完成项（§7.1）", async () => {
+    await putLibrary(db, [entry(1, "2026-11-20")]);
+    await setKv(db, "dailyPlan", {
+      ...plan,
+      items: [{ ...pending(1), status: "done" as const, creditedBy: "evt-1" }],
+    });
+    const next = await rebuildToday(deps({ limits: { reviewLimit: 0, newGoal: 0 } }));
+    expect(next!.items.map((i) => i.status)).toEqual(["done"]);
+  });
+
+  it("没有今天的计划就没什么可重建 —— 返回 null，不新造一份", async () => {
+    await putLibrary(db, [entry(1, "2026-11-20")]);
+    expect(await rebuildToday(deps())).toBeNull();
+    expect(await db.getAll("outbox")).toHaveLength(0);
+  });
+
+  it("本地计划是别的日子的也返回 null —— 那不是今天的计划", async () => {
+    await putLibrary(db, [entry(1, "2026-11-20")]);
+    await setKv(db, "dailyPlan", { ...plan, date: "2026-11-28", planId: "plan-2026-11-28" });
+    expect(await rebuildToday(deps())).toBeNull();
   });
 });
