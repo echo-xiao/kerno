@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityDay, addDaysLocal, daysAgo, isOnOrBefore, monthKey } from "../../src/domain/dates.js";
+import { activityDay, addDaysLocal, daysAgo, daysBetween, isOnOrBefore, monthKey } from "../../src/domain/dates.js";
 
 const LA = "America/Los_Angeles";
 
@@ -57,5 +57,26 @@ describe("isOnOrBefore", () => {
 describe("daysAgo", () => {
   it("回溯边界是时刻减天数，不是公历日", () => {
     expect(daysAgo(1_000_000_000, 30)).toBe(1_000_000_000 - 30 * 86400);
+  });
+});
+
+describe("daysBetween", () => {
+  it("同一天是 0", () => {
+    expect(daysBetween("2026-11-29", "2026-11-29")).toBe(0);
+  });
+
+  it("按当地日算，不按毫秒差 —— 跨月、跨年都只是数日子", () => {
+    expect(daysBetween("2026-11-26", "2026-11-29")).toBe(3);
+    expect(daysBetween("2026-11-30", "2026-12-02")).toBe(2);
+    expect(daysBetween("2026-12-31", "2027-01-01")).toBe(1);
+  });
+
+  it("夏令时切换当周照样是整数天 —— CivilDate 没有时刻，不会差一小时", () => {
+    // 美国 2026-11-01 回拨一小时
+    expect(daysBetween("2026-10-31", "2026-11-02")).toBe(2);
+  });
+
+  it("反向是负数", () => {
+    expect(daysBetween("2026-11-29", "2026-11-26")).toBe(-3);
   });
 });

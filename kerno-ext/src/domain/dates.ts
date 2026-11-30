@@ -43,3 +43,15 @@ export function isOnOrBefore(a: CivilDate, b: CivilDate): boolean {
 export function daysAgo(ts: UnixSeconds, days: number): UnixSeconds {
   return ts - days * 86_400;
 }
+
+/**
+ * 两个当地日之间差几天。`b - a`，`a` 在前为正。
+ *
+ * CivilDate 是「YYYY-MM-DD」，没有时刻也没有时区，所以用 UTC 午夜做算术
+ * 是正确的而不是将就：两个无时刻的日子之间的距离与任何时区无关，
+ * 夏令时也动不了它。拿时间戳相减再除 86400 才会在回拨那天差一小时。
+ */
+export function daysBetween(a: CivilDate, b: CivilDate): number {
+  const ms = Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`);
+  return Math.round(ms / 86_400_000);
+}
