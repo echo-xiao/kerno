@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { renderPanel } from "../../src/panel/dom.js";
-import type { PanelView } from "../../src/panel/view.js";
+import { renderPanel, renderPicker, type Send } from "../../src/panel/dom.js";
+import type { PanelView, ScopeView } from "../../src/panel/view.js";
+import { emptyScope } from "./fixtures.js";
 
 const view: PanelView = {
   tab: "today",
@@ -89,6 +91,7 @@ describe("renderPanel", () => {
         rows: [],
         settings: {
           first: "rules",
+          scope: emptyScope(),
           summary: "今日队列还没做出来（要等今日队列那一片做出来）",
           connectionNote: null,
           appearance: "system",
@@ -191,5 +194,168 @@ describe("队列行的结构照设计稿", () => {
 
   it("旗标的类名落在 .q 上，颜色才分得开", () => {
     expect(one({ cls: "fresh", flag: "+" }).querySelector(".q.fresh .flag")!.textContent).toBe("+");
+  });
+});
+
+// —— 2B-3：面板内的搜索多选页 ——
+//
+// 结构照设计稿量出来的样子：<label class="picker-option"> + 真 checkbox + span + small。
+// 计划里原本写的是 button + aria-pressed，量了稿子才知道不对 —— 真 checkbox
+// 自带键盘语义（§7 要求不能只靠鼠标），而且稿子的 .picker-option 样式是按
+// label 写的。
+describe("picker（§7：点完成才提交）", () => {
+  const scope: ScopeView = {
+    companies: [],
+    techniques: ["二叉树"],
+    lists: [],
+    time: { kind: "all" },
+    matched: 62,
+    options: {
+      companies: { values: [], counts: {}, reason: "需要会员" },
+      techniques: {
+        values: ["二叉树", "贪心", "滑动窗口"],
+        counts: { 二叉树: 62, 贪心: 57, 滑动窗口: 49 },
+        reason: null,
+      },
+      lists: { values: [], counts: {}, reason: "没有题单" },
+    },
+    mainListId: null,
+    listErrors: [],
+  };
+
+  function mount(dimension: "companies" | "techniques" | "lists", send: Send = () => {}) {
+    const host = document.createElement("div");
+    host.append(renderPicker(dimension, scope, send, () => {}));
+    return host;
+  }
+
+  const boxes = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLInputElement>("#picker-options input[type=checkbox]")];
+
+  /**
+   * 勾一个选项。
+   *
+   * 不用 `.click()`：jsdom 里 <label> 的激活行为会把点击再转发给里面的
+   * checkbox，于是一次 click 变成两次切换，净结果是没勾上。真浏览器不这样。
+   * 这里直接设值 + 派 change，和用户勾选产生的事件序列一致。
+   */
+  const tick = (box: HTMLInputElement) => {
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  it("勾选不发消息 —— 草稿只在面板里", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    tick(boxes(host)[1]!);
+    expect(sent).toEqual([]);
+  });
+
+  it("点完成发一条 setScope，整组替换", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    tick(boxes(host)[1]!);
+    (host.querySelector("#picker-done") as HTMLButtonElement).click();
+    expect(sent).toEqual([
+      { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树", "贪心"] },
+    ]);
+  });
+
+  it("Esc 丢掉草稿，什么都不发（§7：返回或 Esc 放弃草稿）", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    tick(boxes(host)[1]!);
+    host
+      .querySelector("#scope-picker")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toEqual([]);
+  });
+
+  it("返回键也只是关掉，不提交", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    (host.querySelector("#picker-back") as HTMLButtonElement).click();
+    expect(sent).toEqual([]);
+  });
+
+  it("已选置顶", () => {
+    const host = mount("techniques");
+    expect(host.querySelector("#picker-options")!.textContent).toMatch(/^二叉树/);
+  });
+
+  it("搜索时不重排 —— 打字时行跳动会点错", () => {
+    const host = mount("techniques");
+    const q = host.querySelector("#picker-query") as HTMLInputElement;
+    q.value = "贪";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    const labels = [...host.querySelectorAll("#picker-options .po-label")].map((n) => n.textContent);
+    expect(labels).toEqual(["贪心"]);
+  });
+
+  it("没有匹配项时出稿子那句话", () => {
+    const host = mount("techniques");
+    const q = host.querySelector("#picker-query") as HTMLInputElement;
+    q.value = "zzz";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(host.textContent).toContain("没有匹配项，试试其他关键词。");
+  });
+
+  it("每个选项带计数 —— 选之前就知道会筛出多少", () => {
+    const host = mount("techniques");
+    const counts = [...host.querySelectorAll("#picker-options .po-count")].map((n) => n.textContent);
+    expect(counts).toEqual(["62", "57", "49"]);
+  });
+
+  it("完成按钮带已选数", () => {
+    const host = mount("techniques");
+    expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（1）");
+  });
+
+  it("清空只清草稿，不提交", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    (host.querySelector("#picker-clear") as HTMLButtonElement).click();
+    expect(sent).toEqual([]);
+    expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（0）");
+  });
+
+  it("是 dialog，可被辅助技术识别", () => {
+    const dlg = mount("techniques").querySelector("#scope-picker") as HTMLElement;
+    expect(dlg.getAttribute("role")).toBe("dialog");
+    expect(dlg.getAttribute("aria-modal")).toBe("true");
+  });
+
+  it("选项是真 checkbox，键盘能到（§7：不能只靠鼠标滚轮）", () => {
+    const host = mount("techniques");
+    expect(boxes(host)).toHaveLength(3);
+    expect(boxes(host)[0]!.checked).toBe(true);
+  });
+
+  it("题单维显示标题，提交的是 listId", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const withLists: ScopeView = {
+      ...scope,
+      lists: [],
+      options: {
+        ...scope.options,
+        lists: {
+          values: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+          counts: { "lists/fall.md": 30 },
+          reason: null,
+        },
+      },
+    };
+    const host = document.createElement("div");
+    host.append(renderPicker("lists", withLists, (m) => sent.push(m), () => {}));
+    expect(host.querySelector(".po-label")!.textContent).toBe("秋招冲刺");
+    tick(host.querySelector<HTMLInputElement>("#picker-options input")!);
+    (host.querySelector("#picker-done") as HTMLButtonElement).click();
+    expect(sent[0]!.values).toEqual(["lists/fall.md"]);
+  });
+
+  it("源码里没有 +N 折叠逻辑（§7：已选项全部渲染）", () => {
+    // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
+    const src = readFileSync("src/panel/dom.ts", "utf8");
+    expect(src).not.toMatch(/\+\$\{[^}]*\.length[^}]*\}/);
   });
 });

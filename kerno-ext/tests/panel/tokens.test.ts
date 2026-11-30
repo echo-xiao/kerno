@@ -78,3 +78,32 @@ it("队列行不画分隔线 —— 斑马纹就是分隔，稿子实测 border 
   const rule = css.replace(/\/\*[\s\S]*?\*\//g, "").match(/\n\.q \{[^}]*\}/)![0];
   expect(rule).not.toMatch(/border/);
 });
+
+describe("picker 的样式铁律（值都是 headless 量稿子量出来的）", () => {
+  it("选项行保留稿子那条分隔线 —— 这里没有斑马纹，线是唯一的分隔", () => {
+    // 2B-2 的教训是「别画稿子没有的灰线」，不是「哪儿都不许有线」。
+    // 稿子实测 .picker-option: border-bottom 1px solid var(--rule)。
+    expect(css).toMatch(/\.picker-option\s*\{[^}]*border-bottom:\s*1px solid var\(--rule\)/s);
+  });
+
+  it("页脚那条上边线也在（稿子实测有）", () => {
+    expect(css).toMatch(/\.picker-footer\s*\{[^}]*border-top:\s*1px solid var\(--rule\)/s);
+  });
+
+  it("已选 tag 行横向滚动、不换行 —— 不折叠成 +N（§7）", () => {
+    expect(css).toMatch(/\.selected-tags\s*\{[^}]*overflow-x:\s*auto/s);
+    expect(css).toMatch(/\.selected-tags\s*\{[^}]*flex-wrap:\s*nowrap/s);
+  });
+
+  it("只有 picker-options 自己滚 —— 面板里不许再多一个纵向滚动容器（§7）", () => {
+    // 取捕获到的那段的最后一行：前面可能粘着上一条规则后面的注释
+    const scrollers = [...css.matchAll(/([^{}]+)\{[^}]*overflow-y:\s*auto[^}]*\}/g)].map((m) =>
+      m[1]!.trim().split("\n").pop()!.trim(),
+    );
+    expect(scrollers).toEqual([".picker-options"]);
+  });
+
+  it("picker 盖住整个 pbody，不是插在设置行中间", () => {
+    expect(css).toMatch(/#scope-picker\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/s);
+  });
+});

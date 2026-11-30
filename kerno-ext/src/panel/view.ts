@@ -113,6 +113,8 @@ export type SettingRow =
 export interface SettingsView {
   first: "connection" | "rules";
   cards: Array<{ rows: SettingRow[] }>;
+  /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
+  scope: ScopeView;
   /** 稿子底部那条绿 bar：「匹配 N 题 · 今天到期 K 题 · 已完成 M / 上限 L」 */
   summary: string;
   connectionNote: string | null;
@@ -397,6 +399,7 @@ function settingsFor(state: PanelState): SettingsView {
   return {
     first: connected ? "rules" : "connection",
     cards: [{ rows: rules }, { rows: scope }, { rows: prefs }, { rows: repo }],
+    scope: sc,
     summary: summaryFor(state.queue, state.scope),
     connectionNote: connectionNote(state.connection),
     appearance: state.appearance,

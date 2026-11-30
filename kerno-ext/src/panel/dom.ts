@@ -1,4 +1,4 @@
-import type { PanelView, SettingRow, SettingsView, Tab } from "./view.js";
+import type { PanelView, ScopeListRef, ScopeView, SettingRow, SettingsView, Tab } from "./view.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -131,10 +131,13 @@ function control(r: SettingRow, send: Send): HTMLElement {
       return wrap;
     }
     case "tags": {
-      const wrap = el("span", "val");
+      // 已选项**全部**渲染；放不下时这一行横向滚动（CSS 里的 .selected-tags），
+      // 不折叠成 +N —— 被折进计数里的恰好是「我这次筛了什么」（§7）。
+      const wrap = el("span", "val selected-tags");
       for (const t of r.tags) wrap.append(el("span", "chip", t));
-      const b = el("button", "link", r.label);
+      const b = el("button", "link picker-open", r.label);
       b.disabled = r.disabled;
+      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       wrap.append(b);
       return wrap;
     }
@@ -151,6 +154,152 @@ function control(r: SettingRow, send: Send): HTMLElement {
       return wrap;
     }
   }
+}
+
+export type PickerDimension = "companies" | "techniques" | "lists";
+
+const PICKER_NAME: Record<PickerDimension, string> = {
+  companies: "公司",
+  techniques: "标签",
+  lists: "题单",
+};
+
+/**
+ * 面板内的搜索多选页（§7）。
+ *
+ * 三条规矩都来自 §7，别自己发挥：
+ * - **点完成才提交。** 勾选只改这里的草稿，一条消息都不发。
+ * - **返回 / Esc 放弃草稿**，其他维度与时间不变。
+ * - **列表自身滚动。** 这是 §7 给 picker 的明确例外 —— 它盖住整个 .pbody，
+ *   同一时刻屏幕上只有它一个滚动容器，不会出现今日队列那种双滚动条。
+ *   **不要**照「面板不许套滚动容器」把它改掉。
+ *
+ * 结构（label + 真 checkbox + span + small）是量设计稿量出来的，不是推的：
+ * 稿子的 `.picker-option` 样式按 label 写，而真 checkbox 自带键盘语义。
+ */
+export function renderPicker(
+  dimension: PickerDimension,
+  scope: ScopeView,
+  send: Send,
+  onClose: () => void,
+): HTMLElement {
+  const group = scope.options[dimension];
+  const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
+  const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.title);
+
+  const selectedNow =
+    dimension === "lists" ? scope.lists.map((l) => l.listId) : (scope[dimension] as string[]);
+  const draft = new Set(selectedNow);
+
+  const section = el("section", undefined);
+  section.id = "scope-picker";
+  section.setAttribute("role", "dialog");
+  section.setAttribute("aria-modal", "true");
+
+  const head = el("div", "picker-head");
+  const back = el("button", "link", "‹ 复习范围");
+  back.id = "picker-back";
+  back.addEventListener("click", onClose); // 草稿作废：不发消息
+  head.append(back, el("h3", undefined, `选择${PICKER_NAME[dimension]}`));
+
+  const search = el("label", "picker-search");
+  const query = el("input");
+  query.id = "picker-query";
+  query.type = "search";
+  query.autocomplete = "off";
+  query.placeholder = `搜索${PICKER_NAME[dimension]}`;
+  query.setAttribute("aria-label", `搜索${PICKER_NAME[dimension]}`);
+  search.append(query);
+
+  const hint = el("p", "picker-hint", "已选项置顶 · 支持多选");
+  const options = el("div", "picker-options");
+  options.id = "picker-options";
+  const empty = el("p", "picker-none", "没有匹配项，试试其他关键词。");
+  empty.id = "picker-no-results";
+  empty.hidden = true;
+
+  const footer = el("div", "picker-footer");
+  const clear = el("button", "link", "清空");
+  clear.id = "picker-clear";
+  const done = el("button", "cta");
+  done.id = "picker-done";
+  footer.append(clear, done);
+
+  // 进入时按「已选 → 未选」定序，**之后不再重排**：搜索时行跳动会点错。
+  const ordered = [...group.values].sort(
+    (a, b) => Number(draft.has(valueOf(b))) - Number(draft.has(valueOf(a))),
+  );
+
+  const doneLabel = (): void => {
+    done.textContent = `完成（${draft.size}）`;
+  };
+
+  /**
+   * 重画选项列表。**只在搜索词变化时调**，不在勾选时调。
+   *
+   * 勾选时重画有两个代价：一是列表滚到哪儿就丢在哪儿（勾第 20 项会跳回顶部），
+   * 二是把 change 事件的目标节点换掉，于是 label 的激活行为落在一个已经脱离
+   * 文档的 checkbox 上 —— 表现为「点一下等于没点」。
+   */
+  const paint = (): void => {
+    const q = query.value.trim().toLocaleLowerCase();
+    options.replaceChildren();
+    let shown = 0;
+    for (const v of ordered) {
+      const label = labelOf(v);
+      if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
+      shown += 1;
+      const value = valueOf(v);
+
+      const row = el("label", "picker-option");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = draft.has(value);
+      box.value = value;
+      box.addEventListener("change", () => {
+        if (box.checked) draft.add(value);
+        else draft.delete(value);
+        doneLabel();
+      });
+      // 计数 = 选它会筛出多少题。选之前就知道，省掉「选完回去看总数再退回来改」
+      row.append(
+        box,
+        el("span", "po-label", label),
+        el("small", "po-count", String(group.counts[value] ?? 0)),
+      );
+      options.append(row);
+    }
+    empty.hidden = shown > 0;
+    doneLabel();
+  };
+
+  query.addEventListener("input", paint);
+  clear.addEventListener("click", () => {
+    draft.clear();
+    // 就地取消勾选而不是重画：同上，重画会把滚动位置丢掉
+    for (const box of options.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) {
+      box.checked = false;
+    }
+    doneLabel();
+  });
+  done.addEventListener("click", () => {
+    // 顺序照 ordered，不照勾选顺序：同一组选择每次提交出同一个数组，
+    // 否则 kv 里的 scope 会因为点击顺序不同而「变了」，白白触发一次重建。
+    send({
+      v: 1,
+      type: "setScope",
+      dimension,
+      values: ordered.map(valueOf).filter((v) => draft.has(v)),
+    });
+    onClose();
+  });
+  section.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") onClose(); // 草稿作废
+  });
+
+  paint();
+  section.append(head, search, hint, options, empty, footer);
+  return section;
 }
 
 function settings(s: SettingsView, send: Send): HTMLElement[] {
@@ -177,13 +326,55 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   return out;
 }
 
+/**
+ * picker 开着的是哪一维。**纯界面状态**，不经后台 ——
+ * 「我正在挑标签」不是一条需要落盘、需要跨端共享的事实（数据流 §4.3 管的是
+ * 业务状态，这不是业务状态）。
+ */
+let openPicker: PickerDimension | null = null;
+
+/** 当前挂在 DOM 上的那个 picker。见下面「重画要原地不动」。 */
+let pickerNode: HTMLElement | null = null;
+
+const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
+
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
+  // picker 开着的时候，**状态刷新不能重画它**。
+  //
+  // main.ts 打开面板 4 秒后会再取一次状态并重画（等后台那次采集推完）。
+  // 那一下如果重建 picker，正在勾的草稿就没了 —— 而 §7 说草稿只在
+  // 「返回 / Esc」时作废。所以这里直接返回，让已经挂着的那个继续活着。
+  if (pickerNode?.isConnected) return;
+
   // 替换不是追加：面板会被重画很多次。
   root.textContent = "";
   root.append(bar(view, send));
 
+  // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
+  if (openPicker && view.settings) {
+    const body = el("div", "pbody");
+    pickerNode = renderPicker(openPicker, view.settings.scope, send, () => {
+      openPicker = null;
+      pickerNode = null;
+      renderPanel(root, view, send);
+    });
+    body.append(pickerNode);
+    root.append(body);
+    return;
+  }
+
   const body = el("div", "pbody");
-  if (view.settings) body.append(...settings(view.settings, send));
+  if (view.settings) {
+    body.append(
+      ...settings(view.settings, (msg) => {
+        const m = PICKER_ACTION.exec(String(msg.type));
+        if (!m) return send(msg);
+        // 「选择 ›」不是一条后台消息，是本地开一页
+        openPicker = m[1] as PickerDimension;
+        renderPanel(root, view, send);
+      }),
+    );
+  }
   if (view.rows.length > 0) body.append(list(view));
   if (view.empty) body.append(el("p", "empty", view.empty));
   body.append(...notes(view, send));

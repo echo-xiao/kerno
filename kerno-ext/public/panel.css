@@ -297,3 +297,99 @@ body {
 }
 
 mark { background: var(--hl); color: inherit; }
+
+/* ---- 复习范围的多选页（§7）。每个数都是 headless 量设计稿量出来的，
+       不是推的 —— 下面的注释里记着量到的值。 ----
+
+   一处和 2B-2 的经验相反：稿子的 .picker-option **确实有** border-bottom
+   （实测 1px solid var(--rule)）。队列行和设置行没有，这里有 —— 因为这里
+   没有斑马纹，线是唯一的分隔。所以别照「稿子没有灰线」那条经验把它删掉。 */
+
+/* 盖住整个 pbody：同一时刻只有一个滚动容器，不会出现双滚动条。
+   实测稿子 min-height: 440px，display: flex 纵向。 */
+#scope-picker {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; gap: 0;
+  min-height: 440px;
+  padding: var(--s3);
+  background: var(--ground);
+}
+
+/* picker 要相对 pbody 定位 */
+.pbody { position: relative; }
+
+/* 实测：gap 15px、padding-bottom 18px；标题 600 16px */
+.picker-head { display: flex; align-items: center; gap: 15px; padding-bottom: 18px; }
+.picker-head h3 {
+  margin: 0;
+  font-size: var(--t-title); font-weight: var(--w-semi); line-height: var(--lh-snug);
+  color: var(--ink);
+}
+
+/* 实测：inset 底、r3 圆角、padding 9px 12px、gap 8px、文字 ink-3 */
+.picker-search {
+  display: flex; align-items: center; gap: var(--s2);
+  border: 0; border-radius: var(--r3);
+  background: var(--inset); padding: 9px var(--s3);
+  color: var(--ink-3);
+}
+.picker-search input {
+  width: 100%; min-width: 0;
+  border: 0; outline: none; background: none;
+  color: var(--ink); font-size: var(--t-body);
+}
+.picker-search input::placeholder { color: var(--ink-3); }
+
+/* 实测：11px、ink-3、margin 14px 0 8px */
+.picker-hint { margin: 14px 0 var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+
+/* 这是 §7 给 picker 的明确例外：**列表自身滚动**。
+   今日队列那条「不开内部滚动窗口」管的是队列，不管这里 ——
+   picker 盖住整个面板，同一时刻屏幕上只有它一个滚动容器。
+   实测稿子 height: 300px。overscroll-behavior: contain 让滚到底之后
+   不要把面板本身也带着滚。 */
+.picker-options {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent;
+}
+
+/* 实测：min-height 45px、padding 10px 7px、gap 10px、border-bottom 1px solid --rule */
+.picker-option {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 45px; padding: 10px 7px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-body); color: var(--ink); cursor: pointer;
+}
+.picker-option input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.po-label { flex: 1; }
+/* 选它会筛出多少题。和稿子那个 small 同一个位置、同一档字号 */
+.po-count { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+#picker-no-results { padding: 18px 0; font-size: var(--t-body); color: var(--ink-3); }
+
+/* 实测：border-top 1px solid --rule、padding 14px 0 0、margin-top auto、gap 16px */
+.picker-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  border-top: 1px solid var(--rule);
+  padding: 14px 0 0; margin-top: auto;
+}
+
+/* 实测：padding 10px 20px、13px、600、实心绿 */
+.cta {
+  flex: 1;
+  padding: 10px 20px;
+  border: 0; border-radius: var(--r3);
+  background: var(--accent); color: var(--on-accent);
+  font-size: var(--t-body); font-weight: var(--w-semi); cursor: pointer;
+}
+
+/* 已选项全部渲染，放不下横向滚动，**不折叠成 +N**（§7）。
+   实测稿子 .selected-tags：flex、gap 6px、nowrap、overflow-x auto。 */
+.selected-tags {
+  display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.selected-tags::-webkit-scrollbar { display: none; }
+.selected-tags .chip { flex: none; }
+.selected-tags .picker-open { flex: none; margin-left: var(--s1); }
