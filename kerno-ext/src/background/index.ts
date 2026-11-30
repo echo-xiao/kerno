@@ -12,12 +12,21 @@ import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { dailyCapOf, panelState } from "./state.js";
-import { rebuildToday, todayQueue, type RebuildDeps } from "./queue.js";
+import {
+  applySettingChange,
+  currentScope,
+  listMembersFor,
+  mainListIdOf,
+  mainListItems,
+} from "./scope.js";
+import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { runCapture } from "./pipeline.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { PracticeMode } from "../practice/planToday.js";
+import { ANY_SCOPE } from "../practice/candidates.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
@@ -30,6 +39,12 @@ type Msg =
   | { v: 1; type: "setTab"; tab: Tab }
   | { v: 1; type: "setMethod"; method: "interval" | "round" }
   | { v: 1; type: "setDailyCap"; value: number }
+  | { v: 1; type: "setPracticeMode"; value: PracticeMode }
+  | { v: 1; type: "setNewGoal"; value: number }
+  | { v: 1; type: "setMainList"; value: string }
+  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
+  | { v: 1; type: "setScopeTime"; value: string }
+  | { v: 1; type: "clearScope" }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "retry" }
@@ -77,6 +92,34 @@ const stateOf = (d: KernoDb) =>
     fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     currentProblem: () => currentProblem(d),
   });
+
+/**
+ * 改完设置的共同后半段：重建当天计划 → 新 revision → 推上去（§7、§7.1）。
+ *
+ * 七条设置路由共用它。复制到第七遍的那天就会有一条忘了重建，表现为
+ * 「改了设置要等明天才生效」。
+ */
+const applyAndRebuild = async (d: KernoDb): Promise<void> => {
+  const deps = await planDepsFor(d);
+  await applySettingChange({
+    rebuild: () => rebuildToday(deps),
+    flush: () => void flushNow(d),
+  });
+};
+
+/**
+ * 轮次方式下改范围要走 §5.2 的「下轮生效 / 现在重建本轮」，这一片不做。
+ *
+ * **显式判一次**，而不是依赖「轮次还没做」这个外部事实：轮次那一片做完时，
+ * 这里会变成一个静默的 bug —— 范围一改就按间隔方式的即时筛选把冻结集合动了。
+ */
+async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
+  const method = (await getKv<string>(d, "reviewMethod")) ?? "interval";
+  if (method === "round") {
+    return { ok: false, reason: "轮次复习改范围要等轮次那一片（§5.2 要先问下轮生效还是重建本轮）" };
+  }
+  return null;
+}
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
 function isTrusted(msg: unknown, sender: chrome.runtime.MessageSender): boolean {
@@ -127,9 +170,50 @@ async function handle(msg: Msg): Promise<unknown> {
       return stateOf(d);
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
-      // 改上限不只是改一个数：当天的队列要跟着重建，而且要推上去（§7.1）。
-      await rebuildToday(await rebuildDepsFor(d, msg.value));
-      void flushNow(d);
+      await applyAndRebuild(d);
+      return stateOf(d);
+    }
+    case "setPracticeMode": {
+      await setKv(d, "practiceMode", msg.value);
+      await applyAndRebuild(d);
+      return stateOf(d);
+    }
+    case "setNewGoal": {
+      await setKv(d, "newGoal", msg.value);
+      await applyAndRebuild(d);
+      return stateOf(d);
+    }
+    case "setMainList": {
+      await setKv(d, "mainListId", msg.value);
+      await applyAndRebuild(d);
+      return stateOf(d);
+    }
+    case "setScope": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      const scope = await currentScope(d);
+      // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
+      await setKv(d, "scope", { ...scope, [msg.dimension]: msg.values });
+      await applyAndRebuild(d);
+      return stateOf(d);
+    }
+    case "setScopeTime": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      const scope = await currentScope(d);
+      const time =
+        msg.value === "all"
+          ? ({ kind: "all" } as const)
+          : ({ kind: "recentDays", days: Number(msg.value) } as const);
+      await setKv(d, "scope", { ...scope, time });
+      await applyAndRebuild(d);
+      return stateOf(d);
+    }
+    case "clearScope": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      await setKv(d, "scope", ANY_SCOPE);
+      await applyAndRebuild(d);
       return stateOf(d);
     }
     case "previewPolicy": {
@@ -258,17 +342,7 @@ async function tick(reason: string): Promise<void> {
   }
 
   // 保证今天有一份计划。纯本地：planToday 不读网络。
-  await ensureTodayPlan({
-    db: d,
-    today: activityDay(now(), policy.timezone),
-    timezone: policy.timezone,
-    policyVersion: policy.policyVersion,
-    limits: { reviewLimit: await dailyCapOf(d), newGoal: 0 },
-    mode: "review",
-    now,
-    writerId: await getWriterId(d),
-    newId: (p) => `${p}-${crypto.randomUUID()}`,
-  });
+  await ensureTodayPlan(await planDepsFor(d));
 
   await flushNow(d);
 }
@@ -324,17 +398,30 @@ async function currentProblem(
   return { problemId: problemId ?? 0, slug, title: tab?.title?.split(" - ")[0] ?? slug };
 }
 
-/** 重建当天计划要的那一套。时区和规则版本跟着已启用的规则走，不另起一套默认值。 */
-async function rebuildDepsFor(d: KernoDb, cap: number): Promise<RebuildDeps> {
+/**
+ * 排计划 / 重建计划要的那一套：时区、额度、模式、范围、题单。
+ *
+ * 时区和规则版本跟着已启用的规则走，不另起一套默认值。范围和题单在这里取 ——
+ * library.ts 和 queue.ts 负责排，不负责决定范围。
+ */
+async function planDepsFor(d: KernoDb): Promise<RebuildDeps> {
   const policy = await getKv<Policy>(d, "policy");
   const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const scope = await currentScope(d);
   return {
     db: d,
     today: activityDay(now(), tz),
     timezone: tz,
     policyVersion: policy?.policyVersion ?? "",
-    limits: { reviewLimit: cap, newGoal: 0 },
-    mode: "review",
+    limits: {
+      reviewLimit: await dailyCapOf(d),
+      newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
+    },
+    mode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
+    scope,
+    listMembers: await listMembersFor(d, scope),
+    mainList: await mainListItems(d),
+    mainListId: await mainListIdOf(d),
     now,
     writerId: await getWriterId(d),
     newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,

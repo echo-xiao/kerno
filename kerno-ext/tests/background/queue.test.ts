@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { rebuildToday, todayQueue, type RebuildDeps } from "../../src/background/queue.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
@@ -102,6 +103,10 @@ describe("rebuildToday", () => {
     policyVersion: "pol-x",
     limits: { reviewLimit: 1, newGoal: 0 },
     mode: "review",
+    scope: ANY_SCOPE,
+    listMembers: null,
+    mainList: [],
+    mainListId: null,
     now: () => 1_795_985_000,
     writerId: "w-1",
     newId: (p) => `${p}-1`,

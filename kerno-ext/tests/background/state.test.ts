@@ -73,3 +73,32 @@ describe("面板状态", () => {
     expect(await dailyCapOf(db)).toBe(7);
   });
 });
+
+describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
+  it("空库时匹配 0 题，且各维都带「为什么没得选」", async () => {
+    const s = await panelState(await fresh(), env);
+    expect(s.scope.matched).toBe(0);
+    expect(s.scope.options.lists.reason).toContain("lists/");
+    expect(s.scope.options.companies.reason).toContain("会员");
+  });
+
+  it("范围存在 kv 里，读出来就是它", async () => {
+    const db = await fresh();
+    await putLibrary(db, [entry(1), { ...entry(2), techniques: ["二叉树"] }]);
+    await setKv(db, "scope", {
+      companies: [],
+      techniques: ["二叉树"],
+      lists: [],
+      time: { kind: "all" },
+    });
+    const s = await panelState(db, env);
+    expect(s.scope.techniques).toEqual(["二叉树"]);
+    expect(s.scope.matched).toBe(1);
+  });
+
+  it("练习内容与每天新题缺省是「只复习 / 0」（§5.1）", async () => {
+    const s = await panelState(await fresh(), env);
+    expect(s.practiceMode).toBe("review");
+    expect(s.newGoal).toBe(0);
+  });
+});

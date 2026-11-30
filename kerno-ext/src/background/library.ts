@@ -1,7 +1,7 @@
 import { listPathsOf, staleMetas, type TreeEntry } from "../library/index.js";
 import { parseList, type ParsedList } from "../library/lists.js";
 import { planToday, type DailyPlan, type PracticeMode } from "../practice/planToday.js";
-import { ANY_SCOPE } from "../practice/candidates.js";
+import type { Scope } from "../practice/candidates.js";
 import type { Limits } from "../practice/quota.js";
 import {
   allLibrary,
@@ -160,6 +160,11 @@ export interface PlanDeps {
   policyVersion: string;
   limits: Limits;
   mode: PracticeMode;
+  /** 范围与题单由调用方取好传进来：这个函数负责排计划，不负责决定范围 */
+  scope: Scope;
+  listMembers: ReadonlySet<number> | null;
+  mainList: readonly number[];
+  mainListId: string | null;
   now: () => UnixSeconds;
   writerId: string;
   newId: (prefix: string) => string;
@@ -184,10 +189,10 @@ export async function ensureTodayPlan(deps: PlanDeps): Promise<DailyPlan | null>
     events,
     mode: deps.mode,
     limits: deps.limits,
-    mainList: [],              // 真题单由 Task 8 接上
-    scope: ANY_SCOPE,          // 真范围由 Task 8 接上
-    listMembers: null,
-    mainListId: null,
+    mainList: deps.mainList,
+    scope: deps.scope,
+    listMembers: deps.listMembers,
+    mainListId: deps.mainListId,
     today: deps.today,
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,

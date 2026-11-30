@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewFor, type PanelState } from "../../src/panel/view.js";
+import { emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
 const base: PanelState = {
@@ -16,6 +17,9 @@ const base: PanelState = {
     policyVersion: "pol-x",
   },
   appearance: "system",
+  practiceMode: "review",
+  newGoal: 0,
+  scope: emptyScope(),
   queue: { kind: "libraryEmpty" },
   todayAc: [],
 };

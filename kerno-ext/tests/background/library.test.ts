@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import {
   ensureTodayPlan,
   syncLibrary,
@@ -113,6 +114,10 @@ function planDeps(over: Partial<PlanDeps> = {}): PlanDeps {
     policyVersion: "pol-x",
     limits: { reviewLimit: 20, newGoal: 0 },
     mode: "review",
+    scope: ANY_SCOPE,
+    listMembers: null,
+    mainList: [],
+    mainListId: null,
     now: () => 1_795_985_000,
     writerId: "w-1",
     newId: (p) => `${p}-${++seq}`,

@@ -3,10 +3,12 @@ import { tabFor } from "./activeProblem.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
+import { scopeView } from "./scope.js";
 import { activityDay } from "../domain/dates.js";
 import { getKv, type KernoDb } from "../store/db.js";
 import type { PanelState, Tab } from "../panel/view.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
+import type { PracticeMode } from "../practice/planToday.js";
 
 /**
  * 面板状态的唯一产地（数据流 §4.3：状态码到此为止）。
@@ -98,6 +100,9 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       policyVersion: policy?.policyVersion ?? "",
     },
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
+    practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
+    newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
+    scope: await scopeView(d, today, tz),
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
   };

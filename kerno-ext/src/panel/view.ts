@@ -1,8 +1,47 @@
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
+import type { ScopeTime } from "../practice/candidates.js";
+import type { PracticeMode } from "../practice/planToday.js";
 
 export type Tab = "today" | "problem" | "settings";
+
+export interface ScopeOptionGroup<T> {
+  values: T[];
+  /** 每个值选下去会筛出多少题。键是值本身（题单是 listId） */
+  counts: Record<string, number>;
+  /**
+   * 非空 = 这一维为什么没得选（「需要会员」/「仓库里还没有题单」）。
+   *
+   * 面板**不自己编这句话**，也不自己判断空数组的含义：「筛了没匹配」和
+   * 「这一维根本没数据」在界面上长得一样，区别只能由后台说出来。
+   */
+  reason: string | null;
+}
+
+export interface ScopeListRef {
+  listId: string;
+  title: string;
+}
+
+/** 复习范围的界面视图。后台一次给全（数据流 §5.1）。 */
+export interface ScopeView {
+  companies: string[];
+  techniques: string[];
+  /** 已选题单。显示 title，选中值仍以 listId 为准 */
+  lists: ScopeListRef[];
+  time: ScopeTime;
+  /** 「匹配 N 题」= 范围内的全部入库题数 */
+  matched: number;
+  options: {
+    companies: ScopeOptionGroup<string>;
+    techniques: ScopeOptionGroup<string>;
+    lists: ScopeOptionGroup<ScopeListRef>;
+  };
+  mainListId: string | null;
+  /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
+  listErrors: Array<{ listId: string; text: string }>;
+}
 
 /** 后台一次给全。面板不拼装业务含义，只渲染（数据流 §5.1）。 */
 export interface PanelState {
@@ -19,6 +58,12 @@ export interface PanelState {
     policyVersion: string;
   };
   appearance: "system" | "light" | "dark";
+  /** 练习内容（§5.1）。没有主线题单时只能是 review */
+  practiceMode: PracticeMode;
+  /** 每天新题目标。没有主线题单时是 0 */
+  newGoal: number;
+  /** 复习范围。后台算好「匹配 N 题」和各维候选，面板不自己数 */
+  scope: ScopeView;
   /** 今天的队列。后台算好，面板不推断（数据流 §4.3） */
   queue: QueueState;
   todayAc: Array<{

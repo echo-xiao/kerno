@@ -47,6 +47,35 @@ const state: PanelState = {
   capture: { kind: "ok" },
   policy: { method: "interval", intervals: [1, 3, 7, 14, 30, 60], dailyCap: 20, timezone: "America/Los_Angeles", policyVersion: "pol-d21f07f9c942" },
   appearance: "system",
+  practiceMode: "learn",
+  newGoal: 3,
+  // 标签与计数用真库里的数（414 道题、16 个标签），好让比对量到的是真实宽度
+  scope: {
+    companies: [],
+    techniques: ["二叉树"],
+    lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+    time: { kind: "all" },
+    matched: 62,
+    options: {
+      companies: {
+        values: [],
+        counts: {},
+        reason: "LeetCode 公司标签需要会员，仓库里还没有任何公司数据",
+      },
+      techniques: {
+        values: ["数组双指针", "二叉树", "贪心", "滑动窗口", "链表双指针", "栈与队列"],
+        counts: { 数组双指针: 66, 二叉树: 62, 贪心: 57, 滑动窗口: 49, 链表双指针: 31, 栈与队列: 24 },
+        reason: null,
+      },
+      lists: {
+        values: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+        counts: { "lists/fall.md": 30 },
+        reason: null,
+      },
+    },
+    mainListId: "lists/fall.md",
+    listErrors: [],
+  },
   queue: {
     kind: "ready",
     date: "2026-11-29",

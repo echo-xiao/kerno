@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { viewFor, type PanelState } from "../../src/panel/view.js";
+import { emptyScope } from "./fixtures.js";
 
 const base: PanelState = {
   tab: "settings",
@@ -16,6 +17,9 @@ const base: PanelState = {
     policyVersion: "pol-x",
   },
   appearance: "system",
+  practiceMode: "review",
+  newGoal: 0,
+  scope: emptyScope(),
   todayAc: [],
 };
 

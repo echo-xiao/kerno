@@ -1,6 +1,6 @@
 import { queueView, type QueueState } from "../practice/queueView.js";
 import { rebuild } from "../practice/rebuild.js";
-import { ANY_SCOPE } from "../practice/candidates.js";
+import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import type { Limits } from "../practice/quota.js";
@@ -34,6 +34,11 @@ export interface RebuildDeps {
   policyVersion: string;
   limits: Limits;
   mode: PracticeMode;
+  /** 范围与题单由调用方取好传进来（同 PlanDeps） */
+  scope: Scope;
+  listMembers: ReadonlySet<number> | null;
+  mainList: readonly number[];
+  mainListId: string | null;
   now: () => UnixSeconds;
   writerId: string;
   newId: (prefix: string) => string;
@@ -56,10 +61,10 @@ export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null>
     events: await deps.db.getAllFromIndex("events", "byDay", deps.today),
     mode: deps.mode,
     limits: deps.limits,
-    mainList: [],   // 真题单由 Task 8 接上
-    scope: ANY_SCOPE,
-    listMembers: null,
-    mainListId: null,
+    mainList: deps.mainList,
+    scope: deps.scope,
+    listMembers: deps.listMembers,
+    mainListId: deps.mainListId,
     today: deps.today,
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,

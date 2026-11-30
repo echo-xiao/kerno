@@ -1,0 +1,138 @@
+import { ANY_SCOPE, type Scope, type ScopeContext } from "../practice/candidates.js";
+import { countsByValue, matchedCount } from "../practice/scopeCount.js";
+import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
+import type { StoredList } from "./library.js";
+import type { CivilDate } from "../domain/types.js";
+import type { ScopeListRef, ScopeView } from "../panel/view.js";
+
+/** 实测写在 docs/acceptance.md 的 2B-3 一节：这个账号拿不到公司标签。 */
+const NO_COMPANY_DATA = "LeetCode 公司标签需要会员，仓库里还没有任何公司数据";
+const NO_LISTS = "仓库里 lists/ 还没有题单";
+const NO_LIBRARY = "题库还没读到";
+
+export async function currentScope(d: KernoDb): Promise<Scope> {
+  return (await getKv<Scope>(d, "scope")) ?? ANY_SCOPE;
+}
+
+export async function storedLists(d: KernoDb): Promise<StoredList[]> {
+  return (await getKv<StoredList[]>(d, "lists")) ?? [];
+}
+
+/**
+ * 选中题单的成员并集。
+ *
+ * `null` 和空集合**不是一回事**：null = 没选题单 = 不限；空集合 = 选了一份空题单
+ * = 谁都不匹配。把前者写成后者，一打开面板队列就是空的。
+ */
+export async function listMembersFor(
+  d: KernoDb,
+  scope: Scope,
+): Promise<ReadonlySet<number> | null> {
+  if (scope.lists.length === 0) return null;
+  const out = new Set<number>();
+  for (const l of await storedLists(d)) {
+    if (!scope.lists.includes(l.listId)) continue;
+    for (const i of l.items) out.add(i.problemId);
+  }
+  return out;
+}
+
+export async function mainListIdOf(d: KernoDb): Promise<string | null> {
+  return await getKv<string>(d, "mainListId");
+}
+
+/** 主线题单的题号，**按题单里的顺序**（§5.1：从一个主线题单按顺序取）。 */
+export async function mainListItems(d: KernoDb): Promise<number[]> {
+  const id = await mainListIdOf(d);
+  if (!id) return [];
+  const list = (await storedLists(d)).find((l) => l.listId === id);
+  return list ? list.items.map((i) => i.problemId) : [];
+}
+
+function unionOf(library: readonly LibraryEntry[], key: "techniques" | "companies"): string[] {
+  const out = new Set<string>();
+  for (const e of library) for (const v of e[key] ?? []) out.add(v);
+  return [...out].sort();
+}
+
+function errorTextFor(list: StoredList): string {
+  const parts = list.errors.map((e) =>
+    e.kind === "duplicate" ? `第 ${e.line} 行题号重复` : `第 ${e.line} 行读不懂`,
+  );
+  return `${list.title}：${parts.join("、")}`;
+}
+
+export async function scopeView(
+  d: KernoDb,
+  today: CivilDate,
+  timezone: string,
+): Promise<ScopeView> {
+  const library = await allLibrary(d);
+  const lists = await storedLists(d);
+  const scope = await currentScope(d);
+  const ctx: ScopeContext = { listMembers: await listMembersFor(d, scope), today, timezone };
+
+  const membersOf = (listId: string): ReadonlySet<number> | null => {
+    const l = lists.find((x) => x.listId === listId);
+    return l ? new Set(l.items.map((i) => i.problemId)) : null;
+  };
+
+  const companies = unionOf(library, "companies");
+  const techniques = unionOf(library, "techniques");
+  const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title }));
+
+  const count = (dim: "companies" | "techniques" | "lists", values: readonly string[]) =>
+    Object.fromEntries(countsByValue(library, scope, ctx, dim, values, membersOf));
+
+  const titleOf = (listId: string) => lists.find((l) => l.listId === listId)?.title ?? listId;
+
+  return {
+    companies: scope.companies,
+    techniques: scope.techniques,
+    lists: scope.lists.map((listId) => ({ listId, title: titleOf(listId) })),
+    time: scope.time,
+    matched: matchedCount(library, scope, ctx),
+    options: {
+      companies: {
+        values: companies,
+        counts: count("companies", companies),
+        reason: companies.length === 0 ? NO_COMPANY_DATA : null,
+      },
+      techniques: {
+        values: techniques,
+        counts: count("techniques", techniques),
+        // 标签 414/414 有值，所以空只可能是题库还没读到 —— 两种说法不能混
+        reason: techniques.length === 0 ? NO_LIBRARY : null,
+      },
+      lists: {
+        values: listRefs,
+        counts: count(
+          "lists",
+          listRefs.map((l) => l.listId),
+        ),
+        reason: lists.length === 0 ? NO_LISTS : null,
+      },
+    },
+    mainListId: await mainListIdOf(d),
+    listErrors: lists
+      .filter((l) => l.errors.length > 0)
+      .map((l) => ({ listId: l.listId, text: errorTextFor(l) })),
+  };
+}
+
+export interface SettingChangeDeps {
+  rebuild: () => Promise<unknown>;
+  flush: () => void;
+}
+
+/**
+ * 改设置的唯一出口：写完 kv 之后，当天的队列要跟着重建并推上去（§7、§7.1）。
+ *
+ * 七条路由（范围四条 + 模式 + 新题目标 + 主线题单，加上原有的每日上限）共用它，
+ * 而不是各复制一遍 —— 复制到第七遍的那天就会有一条忘了 rebuild，表现为
+ * 「改了设置要等到明天才生效」。
+ */
+export async function applySettingChange(deps: SettingChangeDeps): Promise<void> {
+  await deps.rebuild();
+  deps.flush();
+}
