@@ -61,6 +61,9 @@
   --hl: rgba(255, 178, 46, .36);
   --lift: 0 1px 3px rgba(27, 35, 31, .11);
   --on-accent: #FFFFFF;
+  /* 压在实心强调色上的字。设计稿用的是这个：白字压 #30CF79 只有 2.03:1，
+     读不出来；深墨 7.90:1。两个主题同值 —— 强调色本身在两个主题里是同一个绿。 */
+  --accent-ink: #1B231F;
   --accent-soft: rgba(48, 207, 121, .12);
 }
 
@@ -336,6 +339,8 @@ mark { background: var(--hl); color: inherit; }
 .picker-search input {
   width: 100%; min-width: 0;
   border: 0; outline: none; background: none;
+  /* input 不继承字体，不写就落到 Arial —— 2A 就是在按钮上栽过这一处 */
+  font-family: inherit;
   color: var(--ink); font-size: var(--t-body);
 }
 .picker-search input::placeholder { color: var(--ink-3); }
@@ -380,7 +385,9 @@ mark { background: var(--hl); color: inherit; }
   flex: 1;
   padding: 10px 20px;
   border: 0; border-radius: var(--r3);
-  background: var(--accent); color: var(--on-accent);
+  /* 字色是 --accent-ink 而不是白：白字压这个绿只有 2.03:1。稿子实测也是深墨 */
+  background: var(--accent); color: var(--accent-ink);
+  font-family: inherit;
   font-size: var(--t-body); font-weight: var(--w-semi); cursor: pointer;
 }
 

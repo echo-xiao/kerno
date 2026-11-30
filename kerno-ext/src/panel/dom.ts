@@ -137,6 +137,10 @@ function control(r: SettingRow, send: Send): HTMLElement {
       for (const t of r.tags) wrap.append(el("span", "chip", t));
       const b = el("button", "link picker-open", r.label);
       b.disabled = r.disabled;
+      b.setAttribute("aria-haspopup", "dialog");
+      // 哪一维写在 DOM 上（稿子也这么写）：比对脚本要能精确点开某一维，
+      // 而「第一个 picker-open」是公司 —— 它常常因为没有数据而禁用。
+      b.dataset.dimension = r.action.replace("openPicker:", "");
       if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       wrap.append(b);
       return wrap;

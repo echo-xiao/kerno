@@ -66,9 +66,9 @@ window.addEventListener("load", () => {
 });
 `;
 
-async function measure(html, rootSel, dir, name) {
+async function render(html, dir, name, script) {
   const file = join(dir, `${name}.html`);
-  await writeFile(file, html.replace("</body>", `<script>${MEASURE(rootSel)}</script></body>`));
+  await writeFile(file, html.replace("</body>", `<script>${script}</script></body>`));
   const { stdout } = await run(
     CHROME,
     ["--headless=new", "--disable-gpu", "--virtual-time-budget=3000", "--dump-dom", `file://${file}`],
@@ -76,8 +76,97 @@ async function measure(html, rootSel, dir, name) {
   );
   const m = stdout.match(/<pre id="kerno-measure">([\s\S]*?)<\/pre>/);
   if (!m) throw new Error(`${name}: 没有量到东西 —— 页面可能没渲染`);
-  return JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
+  return JSON.parse(
+    m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"),
+  );
 }
+
+const measure = (html, rootSel, dir, name) => render(html, dir, name, MEASURE(rootSel));
+
+// —— picker 那一屏 ——
+//
+// 两边都要先「点开」它：稿子里 #scope-picker 默认 hidden，面板里它要点
+// 「选择 ›」才出现。所以这一屏的脚本先派一次点击，再量。
+const PICKER_PROPS = [
+  "height",
+  "min-height",
+  "font-size",
+  "font-family",
+  "font-weight",
+  "line-height",
+  "color",
+  "background-color",
+  "padding-top",
+  "padding-bottom",
+  "padding-left",
+  "border-top-width",
+  "border-bottom-width",
+  "border-bottom-style",
+  "border-bottom-color",
+  "overflow-y",
+  "display",
+  "gap",
+  "flex-wrap",
+];
+
+const PICKER_TARGETS = [
+  ["头部", ".picker-head"],
+  ["标题", ".picker-head h3"],
+  ["搜索框", ".picker-search"],
+  ["搜索输入", "#picker-query"],
+  ["提示", ".picker-hint"],
+  ["选项区", "#picker-options"],
+  ["选项行", ".picker-option"],
+  ["页脚", ".picker-footer"],
+  ["完成", "#picker-done"],
+];
+
+/**
+ * @param openSel 点哪个按钮能打开标签那一维的 picker
+ */
+const MEASURE_PICKER = (openSel) => `
+window.addEventListener("load", () => {
+  const out = {};
+  const opener = document.querySelector(${JSON.stringify(openSel)});
+  if (opener) opener.click();
+
+  const picker = document.querySelector("#scope-picker");
+  out.__opened = Boolean(picker && !picker.hidden);
+  out.__optionCount = document.querySelectorAll(".picker-option").length;
+
+  for (const [name, sel] of ${JSON.stringify(PICKER_TARGETS)}) {
+    const node = document.querySelector(sel);
+    if (!node) { out[name] = null; continue; }
+    const cs = getComputedStyle(node);
+    out[name] = Object.fromEntries(${JSON.stringify(PICKER_PROPS)}.map((p) => [p, cs.getPropertyValue(p)]));
+  }
+
+  // 布局测量。2B-2 那条「标题栏下多 16px」教的就是这件事：
+  // 逐属性比计算值看不见布局差，必须另外量几何。
+  const rect = (sel) => {
+    const n = document.querySelector(sel);
+    return n ? n.getBoundingClientRect() : null;
+  };
+  const head = rect(".picker-head");
+  const search = rect(".picker-search");
+  const hint = rect(".picker-hint");
+  const opts = rect("#picker-options");
+  const foot = rect(".picker-footer");
+  const firstOpt = rect(".picker-option");
+  out.__layout = {
+    头部到搜索框: head && search ? Math.round(search.top - head.bottom) : null,
+    搜索框到提示: search && hint ? Math.round(hint.top - search.bottom) : null,
+    提示到第一个选项: hint && firstOpt ? Math.round(firstOpt.top - hint.bottom) : null,
+    选项区到页脚: opts && foot ? Math.round(foot.top - opts.bottom) : null,
+    选项行高: firstOpt ? Math.round(firstOpt.height) : null,
+  };
+
+  const pre = document.createElement("pre");
+  pre.id = "kerno-measure";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+});
+`;
 
 const dir = await mkdtemp(join(tmpdir(), "kerno-cmp-"));
 
@@ -155,6 +244,99 @@ for (const [name] of TARGETS) {
     }
     else console.log(`${mark}${p}: ${a[p]}`);
   }
+}
+
+// ======================= picker 那一屏 =======================
+//
+// 面板那边要先切到设置 tab（preview.ts 读 ?tab=），再点「标签」行的「选择 ›」。
+const panelSettingsHtml = panelHtml.replace(
+  "<div id=\"root\"></div>",
+  "<div id=\"root\"></div><script>history.replaceState(null,'','?tab=settings')</script>",
+);
+
+const pickerMine = await render(
+  panelSettingsHtml,
+  dir,
+  "panel-picker",
+  MEASURE_PICKER('.picker-open[data-dimension="techniques"]'),
+);
+const pickerTheirs = await render(
+  deck,
+  dir,
+  "deck-picker",
+  MEASURE_PICKER('.picker-open[data-dimension="technique"]'),
+);
+
+// 没点开就别比了：量一个 hidden 的东西会得到一堆 0，然后「一致」。
+if (!pickerTheirs.__opened || pickerMine.__opened !== true) {
+  console.log(
+    `\npicker 没打开：稿子 ${pickerTheirs.__opened} | 面板 ${pickerMine.__opened} —— 先修这个，别信下面的数`,
+  );
+  bad += 1;
+} else if (pickerTheirs.__optionCount === 0 || pickerMine.__optionCount === 0) {
+  console.log(
+    `\npicker 里没有选项：稿子 ${pickerTheirs.__optionCount} | 面板 ${pickerMine.__optionCount}`,
+  );
+  bad += 1;
+}
+
+// picker 的已知偏差。和队列那张表分开 —— 混在一起会让「哪一屏允许什么」说不清。
+const PICKER_ALLOWED = new Map([
+  ["头部/line-height", "稿子 1.55 不在令牌表，落到 --lh-snug 1.4"],
+  ["搜索框/line-height", "同上"],
+  ["搜索输入/line-height", "同上"],
+  ["提示/line-height", "同上"],
+  ["选项区/line-height", "同上"],
+  ["选项行/line-height", "同上"],
+  ["页脚/line-height", "同上"],
+  ["完成/line-height", "同上"],
+  ["头部/height", "行高 1.55→1.4 的后果"],
+  ["搜索框/height", "同上"],
+  ["搜索输入/height", "同上"],
+  ["提示/height", "同上"],
+  ["页脚/height", "同上"],
+  ["完成/height", "同上"],
+  ["标题/line-height", "稿子 h3 用 font 简写没给行高（normal）；面板显式 --lh-snug"],
+  // 稿子的 .picker-options 写死 height: 300px；面板用 flex: 1 填满剩下的高度 ——
+  // 面板的 pbody 高度由 side panel 决定，写死 300 会在高窗口里留一条空白。
+  ["选项区/height", "稿子写死 300px；面板 flex:1 吃掉剩余高度"],
+  ["选项区/min-height", "面板是 flex 子项，要 min-height: 0 才肯收缩；稿子写死高度不需要"],
+  ["标题/height", "行高 normal 对 1.4 的后果：22 对 22.4"],
+]);
+
+console.log("\n—— picker ——");
+for (const [name] of PICKER_TARGETS) {
+  const a = pickerTheirs[name];
+  const b = pickerMine[name];
+  if (!a || !b) {
+    console.log(`\n${name}: 稿子=${a ? "有" : "没量到"} 面板=${b ? "有" : "没量到"}  ✗`);
+    bad += 1;
+    continue;
+  }
+  const diffs = PICKER_PROPS.filter((p) => a[p] !== b[p]);
+  if (diffs.length === 0) {
+    console.log(`\n${name}: 全部一致`);
+    continue;
+  }
+  console.log(`\n${name}`);
+  for (const p of diffs) {
+    const key = `${name}/${p}`;
+    const why = PICKER_ALLOWED.get(key);
+    if (!why) bad += 1;
+    console.log(`${why ? "~ " : "✗ "}${p}: 稿子 ${a[p]} | 面板 ${b[p]}${why ? `  —— ${why}` : ""}`);
+  }
+}
+
+// 布局：逐属性比计算值看不见这些（2B-2 那条 16px 空带就是这么漏掉的）。
+console.log("\n—— picker 布局 ——");
+for (const k of Object.keys(pickerTheirs.__layout ?? {})) {
+  const a = pickerTheirs.__layout[k];
+  const b = pickerMine.__layout?.[k];
+  const same = a === b;
+  // 选项区自己的高度两边本来就不同（写死 300 vs flex:1），由它派生的两项一起放过
+  const known = k === "选项区到页脚";
+  if (!same && !known) bad += 1;
+  console.log(`${same ? "  " : known ? "~ " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
 }
 
 console.log(`\n${bad === 0 ? "一致（已知偏差已标 ~）" : `有 ${bad} 处不一致`}`);
