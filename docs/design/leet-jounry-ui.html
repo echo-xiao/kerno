@@ -586,8 +586,14 @@
   .lists .row select,
   .lists .row input.cap,
   .lists .row .interval-preview button { height: var(--h-ctl); padding-top: 0; padding-bottom: 0; }
+  /* 三种「被选中」的盒子收到同一个高度档（--h-ctl 24），和已选标签对齐。
+     内距归零、改用定高 + 居中：靠内距撑高的话，11px 的字在三处会算出
+     三个高度（17 / 23 / 24），并排放就看得出来。 */
   .lists .row .mode-control button,
-  .lists .row .schedule-control button { padding-top: 0; padding-bottom: 0; }
+  .lists .row .schedule-control button {
+    height: var(--h-ctl); padding-top: 0; padding-bottom: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
   /* 只有设置面板需要这层下陷底色当画布，好让白色的组浮出来。做题中是单块
      内容，正文直接落在白底上，不能跟着改。 */
   /* 上内距给 0：别的面板正文是白的、紧贴灰条，白色从标题栏下边缘就开始；
@@ -911,17 +917,19 @@
   #d-cat:checked   ~ .faces .f-cat,
   #d-time:checked  ~ .faces .f-time { display: block; }
 
-  /* 选中的那一档填强调色 + 白字。这是整个抽屉唯一一块实心绿 —— 守 :39 的
-     「强调色一屏一次」。字色走 --accent-ink（深墨 7.90:1）—— 白字压
-     #30CF79 只有 2.03:1，读不出来。
+  /* 选中态和 Chrome 面板统一：淡绿底 + 墨字、不加粗、不投影。
+     统一的是**做法**不是像素 —— 这屏是手机尺度，字号和高度照各自的档走
+     （这里 16px / 34 高，面板那边 11px / 24 高）。
+     原来是实心绿 + 深墨字，论据是「这是抽屉里唯一一块实心绿」；面板那边
+     选中态连着出现五处，降成淡底之后，两端就剩一条规矩了：被选中 = 淡绿底。
      四个 id 必须写在同一条里：d-company 原先在 :815 和 :1176 各有一份
      一次性规则，漏掉它就会出现「三个绿、公司白」。 */
   #d-list:checked    ~ .switch label[for="d-list"],
   #d-cat:checked     ~ .switch label[for="d-cat"],
   #d-company:checked ~ .switch label[for="d-company"],
   #d-time:checked    ~ .switch label[for="d-time"] {
-    color: var(--accent-ink); font-weight: 600;
-    background: var(--accent); box-shadow: var(--lift);
+    color: var(--ios-ink); font-weight: 500;
+    background: var(--accent-soft);
   }
   #d-list:focus-visible    ~ .switch label[for="d-list"],
   #d-cat:focus-visible     ~ .switch label[for="d-cat"],
@@ -980,8 +988,11 @@
   .tagline { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .company-tag { display:inline-flex; padding:2px 7px; border:1px solid var(--rule); border-radius:6px; color:var(--ink-2); font:var(--t-meta) var(--sans); }
   .mode-control { display:flex; flex:none; padding:2px; gap:2px; background:var(--inset); border-radius:var(--r3); }
-  .mode-control button { flex:1; border:0; padding:9px 5px; border-radius:6px; color:var(--ink-2); background:transparent; font-size:var(--t-body); }
-  .mode-control button[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); box-shadow:none; font-weight:600; }
+  .mode-control button { flex:1; border:0; padding:9px 5px; border-radius:var(--r1); color:var(--ink-2); background:transparent; font-size:var(--t-body); }
+  /* 选中态用淡绿底而不是实心绿：实心绿在 330px 的一列里连着出现四五处
+     （三档、复习方式、间隔阶梯…），整屏会被它带着走。淡底 + 深墨字和
+     「已选的筛选值」是同一套视觉，读起来是一类东西：都是「这个被选中了」。 */
+  .mode-control button[aria-pressed="true"] { background:var(--accent-soft); color:var(--ink); box-shadow:none; }
   .row-link { color:inherit; text-decoration:none; }
   .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-body); white-space:nowrap; }
   .phead .text-button { margin-left:auto; }
@@ -1127,7 +1138,29 @@
 
 
   /* 9 → 5px：控件高 40 → 32px，和 .row 同一档 */
-  .mode-control button { padding:3px 4px; font-size:var(--t-meta); border-radius:var(--r2); white-space:nowrap; }
+  /* 形状和「已选标签」同一套：r1 圆角、2px 6px 内距、24 高。
+     选中态和筛选值在同一屏里反复相邻出现，形状不一样会显出两类东西，
+     而它们是同一类：都是「这个被选中了」。 */
+  .mode-control button { padding:2px 6px; font-size:var(--t-meta); border-radius:var(--r1); white-space:nowrap; }
+  /* ———— 两个队列框 ————
+     版面按「一份计划怎么生出来」排，而不是按「规则 / 范围」分卡：
+     每条队列一个框，框内从上到下是 范围 → 额度 → 节奏，中间只用细线分段
+     （不写小标题，顺序自己说话）。范围因此落在复习框**里面** —— 它是复习
+     这条管道的第一段，单独成卡会让人以为它也管新题，而新题只按题单顺序取。 */
+  .qbox { display:flex; flex-direction:column; gap:var(--s2); }
+  .qbox-head { display:flex; align-items:center; gap:var(--s2); padding:0 2px; }
+  .qbox-head h3 { margin:0; font:600 var(--t-body) var(--sans); color:var(--ink); }
+  .qbox-head .qhint { margin-left:auto; font-size:var(--t-meta); color:var(--ink-3); }
+  .qbox-body { display:flex; flex-direction:column; gap:var(--s2); }
+  /* 不属于当前这一档的队列**整张不出现**，而不是压暗：压暗的意思是
+     「能改但今天不生效」，而这里的意思是「这一档根本没有这组设置」。 */
+  .qbox-note { margin:0; padding:0 2px; font-size:var(--t-meta); color:var(--ink-3); }
+
+  /* 没有开关：「今天排不排」由这一框自己的额度说了算 —— 上限 0 就是不排复习，
+     题单不选就是不排新题。开关会让同一件事有两种说法，冲突时还得再定一条
+     优先级规则；而 §7.1 已经把额度当权威了。
+     代价是「关掉」不如开关显眼，所以关掉的框压暗 + 框头写明一句。 */
+
   #scope-overview { display:flex; flex-direction:column; gap:17px; }
   #scope-overview .phead { margin:0; }
   /* .scope-group / .scope-group-head 删了：维度从「标题行 + 标签行」两行
@@ -1201,7 +1234,7 @@
   .today-reviews { display:flex; flex-direction:column; gap:9px; min-height:0; }.qlist .q { flex:none; text-decoration:none; }.schedule-badge { font-size:var(--t-meta); color:var(--ink-3); }
   .schedule-settings { display:flex; flex-direction:column; gap:var(--s2); }.schedule-control { display:flex; flex:none; gap:2px; padding:2px; border-radius:var(--r3); background:var(--inset); }/* 去掉那条 1px 透明边框：按下态也把它设成 transparent，它从不显形，
      只是白白让这个控件比 .mode-control 高 2px。两者现在完全同规格。 */
-  .schedule-control button { flex:1; padding:3px 4px; border:0; border-radius:var(--r2); background:none; color:var(--ink-2); font-size:var(--t-meta); white-space:nowrap; }.schedule-control button[aria-pressed="true"] { background:var(--accent); box-shadow:none; color:var(--accent-ink); font-weight:600; }.interval-preview { display:flex; flex-wrap:nowrap; gap:6px; margin:0; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; }.interval-preview::-webkit-scrollbar { display:none; }.interval-preview > button { flex:none; }/* 阶梯是可拧的旋钮，不是展示：从 span 换成 button，点一下换一档。
+  .schedule-control button { flex:1; padding:2px 6px; border:0; border-radius:var(--r1); background:none; color:var(--ink-2); font-size:var(--t-meta); white-space:nowrap; }.schedule-control button[aria-pressed="true"] { background:var(--accent-soft); box-shadow:none; color:var(--ink); }.interval-preview { display:flex; flex-wrap:nowrap; gap:6px; margin:0; min-width:0; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; overscroll-behavior-x:contain; }.interval-preview::-webkit-scrollbar { display:none; }.interval-preview > button { flex:none; }/* 阶梯是可拧的旋钮，不是展示：从 span 换成 button，点一下换一档。
      「默认多少天复习」不是一个数字，是这条阶梯 —— 所以旋钮开在每一档上。 */
   .interval-preview button { border:1px solid var(--rule); border-radius:var(--rp); padding:2px 8px; font-size:var(--t-meta); color:var(--ink-2); background:var(--card); cursor:pointer; font-variant-numeric:tabular-nums; }
   .interval-preview button:hover:not(:disabled) { border-color:var(--accent); color:var(--ink); }
@@ -1211,7 +1244,13 @@
      变成「问你一个问题」—— 那就是我们不做的 Anki 打分条了。
      实心绿 + 白字：描边版在一排描边药丸里对比太弱，得盯着看才知道选了哪个。
      字色走 --accent-ink（深墨 7.90:1）—— 白字压 #30CF79 只有 2.03:1，读不出来。 */
-  .interval-preview button[aria-pressed="true"] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink); font-weight:600; }
+  /* 字重不加粗：选中靠底色和字色说，加粗会让它和「已选的筛选值」那种药丸
+     在同一行里显出两种分量，而它们是同一类东西。三处选中态统一到 400。 */
+  .interval-preview button[aria-pressed="true"] { background:var(--accent-soft); border-color:transparent; color:var(--ink); }
+  /* 药丸也收进同一套形状：全圆是「一串刻度」的写法，但它和标签、分段
+     选中态在同一屏里并排出现，三种圆角讲不出三种意思。 */
+  .interval-preview button { border-radius:var(--r1); padding:0 6px; height:var(--h-ctl);
+    box-sizing:border-box; display:inline-flex; align-items:center; }
   .auto-completion { display:flex; align-items:center; gap:12px; padding:17px; background:var(--accent-soft); border-radius:12px; }.auto-completion>span { color: var(--accent-text); font-size:var(--t-display); }.auto-completion div { display:flex; flex-direction:column; gap:6px; }.auto-completion b { font-size:var(--t-title); }.auto-completion small { color:var(--ink-2); font-size:var(--t-meta); }.completion-plan { display:flex; justify-content:space-between; font-size:var(--t-body); color:var(--ink-2); }.completion-plan b { color:var(--ink); font-weight:500; }
   /* ------------------------------------------------------------
      样稿的明暗开关。
@@ -1588,26 +1627,44 @@
         <div class="cap"><b>03</b> 设置 <em>· 模式、节奏与复习范围</em></div>
         <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b>今天</b><b>本题</b><b class="here">设置</b></span></div><div class="pbody" id="scope-panel">
           <div id="scope-overview">
+          <!-- 先说今天练什么，再说有多少。三档决定下面哪张卡出现 ——
+               点哪一档，看到的就只有那一档用得上的设置。 -->
           <div class="lists">
-            <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="true">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="false">复习+新题</button></div></div>
-            <div class="new-problems" hidden>
-              <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
-              <label class="row"><span class="ttl">主线题单</span><select><option>秋招冲刺</option></select></label>
-            </div>
-            <div class="review-settings">
-              <div class="row"><span class="ttl">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
-              <label class="row"><span class="ttl">每日复习上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：道"><em>道</em></span></label>
-              <div class="row" id="interval-settings"><span class="ttl">间隔阶梯</span><span class="interval-preview" id="interval-ladder" role="group" aria-label="复习间隔阶梯"></span></div>
-              <div class="row" id="round-settings" hidden><span class="ttl">轮次进度</span><span class="pg">第 1 轮 · 18 / 61</span></div>
-            </div>
+            <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
           </div>
-          <div class="lists">
-            <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
-            <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
-            <div class="row"><span class="ttl">题单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
-            <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
-            <div class="row"><span class="ttl">重置筛选</span><button class="text-button" id="clear-scope">清空</button></div>
-          </div>
+          <!-- 复习框。框内顺序跟着 planToday 的管道走：范围（从 414 道里挑哪些）
+               → 额度（今天几道）→ 节奏（做完之后怎么排）。
+               范围排第一不是审美：它是管道的第一段，而且只作用于复习。 -->
+          <section class="qbox" id="box-review">
+            <div class="qbox-body">
+              <!-- 一个队列 = 一张卡，卡内不画线：组内贴合不画线是这份稿子
+                   既有的规矩，顺序本身已经把三段说清楚了（范围 → 额度 → 节奏）。 -->
+              <div class="lists">
+                <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">题单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
+                <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
+                <div class="row"><span class="ttl">重置筛选</span><button class="text-button" id="clear-scope">清空</button></div>
+                <label class="row keep"><span class="ttl">每日上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：道"><em>道</em></span></label>
+                <div class="row"><span class="ttl">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
+                <div class="row" id="interval-settings"><span class="ttl">间隔阶梯</span><span class="interval-preview" id="interval-ladder" role="group" aria-label="复习间隔阶梯"></span></div>
+                <div class="row" id="round-settings" hidden><span class="ttl">轮次进度</span><span class="pg">第 1 轮 · 18 / 61</span></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 新题框。同样三段，但它的范围只有一份题单（题单本身就是一次选择），
+               节奏没有旋钮（顺序由题单定）—— 所以它短，这是结论不是省略。 -->
+          <section class="qbox" id="box-new">
+            <div class="qbox-body">
+              <div class="lists">
+                <label class="row keep"><span class="ttl">题单</span><select id="main-list"><option>NeetCode 250</option><option>秋招冲刺</option></select></label>
+                <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
+              </div>
+              <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
+            </div>
+          </section>
+
           <!-- 外观与语言。跟随系统排第一，而且是默认 —— 装完就对，不必先
                进设置做一次选择。两项都用和「复习方式」同一个分段控件，
                因为它们是同一种东西：一组互斥选项选其一。 -->
@@ -1619,7 +1676,6 @@
             <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / kerno-data</span></div>
             <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
           </div>
-          <div class="scope-result" aria-live="polite"><strong id="scope-count"></strong><span id="scope-empty" hidden>试试减少条件，或清空后查看全部。</span></div>
         </div>
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
             <div class="picker-head"><button class="text-button" id="picker-back">‹ 复习范围</button><h3 id="picker-title">选择标签</h3></div>
@@ -2027,17 +2083,30 @@
     });
   }
   restripeQueue();
-  $$('.mode-control button').forEach(button => button.addEventListener('click', () => {
-    const mode=button.dataset.mode;
-    $$('.mode-control button').forEach(b => b.setAttribute('aria-pressed', String(b===button)));
-    $$('.new-problems').forEach(el => el.hidden=mode==='review');
-    $$('.today-reviews, .review-settings').forEach(el => el.hidden=mode==='new');
+  /* 两个开关取代了原来那行三档：三档说的本来就是「哪个框开着」。
+     四种组合里多出来的「两个都关」是合法状态（§5.1：模式只管系统推荐什么，
+     不限制自由刷题），所以照实说一句，而不是禁止用户关掉第二个。 */
+  function currentMode(){
+    return $('.mode-control button[aria-pressed="true"]')?.dataset.mode ?? 'learn';
+  }
+  function syncQueues(){
+    const mode=currentMode();
+    const review=mode!=='new', fresh=mode!=='review';
+    /* 设置页：这一档用不上的那张卡整张不出现 */
+    $('#box-review').hidden=!review;
+    $('#box-new').hidden=!fresh;
+    /* 01 屏的今日队列跟着变 */
+    $$('.today-reviews').forEach(el => el.hidden=!review);
+    $$('.new-problems').forEach(el => el.hidden=!fresh);
     restripeQueue();
-    $$('.review-only-note').forEach(el => el.hidden=mode!=='review');
-    /* 和按钮文案保持一致：改了按钮没改这里，.mode-label 会显示旧名 */
-    const names={review:'复习',new:'新题',learn:'复习+新题'};
-    $$('.mode-label').forEach(el => el.textContent=names[mode]);
+    updateScope();
+  }
+  $$('.mode-control button').forEach(b => b.addEventListener('click', () => {
+    $$('.mode-control button').forEach(x => x.setAttribute('aria-pressed', String(x===b)));
+    syncQueues();
   }));
+  /* 首次调用放在文件末尾和 updateScope() 一起 —— 这里调的话，
+     syncQueues 里那句 updateScope() 会去读后面才声明的 scopeSelections（TDZ）。 */
   let currentReviewPolicy='interval';
   function renderReviewPolicy() {
     const rounds=currentReviewPolicy==='round';
@@ -2104,8 +2173,12 @@
     const groups=dimensions.map(name=>[...scopeSelections[name]]);
     const days=$('#scope-time').value;
     const matches=records.filter(r=>dimensions.every((name,i)=>!groups[i].length||groups[i].some(v=>Array.isArray(r[name])?r[name].includes(v):r[name]===v))&&(days==='all'||r.days<=Number(days)));
-    $('#scope-count').textContent='匹配 '+matches.length+' 题 · 今天到期 '+matches.filter(r=>r.due).length+' 题';
-    $('#scope-empty').hidden=matches.length>0;
+    /* 设置页**不报**「今天排几道」：真正的答案在「今天」tab 上，那里列的是
+       具体哪几道题，比一个总数有用。范围筛窄了的反馈由 picker 里每个选项
+       后面的计数给 —— 那是选的当下就给，比选完回来看总数早一步。
+       「到期的被上限压住了」那句挪到今天那屏的队列底部，因为它讲的是队列。
+       matches 留着：下面每一维的已选 chip 还要用它。 */
+    void matches;
     dimensions.forEach(name=>{
       const container=$('#selected-'+name);container.replaceChildren();
       const values=[...scopeSelections[name]];
@@ -2213,6 +2286,10 @@
   const autosize = ta => { ta.style.height='auto'; ta.style.height=ta.scrollHeight+'px'; };
   $$('.recap-editor textarea').forEach(ta=>{ autosize(ta); ta.addEventListener('input',()=>autosize(ta)); });
   /* 题解编辑。阅读态和编辑态共用同一张卡，只换中间那一块。 */
+  /* #recap-more 是早先那个 Show More 按钮，改版时从 HTML 里删了，这里的引用
+     留了下来 —— 于是 openEditor 在「填好草稿」之后、「显示编辑器」之前抛空指针：
+     草稿有内容，编辑器却不出来，看着就像「点编辑没反应、内容还空了」。
+     留着这个变量但允许它是 null，用到的地方都加问号。 */
   const rBody=$('#recap-body'), rEditor=$('#recap-editor'), rDraft=$('#recap-draft'),
         rMore=$('#recap-more'), syncNote=$('#sync-note');
   /* 正文 ⇄ Markdown 双向转换。高亮在文件里是 ==…==（规格 §8），界面里是 <mark>；
@@ -2391,17 +2468,23 @@
     /* 草稿取自 savedMarkdown 而不是从 DOM 反推：图已经渲染成 <img>，
        反推回 ![](…) 是有损的，编辑几轮源文本就磨没了。 */
     rDraft.value=savedMarkdown;
-    rBody.hidden=true; rMore.hidden=true; rEditor.hidden=false;
+    rBody.hidden=true; if(rMore) rMore.hidden=true; rEditor.hidden=false;
     autosize(rDraft);   /* 隐藏时 scrollHeight 是 0，必须显示后再量 */
     $('#draft-count').textContent=savedMarkdown.replace(/\s/g,'').length+' 字';
     $('#draft-state').textContent='草稿自动保存';
     rDraft.focus();
   }
-  function closeEditor(){ rEditor.hidden=true; rBody.hidden=false; rMore.hidden=false; }
+  function closeEditor(){ rEditor.hidden=true; rBody.hidden=false; if(rMore) rMore.hidden=false; }
   /* 初始正文写在 HTML 里，没有对应 markdown —— 反推一次当起点。这是
      toMarkdown 唯一的用途，之后 savedMarkdown 由 renderRecap 维护。 */
   if(rBody) savedMarkdown=toMarkdown(rBody);
-  if($('#recap-edit')) $('#recap-edit').addEventListener('click',openEditor);
+  if($('#recap-edit')) $('#recap-edit').addEventListener('click',()=>{
+    /* 菜单项点完菜单要收起来 —— 菜单容器上有 stopPropagation，
+       document 上那个 closeMenus 收不到这一下。 */
+    $$('.recap-actions').forEach(m=>m.hidden=true);
+    $$('.recap-menu').forEach(b=>b.setAttribute('aria-expanded','false'));
+    openEditor();
+  });
 
   /* 保存分两段显示：本地落盘和进 GitHub 是两件事，中间隔着网络、授权、限流和分支冲突。
      合成一个「已保存」是在骗人（规格 §3、§10.1）。 */
@@ -2470,8 +2553,12 @@
   document.addEventListener('click',closeMenus);
   document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeMenus(); });
   $('#scope-time').addEventListener('change',updateScope);
+  $('#main-list')?.addEventListener('change',updateScope);
+  $('#new-goal')?.addEventListener('input',updateScope);
+  /* 上限也要刷底部那条：它参与「今天排几道」和「到期的有没有被压住」两个判断 */
+  $('#daily-cap')?.addEventListener('input',updateScope);
   $('#clear-scope').addEventListener('click',()=>{Object.values(scopeSelections).forEach(set=>set.clear());$('#scope-time').value='all';updateScope();});
-  updateScope();
+  syncQueues();
   /* 顶栏说的是「在读哪一类」，不是「在读哪道题」—— 题名归卡片，顶栏不重复。
      维度名从当前选中的那个 radio 对应的 label 上取，所以点公司面里的行会
      得到「公司/Google」，点时间面会得到「时间/本周做的」，不用写死。 */
