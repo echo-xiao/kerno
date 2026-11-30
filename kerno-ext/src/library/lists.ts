@@ -50,6 +50,22 @@ function titleOf(listId: string, lines: readonly string[]): string {
   return (listId.split("/").pop() ?? listId).replace(/\.md$/, "");
 }
 
+/**
+ * 这一行是不是表头 —— 判据是**下一行非空行是分隔行**。
+ *
+ * 不能只靠「第一张表的分隔行出现过没有」：一份题单完全可以按分类分成好几张表，
+ * 那样第二张表往后的表头会被当成数据行，然后报一堆「第 N 行读不懂」。
+ * 真实的 NeetCode 250 题单就是这个形状。
+ */
+function isHeaderRow(lines: readonly string[], i: number): boolean {
+  for (let j = i + 1; j < lines.length; j += 1) {
+    const next = (lines[j] as string).trim();
+    if (next === "") continue;
+    return SEPARATOR.test(next);
+  }
+  return false;
+}
+
 export function parseList(listId: string, markdown: string): ParsedList {
   const lines = markdown.split(/\r?\n/);
   const items: ListItem[] = [];
@@ -65,6 +81,7 @@ export function parseList(listId: string, markdown: string): ParsedList {
       headerSeen = true;
       return;
     }
+    if (isHeaderRow(lines, i)) return; // 表头，任何一张表的都算
 
     const cell = firstCell(text);
     if (cell === null) return; // "|||" 这种空行

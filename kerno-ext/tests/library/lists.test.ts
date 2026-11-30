@@ -95,3 +95,35 @@ describe("题单解析（§8.2）", () => {
     expect(got.items).toEqual([{ problemId: 42, line: 3 }]);
   });
 });
+
+describe("按分类分成多张表（真实的 NeetCode 250 就是这个形状）", () => {
+  const MULTI = `# NeetCode 250
+
+## Arrays & Hashing
+
+| 题号 | 题目 | 难度 |
+| --- | --- | --- |
+| 1929 | Concatenation of Array | Easy |
+| 217 | Contains Duplicate | Easy |
+
+## Two Pointers
+
+| 题号 | 题目 | 难度 |
+| --- | --- | --- |
+| 125 | Valid Palindrome | Easy |
+`;
+
+  it("每一张表的表头都不算「读不懂」", () => {
+    const got = parseList("lists/neetcode-250.md", MULTI);
+    expect(got.errors).toEqual([]);
+  });
+
+  it("成员跨表按出现顺序合起来", () => {
+    const got = parseList("lists/neetcode-250.md", MULTI);
+    expect(got.items.map((i) => i.problemId)).toEqual([1929, 217, 125]);
+  });
+
+  it("分类标题是正文，不进成员", () => {
+    expect(parseList("lists/a.md", MULTI).items).toHaveLength(3);
+  });
+});
