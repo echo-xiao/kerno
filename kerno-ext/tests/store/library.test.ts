@@ -17,6 +17,7 @@ const entry = (problemId: number, sha = "a"): LibraryEntry => ({
   title: "题",
   difficulty: "Easy",
   techniques: null,
+  companies: null,
   lastAcceptedAt: 100,
   schedule: {
     method: null,

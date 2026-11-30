@@ -39,7 +39,8 @@ export function rebuild(
 
   const topUp: PlanItem[] = [];
   const room = roomFor(remaining.review, keepPending.length);
-  for (const entry of reviewCandidates(input.library, input.today, input.scope)) {
+  const ctx = { listMembers: input.listMembers, today: input.today, timezone: input.timezone };
+  for (const entry of reviewCandidates(input.library, input.today, input.scope, ctx)) {
     if (topUp.length >= room) break;
     if (present.has(entry.problemId) || doneToday.has(entry.problemId)) continue;
     topUp.push({

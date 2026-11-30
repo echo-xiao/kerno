@@ -12,6 +12,7 @@ const lib = (problemId: number, dueAt: string | null, lastAcceptedAt = 100): Lib
   title: `题 ${problemId}`,
   difficulty: "Easy",
   techniques: null,
+  companies: null,
   lastAcceptedAt,
   schedule: {
     method: dueAt ? "interval" : null,
@@ -51,6 +52,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     limits: { reviewLimit: 20, newGoal: 0 },
     mainList: [],
     scope: ANY_SCOPE,
+    listMembers: null,
     today: "2026-11-29",
     timezone: "America/Los_Angeles",
     policyVersion: "pol-x",

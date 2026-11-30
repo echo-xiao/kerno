@@ -37,6 +37,7 @@ function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null 
     title: meta.title,
     difficulty: meta.difficulty,
     techniques: meta.techniques,
+    companies: Array.isArray(meta.companies) ? (meta.companies as string[]) : null,
     lastAcceptedAt: meta.lastAcceptedAt,
     schedule: meta.schedule,
   };
@@ -110,8 +111,9 @@ export async function ensureTodayPlan(deps: PlanDeps): Promise<DailyPlan | null>
     events,
     mode: deps.mode,
     limits: deps.limits,
-    mainList: [],              // 题单要等 2B-3；没有题单就没有新题
-    scope: ANY_SCOPE,          // 范围筛选要等 2B-3
+    mainList: [],              // 真题单由 Task 8 接上
+    scope: ANY_SCOPE,          // 真范围由 Task 8 接上
+    listMembers: null,
     today: deps.today,
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,

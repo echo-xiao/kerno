@@ -16,6 +16,7 @@ const lib = (problemId: number, dueAt: string | null = "2026-11-01"): LibraryEnt
   title: `题 ${problemId}`,
   difficulty: "Easy",
   techniques: null,
+  companies: null,
   lastAcceptedAt: 100,
   schedule: {
     method: dueAt ? "interval" : null,
@@ -74,6 +75,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     limits: { reviewLimit: 20, newGoal: 0 },
     mainList: [],
     scope: ANY_SCOPE,
+    listMembers: null,
     today: TODAY,
     timezone: "UTC",
     policyVersion: "pol-x",

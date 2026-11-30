@@ -1,24 +1,63 @@
-import { isOnOrBefore } from "../domain/dates.js";
+import { activityDay, daysBetween, isOnOrBefore } from "../domain/dates.js";
 import type { CivilDate } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
 
-/** 复习范围（§7）。2B-1 永远传「不限」；2B-3 把真正的筛选填进 matchesScope。 */
+/** 时间维度（§7）。判别联合而不是 days: number | null —— 「最近 0 天」不该存在。 */
+export type ScopeTime = { kind: "all" } | { kind: "recentDays"; days: number };
+
+/** 复习范围（§7）。同组 OR，不同组与时间 AND，未选 = 不限。 */
 export interface Scope {
   companies: string[];
   techniques: string[];
+  /** listId = 仓库里的文件路径（§8.2「题单按文件路径稳定识别」） */
   lists: string[];
-  time: "all";
+  time: ScopeTime;
 }
 
-export const ANY_SCOPE: Scope = { companies: [], techniques: [], lists: [], time: "all" };
+export const ANY_SCOPE: Scope = {
+  companies: [],
+  techniques: [],
+  lists: [],
+  time: { kind: "all" },
+};
+
+export interface ScopeContext {
+  /**
+   * 选中题单的成员并集（同组 OR）。null = 没选题单 = 不限。
+   *
+   * 题单成员**不在** LibraryEntry 里：它在 lists/*.md 里，而题单文件的变化和
+   * meta.json 的 blob SHA 无关。把它冗余进索引，就会出现「改了题单但没改 meta，
+   * 于是筛不出来」。所以由调用方先解析成集合再传进来。
+   */
+  listMembers: ReadonlySet<number> | null;
+  today: CivilDate;
+  timezone: string;
+}
+
+function overlaps(selected: readonly string[], owned: readonly string[] | null): boolean {
+  if (selected.length === 0) return true; // 未选 = 不限
+  // null 不是通配符：把「这道题没有标签」算成「满足任何标签」，队列里会混进
+  // 用户明确排除掉的题，而他看不出为什么。宁可少，不可混。
+  if (owned === null) return false;
+  return owned.some((v) => selected.includes(v));
+}
 
 /**
- * 这道题在不在当前范围内。
+ * 这道题在不在当前范围内（§7）。
  *
- * 现在恒真 —— 范围筛选是 2B-3 的事（公司/标签/题单同组 OR、不同组与时间 AND）。
- * 写成一个有名字的函数而不是一行注释：未实现的东西要有位置，调用点也不用改。
+ * 四段取 AND，每段「未选 = 不限」。**只读不写** —— §7：筛选只改变当前计划候选集，
+ * 不改变范围外题目的到期日期。
  */
-export function matchesScope(_entry: LibraryEntry, _scope: Scope): boolean {
+export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContext): boolean {
+  if (!overlaps(scope.companies, entry.companies)) return false;
+  if (!overlaps(scope.techniques, entry.techniques)) return false;
+  if (ctx.listMembers !== null && !ctx.listMembers.has(entry.problemId)) return false;
+  if (scope.time.kind === "recentDays") {
+    if (entry.lastAcceptedAt === null) return false;
+    const day = activityDay(entry.lastAcceptedAt, ctx.timezone);
+    // 当地日历日差，不是毫秒差（§5.2：避免夏令时跨日错误）
+    if (daysBetween(day, ctx.today) > scope.time.days) return false;
+  }
   return true;
 }
 
@@ -64,7 +103,8 @@ export function reviewCandidates(
   library: readonly LibraryEntry[],
   today: CivilDate,
   scope: Scope,
+  ctx: ScopeContext,
 ): LibraryEntry[] {
-  const inScope = library.filter((e) => matchesScope(e, scope));
+  const inScope = library.filter((e) => matchesScope(e, scope, ctx));
   return [...dueFirst(inScope, today), ...waitingPool(inScope)];
 }

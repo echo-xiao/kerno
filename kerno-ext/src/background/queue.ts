@@ -56,8 +56,9 @@ export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null>
     events: await deps.db.getAllFromIndex("events", "byDay", deps.today),
     mode: deps.mode,
     limits: deps.limits,
-    mainList: [],   // 题单要等 2B-3
+    mainList: [],   // 真题单由 Task 8 接上
     scope: ANY_SCOPE,
+    listMembers: null,
     today: deps.today,
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,

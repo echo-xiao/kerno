@@ -121,6 +121,7 @@ const entry = (problemId: number, dueAt: string | null): LibraryEntry => ({
   title: `题 ${problemId}`,
   difficulty: "Easy",
   techniques: null,
+  companies: null,
   lastAcceptedAt: 100,
   schedule: {
     method: dueAt ? "interval" : null,

@@ -47,6 +47,8 @@ export interface PlanInput {
   /** 主线题单里的题号，按顺序。没有题单就是空的 —— 那就没有新题可排。 */
   mainList: readonly number[];
   scope: Scope;
+  /** 选中题单的成员并集。null = 没选题单 = 不限（见 ScopeContext） */
+  listMembers: ReadonlySet<number> | null;
   today: CivilDate;
   timezone: string;
   policyVersion: string;
@@ -80,7 +82,12 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
   const items: PlanItem[] = [];
 
   if (input.mode !== "new") {
-    for (const entry of reviewCandidates(input.library, input.today, input.scope)) {
+    const ctx = {
+      listMembers: input.listMembers,
+      today: input.today,
+      timezone: input.timezone,
+    };
+    for (const entry of reviewCandidates(input.library, input.today, input.scope, ctx)) {
       if (items.length >= remaining.review) break;
       if (doneToday.has(entry.problemId)) continue;
       items.push({
