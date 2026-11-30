@@ -23,10 +23,10 @@ docs/*
 # negation cannot see inside a directory that is itself excluded) and then
 # re-excluded one level down so nothing else in specs/ comes along for free.
 #
-# 2026-11-29-kerno-extension-capture-to-commit-design.md is un-ignored for the
-# same reason: the code it designs lives in another repo (kerno-ext), so this
-# is the only place the argument for that slice is written down. Two files now,
-# both of them specs for work that happens outside this repo.
+# The kerno-ext specs are un-ignored for the same reason: the code they design
+# lives in another repo, so this is the only place the argument for each slice
+# is written down. Every file in the list below is a spec for work that happens
+# outside this repo; add a line per new one, and nothing else in specs/ ships.
 !docs/superpowers/
 docs/superpowers/*
 !docs/superpowers/specs/
@@ -35,6 +35,8 @@ docs/superpowers/specs/*
 !docs/superpowers/specs/2026-11-29-kerno-extension-capture-to-commit-design.md
 !docs/superpowers/specs/2026-11-29-kerno-panel-three-tabs-design.md
 !docs/superpowers/specs/2026-11-29-kerno-today-queue-design.md
+!docs/superpowers/specs/2026-11-29-kerno-queue-ui-design.md
+!docs/superpowers/specs/2026-11-30-kerno-scope-filter-design.md
 .DS_Store
 /data/
 logs/
