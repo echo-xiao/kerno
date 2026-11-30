@@ -11,6 +11,7 @@ import { commitCapture, getKv, libraryCount, openDb, setKv, type KernoDb } from 
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary } from "./library.js";
+import { rebuildToday, todayQueue, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
@@ -117,6 +118,9 @@ async function handle(msg: Msg): Promise<unknown> {
       return state(d);
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
+      // 改上限不只是改一个数：当天的队列要跟着重建，而且要推上去（§7.1）。
+      await rebuildToday(await rebuildDepsFor(d, msg.value));
+      void flushNow(d);
       return state(d);
     }
     case "previewPolicy": {
@@ -310,6 +314,23 @@ async function currentProblem(
   return { problemId: problemId ?? 0, slug, title: tab?.title?.split(" - ")[0] ?? slug };
 }
 
+/** 重建当天计划要的那一套。时区和规则版本跟着已启用的规则走，不另起一套默认值。 */
+async function rebuildDepsFor(d: KernoDb, cap: number): Promise<RebuildDeps> {
+  const policy = await getKv<Policy>(d, "policy");
+  const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return {
+    db: d,
+    today: activityDay(now(), tz),
+    timezone: tz,
+    policyVersion: policy?.policyVersion ?? "",
+    limits: { reviewLimit: cap, newGoal: 0 },
+    mode: "review",
+    now,
+    writerId: await getWriterId(d),
+    newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+  };
+}
+
 async function state(d: KernoDb): Promise<unknown> {
   const policy = await getKv<Policy>(d, "policy");
   const tokens = await getTokens(d);
@@ -373,6 +394,7 @@ async function state(d: KernoDb): Promise<unknown> {
       policyVersion: policy?.policyVersion ?? "",
     },
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
+    queue: await todayQueue({ db: d, today, cap: await dailyCapOf(d) }),
     todayAc,
   };
 }
