@@ -2,11 +2,15 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   commitCapture,
   dueOutbox,
+  getKv,
   knownSubmissionIds,
   lastAdvanceDay,
+  libraryCount,
   localCounts,
   openDb,
   patchOutbox,
+  putLibrary,
+  setKv,
   type KernoDb,
   type OutboxEntry,
 } from "../../src/store/db.js";
@@ -168,4 +172,38 @@ describe("localCounts", () => {
     expect(c.pending).toBe(1);
     expect(c.failed).toBe(1);
   });
+});
+
+it("v2 → v3 升级不丢数据（companies 是纯新增字段，不重建 store）", async () => {
+  const name = `kerno-v3-${Math.random()}`;
+  const db2 = await openDb(name);
+  await setKv(db2, "lastSyncedAt", 123);
+  await putLibrary(db2, [
+    {
+      problemId: 1,
+      path: "problems/0001-x/meta.json",
+      blobSha: "a",
+      slug: "x",
+      title: "X",
+      difficulty: "Easy",
+      techniques: null,
+      companies: null,
+      lastAcceptedAt: 100,
+      schedule: {
+        method: null,
+        state: "waitingForFirstReview",
+        stage: null,
+        dueAt: null,
+        lastCompletedAt: null,
+        timezone: null,
+        policyVersion: null,
+        projectionVersion: 1,
+      },
+    },
+  ]);
+  db2.close();
+
+  const db3 = await openDb(name);
+  expect(await getKv<number>(db3, "lastSyncedAt")).toBe(123);
+  expect(await libraryCount(db3)).toBe(1);
 });

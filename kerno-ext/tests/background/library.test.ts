@@ -7,7 +7,7 @@ import {
   type PlanDeps,
   type StoredList,
 } from "../../src/background/library.js";
-import { getKv, libraryCount, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { allLibrary, getKv, libraryCount, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 
 const META = (problemId: number, dueAt: string | null) =>
   JSON.stringify({
@@ -229,5 +229,53 @@ describe("题单同步", () => {
     present = false;
     await syncLists(deps);
     expect(await getKv<StoredList[]>(db, "lists")).toEqual([]);
+  });
+});
+
+describe("companies 收口", () => {
+  const metaWith = (companies: unknown) =>
+    JSON.stringify({
+      schemaVersion: 1,
+      domain: "leetcode",
+      problemId: 1,
+      slug: "x",
+      title: "X",
+      difficulty: "Easy",
+      techniques: ["二叉树"],
+      companies,
+      firstAcceptedAt: 1,
+      lastAcceptedAt: 2,
+      promptOrigin: null,
+      solutions: [],
+      schedule: {
+        method: null,
+        state: "waitingForFirstReview",
+        stage: null,
+        dueAt: null,
+        lastCompletedAt: null,
+        timezone: null,
+        policyVersion: null,
+        projectionVersion: 1,
+      },
+    });
+
+  it.each([
+    ["null（没问过）", null, null],
+    ["空数组（问过了，这题没有公司）", [], []],
+    ["真数据", ["Amazon"], ["Amazon"]],
+    ["字符串（脏数据）", "Amazon", null],
+    ["对象（脏数据）", { a: 1 }, null],
+    ["混了非字符串的数组（脏数据）", ["Amazon", 7], null],
+  ])("%s", async (_name, input, expected) => {
+    const db = await openDb(`kerno-co-${Math.random()}`);
+    const deps: LibraryDeps = {
+      db,
+      head: async () => "c1",
+      tree: async () => [{ path: "problems/0001-x/meta.json", sha: "s1" }],
+      readMetas: async () => ({ "problems/0001-x/meta.json": metaWith(input) }),
+    };
+    await syncLibrary(deps);
+    const [entry] = await allLibrary(db);
+    expect(entry?.companies).toEqual(expected);
   });
 });

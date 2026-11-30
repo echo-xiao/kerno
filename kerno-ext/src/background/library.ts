@@ -80,6 +80,20 @@ export async function syncLists(deps: LibraryDeps): Promise<{ read: number; kept
   return { read, kept };
 }
 
+/**
+ * `ProblemMeta.companies` 的类型是 `unknown` —— 迁移写进去的是 `null`，
+ * 而采集将来写进去的是字符串数组。两种都要能读，脏的要安静地变成「不知道」。
+ *
+ * 一道题的脏字段不该让整个索引读不出来（§8.2 隔离错误的同一精神），
+ * 所以这里**不抛异常**：不是字符串数组就是 null。
+ */
+function companiesOf(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const strings = value.filter((v): v is string => typeof v === "string");
+  // 混了非字符串就整条当没有：半份公司列表会筛出一个解释不了的结果
+  return strings.length === value.length ? strings : null;
+}
+
 function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   let meta: ProblemMeta;
   try {
@@ -96,7 +110,7 @@ function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null 
     title: meta.title,
     difficulty: meta.difficulty,
     techniques: meta.techniques,
-    companies: Array.isArray(meta.companies) ? (meta.companies as string[]) : null,
+    companies: companiesOf(meta.companies),
     lastAcceptedAt: meta.lastAcceptedAt,
     schedule: meta.schedule,
   };

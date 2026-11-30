@@ -55,7 +55,7 @@ export type KernoDb = IDBPDatabase<KernoSchema>;
 export function openDb(name = "kerno"): Promise<KernoDb> {
   // 按 oldVersion 增量升级：已经装着的那份扩展里有未同步的 outbox 和全部事件，
   // 无脑重建会把它们抹掉。
-  return openDB<KernoSchema>(name, 2, {
+  return openDB<KernoSchema>(name, 3, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
@@ -69,6 +69,12 @@ export function openDb(name = "kerno"): Promise<KernoDb> {
       if (oldVersion < 2) {
         const lib = db.createObjectStore("library", { keyPath: "problemId" });
         lib.createIndex("byPath", "path");
+      }
+      if (oldVersion < 3) {
+        // LibraryEntry.companies 是**纯新增字段**：老记录读出来是 undefined，
+        // 按 null 处理（entryFrom 的 companiesOf 已经这么收口），而 null 的
+        // 语义正是「没问过」—— 所以不需要迁移数据，也**不重建 library store**：
+        // 重建会连带抹掉还没同步的 outbox 和事件。
       }
     },
   });
