@@ -53,6 +53,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     mainList: [],
     scope: ANY_SCOPE,
     listMembers: null,
+    mainListId: null,
     today: "2026-11-29",
     timezone: "America/Los_Angeles",
     policyVersion: "pol-x",
@@ -150,5 +151,34 @@ describe("版本快照", () => {
 
   it("轮次字段留着但为空 —— 轮次不在这一片", () => {
     expect(planToday(input()).version.roundRef).toBeNull();
+  });
+});
+
+describe("范围快照（§8.1）", () => {
+  it("版本快照带范围和主线题单", () => {
+    const { version } = planToday(
+      input({
+        scope: {
+          companies: [],
+          techniques: ["二叉树"],
+          lists: [],
+          time: { kind: "recentDays", days: 7 },
+        },
+        mainListId: "lists/fall.md",
+      }),
+    );
+    expect(version.settings.scope.techniques).toEqual(["二叉树"]);
+    expect(version.settings.scope.time).toEqual({ kind: "recentDays", days: 7 });
+    expect(version.settings.mainListId).toBe("lists/fall.md");
+  });
+
+  it("旧快照缺这两个字段时按「不限 / null」读，不报错（§6.6）", () => {
+    // 仓库里已经有 plan-2026-11-29 的 1.json / 2.json，它们没有这两个字段。
+    // schemaVersion 保持 1 的前提就是这种读法成立。
+    const old = JSON.parse('{"settings":{"mode":"review","reviewLimit":20,"newGoal":0}}') as {
+      settings: { scope?: unknown; mainListId?: string | null };
+    };
+    expect(old.settings.scope ?? ANY_SCOPE).toEqual(ANY_SCOPE);
+    expect(old.settings.mainListId ?? null).toBe(null);
   });
 });

@@ -25,6 +25,14 @@ export type DailyPlan = {
   items: PlanItem[];
 };
 
+/**
+ * 不可变版本快照。
+ *
+ * **`schemaVersion` 保持 1。** `settings.scope` 和 `settings.mainListId` 是纯新增
+ * 字段：仓库里已有的快照（plan-2026-11-29 的 1.json / 2.json）没有它们，读出来
+ * 按「不限 / null」处理就对了（§6.6：仓库版本更旧 → 读得懂）。升 schemaVersion
+ * 会把那两份现存快照判成不兼容，而它们并没有不兼容。
+ */
 export type PlanVersion = {
   schemaVersion: 1;
   planId: string;
@@ -32,7 +40,15 @@ export type PlanVersion = {
   createdAt: UnixSeconds;
   date: CivilDate;
   timezone: string;
-  settings: { mode: PracticeMode; reviewLimit: number; newGoal: number };
+  settings: {
+    mode: PracticeMode;
+    reviewLimit: number;
+    newGoal: number;
+    /** §8.1：当时的范围快照。重放历史用这一份，不拿今天的筛选再猜一次 */
+    scope: Scope;
+    /** 当时的主线题单（文件路径）。没有就是 null */
+    mainListId: string | null;
+  };
   policyVersion: string;
   itemOrder: string[];
   /** 轮次不在这一片，但字段留着：数据结构要装得下它（§5.2） */
@@ -49,6 +65,8 @@ export interface PlanInput {
   scope: Scope;
   /** 选中题单的成员并集。null = 没选题单 = 不限（见 ScopeContext） */
   listMembers: ReadonlySet<number> | null;
+  /** 主线题单的文件路径，只为写进快照。没有就是 null */
+  mainListId: string | null;
   today: CivilDate;
   timezone: string;
   policyVersion: string;
@@ -139,7 +157,13 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
     createdAt: input.createdAt,
     date: input.today,
     timezone: input.timezone,
-    settings: { mode: input.mode, reviewLimit: input.limits.reviewLimit, newGoal: input.limits.newGoal },
+    settings: {
+      mode: input.mode,
+      reviewLimit: input.limits.reviewLimit,
+      newGoal: input.limits.newGoal,
+      scope: input.scope,
+      mainListId: input.mainListId,
+    },
     policyVersion: input.policyVersion,
     itemOrder: items.map((i) => i.itemId),
     roundRef: null,

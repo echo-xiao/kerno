@@ -76,6 +76,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     mainList: [],
     scope: ANY_SCOPE,
     listMembers: null,
+    mainListId: null,
     today: TODAY,
     timezone: "UTC",
     policyVersion: "pol-x",
@@ -158,5 +159,52 @@ describe("版本", () => {
   it("新快照记的是新设置", () => {
     const { version } = rebuild(planWith([]), input({ limits: { reviewLimit: 7, newGoal: 0 } }));
     expect(version.settings.reviewLimit).toBe(7);
+  });
+});
+
+describe("范围快照与换范围（§8.1、§7.1）", () => {
+  it("换范围产生新 revision，已完成项一个不动，保留的未完成项占名额", () => {
+    // §7.1 的原例：上限 20、已复习 5 题 → 换标签后最多 15 道未完成，不能再补 20
+    const items = [
+      ...Array.from({ length: 5 }, (_, i) => item(i + 1, "done")),
+      ...Array.from({ length: 15 }, (_, i) => item(i + 100, "pending")),
+    ];
+    const { plan, version } = rebuild(
+      planWith(items),
+      input({
+        events: Array.from({ length: 5 }, (_, i) => doneEvent(i + 1)),
+        limits: { reviewLimit: 20, newGoal: 0 },
+        scope: { ...ANY_SCOPE, techniques: ["二叉树"] },
+      }),
+    );
+
+    expect(plan.revision).toBe(2);
+    expect(plan.versionRef).toBe(`plans/versions/${PLAN_ID}/2.json`);
+    expect(plan.items.filter((i) => i.status === "done")).toHaveLength(5);
+    expect(plan.items).toHaveLength(20); // 剩余额度 15、已保留 15 → 一道都不补
+    expect(version.settings.scope.techniques).toEqual(["二叉树"]);
+  });
+
+  it("保留的未完成项不因为出了新范围而被移出", () => {
+    // 42 没有标签，新范围只要「二叉树」—— 它仍然留在计划里。
+    // 候选集是用来**补**人的，不是用来裁已经排进去的（§7：筛选只改变候选集）。
+    const { plan } = rebuild(
+      planWith([item(42, "pending")]),
+      input({ library: [lib(42)], scope: { ...ANY_SCOPE, techniques: ["二叉树"] } }),
+    );
+    expect(plan.items.map((i) => i.problemId)).toContain(42);
+  });
+
+  it("版本快照带主线题单", () => {
+    const { version } = rebuild(planWith([item(1, "pending")]), input({ mainListId: "lists/fall.md" }));
+    expect(version.settings.mainListId).toBe("lists/fall.md");
+  });
+
+  it("时间维度也进快照 —— 重放历史用这一份，不拿今天的筛选再猜", () => {
+    const { version } = rebuild(
+      planWith([item(1, "pending")]),
+      input({ scope: { ...ANY_SCOPE, time: { kind: "recentDays", days: 7 } } }),
+    );
+    expect(version.settings.scope.time).toEqual({ kind: "recentDays", days: 7 });
   });
 });

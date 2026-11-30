@@ -73,6 +73,8 @@ export function rebuild(
       mode: input.mode,
       reviewLimit: input.limits.reviewLimit,
       newGoal: input.limits.newGoal,
+      scope: input.scope,
+      mainListId: input.mainListId,
     },
     policyVersion: input.policyVersion,
     itemOrder: items.map((i) => i.itemId),

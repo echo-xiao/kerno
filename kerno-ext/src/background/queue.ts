@@ -59,6 +59,7 @@ export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null>
     mainList: [],   // 真题单由 Task 8 接上
     scope: ANY_SCOPE,
     listMembers: null,
+    mainListId: null,
     today: deps.today,
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,
