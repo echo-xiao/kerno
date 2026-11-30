@@ -143,3 +143,51 @@ describe("renderPanel", () => {
     expect(root.textContent).toContain("echo-xiao / kerno-data");
   });
 });
+
+describe("队列行的结构照设计稿", () => {
+  const one = (over: Partial<PanelView["rows"][number]> = {}) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        rows: [
+          {
+            id: "20",
+            flag: "!",
+            cls: "late",
+            title: "20. 有效的括号",
+            difficulty: { label: "Med.", cls: "medium" },
+            due: "3 天",
+            href: "https://leetcode.com/problems/valid-parentheses/",
+            alt: false,
+            ...over,
+          },
+        ],
+      },
+      () => {},
+    );
+    return root;
+  };
+
+  it("难度是 em.difficulty，到期是 span.due，中间一个间隔点", () => {
+    const sub = one().querySelector(".qsub")!;
+    expect(sub.querySelector("em.difficulty.medium")!.textContent).toBe("Med.");
+    expect(sub.querySelector("span.due")!.textContent).toBe("3 天");
+    expect(sub.textContent).toBe("Med. · 3 天");
+  });
+
+  it("没有到期信息时不留一个孤零零的间隔点", () => {
+    const root = one({ due: null, difficulty: { label: "Easy", cls: "easy" } });
+    expect(root.querySelector(".qsub")!.textContent).toBe("Easy");
+    expect(root.querySelector(".qsub .due")).toBeNull();
+  });
+
+  it("标题是 .qmain > b，稿子就是这个选择器", () => {
+    expect(one().querySelector(".qmain > b")!.textContent).toBe("20. 有效的括号");
+  });
+
+  it("旗标的类名落在 .q 上，颜色才分得开", () => {
+    expect(one({ cls: "fresh", flag: "+" }).querySelector(".q.fresh .flag")!.textContent).toBe("+");
+  });
+});

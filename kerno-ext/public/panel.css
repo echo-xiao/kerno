@@ -55,6 +55,7 @@
   --rule: #E3EAE6;
   --accent-text: #1E7F4B;
   --overdue: #BA4E2A;
+  --gold: #876B41;        /* 4.52:1（原 #BFA47A 压 ground 只有 2.16） */
   --tag-bg: #F0F3FC;
   --tag-ink: #3A64EB;
   --hl: rgba(255, 178, 46, .36);
@@ -76,6 +77,7 @@
     --rule: #262D29;
     --accent-text: #30CF79;
     --overdue: #D97757;
+    --gold: #BFA47A;
     --tag-bg: #1E2535;
     --tag-ink: #8FA6F0;
     --hl: rgba(255, 178, 46, .26);
@@ -142,18 +144,37 @@ body {
 
 .q.alt { background: var(--inset); }
 .q .flag { font-size: var(--t-body); color: var(--ink-3); text-align: center; }
-.q.late .flag { color: var(--overdue); }
 .q.done .flag { color: var(--accent-text); }
-.q.done .qtitle { color: var(--ink-3); }
+/* 三个旗标是现在唯一区分逾期 / 今天 / 新题的东西，颜色必须拉开。
+   稿子给 .q.fresh .flag 写了 700 —— 字重只有 400/500/600 三档（§3.5），
+   这里落到 600，偏差记在设计系统 §10。 */
+.q.fresh .flag { color: var(--accent-text); font-weight: var(--w-semi); }
+.q.late .flag, .q.late .due { color: var(--overdue); }
 
 .qmain { min-width: 0; display: flex; align-items: baseline; gap: var(--s2); }
-.qtitle { font-weight: var(--w-semi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.qsub {
-  flex: none; margin-left: auto;
-  font-size: var(--t-meta); color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
+/* min-width:0 不能省：flex 子项默认 min-width:auto，不给 0 的话省略号永远不会
+   触发，长标题会把右边的难度和到期顶出行外。 */
+.qmain > b {
+  flex: 1; min-width: 0;
+  font-size: var(--t-body); line-height: var(--lh-snug); font-weight: var(--w-semi);
+  color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.qsub .late { color: var(--overdue); }
+.q.done .qmain > b { color: var(--ink-3); }
+
+.qsub {
+  flex: none;
+  font-size: var(--t-meta); line-height: var(--lh-snug); color: var(--ink-3);
+  white-space: nowrap;
+}
+.difficulty { font-style: normal; font-weight: var(--w-medium); }
+.difficulty.easy { color: var(--ink-2); }
+.difficulty.medium { color: var(--gold); }
+.difficulty.hard { color: var(--overdue); }
+.difficulty.unknown { color: var(--ink-3); }
+/* 一列到期日期不等宽会抖 */
+.q .due { font-variant-numeric: tabular-nums; }
+.q.fresh .due { color: var(--ink-2); }
 
 /* ---- 设置：卡片 + 行。行高由行自己定，不跟控件走 ---- */
 .card { display: flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r2); overflow: hidden; }

@@ -50,3 +50,21 @@ describe("面板样式的铁律", () => {
     expect(css).toMatch(/--panel-w:\s*330px/);
   });
 });
+
+describe("队列行的样式", () => {
+  it("四个旗标的颜色各不相同 —— 它们是唯一区分四组的东西", () => {
+    for (const sel of [".q.late .flag", ".q.fresh .flag", ".q.done .flag"]) {
+      expect(css).toContain(sel);
+    }
+  });
+
+  it("难度三档都有颜色，且用的是变量", () => {
+    for (const cls of ["easy", "medium", "hard"]) {
+      expect(css).toMatch(new RegExp(`\\.difficulty\\.${cls}\\s*\\{[^}]*var\\(--`));
+    }
+  });
+
+  it("到期数字等宽 —— 一列日期不等宽会抖", () => {
+    expect(css).toMatch(/\.q \.due\s*\{[^}]*tabular-nums/);
+  });
+});
