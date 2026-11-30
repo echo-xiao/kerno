@@ -1,0 +1,97 @@
+import { describe, expect, it, vi } from "vitest";
+import { parseList } from "../../src/library/lists.js";
+
+const FULL = `# 秋招冲刺
+
+这一份按面试频率排，前 10 题必做。
+
+| 题号 | 题目 | 难度 | 已做 | 复习次数 | 下次复习 |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Two Sum | Easy | ✓ | 3 | 2026-11-20 |
+| 104 | Maximum Depth of Binary Tree | Easy | ✓ | 1 | 2026-11-19 |
+`;
+
+describe("题单解析（§8.2）", () => {
+  it("题号与行顺序是权威输入", () => {
+    const got = parseList("lists/fall.md", FULL);
+    expect(got.items.map((i) => i.problemId)).toEqual([1, 104]);
+    expect(got.errors).toEqual([]);
+  });
+
+  it("标题取第一个 # 行", () => {
+    expect(parseList("lists/fall.md", FULL).title).toBe("秋招冲刺");
+  });
+
+  it("没有标题就用文件名，不编一个「未命名题单」", () => {
+    expect(parseList("lists/fall.md", "| 题号 |\n| --- |\n| 1 |\n").title).toBe("fall");
+  });
+
+  it("允许用户只写题号（§8.2）", () => {
+    const got = parseList("lists/a.md", "| 题号 |\n| --- |\n| 1 |\n| 2 |\n");
+    expect(got.items.map((i) => i.problemId)).toEqual([1, 2]);
+  });
+
+  it("缺列、多列、列名不同都照样读题号（§6.5）", () => {
+    const md = "| id | 备注 | 我的优先级 |\n| --- | --- | --- |\n| 7 | 重做 | 高 |\n";
+    expect(parseList("lists/a.md", md).items.map((i) => i.problemId)).toEqual([7]);
+  });
+
+  it("重复题号：首次出现留下，后续进 errors，整份仍可用（§8.2）", () => {
+    const md = "| 题号 |\n| --- |\n| 5 |\n| 9 |\n| 5 |\n";
+    const got = parseList("lists/a.md", md);
+    expect(got.items.map((i) => i.problemId)).toEqual([5, 9]);
+    expect(got.errors).toEqual([{ line: 5, kind: "duplicate" }]);
+  });
+
+  it("读不懂的行标行号，不整份作废（§6.5）", () => {
+    const md = "| 题号 |\n| --- |\n| 1 |\n| 这行不是题号 |\n| 3 |\n";
+    const got = parseList("lists/a.md", md);
+    expect(got.items.map((i) => i.problemId)).toEqual([1, 3]);
+    expect(got.errors).toEqual([{ line: 4, kind: "unparsable" }]);
+  });
+
+  it("123. 和 [123](url) 都取 123，URL 丢掉", () => {
+    const md = "| 题号 |\n| --- |\n| 123. |\n| [456](https://leetcode.com/problems/x/) |\n";
+    expect(parseList("lists/a.md", md).items.map((i) => i.problemId)).toEqual([123, 456]);
+  });
+
+  it("不发任何网络请求（§8.2：不抓取表格里的任意远程 URL）", () => {
+    const spy = vi.fn();
+    const saved = globalThis.fetch;
+    globalThis.fetch = spy as unknown as typeof fetch;
+    try {
+      parseList("lists/a.md", "| 题号 |\n| --- |\n| [1](https://evil.example/x) |\n");
+    } finally {
+      globalThis.fetch = saved;
+    }
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("表格外的正文不进 items", () => {
+    expect(parseList("lists/a.md", FULL).items).toHaveLength(2);
+  });
+
+  it("表头行和分隔行不算错误", () => {
+    expect(parseList("lists/a.md", FULL).errors).toEqual([]);
+  });
+
+  it("永不抛异常：空文件、没有表格、乱码都返回空题单", () => {
+    for (const md of ["", "随便写点什么\n\n# 标题\n", "|||\n"]) {
+      expect(() => parseList("lists/a.md", md)).not.toThrow();
+    }
+    expect(parseList("lists/a.md", "").items).toEqual([]);
+  });
+
+  it("负数和 0 不是题号", () => {
+    const got = parseList("lists/a.md", "| 题号 |\n| --- |\n| 0 |\n| -3 |\n");
+    expect(got.items).toEqual([]);
+    expect(got.errors.map((e) => e.kind)).toEqual(["unparsable", "unparsable"]);
+  });
+
+  it("进度列过时也不影响成员（§8.2：读取时以题目元数据与事件为准）", () => {
+    // 表里写着「已做 ✓、复习 3 次」，解析器一个字都不信 —— 它只取第一列
+    const md = "| 题号 | 已做 | 复习次数 |\n| --- | --- | --- |\n| 42 | ✓ | 99 |\n";
+    const got = parseList("lists/a.md", md);
+    expect(got.items).toEqual([{ problemId: 42, line: 3 }]);
+  });
+});
