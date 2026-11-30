@@ -311,13 +311,23 @@ async function tick(reason: string): Promise<void> {
     }
   }
 
-  // 题库索引：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
-  // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上，
-  // 所以只在心跳和刚连上时做。
-  // 成本论据管的是**重读**：平时只在心跳和刚连上时刷。
-  // 但索引空着的时候没有「重读」可言 —— 没索引就没有计划，第一次灌入抓住任何机会。
+  // 题库索引与题单：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
+  // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上。
+  //
+  // 守门的是 **HEAD 有没有变**，而不是「这次是什么理由触发的」。
+  // 原先按理由挡（只在 alarm / connect / startup 刷），后果是：往仓库里加一份
+  // 题单之后重载扩展、打开面板，什么都不会发生 —— reason 是 "panel"，
+  // 而重载扩展不触发 onStartup，于是要等到五分钟后的那次心跳。
+  // 按 HEAD 挡便宜得多：没变就只花一个 getHead 请求。
   const haveLibrary = (await libraryCount(d)) > 0;
-  if (!haveLibrary || reason === "alarm" || reason === "connect" || reason === "startup") {
+  const syncedHead = await getKv<string>(d, "syncedHead");
+  let head: string | null = null;
+  try {
+    head = await git.getHead();
+  } catch (err) {
+    console.log("[kerno] 读 HEAD 失败:", String(err));
+  }
+  if (head !== null && (!haveLibrary || head !== syncedHead)) {
     try {
       const lib = makeLibraryClient({
         owner: CONFIG.repo.owner,
@@ -326,7 +336,9 @@ async function tick(reason: string): Promise<void> {
       });
       const libraryDeps = {
         db: d,
-        head: () => git.getHead(),
+        // 用刚读到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
+        // 索引和题单会落在两个不同的提交上。
+        head: async () => head as string,
         tree: (sha: string) => git.treeEntries(sha),
         readMetas: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
       };
@@ -334,7 +346,10 @@ async function tick(reason: string): Promise<void> {
       // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
       // SHA 没变时是 0 个请求。
       const l = await syncLists(libraryDeps);
-      console.log("[kerno] library ->", r, "lists ->", l);
+      // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
+      // 记早了会把一次半成品当成「这个提交已经读过了」。
+      await setKv(d, "syncedHead", head);
+      console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
     } catch (err) {
       // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] library 同步失败:", String(err));
