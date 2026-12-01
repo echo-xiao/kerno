@@ -53,6 +53,9 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       if (op.version) paths.add(planVersionPath(op.plan.planId, op.plan.revision));
     } else if (op.kind === "companies") {
       for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
+    } else if (op.kind === "reschedule") {
+      paths.add(metaPath(op.problemId, op.slug));
+      paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
     }
   }
   return [...paths];
@@ -167,6 +170,21 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
       if (op.version) {
         written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));
       }
+      continue;
+    }
+    if (op.kind === "reschedule") {
+      const key = metaPath(op.problemId, op.slug);
+      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      // 远端没有这道题：一次改期不构成「新建一道题」的理由
+      if (base) metas.set(key, { ...base, schedule: op.schedule });
+      // 投影和产生它的事件进同一个 commit —— 分两次推，中间崩一次仓库里就会出现
+      // 一个没有来源的 dueAt，或者一条没有生效的事件（§5.3 a 对完成事件同理）。
+      appendOnce(
+        reviewsPath(monthKey(op.event.occurredAt, timezone)),
+        "eventId",
+        op.event.eventId,
+        JSON.stringify(op.event),
+      );
       continue;
     }
     if (op.kind === "connect") {

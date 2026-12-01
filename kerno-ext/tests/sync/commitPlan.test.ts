@@ -654,3 +654,65 @@ describe("日计划只能前进（§7：revision 是「现在的样子」）", (
     expect(pathsOf(files)).toContain(DAILY);
   });
 });
+
+describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）", () => {
+  const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+  const newSchedule: Schedule = { ...schedule, dueAt: "2026-12-15" };
+  const rebased = {
+    eventId: "evt-r1",
+    type: "ScheduleRebased" as const,
+    reason: "manual" as const,
+    problemId: 1,
+    fromDueAt: "2026-12-05",
+    toDueAt: "2026-12-15",
+    stage: 1,
+    occurredAt: TS,
+    activityDay: "2026-11-29",
+    policyVersion: "pol-test00000",
+    timezone: "UTC",
+    writerId: "w-1",
+  };
+  const op: OutboxOp = {
+    kind: "reschedule",
+    problemId: 1,
+    slug: "two-sum",
+    schedule: newSchedule,
+    event: rebased,
+  };
+  const META = "problems/0001-two-sum/meta.json";
+  const REVIEWS = "reviews/2026-11.jsonl";
+
+  it("要先读到的路径：那道题的 meta 和当月的 reviews", () => {
+    expect(requiredPaths([op], "UTC").sort()).toEqual([META, REVIEWS].sort());
+  });
+
+  it("只改 schedule，别的字段一个不动", () => {
+    const { files } = plan([op], { [META]: jsonFile(meta) });
+    const after = JSON.parse(files.find((f) => f.path === META)!.content) as ProblemMeta;
+    expect(after.schedule).toEqual(newSchedule);
+    expect({ ...after, schedule: meta.schedule }).toEqual(meta);
+  });
+
+  it("事件追加进当月的 reviews", () => {
+    const { files } = plan([op], { [META]: jsonFile(meta) });
+    expect(JSON.parse(files.find((f) => f.path === REVIEWS)!.content.trim())).toEqual(rebased);
+  });
+
+  it("两样在同一个 commit —— 分两次推，中间崩一次就对不上", () => {
+    const { files } = plan([op], { [META]: jsonFile(meta) });
+    expect(files.map((f) => f.path).sort()).toEqual([META, REVIEWS].sort());
+  });
+
+  it("远端已经有这条事件、meta 也一致 → 什么都不写（重试不补第二份）", () => {
+    const { files } = plan([op], {
+      [META]: jsonFile({ ...meta, schedule: newSchedule }),
+      [REVIEWS]: JSON.stringify(rebased) + "\n",
+    });
+    expect(files).toEqual([]);
+  });
+
+  it("远端没有这道题就不写 meta —— 改期不构成「新建一道题」的理由", () => {
+    const { files } = plan([op], { [META]: null });
+    expect(files.some((f) => f.path === META)).toBe(false);
+  });
+});

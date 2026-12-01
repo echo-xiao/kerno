@@ -118,6 +118,28 @@ export interface CapturedOp {
   metaSeed: ProblemMeta | null;
 }
 
+/**
+ * 明确重排（§8.1）。单题改期的 `reason` 是 `"manual"`，受影响题目只有一道。
+ *
+ * 不记这条，投影就重建不出来 —— 重放时它会按规则算出另一个日期，
+ * 而用户手动挪过的那一次完全看不见。
+ */
+export interface ScheduleRebased {
+  eventId: string;
+  type: "ScheduleRebased";
+  reason: "manual";
+  problemId: number;
+  fromDueAt: CivilDate | null;
+  toDueAt: CivilDate;
+  /** 阶段不变，但要记下当时是第几阶段 —— 重放要用 */
+  stage: number | null;
+  occurredAt: UnixSeconds;
+  activityDay: CivilDate;
+  policyVersion: string;
+  timezone: string;
+  writerId: string;
+}
+
 /** 规则变更事件。放在 types 里是因为 commitPlan 和后台都要认它。 */
 export interface PolicyActivated {
   eventId: string;
@@ -156,6 +178,13 @@ export type OutboxOp =
   | CapturedOp
   | { kind: "coverage"; coverage: Coverage }
   | { kind: "companies"; updates: readonly CompanyUpdate[] }
+  | {
+      kind: "reschedule";
+      problemId: number;
+      slug: string;
+      schedule: Schedule;
+      event: ScheduleRebased;
+    }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload);
 
