@@ -71,3 +71,80 @@ describe("块级结构（种类按 336 份 review.md 的实测排）", () => {
     expect(kinds(real)).toEqual(["heading", "paragraph"]);
   });
 });
+
+/** 取第一段的行内结构 */
+const inlineOf = (src: string) => {
+  const b = parseMarkdown(src)[0]!;
+  if (b.kind !== "paragraph") throw new Error(`不是段落：${b.kind}`);
+  return b.inline;
+};
+
+describe("行内标记", () => {
+  it("纯文字", () => {
+    expect(inlineOf("就是一句话")).toEqual([{ kind: "text", text: "就是一句话" }]);
+  });
+
+  it("**粗体**（101/336 份有）", () => {
+    expect(inlineOf("前**粗**后")).toEqual([
+      { kind: "text", text: "前" },
+      { kind: "strong", children: [{ kind: "text", text: "粗" }] },
+      { kind: "text", text: "后" },
+    ]);
+  });
+
+  it("==高亮== —— 用户自己的写法，标准 markdown 没有", () => {
+    expect(inlineOf("==亮==")).toEqual([
+      { kind: "mark", children: [{ kind: "text", text: "亮" }] },
+    ]);
+  });
+
+  it("==**嵌套**== —— 真实数据里就是这个形状（==**分析一，**==）", () => {
+    expect(inlineOf("==**分析一，**==这题")).toEqual([
+      {
+        kind: "mark",
+        children: [{ kind: "strong", children: [{ kind: "text", text: "分析一，" }] }],
+      },
+      { kind: "text", text: "这题" },
+    ]);
+  });
+
+  it("行内代码（13/336 份有），里面的 ** 不是粗体", () => {
+    expect(inlineOf("`a ** b`")).toEqual([{ kind: "code", text: "a ** b" }]);
+  });
+
+  it("链接", () => {
+    expect(inlineOf("见 [这里](https://x.dev)")).toEqual([
+      { kind: "text", text: "见 " },
+      { kind: "link", href: "https://x.dev", children: [{ kind: "text", text: "这里" }] },
+    ]);
+  });
+
+  it("图片 —— 仓库里现在零张，但 2C-2 插了图这里要显示得出来", () => {
+    expect(inlineOf("![截图](assets/a.png)")).toEqual([
+      { kind: "image", src: "assets/a.png", alt: "截图" },
+    ]);
+  });
+
+  it("单个 == 当普通文字 —— 奇数个标记不许吞掉内容", () => {
+    expect(inlineOf("a == b")).toEqual([{ kind: "text", text: "a == b" }]);
+  });
+
+  it("未闭合的 ** 当普通文字", () => {
+    expect(inlineOf("前**没收尾")).toEqual([{ kind: "text", text: "前**没收尾" }]);
+  });
+
+  it("截断的 ![]( 不抛，当普通文字", () => {
+    expect(() => inlineOf("![alt](assets/a.png")).not.toThrow();
+    expect(inlineOf("![alt](assets/a.png")[0]!.kind).toBe("text");
+  });
+
+  it("一行里两组高亮各自配对", () => {
+    const got = inlineOf("==一== 和 ==二==");
+    expect(got.filter((n) => n.kind === "mark")).toHaveLength(2);
+  });
+
+  it("标题里的行内标记也解析", () => {
+    const b = parseMarkdown("# 33. **搜索**旋转")[0]!;
+    expect(b.kind === "heading" && b.inline.some((n) => n.kind === "strong")).toBe(true);
+  });
+});

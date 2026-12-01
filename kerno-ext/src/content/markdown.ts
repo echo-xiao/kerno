@@ -114,7 +114,83 @@ export function parseMarkdown(src: string): Block[] {
   return out;
 }
 
-/** Task 2 换成真的实现。现在先原样回一个文字节点。 */
+/**
+ * 行内标记。扫一遍字符，遇到起始标记就找配对的收尾标记；找不到就当普通文字 ——
+ * **奇数个标记不许吞掉内容**（`a == b` 里那个就是个等号）。
+ *
+ * 顺序有讲究：`![` 排在 `[` 前面；行内代码排在 `**` / `==` 前面 ——
+ * 代码里的 `**` 不是粗体。
+ */
 function parseInline(text: string): Inline[] {
-  return [{ kind: "text", text }];
+  const out: Inline[] = [];
+  let buf = "";
+  let i = 0;
+
+  const flush = (): void => {
+    if (buf !== "") out.push({ kind: "text", text: buf });
+    buf = "";
+  };
+
+  while (i < text.length) {
+    // 图片：![alt](src)。排在链接前面 —— "![" 也以 "[" 结尾的话会被当成链接
+    if (text.startsWith("![", i)) {
+      const sep = text.indexOf("](", i + 2);
+      const end = sep < 0 ? -1 : text.indexOf(")", sep + 2);
+      if (sep > 0 && end > 0) {
+        flush();
+        out.push({ kind: "image", alt: text.slice(i + 2, sep), src: text.slice(sep + 2, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+
+    // 链接：[文字](href)
+    if (text[i] === "[") {
+      const sep = text.indexOf("](", i + 1);
+      const end = sep < 0 ? -1 : text.indexOf(")", sep + 2);
+      if (sep > 0 && end > 0) {
+        flush();
+        out.push({
+          kind: "link",
+          href: text.slice(sep + 2, end),
+          children: parseInline(text.slice(i + 1, sep)),
+        });
+        i = end + 1;
+        continue;
+      }
+    }
+
+    // 行内代码：里面的一切都是字面量，所以它排在 ** 和 == 前面
+    if (text[i] === "`") {
+      const end = text.indexOf("`", i + 1);
+      if (end > 0) {
+        flush();
+        out.push({ kind: "code", text: text.slice(i + 1, end) });
+        i = end + 1;
+        continue;
+      }
+    }
+
+    // 粗体与高亮。写成显式两段而不是 for 循环 —— 在循环里 continue 只跳出循环，
+    // 外层 while 会接着把这个字符追加进 buf，表现为 `**粗**` 之后多出一个 `*`。
+    let matched = false;
+    for (const [mark, kind] of [
+      ["**", "strong"],
+      ["==", "mark"],
+    ] as const) {
+      if (matched || !text.startsWith(mark, i)) continue;
+      const end = text.indexOf(mark, i + mark.length);
+      if (end < 0) continue; // 没有配对的收尾 → 当普通文字
+      flush();
+      out.push({ kind, children: parseInline(text.slice(i + mark.length, end)) });
+      i = end + mark.length;
+      matched = true;
+    }
+    if (matched) continue;
+
+    buf += text[i];
+    i += 1;
+  }
+  flush();
+  return out;
 }
