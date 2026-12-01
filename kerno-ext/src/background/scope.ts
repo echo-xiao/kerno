@@ -14,6 +14,8 @@ import type { ScopeListRef, ScopeView } from "../panel/view.js";
  * 禁用理由里**不许**出现「需要会员」—— 探针之前那句是猜的，实测推翻了它。
  */
 const NO_COMPANY_DATA = "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填";
+/** 回填在跑的时候说进度 —— 那会儿用户关心的是「还要等多久」，不是「为什么没有」。 */
+const companyProgress = (pending: number) => `正在补公司标签，还剩 ${pending} 题`;
 const NO_LISTS = "仓库里 lists/ 还没有题单";
 const NO_LIBRARY = "题库还没读到";
 
@@ -97,6 +99,18 @@ export async function scopeView(
 
   const titleOf = (listId: string) => lists.find((l) => l.listId === listId)?.title ?? listId;
 
+  // 回填要跑十来轮（每次心跳 40 道），期间这一行该说「补到哪了」。判据是本地索引：
+  // 等于题库总数 = 一条都没问过；小于 = 正在补。索引会先于仓库变绿（回填当场写回），
+  // 所以这个数说的**不是**「仓库里有多少」—— 推送成功前两者不一致，而用户关心前者。
+  const unfilled = library.filter((e) => e.companies === null).length;
+  const companyReason =
+    companies.length > 0 && unfilled === 0
+      ? null
+      : unfilled > 0 && unfilled < library.length
+        ? companyProgress(unfilled)
+        // 全问完了但一家公司都没有，也该继续说「没数据」—— 解禁一个空列表没有意义
+        : NO_COMPANY_DATA;
+
   return {
     companies: scope.companies,
     techniques: scope.techniques,
@@ -107,7 +121,7 @@ export async function scopeView(
       companies: {
         values: companies,
         counts: count("companies", companies),
-        reason: companies.length === 0 ? NO_COMPANY_DATA : null,
+        reason: companyReason,
       },
       techniques: {
         values: techniques,

@@ -153,3 +153,55 @@ describe("「不选」那一项", () => {
     expect(await mainListItems(db)).toEqual([]);
   });
 });
+
+describe("公司回填的进度（控件要么说得出为什么不能用，要么说得出它正在变成能用）", () => {
+  it("一道都没填过 → 说的是「还没有公司数据」", async () => {
+    const db = await fresh();
+    await putLibrary(db, [entry(1, ["二叉树"]), entry(2, ["贪心"])]);
+    const v = await scopeView(db, "2026-12-01", "UTC");
+    expect(v.options.companies.reason).toContain("还没有公司数据");
+    expect(v.options.companies.reason).not.toContain("还剩");
+  });
+
+  it("填了一部分 → 说的是还剩几题", async () => {
+    const db = await fresh();
+    await putLibrary(db, [
+      { ...entry(1, ["二叉树"]), companies: ["Google"] },
+      entry(2, ["贪心"]),
+      entry(3, ["贪心"]),
+    ]);
+    const v = await scopeView(db, "2026-12-01", "UTC");
+    expect(v.options.companies.reason).toBe("正在补公司标签，还剩 2 题");
+  });
+
+  it("问过但这题没有标签（空数组）也算填过了", async () => {
+    const db = await fresh();
+    await putLibrary(db, [{ ...entry(1, ["二叉树"]), companies: [] }, entry(2, ["贪心"])]);
+    expect((await scopeView(db, "2026-12-01", "UTC")).options.companies.reason).toBe(
+      "正在补公司标签，还剩 1 题",
+    );
+  });
+
+  it("全填完了 → 这一维解禁，没有理由", async () => {
+    const db = await fresh();
+    await putLibrary(db, [
+      { ...entry(1, ["二叉树"]), companies: ["Google"] },
+      { ...entry(2, ["贪心"]), companies: [] },
+    ]);
+    const v = await scopeView(db, "2026-12-01", "UTC");
+    expect(v.options.companies.reason).toBeNull();
+    expect(v.options.companies.values).toEqual(["Google"]);
+  });
+
+  it("全问完但一家公司都没有 → 继续说「还没有公司数据」，不解禁一个空列表", async () => {
+    const db = await fresh();
+    await putLibrary(db, [{ ...entry(1, ["二叉树"]), companies: [] }]);
+    const v = await scopeView(db, "2026-12-01", "UTC");
+    expect(v.options.companies.reason).toContain("还没有公司数据");
+  });
+
+  it("题库还没读到的时候不说进度 —— 那是另一回事", async () => {
+    const v = await scopeView(await fresh(), "2026-12-01", "UTC");
+    expect(v.options.companies.reason).toContain("还没有公司数据");
+  });
+});
