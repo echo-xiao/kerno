@@ -1,0 +1,164 @@
+import { getKv, setKv, type KernoDb } from "../store/db.js";
+import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
+import { currentScope } from "./scope.js";
+import type { PolicyParamsInput } from "../practice/policyChange.js";
+import type { PracticeMode } from "../practice/planToday.js";
+import type { Tab } from "../panel/view.js";
+
+/**
+ * 面板和 content script 发过来的消息。
+ *
+ * 这一层从 `index.ts` 搬出来，是为了能测：那个文件是 service worker 入口，
+ * 模块级就调 `chrome.runtime.onInstalled`，import 它直接崩 —— 于是
+ * 「改了上限要重建当天计划」「清空筛选之后候选集回到全库」这类路由行为
+ * 一条单测都没有（2B-2 和 2B-3 #18 欠的是同一笔账）。
+ */
+export type Msg =
+  | { v: 1; type: "getState" }
+  | { v: 1; type: "setTab"; tab: Tab }
+  | { v: 1; type: "setMethod"; method: "interval" | "round" }
+  | { v: 1; type: "setDailyCap"; value: number }
+  | { v: 1; type: "setPracticeMode"; value: PracticeMode }
+  | { v: 1; type: "setNewGoal"; value: number }
+  | { v: 1; type: "setMainList"; value: string }
+  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
+  | { v: 1; type: "setScopeTime"; value: string }
+  | { v: 1; type: "clearScope" }
+  | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
+  | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
+  | { v: 1; type: "retry" }
+  | { v: 1; type: "connect" }
+  | { v: 1; type: "startAuth" }
+  | { v: 1; type: "pollAuth"; deviceCode: string }
+  | { v: 1; type: "lcSubmissionObserved"; reason: string };
+
+/**
+ * 路由要用的环境。走网络、碰 chrome.* 的那几样都在这里注入 ——
+ * router 自己只读写 kv 和算范围。
+ */
+export interface RouterDeps {
+  db: KernoDb;
+  state: () => Promise<unknown>;
+  /** 改完设置的共同后半段：重建当天计划 → 新 revision → 推上去（§7.1）。 */
+  applyAndRebuild: () => Promise<void>;
+  /** 采集 + 推送。getState 不等它，retry 等（见各自的注释）。 */
+  tick: (reason: string) => Promise<void>;
+  connect: () => Promise<unknown>;
+  startAuth: () => Promise<unknown>;
+  pollAuth: (deviceCode: string) => Promise<unknown>;
+  previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+  applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+}
+
+/** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
+export function isTrusted(
+  msg: unknown,
+  sender: { id?: string; url?: string },
+  extensionId: string,
+): boolean {
+  if (typeof msg !== "object" || msg === null || (msg as { v?: number }).v !== 1) return false;
+  if ((msg as Msg).type === "lcSubmissionObserved") {
+    return (sender.url ?? "").startsWith("https://leetcode.com/");
+  }
+  return sender.id === extensionId;
+}
+
+/**
+ * 轮次方式下改范围要走 §5.2 的「下轮生效 / 现在重建本轮」，这一片不做。
+ *
+ * **显式判一次**，而不是依赖「轮次还没做」这个外部事实：轮次那一片做完时，
+ * 这里会变成一个静默的 bug —— 范围一改就按间隔方式的即时筛选把冻结集合动了。
+ */
+async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
+  const method = (await getKv<string>(d, "reviewMethod")) ?? "interval";
+  if (method === "round") {
+    return { ok: false, reason: "轮次复习改范围要等轮次那一片（§5.2 要先问下轮生效还是重建本轮）" };
+  }
+  return null;
+}
+
+export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown> {
+  const d = deps.db;
+  /** 改范围的三条路由共用：先挡轮次，再整组替换，最后重建。 */
+  const putScope = async (next: Scope): Promise<unknown> => {
+    await setKv(d, "scope", next);
+    await deps.applyAndRebuild();
+    return deps.state();
+  };
+
+  switch (msg.type) {
+    case "getState":
+      // §1.3：面板打开时请求一次刷新。刷新是「采集 + 推送」，不是只推送 ——
+      // 只推的话，面板永远只显示上一次心跳的结果。
+      // 不等它完成：走网络的活挡在第一帧前面，比晚一秒看到新数字糟糕得多。
+      void deps.tick("panel");
+      return deps.state();
+    case "connect":
+      return deps.connect();
+    case "startAuth":
+      return deps.startAuth();
+    case "pollAuth":
+      return deps.pollAuth(msg.deviceCode);
+    case "setTab":
+      // 手动选择要记住：用户点过「设置」就是想待在设置里，哪怕人还在题目页上。
+      await setKv(d, "manualTab", msg.tab);
+      return deps.state();
+    case "setMethod":
+      // 轮次要等轮次那一片，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
+      if (msg.method === "round") return { ok: false, reason: "轮次复习要等今日队列做出来" };
+      return deps.state();
+    case "setDailyCap": {
+      await setKv(d, "dailyCap", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setPracticeMode": {
+      await setKv(d, "practiceMode", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setNewGoal": {
+      await setKv(d, "newGoal", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setMainList": {
+      // 空串 = 界面上的「不选」。存 null 而不是空串，见 mainListIdOf 的注释。
+      await setKv(d, "mainListId", msg.value === "" ? null : msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setScope": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      const scope = await currentScope(d);
+      // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
+      return putScope({ ...scope, [msg.dimension]: msg.values });
+    }
+    case "setScopeTime": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      const scope = await currentScope(d);
+      const time =
+        msg.value === "all"
+          ? ({ kind: "all" } as const)
+          : ({ kind: "recentDays", days: Number(msg.value) } as const);
+      return putScope({ ...scope, time });
+    }
+    case "clearScope": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      return putScope(ANY_SCOPE);
+    }
+    case "previewPolicy":
+      return deps.previewPolicy(msg.params);
+    case "applyPolicy":
+      return deps.applyPolicy(msg.params);
+    case "retry":
+    case "lcSubmissionObserved":
+      // 这两条**要等**：点「重试」之后面板显示的必须是重试之后的状态，
+      // 不然按钮点下去像没反应（getState 那条不等，是因为它要先画第一帧）。
+      await deps.tick(msg.type);
+      return deps.state();
+  }
+}

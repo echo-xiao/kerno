@@ -1,0 +1,186 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { handleMessage, isTrusted, type Msg, type RouterDeps } from "../../src/background/router.js";
+import { ANY_SCOPE, reviewCandidates, type Scope } from "../../src/practice/candidates.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+
+let db: KernoDb;
+let n = 0;
+beforeEach(async () => {
+  db = await openDb(`kerno-router-${n++}`);
+});
+
+const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
+  db,
+  state: vi.fn(async () => ({ state: "ok" })),
+  applyAndRebuild: vi.fn(async () => {}),
+  tick: vi.fn(async () => {}),
+  connect: vi.fn(async () => ({ ok: true })),
+  startAuth: vi.fn(async () => ({ userCode: "ABCD-1234" })),
+  pollAuth: vi.fn(async () => ({ kind: "ok" })),
+  previewPolicy: vi.fn(async () => ({ changes: [] })),
+  applyPolicy: vi.fn(async () => ({ ok: true })),
+  ...over,
+});
+
+const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
+  problemId,
+  path: `problems/${problemId}-p/meta.json`,
+  blobSha: "a",
+  slug: `p${problemId}`,
+  title: `题 ${problemId}`,
+  difficulty: "Easy",
+  techniques,
+  companies: null,
+  lastAcceptedAt: 100,
+  schedule: {
+    method: null,
+    state: "waitingForFirstReview",
+    stage: null,
+    dueAt: null,
+    lastCompletedAt: null,
+    timezone: "UTC",
+    policyVersion: "pol-x",
+    projectionVersion: 1,
+  },
+});
+
+describe("改设置的那几条：写 kv，然后必须重建当天计划（§7.1）", () => {
+  // 2B-2 欠的就是这一条：改了上限如果不重建，表现是「改了设置要等明天才生效」。
+  const settingMsgs: Msg[] = [
+    { v: 1, type: "setDailyCap", value: 7 },
+    { v: 1, type: "setPracticeMode", value: "learn" },
+    { v: 1, type: "setNewGoal", value: 3 },
+    { v: 1, type: "setMainList", value: "lists/neetcode-250.md" },
+  ];
+
+  for (const msg of settingMsgs) {
+    it(`${msg.type} 要重建，并回最新状态`, async () => {
+      const d = deps();
+      const r = await handleMessage(msg, d);
+      expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+      expect(r).toEqual({ state: "ok" });
+    });
+  }
+
+  it("setDailyCap 存的是新上限", async () => {
+    await handleMessage({ v: 1, type: "setDailyCap", value: 7 }, deps());
+    expect(await getKv<number>(db, "dailyCap")).toBe(7);
+  });
+
+  it("setMainList 的空串存成 null —— 空串会被拿去当 listId 找题单", async () => {
+    await handleMessage({ v: 1, type: "setMainList", value: "" }, deps());
+    expect(await getKv<string | null>(db, "mainListId")).toBeNull();
+  });
+});
+
+describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）", () => {
+  it("setScope 整组替换，其余维度原样", async () => {
+    await setKv(db, "scope", { ...ANY_SCOPE, lists: ["lists/a.md"] });
+    await handleMessage(
+      { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树", "二分搜索"] },
+      deps(),
+    );
+    const s = (await getKv<Scope>(db, "scope"))!;
+    expect(s.techniques).toEqual(["二叉树", "二分搜索"]);
+    expect(s.lists).toEqual(["lists/a.md"]); // 没被顺手清掉
+  });
+
+  it("setScopeTime 的 all 是「不限」，数字是天数", async () => {
+    await handleMessage({ v: 1, type: "setScopeTime", value: "7" }, deps());
+    expect((await getKv<Scope>(db, "scope"))!.time).toEqual({ kind: "recentDays", days: 7 });
+    await handleMessage({ v: 1, type: "setScopeTime", value: "all" }, deps());
+    expect((await getKv<Scope>(db, "scope"))!.time).toEqual({ kind: "all" });
+  });
+
+  it("clearScope 之后候选集 = 全库（验收 #18）", async () => {
+    const library = [entry(1, ["二叉树"]), entry(2, ["贪心"]), entry(3, null)];
+    await putLibrary(db, library);
+    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["二叉树"] });
+
+    const ctx = { today: "2026-12-01" as const, listMembers: null, timezone: "UTC" };
+    const narrowed = reviewCandidates(library, ctx.today, (await getKv<Scope>(db, "scope"))!, ctx);
+    expect(narrowed.map((e) => e.problemId)).toEqual([1]); // 先确认它真的被筛窄了
+
+    await handleMessage({ v: 1, type: "clearScope" }, deps());
+
+    const scope = (await getKv<Scope>(db, "scope"))!;
+    expect(scope).toEqual(ANY_SCOPE);
+    expect(reviewCandidates(library, ctx.today, scope, ctx).map((e) => e.problemId)).toEqual([1, 2, 3]);
+  });
+
+  it("清空也要重建 —— 不然队列还停在被筛窄的那一版", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "clearScope" }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+});
+
+describe("轮次方式下改范围要被显式拒绝（§5.2）", () => {
+  const scopeMsgs: Msg[] = [
+    { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树"] },
+    { v: 1, type: "setScopeTime", value: "7" },
+    { v: 1, type: "clearScope" },
+  ];
+
+  for (const msg of scopeMsgs) {
+    it(`${msg.type} 在轮次方式下不动范围、不重建`, async () => {
+      await setKv(db, "reviewMethod", "round");
+      await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["贪心"] });
+      const d = deps();
+      const r = await handleMessage(msg, d);
+      expect(r).toMatchObject({ ok: false });
+      expect((await getKv<Scope>(db, "scope"))!.techniques).toEqual(["贪心"]); // 一个字没动
+      expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    });
+  }
+
+  it("间隔方式（以及没设过）照常放行", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "clearScope" }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+
+  it("切到轮次本身也还是拒的 —— 轮次整片没做", async () => {
+    const r = await handleMessage({ v: 1, type: "setMethod", method: "round" }, deps());
+    expect(r).toMatchObject({ ok: false });
+  });
+});
+
+describe("tick 等不等", () => {
+  it("getState 不等采集 —— 第一帧不能被网络挡住", async () => {
+    let done = false;
+    const d = deps({ tick: vi.fn(async () => { await new Promise((r) => setTimeout(r, 20)); done = true; }) });
+    await handleMessage({ v: 1, type: "getState" }, d);
+    expect(d.tick).toHaveBeenCalledWith("panel");
+    expect(done).toBe(false); // 没等
+  });
+
+  it("retry 要等 —— 点了重试之后给的必须是重试之后的状态", async () => {
+    let done = false;
+    const d = deps({ tick: vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); done = true; }) });
+    await handleMessage({ v: 1, type: "retry" }, d);
+    expect(done).toBe(true);
+  });
+});
+
+describe("isTrusted", () => {
+  const ID = "ext-1";
+  it("面板的消息要来自本扩展", () => {
+    expect(isTrusted({ v: 1, type: "getState" }, { id: ID }, ID)).toBe(true);
+    expect(isTrusted({ v: 1, type: "getState" }, { id: "someone-else" }, ID)).toBe(false);
+  });
+
+  it("content script 的消息只认 leetcode.com", () => {
+    const msg = { v: 1, type: "lcSubmissionObserved", reason: "submit" };
+    expect(isTrusted(msg, { url: "https://leetcode.com/problems/two-sum/" }, ID)).toBe(true);
+    expect(isTrusted(msg, { url: "https://evil.example/" }, ID)).toBe(false);
+    expect(isTrusted(msg, {}, ID)).toBe(false);
+  });
+
+  it("版本号对不上、或者根本不是对象，一律不认", () => {
+    expect(isTrusted({ type: "getState" }, { id: ID }, ID)).toBe(false);
+    expect(isTrusted({ v: 2, type: "getState" }, { id: ID }, ID)).toBe(false);
+    expect(isTrusted(null, { id: ID }, ID)).toBe(false);
+    expect(isTrusted("getState", { id: ID }, ID)).toBe(false);
+  });
+});

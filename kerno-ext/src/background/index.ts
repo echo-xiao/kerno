@@ -3,7 +3,6 @@ import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
 import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
 import { slugFromUrl, tabFor } from "./activeProblem.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
-import type { Tab } from "../panel/view.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath } from "../domain/paths.js";
@@ -25,6 +24,7 @@ import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { runCapture } from "./pipeline.js";
+import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { ANY_SCOPE } from "../practice/candidates.js";
@@ -35,24 +35,6 @@ const db = (): Promise<KernoDb> => (dbPromise ??= openDb());
 
 const ALARM = "kerno-heartbeat";
 
-type Msg =
-  | { v: 1; type: "getState" }
-  | { v: 1; type: "setTab"; tab: Tab }
-  | { v: 1; type: "setMethod"; method: "interval" | "round" }
-  | { v: 1; type: "setDailyCap"; value: number }
-  | { v: 1; type: "setPracticeMode"; value: PracticeMode }
-  | { v: 1; type: "setNewGoal"; value: number }
-  | { v: 1; type: "setMainList"; value: string }
-  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
-  | { v: 1; type: "setScopeTime"; value: string }
-  | { v: 1; type: "clearScope" }
-  | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
-  | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
-  | { v: 1; type: "retry" }
-  | { v: 1; type: "connect" }
-  | { v: 1; type: "startAuth" }
-  | { v: 1; type: "pollAuth"; deviceCode: string }
-  | { v: 1; type: "lcSubmissionObserved"; reason: string };
 
 // 模块顶层而不是只在 onInstalled 里：worker 每次唤醒都设一遍，幂等且便宜，
 // 不依赖「这次启动恰好是安装」。
@@ -79,11 +61,58 @@ self.addEventListener("online", () => {
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-  if (!isTrusted(msg, sender)) return false;
-  void handle(msg as Msg)
+  if (!isTrusted(msg, sender, chrome.runtime.id)) return false;
+  void db()
+    .then((d) => handleMessage(msg as Msg, routerDeps(d)))
     .then(respond)
     .catch((err: unknown) => respond({ error: String(err) }));
   return true; // 异步回应
+});
+
+/** 路由要的那一套环境。走网络、碰 chrome.* 的都在这里，router.ts 里一样都没有。 */
+const routerDeps = (d: KernoDb): RouterDeps => ({
+  db: d,
+  state: () => stateOf(d),
+  applyAndRebuild: () => applyAndRebuild(d),
+  tick,
+  connect: async () => {
+    const r = await connect(d, now);
+    // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
+    // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
+    // 看起来像连接失败，其实只是在等一件不相干的事。
+    if (r.ok) await flushNow(d);
+    return r;
+  },
+  startAuth: async () => {
+    const dc = await requestDeviceCode(CONFIG.githubClientId, now());
+    console.log("[kerno] startAuth ->", dc.userCode, "client_id", CONFIG.githubClientId);
+    return dc;
+  },
+  pollAuth: async (deviceCode: string) => {
+    const r = await pollOnce(CONFIG.githubClientId, deviceCode, now());
+    // GitHub 回的错误码是这里唯一有用的信号：authorization_pending（还没确认）、
+    // incorrect_device_code（码对不上）、expired_token、access_denied 各是不同的事。
+    console.log("[kerno] pollAuth ->", r.kind, r.kind === "error" ? r.code : "");
+    if (r.kind === "ok") await putTokens(d, r.tokens);
+    return { kind: r.kind };
+  },
+  previewPolicy: async (params) => {
+    const policy = await getKv<Policy>(d, "policy");
+    if (!policy) return { ok: false, reason: "还没连上数据仓库" };
+    return previewPolicy({ policy, dailyCap: await dailyCapOf(d) }, params);
+  },
+  applyPolicy: async (params) => {
+    const current = await getKv<Policy>(d, "policy");
+    const writerId = await getWriterId(d);
+    const { policy, event, dailyCap } = await applyPolicy(
+      current ? { policy: current, dailyCap: await dailyCapOf(d) } : null,
+      params,
+      { eventId: `evt-${crypto.randomUUID()}`, now: now(), writerId },
+    );
+    await applySettings(d, policy, event, dailyCap, writerId);
+    void flushNow(d);
+    return { ok: true, policyVersion: policy.policyVersion };
+  },
 });
 
 /** 面板状态在 state.ts 里算；这里只把三样环境依赖交给它。 */
@@ -108,139 +137,7 @@ const applyAndRebuild = async (d: KernoDb): Promise<void> => {
   });
 };
 
-/**
- * 轮次方式下改范围要走 §5.2 的「下轮生效 / 现在重建本轮」，这一片不做。
- *
- * **显式判一次**，而不是依赖「轮次还没做」这个外部事实：轮次那一片做完时，
- * 这里会变成一个静默的 bug —— 范围一改就按间隔方式的即时筛选把冻结集合动了。
- */
-async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
-  const method = (await getKv<string>(d, "reviewMethod")) ?? "interval";
-  if (method === "round") {
-    return { ok: false, reason: "轮次复习改范围要等轮次那一片（§5.2 要先问下轮生效还是重建本轮）" };
-  }
-  return null;
-}
 
-/** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
-function isTrusted(msg: unknown, sender: chrome.runtime.MessageSender): boolean {
-  if (typeof msg !== "object" || msg === null || (msg as { v?: number }).v !== 1) return false;
-  if ((msg as Msg).type === "lcSubmissionObserved") {
-    return (sender.url ?? "").startsWith("https://leetcode.com/");
-  }
-  return sender.id === chrome.runtime.id;
-}
-
-async function handle(msg: Msg): Promise<unknown> {
-  const d = await db();
-  switch (msg.type) {
-    case "getState":
-      // §1.3：面板打开时请求一次刷新。刷新是「采集 + 推送」，不是只推送 ——
-      // 只推的话，面板永远只显示上一次心跳的结果。
-      // 不等它完成：走网络的活挡在第一帧前面，比晚一秒看到新数字糟糕得多。
-      void tick("panel");
-      return stateOf(d);
-    case "connect": {
-      const r = await connect(d, now);
-      // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
-      // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
-      // 看起来像连接失败，其实只是在等一件不相干的事。
-      if (r.ok) await flushNow(d);
-      return r;
-    }
-    case "startAuth": {
-      const dc = await requestDeviceCode(CONFIG.githubClientId, now());
-      console.log("[kerno] startAuth ->", dc.userCode, "client_id", CONFIG.githubClientId);
-      return dc;
-    }
-    case "pollAuth": {
-      const r = await pollOnce(CONFIG.githubClientId, msg.deviceCode, now());
-      // GitHub 回的错误码是这里唯一有用的信号：authorization_pending（还没确认）、
-      // incorrect_device_code（码对不上）、expired_token、access_denied 各是不同的事。
-      console.log("[kerno] pollAuth ->", r.kind, r.kind === "error" ? r.code : "");
-      if (r.kind === "ok") await putTokens(d, r.tokens);
-      return { kind: r.kind };
-    }
-    case "setTab":
-      // 手动选择要记住：用户点过「设置」就是想待在设置里，哪怕人还在题目页上。
-      await setKv(d, "manualTab", msg.tab);
-      return stateOf(d);
-    case "setMethod":
-      // 轮次要等今日队列，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
-      if (msg.method === "round") return { ok: false, reason: "轮次复习要等今日队列做出来" };
-      return stateOf(d);
-    case "setDailyCap": {
-      await setKv(d, "dailyCap", msg.value);
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "setPracticeMode": {
-      await setKv(d, "practiceMode", msg.value);
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "setNewGoal": {
-      await setKv(d, "newGoal", msg.value);
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "setMainList": {
-      // 空串 = 界面上的「不选」。存 null 而不是空串，见 mainListIdOf 的注释。
-      await setKv(d, "mainListId", msg.value === "" ? null : msg.value);
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "setScope": {
-      const refused = await refuseIfRound(d);
-      if (refused) return refused;
-      const scope = await currentScope(d);
-      // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
-      await setKv(d, "scope", { ...scope, [msg.dimension]: msg.values });
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "setScopeTime": {
-      const refused = await refuseIfRound(d);
-      if (refused) return refused;
-      const scope = await currentScope(d);
-      const time =
-        msg.value === "all"
-          ? ({ kind: "all" } as const)
-          : ({ kind: "recentDays", days: Number(msg.value) } as const);
-      await setKv(d, "scope", { ...scope, time });
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "clearScope": {
-      const refused = await refuseIfRound(d);
-      if (refused) return refused;
-      await setKv(d, "scope", ANY_SCOPE);
-      await applyAndRebuild(d);
-      return stateOf(d);
-    }
-    case "previewPolicy": {
-      const policy = await getKv<Policy>(d, "policy");
-      if (!policy) return { ok: false, reason: "还没连上数据仓库" };
-      return previewPolicy({ policy, dailyCap: await dailyCapOf(d) }, msg.params);
-    }
-    case "applyPolicy": {
-      const current = await getKv<Policy>(d, "policy");
-      const writerId = await getWriterId(d);
-      const { policy, event, dailyCap } = await applyPolicy(
-        current ? { policy: current, dailyCap: await dailyCapOf(d) } : null,
-        msg.params,
-        { eventId: `evt-${crypto.randomUUID()}`, now: now(), writerId },
-      );
-      await applySettings(d, policy, event, dailyCap, writerId);
-      void flushNow(d);
-      return { ok: true, policyVersion: policy.policyVersion };
-    }
-    case "retry":
-    case "lcSubmissionObserved":
-      await tick(msg.type);
-      return stateOf(d);
-  }
-}
 
 
 /**
