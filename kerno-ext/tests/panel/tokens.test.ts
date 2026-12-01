@@ -187,3 +187,14 @@ it("菜单的 hidden 压得住 display:flex —— 不写这条它一开始就�
   // 里的 display:flex 盖掉。真机上的表现是菜单一直盖在药丸上。
   expect(css).toMatch(/\.recap-actions\[hidden\]\s*\{[^}]*display:\s*none/s);
 });
+
+describe("两档阴影，各管各的（设计系统 §7）", () => {
+  it("两处主题指派里都有 --shadow —— 缺一个会在另一套主题下露馅", () => {
+    const assigns = css.match(/:root[^{]*\{[^}]*\}/g) ?? [];
+    expect(assigns.filter((a) => a.includes("--shadow"))).toHaveLength(2);
+  });
+
+  it("菜单用 --shadow（真正的浮层），不是 --lift（浮片）", () => {
+    expect(css).toMatch(/\.recap-actions\s*\{[^}]*box-shadow:\s*var\(--shadow\)/s);
+  });
+});

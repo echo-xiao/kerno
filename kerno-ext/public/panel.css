@@ -60,6 +60,10 @@
   --tag-ink: #3A64EB;
   --hl: rgba(255, 178, 46, .36);
   --lift: 0 1px 3px rgba(27, 35, 31, .11);
+  /* 两档阴影（设计系统 §7）：--lift 是「浮片」，--shadow 是「真正的浮层 ——
+     菜单、弹层、分享卡」。值照稿子（--light-shadow / --dark-shadow）。
+     加一个 token 必须两处指派都写，缺一个会在另一套主题下露馅。 */
+  --shadow: 0 6px 20px rgba(27, 35, 31, .07);
   --on-accent: #FFFFFF;
   /* 压在实心强调色上的字。设计稿用的是这个：白字压 #30CF79 只有 2.03:1，
      读不出来；深墨 7.90:1。两个主题同值 —— 强调色本身在两个主题里是同一个绿。 */
@@ -87,6 +91,7 @@
     --tag-ink: #8FA6F0;
     --hl: rgba(255, 178, 46, .26);
     --lift: 0 1px 3px rgba(0, 0, 0, .55);
+    --shadow: 0 6px 20px rgba(0, 0, 0, .45);
     --on-accent: #0E1310;
     --accent-soft: rgba(48, 207, 121, .18);
   }
@@ -501,7 +506,9 @@ mark { background: var(--hl); color: inherit; }
   position: absolute; right: 0; top: 100%; z-index: 3;
   display: flex; flex-direction: column; align-items: flex-start;
   padding: var(--s1); gap: var(--s1);
-  background: var(--card); border-radius: var(--r1); box-shadow: var(--lift);
+  background: var(--card); border-radius: var(--r1);
+  /* 菜单是**真正的浮层**，不是浮片 —— 设计系统 §7 把这两档的分工写死了 */
+  box-shadow: var(--shadow);
 }
 .recap-actions button {
   display: flex; align-items: center; gap: var(--s2);
