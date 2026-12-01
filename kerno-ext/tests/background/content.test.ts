@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadRecap, recapKey, type ProblemContent } from "../../src/background/content.js";
+import {
+  cachedRecap,
+  recapKey,
+  refreshRecap,
+  type ProblemContent,
+} from "../../src/background/content.js";
 import { getKv, openDb, type KernoDb } from "../../src/store/db.js";
 
 let db: KernoDb;
@@ -9,7 +14,7 @@ beforeEach(async () => {
 });
 
 const PATH = "problems/0033-p33/review.md";
-const deps = (over: Partial<Parameters<typeof loadRecap>[0]> = {}) => ({
+const deps = (over: Partial<Parameters<typeof refreshRecap>[0]> = {}) => ({
   db,
   problemId: 33,
   slug: "p33",
@@ -22,7 +27,7 @@ const deps = (over: Partial<Parameters<typeof loadRecap>[0]> = {}) => ({
 
 describe("按需读题解", () => {
   it("第一次：读回来，连 SHA 一起落盘", async () => {
-    const got = await loadRecap(deps());
+    const got = await refreshRecap(deps());
     expect(got).toEqual({
       problemId: 33,
       slug: "p33",
@@ -34,9 +39,9 @@ describe("按需读题解", () => {
   });
 
   it("SHA 没变：一个字节都不读（这就是 SHA 当缓存键的全部意义）", async () => {
-    await loadRecap(deps());
+    await refreshRecap(deps());
     const d = deps({ now: () => 2000 });
-    const got = await loadRecap(d);
+    const got = await refreshRecap(d);
     expect(d.readText).not.toHaveBeenCalled();
     expect(got.recap).toBe("# 33\n\n正文");
     // 还是上次读到的时刻，不是现在 —— 面板要说得出「这份是什么时候的」
@@ -44,25 +49,25 @@ describe("按需读题解", () => {
   });
 
   it("SHA 变了：重读", async () => {
-    await loadRecap(deps());
+    await refreshRecap(deps());
     const d = deps({
       tree: vi.fn(async () => [{ path: PATH, sha: "sha-2" }]),
       readText: vi.fn(async () => ({ [PATH]: "改过了" })),
       now: () => 3000,
     });
-    expect((await loadRecap(d)).recap).toBe("改过了");
+    expect((await refreshRecap(d)).recap).toBe("改过了");
     expect(d.readText).toHaveBeenCalledOnce();
   });
 
   it("仓库里没有这个文件：recap 和 recapSha 都是 null，不是空字符串", async () => {
-    const got = await loadRecap(deps({ tree: vi.fn(async () => []) }));
+    const got = await refreshRecap(deps({ tree: vi.fn(async () => []) }));
     expect(got.recap).toBeNull();
     expect(got.recapSha).toBeNull();
   });
 
   it("断网：返回上次缓存的那份，带原来的 readAt", async () => {
-    await loadRecap(deps());
-    const got = await loadRecap(
+    await refreshRecap(deps());
+    const got = await refreshRecap(
       deps({
         head: vi.fn(async () => {
           throw new Error("offline");
@@ -75,7 +80,7 @@ describe("按需读题解", () => {
   });
 
   it("断网且没缓存：recap 为 null，但不抛 —— 面板要能画空态", async () => {
-    const got = await loadRecap(
+    const got = await refreshRecap(
       deps({
         head: vi.fn(async () => {
           throw new Error("offline");
@@ -86,8 +91,8 @@ describe("按需读题解", () => {
   });
 
   it("读失败（树里有、取文本时抛）也回退到缓存 —— 旧的比没有强", async () => {
-    await loadRecap(deps());
-    const got = await loadRecap(
+    await refreshRecap(deps());
+    const got = await refreshRecap(
       deps({
         tree: vi.fn(async () => [{ path: PATH, sha: "sha-2" }]),
         readText: vi.fn(async () => {
@@ -96,5 +101,25 @@ describe("按需读题解", () => {
       }),
     );
     expect(got.recap).toBe("# 33\n\n正文");
+  });
+});
+
+describe("面板那条路：纯本地，零网络", () => {
+  it("有缓存就给缓存 —— 一个请求都不发（切 tab 不能等 GitHub）", async () => {
+    await refreshRecap(deps());
+    const got = await cachedRecap(db, 33, "p33");
+    expect(got.recap).toBe("# 33\n\n正文");
+    expect(got.recapSha).toBe("sha-1");
+  });
+
+  it("没缓存就给空壳，不抛也不读网络 —— 面板据此画「还没写」", async () => {
+    const got = await cachedRecap(db, 999, "p999");
+    expect(got).toEqual({
+      problemId: 999,
+      slug: "p999",
+      recap: null,
+      recapSha: null,
+      readAt: 0,
+    } satisfies ProblemContent);
   });
 });

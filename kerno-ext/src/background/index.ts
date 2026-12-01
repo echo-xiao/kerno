@@ -20,7 +20,7 @@ import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
-import { loadRecap } from "./content.js";
+import { cachedRecap, refreshRecap } from "./content.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
@@ -195,7 +195,8 @@ const stateOf = (d: KernoDb) =>
     now,
     fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     currentProblem: () => currentProblem(d),
-    loadRecap: (problemId, slug) => loadRecap(contentDeps(d, problemId, slug)),
+    // **纯本地**：面板每一次重画都会走这里，挂网络就是「切 tab 不丝滑」
+    loadRecap: (problemId, slug) => cachedRecap(d, problemId, slug),
   });
 
 /** 读题解要的那一套：钉一个 HEAD、拿树里的 blob SHA、按 SHA 决定读不读文本。 */
@@ -368,6 +369,14 @@ async function tick(reason: string): Promise<void> {
       // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] 公司回填失败:", String(err));
     }
+  }
+
+  // 当前这道题的题解：跟着心跳刷，不挂在面板的重画路径上（那条必须零网络）。
+  try {
+    const cur = await currentProblem(d);
+    if (cur) await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+  } catch (err) {
+    console.log("[kerno] 题解刷新失败:", String(err));
   }
 
   // 保证今天有一份计划。纯本地：planToday 不读网络。

@@ -31,7 +31,10 @@ export interface StateEnv {
   fallbackTimezone: string;
   /** 当前标签页在哪道题上。生产里读 chrome.tabs */
   currentProblem: () => Promise<{ problemId: number; slug: string; title: string } | null>;
-  /** 读这道题的题解。生产里走 content.ts 的 SHA 增量；测试里给一份固定的 */
+  /**
+   * 读这道题的题解，**纯本地、零网络**（见 content.ts 的 cachedRecap）。
+   * 带网络的刷新在 tick 里，不在这条路上。
+   */
   loadRecap: (problemId: number, slug: string) => Promise<ProblemContent>;
 }
 

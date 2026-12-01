@@ -459,7 +459,11 @@ mark { background: var(--hl); color: inherit; }
 }
 .selected-tags::-webkit-scrollbar { display: none; }
 .selected-tags .selected-tag { flex: none; }
-.selected-tags .picker-open { flex: none; margin-left: var(--s1); }
+/* 标签区自己滚，「选择 ›」**钉在右边不跟着滚** —— 它是兄弟不是子元素（照稿子）。
+   放进滚动容器里的后果：公司选了五个之后按钮就被滚没了（真机上见过）。 */
+.tags-cell { margin-left: auto; display: inline-flex; align-items: center; min-width: 0; }
+.tags-cell > .selected-tags { min-width: 0; }
+.tags-cell > .picker-open { flex: none; margin-left: var(--s1); }
 
 /* ---- 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡，编辑器是 2C-2 ---- */
 /* 稿子里 .recap 是个**纯容器**（flex column、gap 8），不是卡片 —— 白底圆角内距

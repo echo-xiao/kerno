@@ -26,12 +26,31 @@ export interface ContentDeps {
 export const recapKey = (problemId: number): string => `recap:${problemId}`;
 
 /**
+ * **纯本地**读这道题的题解。零网络。
+ *
+ * `panelState` 只能走这条：它是「打开面板 / 切 tab / 任何一次重画」都会跑的路径，
+ * 里面挂一个 `getHead()` 就等于每切一次 tab 等一次 GitHub 往返 —— 真机上的表现是
+ * 「切 tab 不丝滑」，断网时直接卡住。`todayQueue` 的注释早就写过这条规矩：
+ * 「三样都从本地取 —— 不读网络」，是我写 2C-1 时破的例。
+ *
+ * 真正的刷新交给 `refreshRecap`，它跟着心跳跑（那本来就是读网络的地方）。
+ */
+export async function cachedRecap(
+  db: KernoDb,
+  problemId: number,
+  slug: string,
+): Promise<ProblemContent> {
+  const cached = await getKv<ProblemContent>(db, recapKey(problemId));
+  return cached ?? { problemId, slug, recap: null, recapSha: null, readAt: 0 };
+}
+
+/**
  * 读这道题的题解，按 blob SHA 增量 —— 和题库索引同一套心智（`library/index.ts`）。
  *
  * 任何一步失败都回退到本地缓存：**旧的比没有强**。§2 说「离线可用指已经下载的
  * 内容可阅读」，这条回退路径就是它的实现，不是容错的附带品。
  */
-export async function loadRecap(deps: ContentDeps): Promise<ProblemContent> {
+export async function refreshRecap(deps: ContentDeps): Promise<ProblemContent> {
   const cached = await getKv<ProblemContent>(deps.db, recapKey(deps.problemId));
   const path = recapPath(deps.problemId, deps.slug);
 

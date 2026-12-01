@@ -156,8 +156,12 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "tags": {
       // 已选项**全部**渲染；放不下时这一行横向滚动（CSS 里的 .selected-tags），
       // 不折叠成 +N —— 被折进计数里的恰好是「我这次筛了什么」（§7）。
-      const wrap = el("span", "val selected-tags");
-      for (const t of r.tags) wrap.append(el("span", "selected-tag", t));
+      // 稿子里「选择 ›」是 .selected-tags 的**兄弟节点**，不在它里面。
+      // 放进去的后果真机上见过：容器是横向滚动的，标签一多按钮就跟着滚没了。
+      const wrap = el("span", "val tags-cell");
+      const tags = el("span", "selected-tags");
+      for (const t of r.tags) tags.append(el("span", "selected-tag", t));
+      wrap.append(tags);
       const b = el("button", "link picker-open", r.label);
       b.disabled = r.disabled;
       b.setAttribute("aria-haspopup", "dialog");

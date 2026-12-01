@@ -649,3 +649,44 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
   );
   expect((root.querySelector(".recap-actions") as HTMLElement).hidden).toBe(true);
 });
+
+it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司选多了它会被滚没）", () => {
+  const root = document.createElement("div");
+  renderPanel(
+    root,
+    {
+      tab: "settings",
+      rows: [],
+      empty: null,
+      notes: [],
+      recap: null,
+      settings: {
+        first: "rules",
+        scope: emptyScope(),
+        connectionNote: null,
+        appearance: "system",
+        mode: modeRow,
+        fresh: null,
+        prefs: [],
+        review: {
+          rows: [
+            {
+              kind: "tags",
+              title: "公司",
+              disabled: false,
+              note: null,
+              tags: ["ADP", "AMD", "AT&T", "Accenture", "Accolite"],
+              label: "选择 ›",
+              action: "openPicker:companies" as const,
+            },
+          ],
+        },
+      },
+    },
+    () => {},
+  );
+  const btn = root.querySelector(".picker-open")!;
+  // 按钮的父节点不能是滚动容器本身
+  expect(btn.parentElement!.classList.contains("selected-tags")).toBe(false);
+  expect(root.querySelectorAll(".selected-tags .selected-tag")).toHaveLength(5);
+});
