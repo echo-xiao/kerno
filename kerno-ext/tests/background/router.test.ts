@@ -18,6 +18,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   startAuth: vi.fn(async () => ({ userCode: "ABCD-1234" })),
   pollAuth: vi.fn(async () => ({ kind: "ok" })),
   previewPolicy: vi.fn(async () => ({ changes: [] })),
+  setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   ...over,
 });
@@ -182,5 +183,22 @@ describe("isTrusted", () => {
     expect(isTrusted({ v: 2, type: "getState" }, { id: ID }, ID)).toBe(false);
     expect(isTrusted(null, { id: ID }, ID)).toBe(false);
     expect(isTrusted("getState", { id: ID }, ID)).toBe(false);
+  });
+});
+
+describe("单题改期", () => {
+  it("改期要落到后台，并回最新状态", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
+    expect(d.setNextDue).toHaveBeenCalledWith(33, 14);
+    expect(r).toEqual({ state: "ok" });
+  });
+
+  it("轮次方式下被显式拒绝，一个字都不改（§5.2）", async () => {
+    await setKv(db, "reviewMethod", "round");
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
+    expect(r).toMatchObject({ ok: false });
+    expect(d.setNextDue).not.toHaveBeenCalled();
   });
 });

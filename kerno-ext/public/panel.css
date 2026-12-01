@@ -430,3 +430,56 @@ mark { background: var(--hl); color: inherit; }
 .selected-tags::-webkit-scrollbar { display: none; }
 .selected-tags .selected-tag { flex: none; }
 .selected-tags .picker-open { flex: none; margin-left: var(--s1); }
+
+/* ---- 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡，编辑器是 2C-2 ---- */
+.recap { padding: var(--s3); gap: var(--s2); }
+.recap-head { display: flex; align-items: center; gap: var(--s2); }
+.recap-head .nextup { margin-left: auto; }
+
+/* 正文默认收到三行。**不用 -webkit-line-clamp**：它只对「纯文字在同一个盒子里」
+   生效，正文里一旦出现块级元素（标题、列表、代码块）就失效 —— §6.3 明写，
+   而这一片的正文本来就有块级元素。所以用容器 max-height。
+   3 行 = 3 × (--t-body × --lh-body)。 */
+.recap-body { max-height: calc(3 * var(--t-body) * var(--lh-body)); overflow: hidden; }
+.recap-body.open { max-height: none; }
+.recap-body > :first-child { margin-top: 0; }
+.recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
+.recap-body h3 { margin: 0 0 var(--s2); font-size: var(--t-title); font-weight: var(--w-semi); }
+.recap-body ol, .recap-body ul { margin: 0 0 var(--s2); padding-left: var(--s4); line-height: var(--lh-body); }
+.recap-body code { font-family: var(--mono); font-size: var(--t-meta); }
+.recap-body pre {
+  margin: 0 0 var(--s2); padding: var(--s2);
+  overflow-x: auto; background: var(--inset); border-radius: var(--r1);
+}
+/* 面板宽度是硬的，点图在新标签页看原图（§6.3），不在面板内放大 */
+.recap-body img { max-width: 100%; border-radius: var(--r1); cursor: pointer; }
+.recap-more { align-self: flex-start; }
+
+/* ··· 菜单。它占的是标题栏右槽，位置固定 —— 否则切 tab 时导航会跳。 */
+.recap-menu-wrap { margin-left: auto; position: relative; }
+.recap-menu {
+  min-width: 16px; border: 0; background: none; padding: 0;
+  color: var(--ink-3); font-size: var(--t-body); cursor: pointer;
+}
+.recap-actions {
+  position: absolute; right: 0; top: 100%; z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: var(--s1); gap: var(--s1);
+  background: var(--card); border-radius: var(--r1); box-shadow: var(--lift);
+}
+.recap-actions button {
+  border: 0; background: none; padding: 0 var(--s1);
+  color: var(--ink); font-size: var(--t-meta); cursor: pointer;
+}
+.recap-actions button:disabled { color: var(--ink-4); cursor: not-allowed; }
+
+/* 设置页那排 12 颗：它一直能横滚（实测 330px 下 scrollWidth 482 / clientWidth 215），
+   但 scrollbar-width: none 让人看不出来，而 2B-4 把档数从 6 改成 12 之后它一定溢出。
+   右侧加一道渐隐当提示 —— 不解禁、不改档数，那是规则那一片的活。
+   本题那排只有三颗、不会溢出，所以不要这道渐隐。 */
+.pills:not(.nextup) { position: relative; }
+.pills:not(.nextup)::after {
+  content: ""; position: sticky; right: 0; flex: none;
+  width: var(--s4); align-self: stretch;
+  background: linear-gradient(to right, transparent, var(--card));
+}

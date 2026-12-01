@@ -1,4 +1,13 @@
-import type { PanelView, ScopeListRef, ScopeView, SettingRow, SettingsView, Tab } from "./view.js";
+import type {
+  PanelView,
+  RecapView,
+  ScopeListRef,
+  ScopeView,
+  SettingRow,
+  SettingsView,
+  Tab,
+} from "./view.js";
+import { renderBlocks } from "./markdownDom.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -32,8 +41,9 @@ function bar(view: PanelView, send: Send): HTMLElement {
     nav.append(b);
   }
   pbar.append(nav);
-  // 右槽按 tab 变；本片三个 tab 都还没有右槽动作，留位不留按钮。
-  pbar.append(el("span", "pslot"));
+  // 右槽按 tab 变。「本题」那一屏放 ··· 菜单（稿子 02 屏就在这个位置），
+  // 其余 tab 留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
+  pbar.append(view.recap ? recapMenu(view.recap, send) : el("span", "pslot"));
   return pbar;
 }
 
@@ -372,6 +382,76 @@ let pickerNode: HTMLElement | null = null;
 
 const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
 
+/**
+ * 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡 —— 编辑器是 2C-2 的事，
+ * 这一片只画阅读态。
+ */
+function recapCard(recap: RecapView, send: Send): HTMLElement {
+  const card = el("section", "card recap");
+
+  const head = el("div", "recap-head");
+  head.append(el("span", "selected-tag", "题解"));
+  // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
+  // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
+  const nextup = el("span", "val pills nextup");
+  for (const p of recap.nextup) {
+    const b = el("button", "pill", p.label);
+    b.setAttribute("aria-pressed", String(p.current));
+    b.addEventListener("click", () =>
+      send({ v: 1, type: "setNextDue", problemId: recap.problemId, days: p.days }),
+    );
+    nextup.append(b);
+  }
+  head.append(nextup);
+  card.append(head);
+
+  if (recap.blocks) {
+    const body = el("div", "recap-body");
+    body.append(renderBlocks(recap.blocks));
+    card.append(body);
+    // 收起的是读不完的那段正文，不是卡片（§6.3）。能不能展开由 CSS 的
+    // max-height 说了算，这里只给开关 —— 判断「要不要这个按钮」需要量布局，
+    // 而量布局要等它进了文档，所以一律给，收起状态下它才有用。
+    const more = el("button", "link recap-more", "Show More");
+    more.addEventListener("click", () => {
+      const open = body.classList.toggle("open");
+      more.textContent = open ? "Show Less" : "Show More";
+    });
+    card.append(more);
+  } else if (recap.emptyText) {
+    card.append(el("p", "empty", recap.emptyText));
+    const write = el("button", "link", recap.write.label);
+    write.disabled = recap.write.disabled;
+    if (recap.write.note) write.title = recap.write.note;
+    card.append(write);
+  }
+
+  return card;
+}
+
+/** 标题栏右槽那个 ··· 菜单。三项的禁用与否由视图模型说了算。 */
+function recapMenu(recap: RecapView, send: Send): HTMLElement {
+  const wrap = el("div", "recap-menu-wrap");
+  const toggle = el("button", "recap-menu", "···");
+  toggle.setAttribute("aria-haspopup", "menu");
+  const menu = el("div", "recap-actions");
+  menu.hidden = true;
+  for (const item of recap.menu) {
+    const b = el("button", undefined, item.label);
+    b.disabled = item.disabled;
+    if (item.note) b.title = item.note;
+    b.dataset.action = item.action;
+    if (!item.disabled) b.addEventListener("click", () => send({ v: 1, type: item.action }));
+    menu.append(b);
+  }
+  toggle.addEventListener("click", () => {
+    menu.hidden = !menu.hidden;
+    toggle.setAttribute("aria-expanded", String(!menu.hidden));
+  });
+  wrap.append(toggle, menu);
+  return wrap;
+}
+
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   // picker 开着的时候，**状态刷新不能重画它**。
   //
@@ -409,6 +489,7 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
       }),
     );
   }
+  if (view.recap) body.append(recapCard(view.recap, send));
   if (view.rows.length > 0) body.append(list(view));
   if (view.empty) body.append(el("p", "empty", view.empty));
   body.append(...notes(view, send));

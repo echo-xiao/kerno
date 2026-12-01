@@ -6,11 +6,22 @@ import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath } from "../domain/paths.js";
-import { commitCapture, getKv, libraryCount, openDb, setKv, type KernoDb } from "../store/db.js";
+import {
+  allLibrary,
+  commitCapture,
+  getKv,
+  libraryCount,
+  openDb,
+  putLibrary,
+  setKv,
+  type KernoDb,
+} from "../store/db.js";
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
+import { loadRecap } from "./content.js";
+import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
   applySettingChange,
@@ -97,6 +108,42 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     if (r.kind === "ok") await putTokens(d, r.tokens);
     return { kind: r.kind };
   },
+  setNextDue: async (problemId: number, days: number) => {
+    const policy = await getKv<Policy>(d, "policy");
+    if (!policy) return; // 还没连上仓库，没有规则就没有「档」这回事
+    const entry = (await allLibrary(d)).find((e) => e.problemId === problemId);
+    if (!entry) return; // 题库里没有这道题：改期无从改起
+    const writerId = await getWriterId(d);
+    const { schedule, event } = reschedule({
+      schedule: entry.schedule,
+      days,
+      now: now(),
+      timezone: policy.timezone,
+      policyVersion: policy.policyVersion,
+      writerId,
+      eventId: `evt-${crypto.randomUUID()}`,
+    });
+    await commitCapture(d, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: {
+        opId: `op-${crypto.randomUUID()}`,
+        writerId,
+        ops: [{ kind: "reschedule", problemId, slug: entry.slug, schedule, event: { ...event, problemId } }],
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        createdAt: now(),
+      },
+    });
+    // 本地索引当场写回，否则面板上那颗药丸要等 commit 落地、HEAD 变化、索引重读
+    // 才会跟着动 —— 中间这段时间它显示的是旧档。
+    await putLibrary(d, [{ ...entry, schedule }]);
+    // 改期会让这道题进出「今天」那屏的队列，所以走和改设置同一条路
+    await applyAndRebuild(d);
+  },
   previewPolicy: async (params) => {
     const policy = await getKv<Policy>(d, "policy");
     if (!policy) return { ok: false, reason: "还没连上数据仓库" };
@@ -122,7 +169,28 @@ const stateOf = (d: KernoDb) =>
     now,
     fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     currentProblem: () => currentProblem(d),
+    loadRecap: (problemId, slug) => loadRecap(contentDeps(d, problemId, slug)),
   });
+
+/** 读题解要的那一套：钉一个 HEAD、拿树里的 blob SHA、按 SHA 决定读不读文本。 */
+const contentDeps = (d: KernoDb, problemId: number, slug: string) => {
+  const git = gitFor(d, now);
+  const lib = makeLibraryClient({
+    owner: CONFIG.repo.owner,
+    repo: CONFIG.repo.repo,
+    token: tokenProvider(d, now),
+  });
+  return {
+    db: d,
+    problemId,
+    slug,
+    head: () => git.getHead(),
+    tree: (sha: string) => git.treeEntries(sha),
+    // readMetas 读的是任意路径的文本，不只是 meta.json —— 同一个批量查询
+    readText: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
+    now,
+  };
+};
 
 /**
  * 改完设置的共同后半段：重建当天计划 → 新 revision → 推上去（§7、§7.1）。

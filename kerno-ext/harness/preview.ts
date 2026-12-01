@@ -83,6 +83,7 @@ const state: PanelState = {
     progress: { completed: 5, due: 14, cap: 20 },
   },
   todayAc: [],
+  recap: null,
 };
 
 renderPanel(document.querySelector("#root") as HTMLElement, viewFor(state), () => {});

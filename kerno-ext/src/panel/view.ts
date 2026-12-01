@@ -1,5 +1,6 @@
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
+import type { Block } from "../content/markdown.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
@@ -66,6 +67,8 @@ export interface PanelState {
   scope: ScopeView;
   /** 今天的队列。后台算好，面板不推断（数据流 §4.3） */
   queue: QueueState;
+  /** 「本题」那一屏的题解。null = 不在题目页 */
+  recap: RecapState | null;
   todayAc: Array<{
     problemId: number;
     slug: string;
@@ -115,6 +118,7 @@ export type PanelAction =
   | "setScope"
   | "setScopeTime"
   | "clearScope"
+  | "setNextDue"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -124,6 +128,73 @@ export type PanelAction =
 
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
+
+/**
+ * 题解卡的视图模型。
+ *
+ * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
+ * 分享和编辑画出来但禁用，各带各的原因（§13、2A 定的规矩）。
+ */
+export function recapFor(recap: RecapState): RecapView {
+  return {
+    problemId: recap.problemId,
+    title: recap.title,
+    blocks: recap.blocks,
+    emptyText:
+      recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null,
+    // 必须有预选项：一排没有选中项的按钮就是一个问句，那是我们不做的 Anki 打分条
+    nextup: recap.nextupDays.map((days) => ({
+      days,
+      label: `${days}天`,
+      current: days === recap.nextupCurrent,
+    })),
+    write: { label: "写题解", disabled: true, note: NEEDS_EDITOR },
+    menu: [
+      { label: "复制", action: "copyRecap", disabled: recap.blocks === null, note: null },
+      { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
+      { label: "编辑", action: "editRecap", disabled: true, note: NEEDS_EDITOR },
+    ],
+  };
+}
+
+/** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
+export interface RecapState {
+  problemId: number;
+  title: string;
+  /** 已解析的节点树。面板不解析 markdown —— 业务不在面板 */
+  blocks: Block[] | null;
+  /** blocks 为 null 时说明为什么 */
+  empty: "notWritten" | "failed" | null;
+  /** 这道题当前的下次日期；null = 还没排过（待开始池） */
+  dueAt: CivilDate | null;
+  /** 三颗药丸的天数（当前档 ± 1，永远三颗） */
+  nextupDays: number[];
+  /** 其中哪一颗按下 —— 必须有预选项，没有预选项就成了 Anki 打分条 */
+  nextupCurrent: number;
+}
+
+/** `···` 菜单里的三项。复制是本地动作，另外两项等后续片。 */
+export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
+
+export interface RecapView {
+  /** 药丸发消息要用它。放在视图模型里而不是 dom.ts 的模块变量里 ——
+      后者在两次渲染交错时会串题。 */
+  problemId: number;
+  title: string;
+  blocks: Block[] | null;
+  /** blocks 为 null 时显示这句 */
+  emptyText: string | null;
+  /** 三颗药丸。current 恰好一颗为 true */
+  nextup: Array<{ days: number; label: string; current: boolean }>;
+  /** 「写题解」按钮：这一片只读，所以它禁用着 */
+  write: { label: string; disabled: boolean; note: string | null };
+  menu: Array<{ label: string; action: RecapAction; disabled: boolean; note: string | null }>;
+}
+
+const NOT_WRITTEN = "这道题还没写题解。";
+const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
+const NEEDS_EDITOR = "写题解要等编辑那一片";
+const NEEDS_EXPORT = "分享图要等导出那一片";
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
 export type SettingRow =
@@ -178,6 +249,8 @@ export interface PanelView {
   empty: string | null;
   notes: NoteView[];
   settings: SettingsView | null;
+  /** 「本题」那一屏的题解卡。其它 tab 上是 null */
+  recap: RecapView | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -491,6 +564,7 @@ export function viewFor(state: PanelState): PanelView {
     empty: state.tab === "settings" ? null : emptyFor(state, rows.length),
     notes: notesFor(state),
     settings: state.tab === "settings" ? settingsFor(state) : null,
+    recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,
   };
 }
 

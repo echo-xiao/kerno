@@ -8,6 +8,14 @@ const env: StateEnv = {
   now: () => 1_764_500_000,
   fallbackTimezone: "America/Los_Angeles",
   currentProblem: async () => null,
+  // 不在题目页时它根本不会被调到；给一个「还没写题解」的空壳就够了
+  loadRecap: async (problemId: number, slug: string) => ({
+    problemId,
+    slug,
+    recap: null,
+    recapSha: null,
+    readAt: 1_764_500_000,
+  }),
 };
 
 const fresh = () => openDb(`kerno-state-${Math.random()}`);

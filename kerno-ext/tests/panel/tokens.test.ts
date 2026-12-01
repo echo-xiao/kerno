@@ -151,3 +151,25 @@ describe("picker 的样式铁律（值都是 headless 量稿子量出来的）",
     expect(css).toMatch(/#scope-picker\s*\{[^}]*position:\s*absolute[^}]*inset:\s*0/s);
   });
 });
+
+describe("题解卡的样式铁律", () => {
+  it("正文用容器 max-height 收起，**不**用 -webkit-line-clamp（§6.3）", () => {
+    expect(css).toMatch(/\.recap-body\s*\{[^}]*max-height/s);
+    // 先剥注释 —— 注释里写清楚「为什么不用 line-clamp」是有价值的，那不是一条声明。
+    // 这个文件里别的审计也是这么做的。
+    const naked = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(naked).not.toContain("-webkit-line-clamp");
+  });
+
+  it("三行是算出来的，不是写死的像素", () => {
+    expect(css).toMatch(/max-height:\s*calc\(3 \* var\(--t-body\) \* var\(--lh-body\)\)/);
+  });
+
+  it("设置页那排药丸有渐隐提示，本题那三颗没有 —— 它不会溢出", () => {
+    expect(css).toMatch(/\.pills:not\(\.nextup\)::after/);
+  });
+
+  it("图可点，但面板里不放大 —— 点开新标签页看原图（§6.3）", () => {
+    expect(css).toMatch(/\.recap-body img\s*\{[^}]*cursor:\s*pointer/s);
+  });
+});

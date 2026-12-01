@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseMarkdown } from "../../src/content/markdown.js";
 import { viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
@@ -22,6 +23,7 @@ const base: PanelState = {
   scope: emptyScope(),
   queue: { kind: "libraryEmpty" },
   todayAc: [],
+  recap: null,
 };
 
 const ac = (over: Partial<PanelState["todayAc"][number]> = {}): PanelState["todayAc"][number] => ({
@@ -249,5 +251,73 @@ describe("今天 tab 渲染真实队列", () => {
       todayAc: [ac({ problemId: 1, slug: "two-sum", title: "两数之和" })],
     });
     expect(v.rows.map((r) => r.id)).toEqual(["1"]);
+  });
+});
+
+describe("题解卡（稿子 02 屏）", () => {
+  const withRecap = (over: Partial<NonNullable<PanelState["recap"]>> = {}): PanelState => ({
+    ...base,
+    tab: "problem",
+    currentProblem: { problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
+    recap: {
+      problemId: 33,
+      title: "33. 搜索旋转排序数组",
+      blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
+      empty: null,
+      dueAt: "2026-12-05",
+      nextupDays: [3, 7, 14],
+      nextupCurrent: 7,
+      ...over,
+    },
+  });
+
+  it("有题解时给出块和三颗药丸", () => {
+    const v = viewFor(withRecap()).recap!;
+    expect(v.blocks).not.toBeNull();
+    expect(v.nextup.map((p) => p.days)).toEqual([3, 7, 14]);
+    expect(v.nextup.map((p) => p.label)).toEqual(["3天", "7天", "14天"]);
+  });
+
+  it("**恰好一颗**按下 —— 没有预选项就成了 Anki 打分条", () => {
+    const v = viewFor(withRecap()).recap!;
+    expect(v.nextup.filter((p) => p.current)).toHaveLength(1);
+    expect(v.nextup.find((p) => p.current)!.days).toBe(7);
+  });
+
+  it("没写过题解：空态文案 + 禁用的「写题解」", () => {
+    const v = viewFor(withRecap({ blocks: null, empty: "notWritten" })).recap!;
+    expect(v.emptyText).toContain("还没写");
+    expect(v.write.disabled).toBe(true);
+    expect(v.write.note).toBeTruthy();
+  });
+
+  it("读不回来和没写过是两句话", () => {
+    const failed = viewFor(withRecap({ blocks: null, empty: "failed" })).recap!;
+    expect(failed.emptyText).not.toBe(
+      viewFor(withRecap({ blocks: null, empty: "notWritten" })).recap!.emptyText,
+    );
+  });
+
+  it("··· 菜单：复制可用，分享和编辑禁用且带原因", () => {
+    const v = viewFor(withRecap()).recap!;
+    expect(v.menu.find((m) => m.action === "copyRecap")!.disabled).toBe(false);
+    for (const a of ["shareRecap", "editRecap"] as const) {
+      const item = v.menu.find((m) => m.action === a)!;
+      expect(item.disabled, a).toBe(true);
+      expect(item.note, a).toBeTruthy();
+    }
+  });
+
+  it("没题解时「复制」也禁用 —— 没有东西可复制", () => {
+    const v = viewFor(withRecap({ blocks: null, empty: "notWritten" })).recap!;
+    expect(v.menu.find((m) => m.action === "copyRecap")!.disabled).toBe(true);
+  });
+
+  it("不在题目页 → recap 为 null", () => {
+    expect(viewFor({ ...base, tab: "problem", currentProblem: null, recap: null }).recap).toBeNull();
+  });
+
+  it("别的 tab 上不给题解卡 —— 它只属于「本题」", () => {
+    expect(viewFor({ ...withRecap(), tab: "today" }).recap).toBeNull();
   });
 });

@@ -1,11 +1,14 @@
 import { CONFIG } from "../config.js";
 import { tabFor } from "./activeProblem.js";
+import { parseMarkdown } from "../content/markdown.js";
+import { nextupWindow } from "../practice/reschedule.js";
+import type { ProblemContent } from "./content.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { scopeView } from "./scope.js";
 import { activityDay } from "../domain/dates.js";
-import { getKv, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, type KernoDb } from "../store/db.js";
 import type { PanelState, Tab } from "../panel/view.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
@@ -27,6 +30,8 @@ export interface StateEnv {
   fallbackTimezone: string;
   /** 当前标签页在哪道题上。生产里读 chrome.tabs */
   currentProblem: () => Promise<{ problemId: number; slug: string; title: string } | null>;
+  /** 读这道题的题解。生产里走 content.ts 的 SHA 增量；测试里给一份固定的 */
+  loadRecap: (problemId: number, slug: string) => Promise<ProblemContent>;
 }
 
 export async function dailyCapOf(d: KernoDb): Promise<number> {
@@ -105,5 +110,35 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     scope: await scopeView(d, today, tz),
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
+    recap: await recapState(d, env, problem, policy?.intervals ?? [...CONFIG.intervals]),
+  };
+}
+
+/**
+ * 「本题」那一屏。不在题目页就是 null —— 面板那边据此画用法空态。
+ *
+ * 解析在这里做，面板拿到的是节点树（数据流 §4.3：业务不在面板）。
+ */
+async function recapState(
+  d: KernoDb,
+  env: StateEnv,
+  problem: { problemId: number; slug: string; title: string } | null,
+  intervals: readonly number[],
+): Promise<PanelState["recap"]> {
+  if (!problem) return null;
+  const content = await env.loadRecap(problem.problemId, problem.slug);
+  const entry = (await allLibrary(d)).find((e) => e.problemId === problem.problemId) ?? null;
+  // 当前档 = 这道题所处阶段对应的那一档。阶段超出梯子长度时停在最后一档
+  // （§5.2：最后一档继续循环）。
+  const stage = entry?.schedule.stage ?? 0;
+  const currentDays = intervals[Math.min(stage, intervals.length - 1)] ?? intervals[0] ?? 1;
+  return {
+    problemId: problem.problemId,
+    title: problem.title,
+    blocks: content.recap === null ? null : parseMarkdown(content.recap),
+    empty: content.recap === null ? "notWritten" : null,
+    dueAt: entry?.schedule.dueAt ?? null,
+    nextupDays: nextupWindow(intervals, currentDays),
+    nextupCurrent: currentDays,
   };
 }

@@ -2,8 +2,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { renderPanel, renderPicker, type Send } from "../../src/panel/dom.js";
-import type { PanelView, ScopeView } from "../../src/panel/view.js";
+import type { PanelView, RecapView, ScopeView } from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
+import { parseMarkdown } from "../../src/content/markdown.js";
 
 /** 每个设置页夹具都要有的那一行。它决定哪张卡出现。 */
 const modeRow = {
@@ -37,6 +38,7 @@ const view: PanelView = {
   empty: null,
   notes: [{ text: "已同步到 GitHub · 刚刚", bad: false, action: null }],
   settings: null,
+  recap: null,
 };
 
 describe("renderPanel", () => {
@@ -495,4 +497,90 @@ it("间隔阶梯只按下当前规则那几档，不是全都绿", () => {
   );
   const pressed = [...root.querySelectorAll(".pill")].map((b) => b.getAttribute("aria-pressed"));
   expect(pressed).toEqual(["true", "false", "true", "false", "true", "false"]);
+});
+
+describe("题解卡渲染（稿子 02 屏）", () => {
+  const recap: RecapView = {
+    problemId: 33,
+    title: "33. 搜索旋转排序数组",
+    blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
+    emptyText: null,
+    nextup: [
+      { days: 3, label: "3天", current: false },
+      { days: 7, label: "7天", current: true },
+      { days: 14, label: "14天", current: false },
+    ],
+    write: { label: "写题解", disabled: true, note: "写题解要等编辑那一片" },
+    menu: [
+      { label: "复制", action: "copyRecap" as const, disabled: false, note: null },
+      { label: "分享", action: "shareRecap" as const, disabled: true, note: "等导出" },
+      { label: "编辑", action: "editRecap" as const, disabled: true, note: "等编辑" },
+    ],
+  };
+
+  const mountRecap = (over: Partial<RecapView> = {}, send: Send = () => {}) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { tab: "problem", rows: [], empty: null, notes: [], settings: null, recap: { ...recap, ...over } },
+      send,
+    );
+    return root;
+  };
+
+  it("正文渲染出来，==高亮== 是 mark 不是两个等号", () => {
+    const host = mountRecap();
+    expect(host.querySelector(".recap-body mark")).not.toBeNull();
+    expect(host.textContent).not.toContain("==");
+  });
+
+  it("三颗药丸，恰好一颗 aria-pressed=true", () => {
+    const pressed = [...mountRecap().querySelectorAll(".nextup button")].map((b) =>
+      b.getAttribute("aria-pressed"),
+    );
+    expect(pressed).toEqual(["false", "true", "false"]);
+  });
+
+  it("点一颗发 setNextDue，带题号和天数", () => {
+    const sent: Record<string, unknown>[] = [];
+    const host = mountRecap({}, (m) => sent.push(m));
+    (host.querySelectorAll(".nextup button")[2] as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "setNextDue", problemId: 33, days: 14 }]);
+  });
+
+  it("Show More 切 open —— 收起的是正文，不是卡片（§6.3）", () => {
+    const host = mountRecap();
+    const body = host.querySelector(".recap-body")!;
+    const more = host.querySelector(".recap-more") as HTMLButtonElement;
+    expect(body.classList.contains("open")).toBe(false);
+    more.click();
+    expect(body.classList.contains("open")).toBe(true);
+    expect(more.textContent).toBe("Show Less");
+  });
+
+  it("没题解：空态 + 禁用的「写题解」，没有正文", () => {
+    const host = mountRecap({ blocks: null, emptyText: "这道题还没写题解。" });
+    expect(host.querySelector(".recap-body")).toBeNull();
+    expect(host.textContent).toContain("还没写题解");
+    const write = [...host.querySelectorAll("button")].find((b) => b.textContent === "写题解")!;
+    expect(write.disabled).toBe(true);
+    expect(write.title).toBeTruthy();
+  });
+
+  it("··· 菜单：禁用项不发消息，可用项发", () => {
+    const sent: Record<string, unknown>[] = [];
+    const host = mountRecap({}, (m) => sent.push(m));
+    const byAction = (a: string) =>
+      host.querySelector(`.recap-actions button[data-action="${a}"]`) as HTMLButtonElement;
+    byAction("shareRecap").click();
+    expect(sent).toEqual([]);
+    byAction("copyRecap").click();
+    expect(sent).toEqual([{ v: 1, type: "copyRecap" }]);
+  });
+
+  it("<script> 当文字显示 —— 整条链路上都不许变成元素", () => {
+    const host = mountRecap({ blocks: parseMarkdown("<script>alert(1)</script>") });
+    expect(host.querySelector("script")).toBeNull();
+    expect(host.textContent).toContain("<script>");
+  });
 });

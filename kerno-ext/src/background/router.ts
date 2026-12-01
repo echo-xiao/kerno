@@ -24,6 +24,7 @@ export type Msg =
   | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
+  | { v: 1; type: "setNextDue"; problemId: number; days: number }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "retry" }
@@ -47,6 +48,8 @@ export interface RouterDeps {
   startAuth: () => Promise<unknown>;
   pollAuth: (deviceCode: string) => Promise<unknown>;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+  /** 单题改期：写 schedule + 记一条 ScheduleRebased + 重建当天计划 */
+  setNextDue: (problemId: number, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
 }
 
@@ -149,6 +152,14 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       const refused = await refuseIfRound(d);
       if (refused) return refused;
       return putScope(ANY_SCOPE);
+    }
+    case "setNextDue": {
+      // 轮次方式下「下次什么时候」由轮次说了算，改单题的日期没有意义。
+      // 显式判一次，不依赖「轮次还没做」这个外部事实（2B-3 吃过这个亏）。
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      await deps.setNextDue(msg.problemId, msg.days);
+      return deps.state();
     }
     case "previewPolicy":
       return deps.previewPolicy(msg.params);
