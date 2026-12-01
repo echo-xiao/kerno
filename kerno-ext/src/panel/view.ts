@@ -142,6 +142,7 @@ export function recapFor(recap: RecapState): RecapView {
   const body = recap.blocks === null ? null : heading ? rest : recap.blocks;
 
   return {
+    source: recap.source,
     problemId: recap.problemId,
     title: recap.title,
     heading,
@@ -159,7 +160,7 @@ export function recapFor(recap: RecapState): RecapView {
     menu: [
       { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
       { label: "编辑", action: "editRecap", disabled: true, note: NEEDS_EDITOR },
-      { label: "复制", action: "copyRecap", disabled: recap.blocks === null, note: null },
+      { label: "复制", action: "copyRecap", disabled: recap.source === null, note: null },
     ],
   };
 }
@@ -172,6 +173,12 @@ export interface RecapState {
   blocks: Block[] | null;
   /** blocks 为 null 时说明为什么 */
   empty: "notWritten" | "failed" | null;
+  /**
+   * 题解原文。「复制」复制的是它 —— markdown 源码，不是渲染后的文字
+   * （你复制出去多半是要贴进别的 markdown 环境）。
+   * 面板手里只有节点树，拼不回原文，所以这个字段必须带下来。
+   */
+  source: string | null;
   /** 这道题当前的下次日期；null = 还没排过（待开始池） */
   dueAt: CivilDate | null;
   /** 三颗药丸的天数（当前档 ± 1，永远三颗） */
@@ -184,6 +191,8 @@ export interface RecapState {
 export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
 
 export interface RecapView {
+  /** 原文，给「复制」用 */
+  source: string | null;
   /** 药丸发消息要用它。放在视图模型里而不是 dom.ts 的模块变量里 ——
       后者在两次渲染交错时会串题。 */
   problemId: number;

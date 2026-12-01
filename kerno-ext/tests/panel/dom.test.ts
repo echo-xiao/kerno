@@ -505,6 +505,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     title: "33. 搜索旋转排序数组",
     heading: null,
     blocks: parseMarkdown("==**分析一，**==三层"),
+    source: "==**分析一，**==三层",
     emptyText: null,
     nextup: [
       { days: 3, label: "3天", current: false },
@@ -564,15 +565,38 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(write.title).toBeTruthy();
   });
 
-  it("··· 菜单：禁用项不发消息，可用项发", () => {
+  it("··· 菜单一条消息都不发 —— 三项要么是本地动作要么禁着", () => {
     const sent: Record<string, unknown>[] = [];
     const host = mountRecap({}, (m) => sent.push(m));
     const byAction = (a: string) =>
       host.querySelector(`.recap-actions button[data-action="${a}"]`) as HTMLButtonElement;
-    byAction("shareRecap").click();
+    for (const a of ["shareRecap", "editRecap", "copyRecap"]) byAction(a).click();
     expect(sent).toEqual([]);
-    byAction("copyRecap").click();
-    expect(sent).toEqual([{ v: 1, type: "copyRecap" }]);
+  });
+
+  it("「复制」复制的是**原文**（markdown 源码），不是渲染后的文字", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const host = mountRecap({ source: "==**原文**==在此" });
+    (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(written).toEqual(["==**原文**==在此"]);
+  });
+
+  // 「禁不禁」是视图模型算的（source === null），这一层只管「点了会不会碰剪贴板」
+  it("没原文时点「复制」不碰剪贴板", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写题解。" });
+    (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(written).toEqual([]);
   });
 
   it("<script> 当文字显示 —— 整条链路上都不许变成元素", () => {
@@ -639,6 +663,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
         title: "33",
         heading: null,
         blocks: parseMarkdown("正文"),
+        source: "正文",
         emptyText: null,
         nextup: [{ days: 7, label: "7天", current: true }],
         write: { label: "写题解", disabled: true, note: "等编辑" },

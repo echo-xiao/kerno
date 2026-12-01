@@ -154,6 +154,7 @@ async function recapState(
     problemId: problem.problemId,
     title: problem.title,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
+    source: content.recap,
     empty: content.recap === null ? "notWritten" : null,
     dueAt,
     nextupDays: nextupWindow(intervals, currentDays),

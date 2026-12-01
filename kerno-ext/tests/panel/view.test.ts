@@ -263,6 +263,7 @@ describe("题解卡（稿子 02 屏）", () => {
       problemId: 33,
       title: "33. 搜索旋转排序数组",
       blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
+      source: "# 33 · 复盘\n\n==**分析一，**==三层",
       empty: null,
       dueAt: "2026-12-05",
       nextupDays: [3, 7, 14],
@@ -285,16 +286,16 @@ describe("题解卡（稿子 02 屏）", () => {
   });
 
   it("没写过题解：空态文案 + 禁用的「写题解」", () => {
-    const v = viewFor(withRecap({ blocks: null, empty: "notWritten" })).recap!;
+    const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
     expect(v.emptyText).toContain("还没写");
     expect(v.write.disabled).toBe(true);
     expect(v.write.note).toBeTruthy();
   });
 
   it("读不回来和没写过是两句话", () => {
-    const failed = viewFor(withRecap({ blocks: null, empty: "failed" })).recap!;
+    const failed = viewFor(withRecap({ blocks: null, source: null, empty: "failed" })).recap!;
     expect(failed.emptyText).not.toBe(
-      viewFor(withRecap({ blocks: null, empty: "notWritten" })).recap!.emptyText,
+      viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!.emptyText,
     );
   });
 
@@ -309,7 +310,7 @@ describe("题解卡（稿子 02 屏）", () => {
   });
 
   it("没题解时「复制」也禁用 —— 没有东西可复制", () => {
-    const v = viewFor(withRecap({ blocks: null, empty: "notWritten" })).recap!;
+    const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
     expect(v.menu.find((m) => m.action === "copyRecap")!.disabled).toBe(true);
   });
 

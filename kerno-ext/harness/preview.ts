@@ -108,6 +108,7 @@ const state: PanelState = {
     problemId: 1004,
     title: "1004. 最大连续1的个数 III",
     blocks: parseMarkdown(RECAP_SRC),
+    source: RECAP_SRC,
     empty: null,
     dueAt: "2026-12-05",
     nextupDays: [3, 7, 14],

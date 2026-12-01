@@ -454,7 +454,18 @@ function icon(action: RecapAction): SVGSVGElement {
 }
 
 /** 标题栏右槽那个 ··· 菜单。**默认收着**，点 ··· 才展开（稿子就是这样）。 */
+/**
+ * 每次重画都要把上一次挂在 document 上的监听摘掉。
+ *
+ * 不摘的后果不是报错，是**慢慢变重**：面板一天重画几百次，就有几百个监听挂着
+ * 等同一个 click。这是这一片自己留的尾巴，收掉。
+ */
+let menuListeners: AbortController | null = null;
+
 function recapMenu(recap: RecapView, send: Send): HTMLElement {
+  menuListeners?.abort();
+  menuListeners = new AbortController();
+  const { signal } = menuListeners;
   const wrap = el("div", "recap-menu-wrap");
   const toggle = el("button", "recap-menu", "···");
   toggle.setAttribute("aria-haspopup", "menu");
@@ -466,7 +477,13 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
     b.disabled = item.disabled;
     if (item.note) b.title = item.note;
     b.dataset.action = item.action;
-    if (!item.disabled) b.addEventListener("click", () => send({ v: 1, type: item.action }));
+    // 「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里根本没有，
+    // 所以它不发消息。原先它发了一条 `copyRecap` —— 而路由里没有这个分支，
+    // 点了什么都不会发生。那正是这一片在修的那个毛病（画了但没接线），
+    // 只是「每个可用行的 action 都有路由分支」那条审计只扫设置页的行，没扫这里。
+    if (!item.disabled && item.action === "copyRecap" && recap.source !== null) {
+      b.addEventListener("click", () => void navigator.clipboard.writeText(recap.source!));
+    }
     menu.append(b);
   }
   const setOpen = (open: boolean): void => {
@@ -484,10 +501,10 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
   // 真机上就是这么撞出来的。
   document.addEventListener("click", () => {
     if (!menu.hidden) setOpen(false);
-  });
+  }, { signal });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !menu.hidden) setOpen(false);
-  });
+  }, { signal });
   // 选了一项也关：留着它盖住正文没有任何意义
   menu.addEventListener("click", () => setOpen(false));
 
