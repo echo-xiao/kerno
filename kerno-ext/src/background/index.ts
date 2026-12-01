@@ -124,10 +124,20 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return { kind: r.kind };
   },
   setNextDue: async (problemId: number, days: number) => {
+    // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
+    // 查了半天，而仓库里一条 ScheduleRebased 都没有，日志里也什么都没有。
+    // 这个项目在「静默失败」上栽过不止一次（syncLibrary 被 import 而从未调用、
+    // creditCompletion 压根没进 pipeline），每次都只能靠 grep 产物包发现。
     const policy = await getKv<Policy>(d, "policy");
-    if (!policy) return; // 还没连上仓库，没有规则就没有「档」这回事
+    if (!policy) {
+      console.log("[kerno] 改期没做成：还没连上仓库，没有规则就没有「档」这回事");
+      return;
+    }
     const entry = (await allLibrary(d)).find((e) => e.problemId === problemId);
-    if (!entry) return; // 题库里没有这道题：改期无从改起
+    if (!entry) {
+      console.log(`[kerno] 改期没做成：题库索引里找不到 ${problemId} 这道题`);
+      return;
+    }
     const writerId = await getWriterId(d);
     const { schedule, event } = reschedule({
       schedule: entry.schedule,
@@ -156,6 +166,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 本地索引当场写回，否则面板上那颗药丸要等 commit 落地、HEAD 变化、索引重读
     // 才会跟着动 —— 中间这段时间它显示的是旧档。
     await putLibrary(d, [{ ...entry, schedule }]);
+    console.log(`[kerno] 改期 -> ${problemId} ${entry.schedule.dueAt ?? "未排"} → ${schedule.dueAt}（${days} 天）`);
     // 改期会让这道题进出「今天」那屏的队列，所以走和改设置同一条路
     await applyAndRebuild(d);
   },

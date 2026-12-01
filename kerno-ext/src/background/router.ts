@@ -160,7 +160,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 轮次方式下「下次什么时候」由轮次说了算，改单题的日期没有意义。
       // 显式判一次，不依赖「轮次还没做」这个外部事实（2B-3 吃过这个亏）。
       const refused = await refuseIfRound(d);
-      if (refused) return refused;
+      if (refused) {
+        console.log("[kerno] 改期被拒：", refused.reason);
+        return refused;
+      }
       await deps.setNextDue(msg.problemId, msg.days);
       return deps.state();
     }
