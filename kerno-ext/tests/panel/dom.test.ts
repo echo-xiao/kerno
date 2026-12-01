@@ -718,3 +718,129 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
   expect(btn.parentElement!.classList.contains("selected-tags")).toBe(false);
   expect(root.querySelectorAll(".selected-tags .selected-tag")).toHaveLength(5);
 });
+
+describe("编辑态（稿子 #recap-editor）", () => {
+  const editor = {
+    problemId: 33,
+    dir: "problems/0033-p33",
+    text: "原来的正文",
+    count: 5,
+    stateText: "草稿已保存",
+    tools: [
+      { md: "bold" as const, label: "B", title: "粗体 ⌘B" },
+      { md: "ul" as const, label: "☰", title: "无序列表" },
+      { md: "ol" as const, label: "1.", title: "有序列表" },
+      { md: "hl" as const, label: "A", title: "高亮 ⌘E" },
+      { md: "code" as const, label: "</>", title: "行内代码" },
+    ],
+  };
+
+  const mount = (send: Send = () => {}, over: Partial<typeof editor> = {}) => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderPanel(
+      root,
+      { tab: "problem", rows: [], empty: null, notes: [], settings: null, recap: null,
+        recapEditor: { ...editor, ...over } },
+      send,
+    );
+    return root;
+  };
+
+  const ta = (root: HTMLElement) => root.querySelector("textarea") as HTMLTextAreaElement;
+
+  it("textarea 里是草稿的**源文本**，markdown 原样可见", () => {
+    const root = mount(() => {}, { text: "==高亮==原样" });
+    expect(ta(root).value).toBe("==高亮==原样");
+  });
+
+  it("编辑态在时不画阅读态 —— 两者共用同一张卡，只换中间那一块", () => {
+    const root = mount();
+    expect(root.querySelector(".recap-body")).toBeNull();
+    expect(root.querySelector(".recap-editor")).not.toBeNull();
+  });
+
+  it("工具按钮包住选中的那段", () => {
+    const root = mount();
+    const box = ta(root);
+    box.setSelectionRange(0, 3);
+    (root.querySelector('.editor-tools button[data-md="bold"]') as HTMLButtonElement).click();
+    expect(box.value).toBe("**原来的**正文");
+  });
+
+  it("⌘E 插高亮", () => {
+    const root = mount();
+    const box = ta(root);
+    box.setSelectionRange(0, 3);
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "e", metaKey: true, bubbles: true }));
+    expect(box.value).toBe("==原来的==正文");
+  });
+
+  it("⌘Enter 发 saveRecap", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    ta(root).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    );
+    expect(sent).toEqual([{ v: 1, type: "saveRecap", problemId: 33 }]);
+  });
+
+  it("点那个绿勾也发 saveRecap", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    (root.querySelector(".save-dot") as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "saveRecap", problemId: 33 }]);
+  });
+
+  it("Esc 把草稿存下来 —— 关掉编辑器**不等于**丢内容（§6.3）", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    ta(root).value = "写了一半";
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toEqual([
+      { v: 1, type: "saveDraft", problemId: 33, text: "写了一半", images: [] },
+    ]);
+  });
+
+  it("打字**不立刻**发消息 —— 500ms 防抖，不然每个字符一次 IndexedDB 写", () => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    ta(root).value = "一";
+    ta(root).dispatchEvent(new Event("input"));
+    ta(root).value = "一二";
+    ta(root).dispatchEvent(new Event("input"));
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(500);
+    // 连续打字只落一次，而且落的是最后那一版
+    expect(sent).toEqual([
+      { v: 1, type: "saveDraft", problemId: 33, text: "一二", images: [] },
+    ]);
+    vi.useRealTimers();
+  });
+
+  it("字数跟着打字走，按非空白字符算", () => {
+    const root = mount();
+    ta(root).value = "a b c";
+    ta(root).dispatchEvent(new Event("input"));
+    expect(root.querySelector(".draft-count")!.textContent).toBe("3 字");
+  });
+
+  it("打字时状态是「保存中」，落盘之后变「草稿已保存」", () => {
+    vi.useFakeTimers();
+    const root = mount();
+    ta(root).dispatchEvent(new Event("input"));
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
+    vi.advanceTimersByTime(500);
+    expect(root.querySelector(".draft-state")!.textContent).toBe("草稿已保存");
+    vi.useRealTimers();
+  });
+
+  it("非图片的粘贴照常走默认行为 —— 别把纯文本粘贴吃掉", () => {
+    const root = mount();
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", { value: { files: [] } });
+    ta(root).dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+  });
+});

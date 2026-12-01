@@ -1,6 +1,9 @@
+import { countChars, extForMime, prefixLines, wrap } from "./editor.js";
 import type {
   PanelView,
   RecapAction,
+  RecapEditorView,
+  ToolMark,
   RecapView,
   ScopeListRef,
   ScopeView,
@@ -387,9 +390,164 @@ let pickerNode: HTMLElement | null = null;
 
 const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
 
+/** 工具按钮按下去插什么。和 editor.ts 的纯函数对上。 */
+const TOOL_MARK: Record<ToolMark, { kind: "wrap" | "prefix"; mark: string }> = {
+  bold: { kind: "wrap", mark: "**" },
+  hl: { kind: "wrap", mark: "==" },
+  code: { kind: "wrap", mark: "`" },
+  ul: { kind: "prefix", mark: "- " },
+  ol: { kind: "prefix", mark: "1. " },
+};
+
 /**
- * 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡 —— 编辑器是 2C-2 的事，
- * 这一片只画阅读态。
+ * 编辑态（稿子 #recap-editor）。阅读态和编辑态**共用同一张卡**，只换中间那一块。
+ *
+ * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
+ */
+function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
+  const card = el("section", "recap");
+  const wrapEl = el("div", "recap-editor");
+  const ta = el("textarea");
+  ta.id = "recap-draft";
+  ta.spellcheck = false;
+  ta.setAttribute("aria-label", "编辑题解");
+  ta.value = view.text;
+
+  const foot = el("div", "editor-foot");
+  const tools = el("div", "editor-tools");
+  tools.setAttribute("role", "toolbar");
+  const stateEl = el("span", "draft-state", view.stateText);
+  const countEl = el("span", "draft-count", `${view.count} 字`);
+  const save = el("button", "save-dot");
+  save.setAttribute("aria-label", "保存题解");
+  save.title = "保存 ⌘Enter";
+  save.append(icon("saveRecap"));
+
+  /** 打字停下 500ms 才落盘：每个字符一次 IndexedDB 写会卡，只在关闭时存又会被
+      MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const dirty = (): void => {
+    countEl.textContent = `${countChars(ta.value)} 字`;
+    stateEl.textContent = "保存中";
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      stateEl.textContent = "草稿已保存";
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: ta.value, images: [] });
+    }, 500);
+  };
+  ta.addEventListener("input", dirty);
+
+  /** 选区变换完写回 textarea，并把光标放回去 —— 不放回去就跳到末尾了 */
+  const apply = (next: { text: string; start: number; end: number }): void => {
+    ta.value = next.text;
+    ta.setSelectionRange(next.start, next.end);
+    ta.focus();
+    dirty();
+  };
+
+  const runTool = (md: ToolMark): void => {
+    // **编辑器不可见时一律不生效。** 稿子注释点名过这个坑：「看不见的 textarea ——
+    // 用户点了没反应，而数据已经被改了」。
+    if (!ta.isConnected || wrapEl.hidden) return;
+    const spec = TOOL_MARK[md];
+    const { selectionStart: a, selectionEnd: b } = ta;
+    apply(
+      spec.kind === "wrap"
+        ? wrap(ta.value, a, b, spec.mark)
+        : prefixLines(ta.value, a, b, spec.mark),
+    );
+  };
+
+  for (const t of view.tools) {
+    const b = el("button", undefined, t.label);
+    b.type = "button";
+    b.title = t.title;
+    b.dataset.md = t.md;
+    b.addEventListener("click", () => runTool(t.md));
+    tools.append(b);
+  }
+
+  save.addEventListener("click", () =>
+    send({ v: 1, type: "saveRecap", problemId: view.problemId }),
+  );
+
+  ta.addEventListener("keydown", (e) => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key === "Enter") {
+      e.preventDefault();
+      send({ v: 1, type: "saveRecap", problemId: view.problemId });
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      runTool("bold");
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "e") {
+      e.preventDefault();
+      runTool("hl");
+      return;
+    }
+    if (e.key === "Escape") {
+      // 关掉编辑器，**但不丢草稿**（§6.3：离开不静默丢失未保存内容）
+      e.preventDefault();
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: ta.value, images: [] });
+    }
+  });
+
+  /** 粘贴与拖拽是同一段逻辑，差别只在从哪取 File（稿子注释） */
+  const takeImages = async (files: File[]): Promise<void> => {
+    const images: Array<{ path: string; base64: string }> = [];
+    for (const f of files) {
+      const ext = extForMime(f.type);
+      if (!ext) {
+        stateEl.textContent = `认不出这种图片（${f.type || "未知类型"}）`;
+        continue;
+      }
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const hash = [...new Uint8Array(digest)]
+        .slice(0, 8)
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      const path = `${view.dir}/assets/${hash}${ext}`;
+      images.push({ path, base64: btoa(bin) });
+      // alt 留空：文件名是时间戳，当图注是纯噪音（稿子注释）
+      const at = ta.selectionStart;
+      const mark = `![](assets/${hash}${ext})`;
+      ta.value = ta.value.slice(0, at) + mark + ta.value.slice(ta.selectionEnd);
+      ta.setSelectionRange(at + mark.length, at + mark.length);
+    }
+    if (images.length > 0) {
+      countEl.textContent = `${countChars(ta.value)} 字`;
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: ta.value, images });
+    }
+  };
+
+  ta.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    // 非图片的粘贴走默认行为 —— 别把纯文本粘贴吃掉
+    if (files.length === 0) return;
+    e.preventDefault();
+    void takeImages(files);
+  });
+  ta.addEventListener("drop", (e) => {
+    const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (files.length === 0) return;
+    e.preventDefault();
+    void takeImages(files);
+  });
+
+  foot.append(tools, stateEl, countEl, save);
+  wrapEl.append(ta, foot);
+  card.append(wrapEl);
+  return card;
+}
+
+/**
+ * 题解卡（稿子 02 屏）的阅读态。
  */
 function recapCard(recap: RecapView, send: Send): HTMLElement {
   const card = el("section", "recap");
@@ -423,6 +581,11 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     const write = el("button", "link", recap.write.label);
     write.disabled = recap.write.disabled;
     if (recap.write.note) write.title = recap.write.note;
+    if (!recap.write.disabled) {
+      write.addEventListener("click", () =>
+        send({ v: 1, type: "openEditor", problemId: recap.problemId }),
+      );
+    }
     card.append(write);
   }
 
@@ -436,13 +599,14 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
  * createElement("svg") 建出来的东西浏览器不认；而 innerHTML 那条路这个项目不走
  * （markdownDom.ts 有一条审计盯着同一件事）。
  */
-const ICON_PATH: Record<RecapAction, string> = {
+const ICON_PATH: Record<RecapAction | "saveRecap", string> = {
+  saveRecap: "m5 13 4 4L19 7",
   shareRecap: "M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4",
   editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
   copyRecap: "M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6",
 };
 
-function icon(action: RecapAction): SVGSVGElement {
+function icon(action: RecapAction | "saveRecap"): SVGSVGElement {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
@@ -483,6 +647,11 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
     // 只是「每个可用行的 action 都有路由分支」那条审计只扫设置页的行，没扫这里。
     if (!item.disabled && item.action === "copyRecap" && recap.source !== null) {
       b.addEventListener("click", () => void navigator.clipboard.writeText(recap.source!));
+    }
+    if (!item.disabled && item.action === "editRecap") {
+      b.addEventListener("click", () =>
+        send({ v: 1, type: "openEditor", problemId: recap.problemId }),
+      );
     }
     menu.append(b);
   }
@@ -549,7 +718,9 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
       }),
     );
   }
-  if (view.recap) body.append(recapCard(view.recap, send));
+  // 阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释）
+  if (view.recapEditor) body.append(recapEditorCard(view.recapEditor, send));
+  else if (view.recap) body.append(recapCard(view.recap, send));
   if (view.rows.length > 0) body.append(list(view));
   if (view.empty) body.append(el("p", "empty", view.empty));
   body.append(...notes(view, send));

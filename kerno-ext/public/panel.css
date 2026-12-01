@@ -71,6 +71,8 @@
   /* .14 照稿子（deck 第 119 行）。原先是 .12 —— 差值小到肉眼看不出，
      而比对脚本当时只在深色下跑过（两边都是 .18），所以一直没响。 */
   --accent-soft: rgba(48, 207, 121, .14);
+  /* 主按钮的按下态（设计系统 §2.1）。保存那个绿点要用它，面板里原先没有。 */
+  --accent-press: #27B86A;
 }
 
 /* 第二处指派。加一个 token 必须同时出现在两段里，缺一个会在另一套主题下露馅。 */
@@ -94,6 +96,7 @@
     --shadow: 0 6px 20px rgba(0, 0, 0, .45);
     --on-accent: #0E1310;
     --accent-soft: rgba(48, 207, 121, .18);
+    --accent-press: #27B86A;
   }
 }
 
@@ -542,4 +545,51 @@ mark { background: var(--hl); color: inherit; }
   content: ""; position: sticky; right: 0; flex: none;
   width: var(--s4); align-self: stretch;
   background: linear-gradient(to right, transparent, var(--card));
+}
+
+/* ---- 编辑态（稿子 #recap-editor）。值都是量稿子量出来的 ---- */
+.recap-editor { display: flex; flex-direction: column; gap: var(--s2); }
+
+/* 按类不按 id（稿子的注释：演示屏那个 textarea 没有 id，用 #recap-draft 的话
+   它完全不被覆盖，浏览器会给默认边框和默认字体 —— 多数浏览器是等宽）。
+   **不裁高**：写的时候要全文可见。阅读态收三行和这里是两回事 ——
+   读的时候收是因为长题解会把队列挤出视野，写的时候收是在跟自己打架。
+   （而阅读态那条后来也撤了，见设计系统 §10 ⑩。） */
+.recap-editor textarea {
+  width: 100%; box-sizing: border-box; resize: none;
+  min-height: 72px; overflow: hidden;
+  padding: 0; border: 0; background: none; color: var(--ink-2);
+  font-family: var(--sans); font-size: var(--t-body); line-height: var(--lh-body);
+}
+.recap-editor textarea:focus { outline: none; }
+
+/* 不画分隔线：工具栏和正文之间已经有 8px 间距和「一排图标 vs 一段文字」的形态
+   差异，再加一条线是替没有歧义的地方做区分（稿子注释）。 */
+.editor-foot { display: flex; align-items: center; gap: var(--s2); padding-top: var(--s2); }
+.editor-tools { display: flex; gap: 1px; }
+.editor-tools button {
+  width: 22px; height: 22px; display: grid; place-items: center;
+  border: 0; background: none; border-radius: var(--r1); color: var(--ink-3);
+  font-family: var(--sans); font-size: var(--t-meta); font-weight: var(--w-semi);
+  cursor: pointer;
+}
+.editor-tools button:hover { background: var(--inset); color: var(--ink); }
+/* 高亮按钮穿它自己的颜色：背景就是 --hl，和正文里 <mark> 渲染出来的同一个值 ——
+   它既是按钮也是色样，不用标签就知道按下去会得到什么（稿子注释）。 */
+.editor-tools button[data-md="hl"] { background: var(--hl); color: var(--ink); }
+
+.draft-state { margin-left: var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+.draft-count { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* 绿色圆形对勾，对着 flomo 手机版的主按钮 */
+.save-dot {
+  margin-left: auto; flex: none; width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--rp); background: var(--accent); color: var(--accent-ink);
+  cursor: pointer;
+}
+.save-dot:hover { background: var(--accent-press); }
+.save-dot svg {
+  width: 15px; height: 15px; fill: none; stroke: currentColor;
+  stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
 }

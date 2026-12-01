@@ -9,6 +9,7 @@ import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { scopeView } from "./scope.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
+import { problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, type KernoDb } from "../store/db.js";
 import type { PanelState, Tab } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -128,7 +129,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 async function editorState(d: KernoDb, problemId: number): Promise<PanelState["recapEditor"]> {
   const draft = await getDraft(d, problemId);
   if (!draft) return null;
-  return { problemId, text: draft.text, state: "saved" };
+  return { problemId, dir: problemDir(problemId, draft.slug), text: draft.text, state: "saved" };
 }
 
 /**

@@ -205,6 +205,12 @@ export interface RecapState {
 /** 编辑态。它的存在本身就是「编辑器开着」—— 草稿在，编辑器就在。 */
 export interface RecapEditorState {
   problemId: number;
+  /**
+   * 这道题在仓库里的目录（`problems/0033-search-in-rotated-sorted-array`）。
+   * 粘图时要拼出 `<dir>/assets/<hash>.png` —— **路径由后台算**，面板不自己拼
+   * （题号补零那套规则在 domain/paths.ts，复制一份迟早会对不上）。
+   */
+  dir: string;
   /** 草稿的源文本 */
   text: string;
   /** 落盘了没有。打字时是 saving，停下来存完是 saved（稿子的两段文案） */
@@ -213,6 +219,8 @@ export interface RecapEditorState {
 
 export interface RecapEditorView {
   problemId: number;
+  /** 见 RecapEditorState.dir */
+  dir: string;
   text: string;
   /** 非空白字符数。面板不自己数（§4.3） */
   count: number;
@@ -664,6 +672,7 @@ const TOOLS: Array<{ md: ToolMark; label: string; title: string }> = [
 export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
   return {
     problemId: editor.problemId,
+    dir: editor.dir,
     text: editor.text,
     count: countChars(editor.text),
     // 稿子的两段文案，逐字
