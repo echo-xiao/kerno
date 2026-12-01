@@ -24,6 +24,7 @@ const base: PanelState = {
   queue: { kind: "libraryEmpty" },
   todayAc: [],
   recap: null,
+  recapEditor: null,
 };
 
 const ac = (over: Partial<PanelState["todayAc"][number]> = {}): PanelState["todayAc"][number] => ({
@@ -285,11 +286,11 @@ describe("题解卡（稿子 02 屏）", () => {
     expect(v.nextup.find((p) => p.current)!.days).toBe(7);
   });
 
-  it("没写过题解：空态文案 + 禁用的「写题解」", () => {
+  it("没写过题解：空态文案 + **可用**的「写题解」（2C-2 解禁）", () => {
     const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
     expect(v.emptyText).toContain("还没写");
-    expect(v.write.disabled).toBe(true);
-    expect(v.write.note).toBeTruthy();
+    expect(v.write.disabled).toBe(false);
+    expect(v.write.note).toBeNull();
   });
 
   it("读不回来和没写过是两句话", () => {
@@ -299,14 +300,14 @@ describe("题解卡（稿子 02 屏）", () => {
     );
   });
 
-  it("··· 菜单：复制可用，分享和编辑禁用且带原因", () => {
+  it("··· 菜单：复制和编辑可用，只有分享还禁着（导出那一片没做）", () => {
     const v = viewFor(withRecap()).recap!;
-    expect(v.menu.find((m) => m.action === "copyRecap")!.disabled).toBe(false);
-    for (const a of ["shareRecap", "editRecap"] as const) {
-      const item = v.menu.find((m) => m.action === a)!;
-      expect(item.disabled, a).toBe(true);
-      expect(item.note, a).toBeTruthy();
+    for (const a of ["copyRecap", "editRecap"] as const) {
+      expect(v.menu.find((m) => m.action === a)!.disabled, a).toBe(false);
     }
+    const share = v.menu.find((m) => m.action === "shareRecap")!;
+    expect(share.disabled).toBe(true);
+    expect(share.note).toBeTruthy();
   });
 
   it("没题解时「复制」也禁用 —— 没有东西可复制", () => {

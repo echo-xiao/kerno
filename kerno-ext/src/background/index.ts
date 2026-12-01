@@ -5,10 +5,11 @@ import { resolveProblem, slugFromUrl, tabFor } from "./activeProblem.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
-import { metaPath } from "../domain/paths.js";
+import { metaPath, recapPath } from "../domain/paths.js";
 import {
   allLibrary,
   commitCapture,
+  patchOutbox,
   getKv,
   libraryCount,
   openDb,
@@ -20,7 +21,8 @@ import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
-import { cachedRecap, refreshRecap } from "./content.js";
+import { cachedRecap, recapKey, refreshRecap } from "./content.js";
+import { clearDraft, getDraft, putDraft } from "./draft.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
@@ -123,10 +125,136 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     if (r.kind === "ok") await putTokens(d, r.tokens);
     return { kind: r.kind };
   },
-  // Task 5 接真实现（它要读草稿、取远端当前内容、重排一条 op）。
-  // 现在先出声 —— 静默的占位正是这个项目栽过两次的那种东西。
+  /**
+   * 打开编辑器 = 建一份草稿。
+   *
+   * **基准（baseText）在这一刻定下来**：它是「我是在哪一版正文之上开始改的」。
+   * 保存时拿它和远端比 —— 对不上就说明中间有人改过（见 planCommit）。
+   */
+  openEditor: async (problemId: number) => {
+    const entry = (await allLibrary(d)).find((e) => e.problemId === problemId);
+    const slug = entry?.slug ?? (await currentProblem(d))?.slug;
+    if (!slug) {
+      console.log(`[kerno] 打不开编辑器：认不出 ${problemId} 这道题`);
+      return;
+    }
+    // 已经有草稿就别覆盖它 —— 那是你上次写到一半的东西
+    if (await getDraft(d, problemId)) return;
+    const content = await cachedRecap(d, problemId, slug);
+    await putDraft(d, {
+      problemId,
+      slug,
+      text: content.recap ?? "",
+      baseText: content.recap,
+      pendingImages: [],
+      updatedAt: now(),
+    });
+  },
+
+  saveDraft: async (problemId, text, images) => {
+    const draft = await getDraft(d, problemId);
+    if (!draft) {
+      console.log(`[kerno] 存草稿失败：${problemId} 还没有草稿（编辑器没开？）`);
+      return;
+    }
+    await putDraft(d, {
+      ...draft,
+      text,
+      // 图是累加的：这一轮粘的每一张都要跟着正文一起推（§8）
+      pendingImages: [...draft.pendingImages, ...images].filter(
+        (img, i, all) => all.findIndex((x) => x.path === img.path) === i,
+      ),
+      updatedAt: now(),
+    });
+  },
+
+  saveRecap: async (problemId: number) => {
+    const draft = await getDraft(d, problemId);
+    if (!draft) {
+      console.log(`[kerno] 保存失败：${problemId} 没有草稿`);
+      return;
+    }
+    await commitCapture(d, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: {
+        opId: `op-${crypto.randomUUID()}`,
+        writerId: await getWriterId(d),
+        ops: [
+          {
+            kind: "recap",
+            problemId,
+            slug: draft.slug,
+            text: draft.text,
+            baseText: draft.baseText,
+            images: draft.pendingImages,
+          },
+        ],
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        createdAt: now(),
+      },
+    });
+    // 草稿**先不清** —— 推成功之前它是唯一一份。清在 flush 成功之后（见 tick）。
+    await flushNow(d);
+  },
+
+  discardDraft: async (problemId: number) => {
+    await clearDraft(d, problemId);
+  },
+
   resolveConflict: async (how: "mine" | "theirs") => {
-    console.log(`[kerno] 冲突处置「${how}」还没实现（2C-2 Task 5）`);
+    const stuck = (await d.getAll("outbox")).find(
+      (e) => e.status === "conflict" && e.ops.some((o) => o.kind === "recap"),
+    );
+    const op = stuck?.ops.find((o) => o.kind === "recap");
+    if (!stuck || !op || op.kind !== "recap") {
+      console.log("[kerno] 没有待处置的题解冲突");
+      return;
+    }
+    // 两种处置都要先把远端**当前**的内容读回来：一个用来当新基准，一个用来看
+    const git = gitFor(d, now);
+    const head = await git.getHead();
+    const path = recapPath(op.problemId, op.slug);
+    const theirs = (await git.readPaths(head, [path]))[path] ?? null;
+
+    if (how === "theirs") {
+      // 把远端那份放进缓存，面板就能显示它了。**草稿一个字都不动**。
+      await setKv(d, recapKey(op.problemId), {
+        problemId: op.problemId,
+        slug: op.slug,
+        recap: theirs,
+        recapSha: null,
+        readAt: now(),
+      });
+      console.log("[kerno] 冲突处置：看远端的 —— 草稿原样留着");
+      return;
+    }
+
+    // 「用我的覆盖」：拿远端当前内容当新基准重排一条，这次就写得进去了。
+    // 它是显式动作 —— 远端那一版在 git 历史里还在，这是用 git 当存储白得的。
+    await patchOutbox(d, stuck.opId, { status: "synced", lastError: null });
+    const draft = await getDraft(d, op.problemId);
+    await commitCapture(d, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: {
+        opId: `op-${crypto.randomUUID()}`,
+        writerId: stuck.writerId,
+        ops: [{ ...op, baseText: theirs, text: draft?.text ?? op.text }],
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        createdAt: now(),
+      },
+    });
+    console.log("[kerno] 冲突处置：用我的覆盖");
+    await flushNow(d);
   },
   setNextDue: async (problemId: number, days: number) => {
     // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
@@ -255,6 +383,24 @@ function flushNow(d: KernoDb): Promise<void> {
   return flushing;
 }
 
+/**
+ * 推成功的题解，草稿就该清掉了 —— 它已经在仓库里，留着会让下次打开编辑器
+ * 看到一份「和正文一样的草稿」，而且 `baseText` 还是旧的。
+ *
+ * 清在**推成功之后**，不是「点保存之后」：推成功之前草稿是唯一一份。
+ */
+async function clearSyncedDrafts(d: KernoDb): Promise<void> {
+  for (const e of await d.getAll("outbox")) {
+    if (e.status !== "synced") continue;
+    for (const op of e.ops) {
+      if (op.kind === "recap" && (await getDraft(d, op.problemId))) {
+        await clearDraft(d, op.problemId);
+        console.log(`[kerno] 题解已同步，草稿清掉 -> ${op.problemId}`);
+      }
+    }
+  }
+}
+
 /** 只把 outbox 推出去，不采集。连接之后要立刻让仓库里看得见变化，就走这条。 */
 async function doFlush(d: KernoDb): Promise<void> {
   const policy = await getKv<Policy>(d, "policy");
@@ -270,6 +416,7 @@ async function doFlush(d: KernoDb): Promise<void> {
   // 队列清空过一次才算「同步过」。没推成任何东西时不动这个时刻 ——
   // 否则面板会在一次失败之后显示「已同步 · 刚刚」。
   if (tally.synced > 0) await setKv(d, "lastSyncedAt", now());
+  await clearSyncedDrafts(d);
   for (const e of await d.getAll("outbox")) {
     if (e.lastError) console.log("[kerno] outbox", e.opId, e.status, e.lastError);
   }

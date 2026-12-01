@@ -25,6 +25,11 @@ export type Msg =
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
+  | { v: 1; type: "openEditor"; problemId: number }
+  | { v: 1; type: "saveDraft"; problemId: number; text: string;
+      images: Array<{ path: string; base64: string }> }
+  | { v: 1; type: "saveRecap"; problemId: number }
+  | { v: 1; type: "discardDraft"; problemId: number }
   | { v: 1; type: "resolveTheirs" }
   | { v: 1; type: "resolveMine" }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
@@ -52,6 +57,18 @@ export interface RouterDeps {
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
+  /** 打开编辑器：把当前正文和它的基准存成草稿 */
+  openEditor: (problemId: number) => Promise<void>;
+  /** 存草稿（面板已经防过抖了，这里来一条存一条） */
+  saveDraft: (
+    problemId: number,
+    text: string,
+    images: Array<{ path: string; base64: string }>,
+  ) => Promise<void>;
+  /** 保存：草稿 → outbox → 推 */
+  saveRecap: (problemId: number) => Promise<void>;
+  /** 放弃草稿 */
+  discardDraft: (problemId: number) => Promise<void>;
   /** 写题解撞上「别人改过了」之后，人做的那个决定 */
   resolveConflict: (how: "mine" | "theirs") => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
@@ -171,6 +188,20 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await deps.setNextDue(msg.problemId, msg.days);
       return deps.state();
     }
+    case "openEditor":
+      await deps.openEditor(msg.problemId);
+      return deps.state();
+    case "saveDraft":
+      // 草稿**不进 outbox** —— 它不是要推给 GitHub 的东西，是「你还在写」。
+      await deps.saveDraft(msg.problemId, msg.text, msg.images);
+      return deps.state();
+    case "saveRecap":
+      // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
+      await deps.saveRecap(msg.problemId);
+      return deps.state();
+    case "discardDraft":
+      await deps.discardDraft(msg.problemId);
+      return deps.state();
     case "resolveTheirs":
     case "resolveMine":
       await deps.resolveConflict(msg.type === "resolveMine" ? "mine" : "theirs");

@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.js";
 import { normalizeManual, tabFor } from "./activeProblem.js";
+import { getDraft } from "./draft.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
@@ -118,7 +119,16 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
     recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
+    // 草稿在 = 编辑器开着。不另存一个「正在编辑吗」的开关 —— 两份真相会打架，
+    // 而且 worker 被杀之后那个开关就没了，草稿却还在。
+    recapEditor: shown ? await editorState(d, shown.problemId) : null,
   };
+}
+
+async function editorState(d: KernoDb, problemId: number): Promise<PanelState["recapEditor"]> {
+  const draft = await getDraft(d, problemId);
+  if (!draft) return null;
+  return { problemId, text: draft.text, state: "saved" };
 }
 
 /**

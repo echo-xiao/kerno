@@ -104,6 +104,7 @@ const state: PanelState = {
     progress: { completed: 5, due: 14, cap: 20 },
   },
   todayAc: [],
+  recapEditor: null,
   recap: {
     problemId: 1004,
     title: "1004. 最大连续1的个数 III",

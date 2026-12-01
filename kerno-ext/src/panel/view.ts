@@ -1,6 +1,7 @@
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
 import type { Block } from "../content/markdown.js";
+import { countChars } from "./editor.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
@@ -69,6 +70,8 @@ export interface PanelState {
   queue: QueueState;
   /** 「本题」那一屏的题解。null = 不在题目页 */
   recap: RecapState | null;
+  /** 编辑态。null = 没在编辑（有草稿就等于编辑器开着） */
+  recapEditor: RecapEditorState | null;
   todayAc: Array<{
     problemId: number;
     slug: string;
@@ -131,7 +134,11 @@ export type PanelAction =
   | "startAuth"
   | "pollAuth"
   | "resolveTheirs"
-  | "resolveMine";
+  | "resolveMine"
+  | "openEditor"
+  | "saveDraft"
+  | "saveRecap"
+  | "discardDraft";
 
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
@@ -162,11 +169,12 @@ export function recapFor(recap: RecapState): RecapView {
       label: `${days}天`,
       current: days === recap.nextupCurrent,
     })),
-    write: { label: "写题解", disabled: true, note: NEEDS_EDITOR },
+    // 2C-2 解禁：点了真的打开编辑器
+    write: { label: "写题解", disabled: false, note: null },
     // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
       { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
-      { label: "编辑", action: "editRecap", disabled: true, note: NEEDS_EDITOR },
+      { label: "编辑", action: "editRecap", disabled: false, note: null },
       { label: "复制", action: "copyRecap", disabled: recap.source === null, note: null },
     ],
   };
@@ -193,6 +201,28 @@ export interface RecapState {
   /** 其中哪一颗按下 —— 必须有预选项，没有预选项就成了 Anki 打分条 */
   nextupCurrent: number;
 }
+
+/** 编辑态。它的存在本身就是「编辑器开着」—— 草稿在，编辑器就在。 */
+export interface RecapEditorState {
+  problemId: number;
+  /** 草稿的源文本 */
+  text: string;
+  /** 落盘了没有。打字时是 saving，停下来存完是 saved（稿子的两段文案） */
+  state: "saving" | "saved";
+}
+
+export interface RecapEditorView {
+  problemId: number;
+  text: string;
+  /** 非空白字符数。面板不自己数（§4.3） */
+  count: number;
+  /** 稿子那两句：`保存中` / `草稿已保存` */
+  stateText: string;
+  tools: Array<{ md: ToolMark; label: string; title: string }>;
+}
+
+/** 工具条上那五个。`md` 是它要插的标记，和 editor.ts 的纯函数对上 */
+export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code";
 
 /** `···` 菜单里的三项。复制是本地动作，另外两项等后续片。 */
 export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
@@ -282,6 +312,8 @@ export interface PanelView {
   settings: SettingsView | null;
   /** 「本题」那一屏的题解卡。其它 tab 上是 null */
   recap: RecapView | null;
+  /** 编辑态。阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释） */
+  recapEditor: RecapEditorView | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -616,6 +648,27 @@ export function viewFor(state: PanelState): PanelView {
     notes: notesFor(state),
     settings: state.tab === "settings" ? settingsFor(state) : null,
     recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,
+    recapEditor:
+      state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
+  };
+}
+
+const TOOLS: Array<{ md: ToolMark; label: string; title: string }> = [
+  { md: "bold", label: "B", title: "粗体 ⌘B" },
+  { md: "ul", label: "☰", title: "无序列表" },
+  { md: "ol", label: "1.", title: "有序列表" },
+  { md: "hl", label: "A", title: "高亮 ⌘E" },
+  { md: "code", label: "</>", title: "行内代码" },
+];
+
+export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
+  return {
+    problemId: editor.problemId,
+    text: editor.text,
+    count: countChars(editor.text),
+    // 稿子的两段文案，逐字
+    stateText: editor.state === "saving" ? "保存中" : "草稿已保存",
+    tools: TOOLS,
   };
 }
 

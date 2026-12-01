@@ -39,6 +39,7 @@ const view: PanelView = {
   notes: [{ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] }],
   settings: null,
   recap: null,
+  recapEditor: null,
 };
 
 describe("renderPanel", () => {
@@ -524,7 +525,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     const root = document.createElement("div");
     renderPanel(
       root,
-      { tab: "problem", rows: [], empty: null, notes: [], settings: null, recap: { ...recap, ...over } },
+      { tab: "problem", rows: [], empty: null, notes: [], settings: null, recap: { ...recap, ...over }, recapEditor: null },
       send,
     );
     return root;
@@ -658,6 +659,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
       empty: null,
       notes: [],
       settings: null,
+      recapEditor: null,
       recap: {
         problemId: 33,
         title: "33",
@@ -685,6 +687,7 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
       empty: null,
       notes: [],
       recap: null,
+  recapEditor: null,
       settings: {
         first: "rules",
         scope: emptyScope(),

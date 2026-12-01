@@ -23,6 +23,7 @@ const base: PanelState = {
   scope: emptyScope(),
   todayAc: [],
   recap: null,
+  recapEditor: null,
 };
 
 /** 全部行。分组有名字之后就不按下标取了 —— 下标会随版面变。 */
