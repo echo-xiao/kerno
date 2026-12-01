@@ -279,11 +279,10 @@ headless 量的，不是看的：浅色行背景 `rgb(255,255,255)`、难度金 
       要等 2B-3。~~ **2026-12-01 销账**：选了 NeetCode 250 当主线之后，
       今天那屏出现了两条 `+`，顺序照题单。见下面 2B-3 的 #28。
 - [ ] **跨午夜的 origin 项**仍然空着（见 2B-1 的同一条）。
-- [ ] **`setDailyCap` 这条路由没有单元测试**。`index.ts` 是 service worker 入口，
-      模块级就调 `chrome.runtime.onInstalled`，import 它直接崩；那个分支还会
-      `void flushNow` 走网络。为测它造一个假 chrome，测到的是那个假环境。
-      顶上的是：tsc、产物包 grep、以及上面那条真仓库验收。
-      **欠的账**：`state()` 该搬出 `index.ts` 单独成模块，那样它能直接测。
+- [x] ~~**`setDailyCap` 这条路由没有单元测试**……**欠的账**：`state()` 该搬出
+      `index.ts` 单独成模块，那样它能直接测。~~ **2026-12-01 还了**：整个 `handle`
+      搬进 `src/background/router.ts`（`2554851`），走网络和碰 `chrome.*` 的由
+      `index.ts` 注入。`setDailyCap` 现在有直接的用例：写 kv + 必须重建当天计划。
 
 ---
 
@@ -392,30 +391,60 @@ spec 验收表 #1–26 逐条有对应用例，除下面列出的两条。
 - [ ] `git show --stat HEAD`：只有新增，旧的 `<n>.json` 一个字没动
 - [ ] `git log -- plans/` 为证
 
-## #32 headless 比对（已做，但现在是红的）
+## #32 headless 比对
 
-- [ ] `node harness/compare-deck.mjs` 退出码 0
+- [x] `npm run compare`（= light && dark）两套都是退出码 0
 
-**当前退出码 1**：浅色下三处选中态的背景色不一致 ——
-稿子 `rgba(48,207,121,0.14)`（deck 第 119 行）对面板 `0.12`
-（`public/panel.css:67`）；深色两边都是 `.18`。要定的是：面板跟稿子改成 `.14`，
-还是记进脚本的 `ALLOWED`。另外 `2eebbea`（补三条选中态审计 + `.chip` →
-`.selected-tag`）之前同一个脚本是退出码 0，这个 0→1 的成因还没查。
+**这一条查出来的不是色值，是工具。** 原先报的「一致」有一半是时间说了算：
+headless Chrome 默认跟宿主的系统外观走，深色下稿子和面板的 `--accent-soft`
+都是 `.18` → 一致；浅色下是 `.14`（deck 第 119 行）对 `.12` → 不一致。
+这台机器白天浅色晚上深色，所以同一份代码晚上跑绿、早上跑红。叠加第二个错：
+`node … | tail` 之后取 `$?` 拿到的是 `tail` 的退出码，不是脚本的。
+
+修的顺序是先工具后色值（`f5a0e79`）：
+
+- 外观必须显式指定（`--blink-settings=preferredColorScheme`，实测 `0`=深 `1`=浅）
+- 开跑前探一次 `matchMedia`，flag 没生效就抛错 —— 否则「量了两套」会退化成
+  把同一套量两遍，还是报一句一致
+- `npm run compare` 两套都跑
+- 面板浅色 `--accent-soft` `.12` → `.14`（照稿子）
+
+另外：`2eebbea` 那笔改名**不是**成因 —— 拿 `git worktree` 在 `2eebbea^` 上跑过，
+同样是 3 处不一致。
 
 ## #33 明暗两套
 
-- [ ] 浅色：行背景 / 难度金 / 选中淡绿
-- [ ] 深色：同三项
-- [ ] 量的，不是看的
+- [x] 浅色：计算值逐项比，一致
+- [x] 深色：同上
+- [x] 量的，不是看的 —— 而且现在是**脚本**在量两套，不再靠人记得切系统外观
 
-## 这一节欠的两条自动用例
+## 这一节欠的两条自动用例（已还）
 
 spec #18（`clearScope` 之后候选集 = 全库）和 2B-2 欠的 `setDailyCap` 路由测试
-是同一笔账：这两条路由都在 `src/background/index.ts` 的 `handle` 里，而那个文件
-模块级就调 `chrome.runtime.onInstalled`，import 它直接崩，所以路由层一条单测都没有。
-`state()` 已经搬出去过一次，`handle` 还在原地。
+是同一笔账：两条路由都在 `src/background/index.ts` 的 `handle` 里，而那个文件
+模块级就调 `chrome.runtime.onInstalled`，import 它直接崩。
 
-- [ ] 把消息路由搬出 `index.ts`，补 `setDailyCap` / `clearScope` / 轮次拒绝的单测
+- [x] 路由搬进 `src/background/router.ts`（`2554851`），20 条新用例：四条设置
+      路由都要重建、`setMainList` 空串存 null、`setScope` 整组替换、
+      **`clearScope` 之后候选集真的回到全库**（先断言筛窄只剩 1 道，清空后 3 道
+      全回来 —— 只断言 kv 等于 `ANY_SCOPE` 证明不了「候选集」）、轮次下三条
+      范围路由都被拒且范围一字未动、`getState` 不等 tick 而 `retry` 等、
+      `isTrusted` 三类
+
+## 公司采集（分支③的那一半，`b5836fa`）
+
+探针说能拿到之后，spec 的分支③要求「采集时抓」。用户定了：全部存、历史回填。
+
+- [x] 新 AC 且 `companies === null` → 问一次，进**同一条** outbox 条目
+      （分两条推就是对同一个 `meta.json` 连写两次，第二次必然撞上冲突）
+- [x] 已经是数组（含 `[]`）的不再问；非 AC 不问；同一轮同题只问一次
+- [x] 问失败留 `null` 下次再来，且**不丢这一条归档**
+- [x] 回填每次心跳 40 道，填完自己停（414 道串行约 54 秒，一次打完容易撞限流）
+- [x] 本地索引当场写回 —— 否则这一批在 commit 落地前一直是 null，
+      下一次心跳会把同一批再问一遍
+- [x] 回填那种提交的 message 说「公司标签 N 题」，不是「归档 0 条 · 完成 0 题」
+- [ ] **真仓库那一侧还没看**：回填跑起来之后 `problems/*/meta.json` 里出现
+      `companies`，而且设置页「公司」那行自己解禁（它是数据驱动的，不用改代码）
 
 ---
 
@@ -423,7 +452,7 @@ spec #18（`clearScope` 之后候选集 = 全库）和 2B-2 欠的 `setDailyCap`
 
 **自动部分**：`tests/panel/settingsView.test.ts`、`dom.test.ts`、`tokens.test.ts` 全绿；
 验收表 #1–10 逐条有用例 —— 其中 #8 #9 #10 三条选中态审计是 `2eebbea` 才补上的，
-补之前这三条**一条测试都没有**。#11–13 见上面的 #32（同一个脚本，现在红）。
+补之前这三条**一条测试都没有**。#11–13 见上面的 #32 —— 两套外观都是退出码 0。
 
 ## #14 三档模式要两屏同时变
 
@@ -434,4 +463,5 @@ spec #18（`clearScope` 之后候选集 = 全库）和 2B-2 欠的 `setDailyCap`
 
 ## #15 明暗两套
 
-- [ ] 浅色 / 深色各量一遍（和 2B-3 #33 可以一起做）
+- [x] 浅色 / 深色各量一遍 —— 现在是 `npm run compare` 在量（见 2B-3 #32），
+      不靠人记得切系统外观
