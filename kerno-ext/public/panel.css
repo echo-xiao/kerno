@@ -293,6 +293,10 @@ body {
   border: 1px solid var(--rule); border-radius: var(--r1);
   background: var(--card); color: var(--ink-2);
   font-size: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer;
+  /* 不写的话 button 落到 UA 的 line-height: normal —— 比对里那条「落到
+     --lh-snug」的记录其实一直不成立（稿子是 1.55，不在令牌表里）。
+     行高影响文字在 30px 高的药丸里的竖直位置，不只是一个数字。 */
+  line-height: var(--lh-snug);
 }
 
 .pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); border-color: transparent; }
