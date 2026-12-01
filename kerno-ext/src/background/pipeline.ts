@@ -237,7 +237,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   }
 
   const opId = deps.newId("op");
-  const entry: OutboxEntry = {
+  const entry: Omit<OutboxEntry, "seq"> = {
     opId,
     writerId: deps.writerId,
     ops,

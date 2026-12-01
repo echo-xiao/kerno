@@ -39,6 +39,12 @@ export interface OutboxEntry {
   nextAttemptAt: UnixSeconds | null;
   lastError: string | null;
   createdAt: UnixSeconds;
+  /**
+   * 同一秒内排队的多条之间的顺序。`createdAt` 是**秒**：在设置页连点四下，
+   * 四条会落在同一秒，那时排序退化成 IndexedDB 的 key（uuid）顺序 ——
+   * 实测把日计划推回了旧版本（2026-12-01 的 9.json / 10.json 同秒）。
+   */
+  seq: number;
 }
 
 interface KernoSchema extends DBSchema {
@@ -116,16 +122,21 @@ export async function commitCapture(
     records: SubmissionRecord[];
     events: CompletionEvent[];
     advances: { problemId: number; day: CivilDate }[];
-    entry: OutboxEntry;
+    /** seq 由这里分配，调用方不传 —— 它是「第几个排的队」，不是调用方知道的事 */
+    entry: Omit<OutboxEntry, "seq">;
   },
 ): Promise<void> {
+  const seq = ((await getKv<number>(db, "outboxSeq")) ?? 0) + 1;
+  await setKv(db, "outboxSeq", seq);
+  const entry: OutboxEntry = { ...batch.entry, seq };
+
   // 一个事务：完成事件、投影和排队要么一起落盘，要么一条都不落。
   const tx = db.transaction(["submissions", "events", "advances", "outbox"], "readwrite");
   try {
     for (const r of batch.records) await tx.objectStore("submissions").put(r);
     for (const e of batch.events) await tx.objectStore("events").put(e);
     for (const a of batch.advances) await tx.objectStore("advances").put(a);
-    await tx.objectStore("outbox").put(batch.entry);
+    await tx.objectStore("outbox").put(entry);
     await tx.done;
   } catch (err) {
     // abort 会让 tx.done 以 AbortError 拒绝。失败点在某次 put 时谁都没有 await 过它，
@@ -157,7 +168,9 @@ export async function dueOutbox(db: KernoDb, now: UnixSeconds): Promise<OutboxEn
       if (e.status === "retryWait") return (e.nextAttemptAt ?? 0) <= now;
       return false; // authRequired / conflict / synced 要人来决定
     })
-    .sort((a, b) => a.createdAt - b.createdAt);
+    // 先 createdAt 后 seq：同一秒内的顺序只有 seq 知道。旧条目没有 seq，按 0 读 ——
+    // 它们都早于这次改动，createdAt 已经能把它们排在前面。
+    .sort((a, b) => a.createdAt - b.createdAt || (a.seq ?? 0) - (b.seq ?? 0));
 }
 
 export async function patchOutbox(

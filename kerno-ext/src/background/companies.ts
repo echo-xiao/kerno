@@ -67,7 +67,7 @@ export async function backfillCompanies(
 
   if (updates.length === 0) return { asked: batch.length, failed, remaining: pendingAfter };
 
-  const entry: OutboxEntry = {
+  const entry: Omit<OutboxEntry, "seq"> = {
     opId: deps.newId("op"),
     writerId: deps.writerId,
     ops: [{ kind: "companies", updates }],

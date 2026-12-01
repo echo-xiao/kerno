@@ -11,6 +11,7 @@ const e = (over: Partial<OutboxEntry>): OutboxEntry => ({
   nextAttemptAt: null,
   lastError: null,
   createdAt: 1,
+  seq: 1,
   ...over,
 });
 

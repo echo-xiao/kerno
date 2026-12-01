@@ -39,6 +39,7 @@ function entry(opId = "op-1", over: Partial<OutboxEntry> = {}): OutboxEntry {
     nextAttemptAt: null,
     lastError: null,
     createdAt: TS,
+    seq: 1,
     ...over,
   };
 }

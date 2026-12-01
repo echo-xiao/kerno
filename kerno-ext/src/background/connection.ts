@@ -92,7 +92,7 @@ export async function connect(db: KernoDb, now: () => UnixSeconds): Promise<Conn
     currentPolicyVersion: policy.policyVersion,
   };
 
-  const entry: OutboxEntry = {
+  const entry: Omit<OutboxEntry, "seq"> = {
     opId: `op-${crypto.randomUUID()}`,
     writerId,
     ops: [{ kind: "connect", journey, policy, event: null }],

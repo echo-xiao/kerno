@@ -62,6 +62,7 @@ function entry(opId: string, over: Partial<OutboxEntry> = {}): OutboxEntry {
     nextAttemptAt: null,
     lastError: null,
     createdAt: TS,
+    seq: 1,
     ...over,
   };
 }
@@ -206,4 +207,48 @@ it("v2 → v3 升级不丢数据（companies 是纯新增字段，不重建 stor
   const db3 = await openDb(name);
   expect(await getKv<number>(db3, "lastSyncedAt")).toBe(123);
   expect(await libraryCount(db3)).toBe(1);
+});
+
+describe("outbox 的顺序（createdAt 是秒，同一秒会失序）", () => {
+  const entryAt = (createdAt: number, opId: string): Omit<OutboxEntry, "seq"> => ({
+    opId,
+    writerId: "w-1",
+    ops: [{ kind: "coverage", coverage: { account: "echo" } as never }],
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: null,
+    lastError: null,
+    createdAt,
+  });
+  const put = (db: KernoDb, entry: Omit<OutboxEntry, "seq">) =>
+    commitCapture(db, { records: [], events: [], advances: [], entry });
+
+  it("同一秒排的三条，按 seq 升序取出", async () => {
+    const db = await openDb("kerno-seq-1");
+    for (const id of ["c", "a", "b"]) await put(db, entryAt(100, id));
+    const due = await dueOutbox(db, 1000);
+    // 排队顺序，不是 opId 的字典序 —— 实测失序时就是后者
+    expect(due.map((e) => e.opId)).toEqual(["c", "a", "b"]);
+    expect(due.map((e) => e.seq)).toEqual([1, 2, 3]);
+  });
+
+  it("createdAt 不同时仍然按 createdAt 排 —— seq 只做兜底", async () => {
+    const db = await openDb("kerno-seq-2");
+    await put(db, entryAt(200, "late"));
+    await put(db, entryAt(100, "early"));
+    expect((await dueOutbox(db, 1000)).map((e) => e.opId)).toEqual(["early", "late"]);
+  });
+
+  it("旧条目没有 seq，按 0 读 —— 它们都早于这次改动", async () => {
+    const db = await openDb("kerno-seq-3");
+    await db.put("outbox", entryAt(100, "old") as OutboxEntry); // 绕过 commitCapture，模拟旧数据
+    await put(db, entryAt(100, "new"));
+    expect((await dueOutbox(db, 1000)).map((e) => e.opId)).toEqual(["old", "new"]);
+  });
+
+  it("seq 每排一条加一，不重复", async () => {
+    const db = await openDb("kerno-seq-4");
+    for (const id of ["a", "b", "c", "d"]) await put(db, entryAt(100, id));
+    expect(new Set((await dueOutbox(db, 1000)).map((e) => e.seq)).size).toBe(4);
+  });
 });
