@@ -154,7 +154,15 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
     if (op.kind === "plan") {
       // 当前计划会被覆盖（它就是「现在的样子」），版本快照不会 ——
       // 新 revision 写新文件，旧的一字不动（§7）。
-      written.set(dailyPlanPath(op.plan.date), jsonFile(op.plan));
+      //
+      // 但**只能前进**：outbox 里同一秒排队的两条会失序（见 db.ts 的 seq），
+      // 而且另一端也可能比我新。实测撞过一次 —— revision 10 先推、9 后推，
+      // 远端的「当前计划」最后停在 9，还带着一份过期的新题额度。
+      // 一个会倒退的「当前」没法回答「现在该做哪些题」。
+      const dailyPath = dailyPlanPath(op.plan.date);
+      const remote = parseJson<{ revision?: unknown }>(existing[dailyPath]);
+      const remoteRevision = typeof remote?.revision === "number" ? remote.revision : -1;
+      if (op.plan.revision > remoteRevision) written.set(dailyPath, jsonFile(op.plan));
       // version 为 null 是「只抵扣了一项」：设置和题目顺序都没变，没有新快照要写。
       if (op.version) {
         written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));

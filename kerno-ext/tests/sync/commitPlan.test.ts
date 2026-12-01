@@ -590,3 +590,67 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
     expect(message).toContain("公司标签 1 题");
   });
 });
+
+describe("日计划只能前进（§7：revision 是「现在的样子」）", () => {
+  const daily = (revision: number) => ({
+    schemaVersion: 1,
+    planId: "plan-2026-12-01",
+    revision,
+    versionRef: `plans/versions/plan-2026-12-01/${revision}.json`,
+    date: "2026-12-01" as const,
+    timezone: "UTC",
+    items: [],
+  });
+
+  const version = (revision: number) => ({
+    schemaVersion: 1,
+    planId: "plan-2026-12-01",
+    revision,
+    date: "2026-12-01",
+    timezone: "UTC",
+    itemOrder: [],
+    settings: { mode: "review", reviewLimit: 20, newGoal: 0 },
+    policyVersion: "pol-test00000",
+    roundRef: null,
+    createdAt: 1,
+  });
+
+  const op = (revision: number): OutboxOp => ({
+    kind: "plan",
+    plan: daily(revision),
+    version: version(revision),
+  });
+
+  const DAILY = "plans/daily/2026-12-01.json";
+  const pathsOf = (files: { path: string }[]) => files.map((f) => f.path);
+
+  it("远端已经是 10，推 9 时不覆盖日计划", () => {
+    const { files } = plan([op(9)], { [DAILY]: jsonFile(daily(10)) });
+    expect(pathsOf(files)).not.toContain(DAILY);
+  });
+
+  it("但那一版的快照照写 —— 少一份快照，那一版就没法重放（§8.1）", () => {
+    const { files } = plan([op(9)], { [DAILY]: jsonFile(daily(10)) });
+    expect(pathsOf(files)).toContain("plans/versions/plan-2026-12-01/9.json");
+  });
+
+  it("远端是 9，推 10 时照常覆盖", () => {
+    const { files } = plan([op(10)], { [DAILY]: jsonFile(daily(9)) });
+    expect(pathsOf(files)).toContain(DAILY);
+  });
+
+  it("推同一个 revision 也不覆盖 —— 重试不该把内容再写一遍", () => {
+    const { files } = plan([op(9)], { [DAILY]: jsonFile(daily(9)) });
+    expect(pathsOf(files)).not.toContain(DAILY);
+  });
+
+  it("远端还没有这个文件，第一版照常写", () => {
+    const { files } = plan([op(1)], { [DAILY]: null });
+    expect(pathsOf(files)).toContain(DAILY);
+  });
+
+  it("远端那份读不出 revision（坏 JSON）就照常写 —— 一个坏文件不该卡住今天的计划", () => {
+    const { files } = plan([op(3)], { [DAILY]: "{ 这不是 json" });
+    expect(pathsOf(files)).toContain(DAILY);
+  });
+});
