@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { rebuildToday, todayQueue, type RebuildDeps } from "../../src/background/queue.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
-import type { DailyPlan } from "../../src/practice/planToday.js";
+import type { DailyPlan, PlanVersion } from "../../src/practice/planToday.js";
 
 let db: KernoDb;
 let n = 0;
@@ -225,10 +225,9 @@ describe("选了主线题单之后，今天的计划里要出现新题", () => {
     await rebuildToday(deps());
 
     const [entryOut] = await db.getAll("outbox");
-    const op = entryOut!.ops.find((o) => o.kind === "plan") as {
-      version: { settings: { mainListId: string | null }; itemOrder: string[] };
-    };
-    expect(op.version.settings.mainListId).toBe("lists/neetcode-250.md");
-    expect(op.version.itemOrder.filter((id) => id.includes(":new:"))).toHaveLength(3);
+    const op = entryOut!.ops.find((o) => o.kind === "plan");
+    const version = (op as unknown as { version: PlanVersion | null }).version!;
+    expect(version.settings.mainListId).toBe("lists/neetcode-250.md");
+    expect(version.itemOrder.filter((id) => id.includes(":new:"))).toHaveLength(3);
   });
 });

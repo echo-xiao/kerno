@@ -208,3 +208,84 @@ describe("范围快照与换范围（§8.1、§7.1）", () => {
     expect(version.settings.scope.time).toEqual({ kind: "recentDays", days: 7 });
   });
 });
+
+describe("新题也要重建（§5.1、§7.1）", () => {
+  const newItem = (problemId: number, status: "pending" | "done" = "pending"): PlanItem => ({
+    itemId: itemIdFor(PLAN_ID, "new", problemId),
+    problemId,
+    kind: "new",
+    status,
+    creditedBy: null,
+  });
+
+  it("有主线题单时补新题，顺序照题单，跳过题库里已有的", () => {
+    const { plan } = rebuild(
+      planWith([]),
+      input({
+        library: [lib(1), lib(2)],
+        mode: "learn",
+        limits: { reviewLimit: 0, newGoal: 3 },
+        mainList: [1, 90, 91, 92, 93],
+      }),
+    );
+    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.problemId)).toEqual([90, 91, 92]);
+  });
+
+  it("新题额度不与复习共用（§7.1）", () => {
+    const { plan } = rebuild(
+      planWith([]),
+      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 2 }, mainList: [90, 91, 92] }),
+    );
+    expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(0);
+    expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
+  });
+
+  it("只复习模式下一道新题都不排", () => {
+    const { plan } = rebuild(
+      planWith([]),
+      input({ mode: "review", limits: { reviewLimit: 20, newGoal: 5 }, mainList: [90, 91] }),
+    );
+    expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(0);
+  });
+
+  it("只做新题模式下不补复习", () => {
+    const { plan } = rebuild(
+      planWith([]),
+      input({ mode: "new", limits: { reviewLimit: 20, newGoal: 2 }, mainList: [90, 91] }),
+    );
+    expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(0);
+    expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
+  });
+
+  it("已保留的新题项占名额，且不因换主线题单被移出", () => {
+    const { plan } = rebuild(
+      planWith([newItem(90), newItem(91)]),
+      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 3 }, mainList: [70, 71, 72] }),
+    );
+    const fresh = plan.items.filter((i) => i.kind === "new").map((i) => i.problemId);
+    expect(fresh).toContain(90);
+    expect(fresh).toContain(91);
+    expect(fresh).toHaveLength(3);
+  });
+
+  it("调低新题目标时从队尾移出，已完成的不动", () => {
+    const { plan, dropped } = rebuild(
+      planWith([newItem(90, "done"), newItem(91), newItem(92)]),
+      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 1 }, mainList: [] }),
+    );
+    expect(plan.items.find((i) => i.problemId === 90)!.status).toBe("done");
+    expect(dropped).toContain(itemIdFor(PLAN_ID, "new", 92));
+  });
+
+  it("复习项的额度不被新题项挤掉 —— 两边各算各的", () => {
+    // 计划里有 3 道未完成复习 + 2 道未完成新题；复习上限 2、新题目标 2
+    // 复习该留 2（移出 1），新题该留 2（一个不移）
+    const { plan, dropped } = rebuild(
+      planWith([item(1, "pending"), item(2, "pending"), item(3, "pending"), newItem(90), newItem(91)]),
+      input({ mode: "learn", limits: { reviewLimit: 2, newGoal: 2 }, mainList: [] }),
+    );
+    expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(2);
+    expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 3)]);
+  });
+});
