@@ -477,8 +477,10 @@ mark { background: var(--hl); color: inherit; }
    视野」—— 但题解卡在「本题」那一屏，那里根本没有队列，这个理由不成立。
    稿子自己也把 Show More 删了（注释还在）。2026-12-01 用户定：不收。 */
 .recap-body { color: var(--ink-2); }
-/* 文档标题在正文外面（见 view.ts 的 heading 注释）。它是这张卡的标题行。 */
-.recap > h3 { margin: 0; font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); }
+/* 文档标题在正文外面（见 view.ts 的 heading 注释）。
+   **和正文一样大，只加粗** —— 不另起一个字阶层级（2026-12-01 用户定，flomo 那套：
+   极简，重点是把信息留着，不是把它放大）。 */
+.recap > h3 { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); }
 .recap-body > :first-child { margin-top: 0; }
 .recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
 .recap-body h3 { margin: 0 0 var(--s2); font-size: var(--t-title); font-weight: var(--w-semi); }

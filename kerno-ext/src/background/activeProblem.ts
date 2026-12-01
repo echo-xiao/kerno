@@ -36,6 +36,23 @@ export interface ManualTab {
 }
 
 /**
+ * 把存下来的手动选择收口成现在的形状。
+ *
+ * 2026-12-01 之前 `manualTab` 存的是一个裸字符串（`"settings"`）。不收口的话：
+ * `lastManual.tab` 是 `undefined`，而 `lastManual` 本身是真值 —— 于是在题目页上
+ * `lastManual.slug === current.slug` 永远为假、永远返回 "problem"（**切不走**），
+ * 离开题目页时又会把 `undefined` 当成 tab 返回。真机上报出来的就是这个：
+ * 「在 LC 页面切不走，手动点过一次之后就好了」—— 点一次把它改写成了新形状。
+ *
+ * 旧值当成「不在题目页时做的选择」（slug 为 null），这是它当时的语义。
+ */
+export function normalizeManual(stored: unknown): ManualTab | null {
+  if (typeof stored === "string") return { tab: stored as Tab, slug: null };
+  if (stored && typeof stored === "object" && "tab" in stored) return stored as ManualTab;
+  return null;
+}
+
+/**
  * 现在该显示哪个 tab。
  *
  * 三 tab 那份 spec 写的是「打开题目页自动切『本题』；**关掉**回到上次 tab」——

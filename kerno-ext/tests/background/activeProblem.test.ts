@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveProblem, slugFromUrl, tabFor } from "../../src/background/activeProblem.js";
+import { normalizeManual, resolveProblem, slugFromUrl, tabFor } from "../../src/background/activeProblem.js";
 
 describe("slugFromUrl", () => {
   it("认得题目页", () => {
@@ -108,5 +108,33 @@ describe("从 slug 认出题号", () => {
 
   it("题库里没有时标题退回 slug —— 不编一个出来", () => {
     expect(resolveProblem("never-seen", [], {}).title).toBe("never-seen");
+  });
+});
+
+describe("旧形状的 manualTab 要收口（真机上「在 LC 页面切不走」就是它）", () => {
+  it("裸字符串当成「不在题目页时做的选择」", () => {
+    expect(normalizeManual("settings")).toEqual({ tab: "settings", slug: null });
+  });
+
+  it("新形状原样放行", () => {
+    expect(normalizeManual({ tab: "today", slug: "two-sum" })).toEqual({
+      tab: "today",
+      slug: "two-sum",
+    });
+  });
+
+  it("没有 / 认不出来 → null", () => {
+    expect(normalizeManual(null)).toBeNull();
+    expect(normalizeManual(undefined)).toBeNull();
+    expect(normalizeManual(42)).toBeNull();
+    expect(normalizeManual({})).toBeNull();
+  });
+
+  // 不收口的后果：lastManual 是真值但 .tab 是 undefined，于是在题目页上
+  // slug 对不上 → 永远返回 "problem" → 切不走。
+  it("收口之后，旧值在题目页上让位给自动切换，而不是把人锁死", () => {
+    const manual = normalizeManual("today");
+    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual)).toBe("problem");
+    expect(tabFor({ slug: null, lastSlug: null }, manual)).toBe("today");
   });
 });

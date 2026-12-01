@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.js";
-import { tabFor, type ManualTab } from "./activeProblem.js";
+import { normalizeManual, tabFor } from "./activeProblem.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
@@ -69,7 +69,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
   const last = await getKv<{ problemId: number; slug: string; title: string }>(d, "lastProblem");
   const shown = problem ?? last ?? null;
-  const manual = await getKv<ManualTab>(d, "manualTab");
+  const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =
