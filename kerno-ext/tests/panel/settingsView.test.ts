@@ -275,12 +275,14 @@ describe("2B-3 的解禁判据", () => {
     expect(r.kind === "select" && r.value).toBe("7");
   });
 
-  it("复习方式的轮次档照旧禁用，但说的是它**是什么**，不是它什么时候来", () => {
+  it("复习方式的轮次档照旧禁用，note 要说清它是什么**而且**卡在哪", () => {
     const r = row(withScope({}), "复习方式");
     expect(r.kind === "seg" && r.options.find((o) => o.value === "round")!.disabled).toBe(true);
-    // 「要等 X 那一片」是在排队，而轮次并没有在排队 —— 它是另一套调度算法。
+    // 「要等 X 那一片」只说了在排队，没说卡在哪 —— 而它卡的是规则不是工期。
     expect(r.note).not.toContain("那一片");
-    expect(r.note).toContain("阶梯复习");
+    // 两件事缺一不可：只说「是什么」会被读成不做了，只说「在等」会被读成快了。
+    expect(r.note).toContain("过完一遍");
+    expect(r.note).toContain("规则还没定");
   });
 
   it("「等范围筛选那一片」这句话从今天起不该再出现", () => {
