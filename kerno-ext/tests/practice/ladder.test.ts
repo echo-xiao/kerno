@@ -6,11 +6,14 @@ const DEFAULT = [1, 3, 7, 14, 30, 60];
 describe("梯子合不合法", () => {
   it("默认那条是合法的", () => expect(ladderOK(DEFAULT)).toBe(true));
 
-  it("档数 3–6", () => {
+  it("至少 3 档，上不封顶", () => {
     expect(ladderOK([1, 30])).toBe(false);
     expect(ladderOK([1, 3, 30])).toBe(true);
     expect(ladderOK([1, 2, 3, 5, 7, 30])).toBe(true);
-    expect(ladderOK([1, 2, 3, 5, 7, 10, 30])).toBe(false);
+    // 「最多 6 档」那条去掉了：稿子的默认梯子正好 6 档，留着上限会让
+    // 设置页一打开就有一半刻度点不动（真机上看到的是「其他天数都没了」）。
+    expect(ladderOK([1, 2, 3, 5, 7, 10, 30])).toBe(true);
+    expect(ladderOK([...LADDER_STEPS])).toBe(true);
   });
 
   it("首档 ≤ 3 天 —— 第一次复习必须快", () => {
@@ -57,12 +60,18 @@ describe("每一档点不点得动", () => {
     expect(stepStates(l).filter((s) => !s.on).every((s) => !s.disabled)).toBe(true);
   });
 
-  it("六档满了：没选中的都加不进来；末档也移不掉，但别的选中档能移", () => {
+  it("默认那条梯子上 12 档**全都点得动** —— 这是真机上报回来的那条", () => {
+    // 稿子的默认梯子正好 6 档。上限还在的时候，没选中的 6 档全是死的，
+    // 屏幕上看起来就是「其他天数都没了」。
+    expect(stepStates(DEFAULT).every((s) => !s.disabled)).toBe(true);
+  });
+
+  it("末档仍然守得住：移掉它会让梯子拉不到 30 天时点不动", () => {
     const l = [1, 2, 3, 5, 7, 30];
-    expect(stepStates(l).filter((s) => !s.on).every((s) => s.disabled)).toBe(true);
-    // 移掉末档就掉到 7 天 < 30
     expect(at(l, 30).disabled).toBe(true);
     expect(at(l, 1).disabled).toBe(false);
+    // 但别的档现在加得进来了
+    expect(at(l, 90).disabled).toBe(false);
   });
 
   it("判据是点下去之后那条梯子，不是「首档不许动」", () => {

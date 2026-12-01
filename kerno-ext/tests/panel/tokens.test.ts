@@ -204,6 +204,16 @@ describe("两档阴影，各管各的（设计系统 §7）", () => {
   });
 });
 
+describe("禁用的档位靠压暗说话", () => {
+  it(".pill:disabled 压暗到 .3（稿子第 1244 行）", () => {
+    // 这一条**比对量不到**：去掉「最多 6 档」之后，默认梯子上一档都不禁
+    // （那正是真机上「其他天数都没了」要修的毛病），而稿子还留着上限。
+    // 所以改由这条审计钉住 —— 没有它，禁用的和能点的长得一模一样。
+    expect(rules).toMatch(/\.pill:disabled\s*\{[^}]*opacity:\s*\.3/);
+    expect(rules).toMatch(/\.pill:disabled\s*\{[^}]*cursor:\s*not-allowed/);
+  });
+});
+
 describe("深色那组 token 出现两处，必须逐字相等", () => {
   /** 读一个块里的 `--x: y` 对。注释先剥掉 —— 这个文件里的注释本身含 token 名。 */
   const tokensIn = (block: string): Record<string, string> => {

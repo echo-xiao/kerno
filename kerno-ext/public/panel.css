@@ -284,6 +284,9 @@ body {
 .pills {
   display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0;
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  /* 稿子 .interval-preview 有这一条，我漏了。没有它，横向手势滚到头之后
+     会接着滚外面那个容器 —— 表现为「刚滑一下整个面板跟着动，药丸没动」。 */
+  overscroll-behavior-x: contain;
 }
 .pills::-webkit-scrollbar { display: none; }
 

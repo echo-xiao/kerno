@@ -546,11 +546,10 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
     expect(pill(root, "7天").disabled).toBe(false);
   });
 
-  it("六档满了：没选中的那几档全是 disabled —— 加不进第七档", () => {
+  it("默认梯子上 12 档全都点得动 —— 真机上报回来的「其他天数都没了」", () => {
     const root = mount([1, 3, 7, 14, 30, 60], () => {});
-    const off = pills(root).filter((b) => b.getAttribute("aria-pressed") === "false");
-    expect(off).toHaveLength(6);
-    expect(off.every((b) => b.disabled)).toBe(true);
+    expect(pills(root)).toHaveLength(12);
+    expect(pills(root).every((b) => !b.disabled)).toBe(true);
   });
 
   it("草稿和当前规则一样时没有预览行", () => {
@@ -568,7 +567,7 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
   it("点应用发 applyPolicy：intervals 是草稿那条，额度和时区原样带上", () => {
     const sent: Array<Record<string, unknown>> = [];
     const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
-    // 六档满了加不进第七档，所以先腾一档再换 —— 这正是约束要的效果
+    // 换一档：去掉 14 天、加上 21 天
     pill(root, "14天").click();
     pill(root, "21天").click();
     btn(root, "应用")!.click();

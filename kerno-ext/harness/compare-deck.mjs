@@ -219,7 +219,9 @@ const SETTINGS_TARGETS = [
   ["分段选中", '.schedule-control button[aria-pressed="true"]'],
   ["分段未选", '.schedule-control button[aria-pressed="false"]'],
   ["间隔选中", '.interval-preview button[aria-pressed="true"]'],
-  ["间隔禁用", "#interval-ladder button:disabled"],
+  // 「间隔禁用」量不了了：去掉「最多 6 档」之后，默认梯子上**一档都不禁**
+  // （那正是修的那个毛病），而稿子还留着上限，所以它那边有、我这边没有。
+  // 改由 tests/panel/tokens.test.ts 的审计钉 `.pill:disabled` 的那条样式。
   ["已选标签", ".selected-tag"],
   ["下拉", ".lists .row select"],
   ["数字输入", ".lists .row input.cap"],
@@ -232,7 +234,6 @@ const SETTINGS_MINE = {
   分段选中: '#root .seg button[aria-pressed="true"]',
   分段未选: '#root .seg button[aria-pressed="false"]',
   间隔选中: '#root .pill[aria-pressed="true"]',
-  间隔禁用: "#root .pill:disabled",
   已选标签: "#root .selected-tag",
   下拉: "#root .sel",
   数字输入: "#root .num",
@@ -478,7 +479,6 @@ const SETTINGS_ALLOWED = new Map([
   ["分段选中/line-height", "同上"],
   ["分段未选/line-height", "同上"],
   ["间隔选中/line-height", "同上"],
-  ["间隔禁用/line-height", "同上"],
   ["已选标签/line-height", "同上"],
   ["下拉/line-height", "同上"],
   ["数字输入/line-height", "同上"],
