@@ -447,7 +447,8 @@ export interface ScopeView {
 
 这一片新增的 CSS 只允许用已有令牌（`2026-11-17-kerno-design-system.md`）：
 
-- 字号只有四档 `--t-head / --t-body / --t-meta / --t-micro`（20/16/13/11）
+- 字号只有四档 `--t-display / --t-title / --t-body / --t-meta`（20/16/13/11，名字照
+  `public/panel.css` 里的实际 token，不是设计系统文档里的叫法）
 - 行高只用 `--lh-tight / --lh-snug / --lh-body`（1.2/1.4/1.7），**不写字面量**
 - 字重只用 `--w-regular / --w-medium / --w-semi`（400/500/600），**没有 700**
 - 行高度 `--h-row`（40），行内控件 `--h-ctl`（24）
