@@ -32,13 +32,35 @@ export function countsByValue(
   values: readonly string[],
   membersOf: (listId: string) => ReadonlySet<number> | null,
 ): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const value of values) {
-    const probe: Scope = { ...scope, [dimension]: [value] };
-    // 题单维要换掉成员集，否则数的还是当前选中那几份题单的成员
-    const probeCtx: ScopeContext =
-      dimension === "lists" ? { ...ctx, listMembers: membersOf(value) } : ctx;
-    out.set(value, matchedCount(library, probe, probeCtx));
+  const out = new Map<string, number>(values.map((v) => [v, 0]));
+
+  // 题单维只能逐份算：每份题单有自己的成员集，没法在一遍扫描里同时代入。
+  // 题单的数量是个位数，所以这条路便宜。
+  if (dimension === "lists") {
+    for (const value of values) {
+      const probe: Scope = { ...scope, lists: [value] };
+      out.set(value, matchedCount(library, probe, { ...ctx, listMembers: membersOf(value) }));
+    }
+    return out;
+  }
+
+  // 公司和标签：**反过来数**。
+  //
+  // 原先是「对每个候选值扫一遍全库」，即 O(值 × 题)。公司回填跑完之后候选值从 0
+  // 变成 274 个，于是每算一次就是 274 × 414 = 113,436 次 matchesScope ——
+  // 而这发生在**每一次 panelState()**。真机上的表现就是「切 tab 有点卡」，
+  // 而且时间点和回填跑完完全对得上。
+  //
+  // 现在扫一遍全库，给每道题身上的每个值 ++：O(题 × 每题的值数) ≈ 414 × 15 ≈ 6k。
+  // 口径不变：本维整组换成「不限」（同组是 OR，所以不能让已选值互相排除），
+  // 其余维度照常参与排除 —— 这正是逐值版本在做的事，只是循环反过来了。
+  const base: Scope = { ...scope, [dimension]: [] };
+  for (const e of library) {
+    if (!matchesScope(e, base, ctx)) continue;
+    for (const v of e[dimension] ?? []) {
+      const seen = out.get(v);
+      if (seen !== undefined) out.set(v, seen + 1);
+    }
   }
   return out;
 }

@@ -24,10 +24,22 @@ function disconnected(err: unknown): void {
 }
 
 const send: Send = (msg) => {
-  // 面板不发网络请求，只发消息（数据流 D7）。发完就重画，状态由后台说了算。
+  // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
+  //
+  // **响应就是新状态，直接用它重画** —— 原先这里扔掉响应又发一次 getState，
+  // 于是点一下算两遍全量状态（每遍要读 414 条题库、数一遍各维候选值的计数…）。
+  // 真机上的表现是「切 tab 有点卡」。
+  // 少数几条消息回的不是状态（connect / startAuth / pollAuth / previewPolicy…），
+  // 那时候退回去拉一次。
   void chrome.runtime
     .sendMessage(msg)
-    .then(() => paint())
+    .then((res: unknown) => {
+      if (res && typeof res === "object" && "tab" in res) {
+        renderPanel(root, viewFor(res as PanelState), send);
+        return;
+      }
+      return paint();
+    })
     .catch(disconnected);
 };
 
