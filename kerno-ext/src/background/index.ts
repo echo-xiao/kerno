@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.js";
 import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
 import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
-import { slugFromUrl, tabFor } from "./activeProblem.js";
+import { resolveProblem, slugFromUrl, tabFor } from "./activeProblem.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
@@ -416,9 +416,8 @@ async function currentProblem(
   const slug = slugFromUrl(tab?.url);
   if (!slug) return null;
   const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
-  const problemId = slugMap[slug] ?? null;
-  // 还没见过这道题就只给 slug —— 题号要等采集到它那次提交才知道。
-  return { problemId: problemId ?? 0, slug, title: tab?.title?.split(" - ")[0] ?? slug };
+  // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
+  return resolveProblem(slug, await allLibrary(d), slugMap, tab?.title?.split(" - ")[0]);
 }
 
 /**
