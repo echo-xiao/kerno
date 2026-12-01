@@ -503,6 +503,21 @@ const TOOL_MARK: Record<ToolMark, { kind: "wrap" | "prefix"; mark: string }> = {
  *
  * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
  */
+/**
+ * 输入框随内容长高，不出滚动条（稿子那段 `autosize`）。
+ *
+ * **必须先置 auto 再读 scrollHeight** —— 不置的话 scrollHeight 永远 ≥ 当前高度，
+ * 删字时框缩不回去（稿子注释里的原话）。
+ *
+ * 不做这件事的后果真机上见过：`.recap-editor textarea` 是
+ * `min-height: 72px` + `overflow: hidden`，于是 909 字的题解只露出两行，
+ * **而且滚都滚不到** —— 看起来就是「内容没了」。
+ */
+function autosize(ta: HTMLTextAreaElement): void {
+  ta.style.height = "auto";
+  ta.style.height = `${ta.scrollHeight}px`;
+}
+
 function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const card = el("section", "recap");
   const wrapEl = el("div", "recap-editor");
@@ -526,6 +541,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
   let timer: ReturnType<typeof setTimeout> | undefined;
   const dirty = (): void => {
+    autosize(ta);
     countEl.textContent = `${countChars(ta.value)} 字`;
     stateEl.textContent = "保存中";
     clearTimeout(timer);
@@ -890,4 +906,9 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   // scrollLeft，浏览器会把它夹回 0。
   const ladder = root.querySelector<HTMLElement>(".pills:not(.nextup)");
   if (ladder) ladder.scrollLeft = ladderScroll;
+
+  // 同一个道理：还没进文档的 textarea，scrollHeight 是 0，这时候 autosize
+  // 会把它压成 0 高。所以撑高这一下也放在这里。
+  const ta = root.querySelector<HTMLTextAreaElement>(".recap-editor textarea");
+  if (ta) autosize(ta);
 }
