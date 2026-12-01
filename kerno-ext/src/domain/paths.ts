@@ -26,6 +26,11 @@ export function metaPath(problemId: number, slug: string): string {
   return `${problemDir(problemId, slug)}/meta.json`;
 }
 
+/** 题解正文。UI 上叫「题解」，文件名仍是 review.md —— §2：不增造 solution.md。 */
+export function recapPath(problemId: number, slug: string): string {
+  return `${problemDir(problemId, slug)}/review.md`;
+}
+
 export function solutionFile(
   problemId: number,
   slug: string,

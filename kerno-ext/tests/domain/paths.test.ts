@@ -5,6 +5,7 @@ import {
   journeyPath,
   metaPath,
   policyPath,
+  recapPath,
   problemDir,
   reviewsPath,
   solutionFile,
@@ -58,5 +59,17 @@ describe("仓库根目录下的路径", () => {
     expect(journeyPath()).toBe("journey.json");
     expect(policyPath("pol-3f8a1c9e42b7")).toBe("policies/pol-3f8a1c9e42b7.json");
     expect(metaPath(1, "two-sum")).toBe("problems/0001-two-sum/meta.json");
+  });
+});
+
+describe("recapPath", () => {
+  it("题解和 meta.json 在同一个目录下", () => {
+    expect(recapPath(33, "search-in-rotated-sorted-array")).toBe(
+      "problems/0033-search-in-rotated-sorted-array/review.md",
+    );
+  });
+
+  it("UI 叫「题解」，文件仍然是 review.md（§2：不增造 solution.md）", () => {
+    expect(recapPath(1, "two-sum").endsWith("/review.md")).toBe(true);
   });
 });
