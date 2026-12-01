@@ -162,10 +162,14 @@ export interface RecapDraft {
   /** 正在编辑的源文本 */
   text: string;
   /**
-   * 打开编辑器时那份 `review.md` 的 blob SHA；null = 当时仓库里还没有这个文件。
-   * 保存时拿它和远端比 —— 这是乐观并发的基准（见「冲突」）。
+   * 打开编辑器时那份 `review.md` 的**原文**；null = 当时仓库里还没有这个文件。
+   * 保存时拿它和远端的内容比 —— 这是乐观并发的基准（见「冲突」）。
+   *
+   * 为什么比内容不比 blob SHA：`planCommit` 手里只有各路径的**内容**
+   * （`CommitInput.existing`），引入 SHA 要给它再开一条输入通道。而比内容
+   * 还顺带消掉一类假冲突 —— 别人改了又改回来时，SHA 变过而内容没变。
    */
-  baseSha: string | null;
+  baseText: string | null;
   /** 这一轮粘进来、还没推上去的图 */
   pendingImages: Array<{ path: string; base64: string }>;
   updatedAt: UnixSeconds;
@@ -195,8 +199,8 @@ export interface RecapDraft {
 
 ```
 点 ✓ / ⌘Enter
-  → 面板发 saveRecap { problemId, text, baseSha, images }
-  → 后台排一条 outbox：{ kind: "recap", problemId, slug, text, baseSha, images }
+  → 面板发 saveRecap { problemId }（文本和基准都在草稿里，后台自己取）
+  → 后台排一条 outbox：{ kind: "recap", problemId, slug, text, baseText, images }
   → 界面立刻变成「本地已保存 · N 条待同步」（§10.1）
   → flush：planCommit 读远端那份 review.md，**比 SHA**
       ├─ 对得上 / 远端没有这个文件 → 写 review.md + assets/*，一个 commit
@@ -268,8 +272,8 @@ iOS 是纯读的（§2），所以同时写只可能来自另一台机器的扩�
     problemId: number;
     slug: string;
     text: string;
-    /** 打开编辑器时那份文件的 blob SHA；null = 当时没有这个文件 */
-    baseSha: string | null;
+    /** 打开编辑器时那份文件的原文；null = 当时没有这个文件 */
+    baseText: string | null;
     images: Array<{ path: string; base64: string }>;
   }
 ```
@@ -277,8 +281,8 @@ iOS 是纯读的（§2），所以同时写只可能来自另一台机器的扩�
 ### `planCommit` 的新行为
 
 ```
-remoteSha = 远端 review.md 的 blob SHA（从 tree 拿，不是从内容算）
-if (baseSha !== remoteSha) → 这条 op 产出零个文件，并标记冲突
+remote = existing["problems/<id-slug>/review.md"]   // planCommit 已经有它
+if (remote !== baseText) → 这条 op 产出零个文件，并标记冲突
 else → 写 problems/<id-slug>/review.md + 每张图一个文件
 ```
 
@@ -308,21 +312,22 @@ recapEditor: {
 1. 打字 → 500ms 后落盘；期间状态是 `saving`，之后 `saved`
 2. 连续打字只落一次盘（防抖，不是每个字符一次）
 3. 关掉编辑器再打开，草稿原样回来
-4. 草稿带 `baseSha`，和打开编辑器那一刻远端的 SHA 一致
+4. 草稿带 `baseText`，和打开编辑器那一刻那份 `review.md` 的原文一致
 5. 字数按**非空白字符**算（中文那条）
 
 **保存**
-6. 点保存 → 排一条 `recap` op，带 text / baseSha / images
+6. 点保存 → 排一条 `recap` op，带 text / baseText / images
 7. `planCommit` 写 `problems/<id-slug>/review.md`，内容逐字节是草稿的文本
 8. 图和正文在**同一个 commit**
 9. 推成功后草稿清掉；推成功前草稿还在
 
 **冲突**
-10. `baseSha` 和远端对不上 → **零个文件**，op 标成 conflict
-11. 远端没有这个文件、`baseSha` 为 null → 照常写（新建）
-12. 远端没有这个文件、但 `baseSha` 有值（别人删了它）→ **冲突**，不新建
+10. `baseText` 和远端的内容对不上 → **零个文件**，op 标成 conflict
+11. 远端没有这个文件、`baseText` 为 null → 照常写（新建）
+12. 远端没有这个文件、但 `baseText` 有值（别人删了它）→ **冲突**，不新建
+12b. 别人改了又改回来（内容和 `baseText` 一样）→ **不算冲突**，照常写
 13. 冲突时草稿**一个字没动**
-14. 「用我的覆盖」→ 用新的远端 SHA 当基准重排一条 op，这次写得进去
+14. 「用我的覆盖」→ 用**远端当前的内容**当基准重排一条 op，这次写得进去
 15. 「看远端的」→ 不改草稿、不排 op
 
 **图片**
@@ -361,9 +366,10 @@ recapEditor: {
 2. **「用我的覆盖」会丢掉远端那一版。** 它是显式动作，但没有回头路 ——
    远端那一版在 git 历史里还在（这是用 git 当存储白得的），所以可以接受。
    面板上那句文案要说清楚这一点。
-3. **`baseSha` 从 tree 拿，而 tree 是按 commit 缓存的。** 如果缓存的是一个旧 commit
-   的树，冲突检查会用一个过期的基准。处置：保存前强制刷一次 HEAD（这一次网络调用
-   在「点保存」这个动作上是可以接受的 —— 它不在面板的重画路径上）。
+3. **基准是「打开编辑器那一刻」的原文，不是「保存那一刻」的。** 中间隔着你写字的
+   几分钟，远端可能已经变了 —— 那正是要被检测出来的冲突。但它也意味着：你开着
+   编辑器放一整天，回来保存一定会撞上冲突（如果那期间仓库动过）。这是对的，
+   只是提示文案要让人看懂「是你手上这份旧了」，不是「你写错了什么」。
 4. **ADP / AMD / AT&T 这类公司名在 picker 里排序靠前**（2B-3 的遗留，不是这一片的事）
    —— 但它提醒了一件事：这一片新增的任何「候选值列表」都要想清楚排序，
    字典序对中文和缩写都不友好。
