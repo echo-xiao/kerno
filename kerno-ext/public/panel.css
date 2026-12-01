@@ -625,18 +625,24 @@ mark { background: var(--hl); color: inherit; }
   font-size: var(--t-meta); color: var(--accent-text); pointer-events: none;
 }
 
-/* 按类不按 id（稿子的注释：演示屏那个 textarea 没有 id，用 #recap-draft 的话
-   它完全不被覆盖，浏览器会给默认边框和默认字体 —— 多数浏览器是等宽）。
-   **不裁高**：写的时候要全文可见。阅读态收三行和这里是两回事 ——
-   读的时候收是因为长题解会把队列挤出视野，写的时候收是在跟自己打架。
-   （而阅读态那条后来也撤了，见设计系统 §10 ⑩。） */
-.recap-editor textarea {
-  width: 100%; box-sizing: border-box; resize: none;
-  min-height: 72px; overflow: hidden;
+/* 编辑区。**不裁高**：写的时候要全文可见（阅读态收三行和这里是两回事 ——
+   读的时候收是因为长题解会把队列挤出视野，写的时候收是在跟自己打架；
+   而阅读态那条后来也撤了，见设计系统 §10 ⑩）。
+
+   它现在是 contenteditable 不是 textarea，所以**随内容长高这件事自动成立** ——
+   原先那段 autosize（先置 auto 再读 scrollHeight）连同 `overflow: hidden`
+   一起删了。留 min-height 是为了空文档也有一块点得着的面积。 */
+.recap-input {
+  min-height: 72px;
   padding: 0; border: 0; background: none; color: var(--ink-2);
   font-family: var(--sans); font-size: var(--t-body); line-height: var(--lh-body);
+  /* 长单词 / 长 URL 不要把那 330px 撑破 */
+  overflow-wrap: break-word;
 }
-.recap-editor textarea:focus { outline: none; }
+.recap-input:focus { outline: none; }
+/* 编辑区里的块元素间距跟阅读态一致 —— 两态共用同一套渲染，长相就不该有差 */
+.recap-input > :first-child { margin-top: 0; }
+.recap-input > :last-child { margin-bottom: 0; }
 
 /* 不画分隔线：工具栏和正文之间已经有 8px 间距和「一排图标 vs 一段文字」的形态
    差异，再加一条线是替没有歧义的地方做区分（稿子注释）。 */

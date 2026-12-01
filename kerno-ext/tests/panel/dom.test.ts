@@ -855,11 +855,23 @@ describe("编辑态（稿子 #recap-editor）", () => {
     return root;
   };
 
-  const ta = (root: HTMLElement) => root.querySelector("textarea") as HTMLTextAreaElement;
+  /** 编辑区现在是 contenteditable，不是 textarea */
+  const ta = (root: HTMLElement) =>
+    root.querySelector(".recap-input") as HTMLElement;
 
-  it("textarea 里是草稿的**源文本**，markdown 原样可见", () => {
+  /** jsdom 没有 execCommand。工具按钮全走它，所以测试里自己装一个替身。 */
+  const stubExec = (): ReturnType<typeof vi.fn> => {
+    const fn = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { value: fn, configurable: true });
+    return fn;
+  };
+
+  it("编辑区画的是**渲染后的样子**，框里一个 == 都看不见", () => {
     const root = mount(() => {}, { text: "==高亮==原样" });
-    expect(ta(root).value).toBe("==高亮==原样");
+    const box = ta(root);
+    expect(box.querySelector("mark")?.textContent).toBe("高亮");
+    expect(box.textContent).not.toContain("==");
+    expect(box.isContentEditable || box.getAttribute("contenteditable")).toBeTruthy();
   });
 
   it("编辑态在时不画阅读态 —— 两者共用同一张卡，只换中间那一块", () => {
@@ -868,20 +880,40 @@ describe("编辑态（稿子 #recap-editor）", () => {
     expect(root.querySelector(".recap-editor")).not.toBeNull();
   });
 
-  it("工具按钮包住选中的那段", () => {
+  it("加粗走 execCommand，不是自己改 DOM —— 自己改会把撤销栈弄废", () => {
+    const exec = stubExec();
     const root = mount();
-    const box = ta(root);
-    box.setSelectionRange(0, 3);
     (root.querySelector('.editor-tools button[data-md="bold"]') as HTMLButtonElement).click();
-    expect(box.value).toBe("**原来的**正文");
+    expect(exec.mock.calls.map((c) => c[0])).toContain("bold");
+    // styleWithCSS=false，否则浏览器出的是 <span style> 而不是 <b>
+    expect(exec).toHaveBeenCalledWith("styleWithCSS", false, "false");
   });
 
-  it("⌘E 插高亮", () => {
+  it("列表走 insertUnorderedList / insertOrderedList", () => {
+    const exec = stubExec();
     const root = mount();
-    const box = ta(root);
-    box.setSelectionRange(0, 3);
-    box.dispatchEvent(new KeyboardEvent("keydown", { key: "e", metaKey: true, bubbles: true }));
-    expect(box.value).toBe("==原来的==正文");
+    (root.querySelector('.editor-tools button[data-md="ul"]') as HTMLButtonElement).click();
+    (root.querySelector('.editor-tools button[data-md="ol"]') as HTMLButtonElement).click();
+    const names = exec.mock.calls.map((c) => c[0]);
+    expect(names).toContain("insertUnorderedList");
+    expect(names).toContain("insertOrderedList");
+  });
+
+  it("⌘E 插一对 <mark>（没有原生命令，走 insertHTML）", () => {
+    const exec = stubExec();
+    const root = mount();
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "e", metaKey: true, bubbles: true }));
+    const call = exec.mock.calls.find((c) => c[0] === "insertHTML");
+    expect(String(call?.[2])).toContain("<mark>");
+  });
+
+  it("编辑区不在文档里时工具按钮一律不生效（稿子点名的那个坑）", () => {
+    const exec = stubExec();
+    const root = mount();
+    const btn = root.querySelector('.editor-tools button[data-md="bold"]') as HTMLButtonElement;
+    root.remove(); // 从文档里摘掉
+    btn.click();
+    expect(exec).not.toHaveBeenCalled();
   });
 
   it("⌘Enter 发 saveRecap", () => {
@@ -902,22 +934,29 @@ describe("编辑态（稿子 #recap-editor）", () => {
 
   it("Esc 把草稿存下来 —— 关掉编辑器**不等于**丢内容（§6.3）", () => {
     const sent: Record<string, unknown>[] = [];
-    const root = mount((m) => sent.push(m));
-    ta(root).value = "写了一半";
+    const root = mount((m) => sent.push(m), { text: "写了一半" });
     ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(sent).toEqual([
       { v: 1, type: "saveDraft", problemId: 33, text: "写了一半", images: [] },
     ]);
   });
 
+  it("存的是 markdown，不是 DOM —— 而且高亮按新语法写回去", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m), { text: "==高亮==原样" });
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent[0]!.text).toBe("<mark>高亮</mark>原样");
+  });
+
   it("打字**不立刻**发消息 —— 500ms 防抖，不然每个字符一次 IndexedDB 写", () => {
     vi.useFakeTimers();
     const sent: Record<string, unknown>[] = [];
     const root = mount((m) => sent.push(m));
-    ta(root).value = "一";
-    ta(root).dispatchEvent(new Event("input"));
-    ta(root).value = "一二";
-    ta(root).dispatchEvent(new Event("input"));
+    const box = ta(root);
+    box.textContent = "一";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box.textContent = "一二";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
     expect(sent).toEqual([]);
     vi.advanceTimersByTime(500);
     // 连续打字只落一次，而且落的是最后那一版
@@ -927,17 +966,25 @@ describe("编辑态（稿子 #recap-editor）", () => {
     vi.useRealTimers();
   });
 
-  it("字数跟着打字走，按非空白字符算", () => {
+  it("字数按**看得见的字**算：`**粗体**` 是 2 不是 6", () => {
+    const root = mount(() => {}, { text: "**粗体**" });
+    const box = ta(root);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector(".draft-count")!.textContent).toBe("2 字");
+  });
+
+  it("字数仍按非空白字符算", () => {
     const root = mount();
-    ta(root).value = "a b c";
-    ta(root).dispatchEvent(new Event("input"));
+    const box = ta(root);
+    box.textContent = "a b c";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
     expect(root.querySelector(".draft-count")!.textContent).toBe("3 字");
   });
 
   it("打字时状态是「保存中」，落盘之后变「草稿已保存」", () => {
     vi.useFakeTimers();
     const root = mount();
-    ta(root).dispatchEvent(new Event("input"));
+    ta(root).dispatchEvent(new Event("input", { bubbles: true }));
     expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
     vi.advanceTimersByTime(500);
     expect(root.querySelector(".draft-state")!.textContent).toBe("草稿已保存");

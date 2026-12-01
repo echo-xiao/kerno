@@ -13,6 +13,8 @@ import type {
 } from "./view.js";
 import { renderBlocks } from "./markdownDom.js";
 import { stepStates, toggleStep } from "../practice/ladder.js";
+import { domToMarkdown } from "./domToMarkdown.js";
+import { parseMarkdown } from "../content/markdown.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -504,28 +506,47 @@ const TOOL_MARK: Record<ToolMark, { kind: "wrap" | "prefix"; mark: string }> = {
  * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
  */
 /**
- * 输入框随内容长高，不出滚动条（稿子那段 `autosize`）。
+ * 往 contenteditable 里插一段我们自己造的片段。
  *
- * **必须先置 auto 再读 scrollHeight** —— 不置的话 scrollHeight 永远 ≥ 当前高度，
- * 删字时框缩不回去（稿子注释里的原话）。
+ * **为什么走 execCommand 而不是自己改 DOM：撤销栈。** 手工改 DOM 会把浏览器
+ * 自己那本账弄废，⌘Z 就不灵了 —— 一个编辑器撤不了销，比少一个加粗按钮
+ * 严重得多。execCommand 标着 deprecated，但它是唯一和原生撤销栈对得上的路，
+ * Chrome 里没有替代品。
  *
- * 不做这件事的后果真机上见过：`.recap-editor textarea` 是
- * `min-height: 72px` + `overflow: hidden`，于是 909 字的题解只露出两行，
- * **而且滚都滚不到** —— 看起来就是「内容没了」。
+ * 插进去的 HTML 是**我们自己构造的、只含一个白名单标签**，里面的文字先转义。
+ * 这和「把外来字符串塞进 innerHTML」不是一回事。
  */
-function autosize(ta: HTMLTextAreaElement): void {
-  ta.style.height = "auto";
-  ta.style.height = `${ta.scrollHeight}px`;
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const card = el("section", "recap");
   const wrapEl = el("div", "recap-editor");
-  const ta = el("textarea");
+  /**
+   * 所见即所得：编辑区就是**渲染后的样子**，和阅读态同一套渲染
+   * （`renderBlocks(parseMarkdown(...))`）。
+   *
+   * 2C-2 这里是个 textarea，框里直接显示 `==**分析一，**==` —— 真机上第一眼
+   * 就被否了，而且**那本来就是偏离稿子**：稿子那个编辑器是 contenteditable，
+   * 存的时候才把 `<mark>` 转回去（第 2298 行的 toMarkdown）。
+   */
+  const ta = el("div", "recap-input");
   ta.id = "recap-draft";
+  // 写属性不写属性值对应的那个 property：jsdom 没实现 `contentEditable`，
+  // 赋给 property 不会反映到属性上，于是测试里量不到它。
+  ta.setAttribute("contenteditable", "true");
   ta.spellcheck = false;
+  ta.setAttribute("role", "textbox");
+  ta.setAttribute("aria-multiline", "true");
   ta.setAttribute("aria-label", "编辑题解");
-  ta.value = view.text;
+  ta.append(renderBlocks(parseMarkdown(view.text)));
+
+  /** 当前内容的 markdown。存的是它，不是 DOM。 */
+  const md = (): string => domToMarkdown(ta);
 
   const foot = el("div", "editor-foot");
   const tools = el("div", "editor-tools");
@@ -541,36 +562,48 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
   let timer: ReturnType<typeof setTimeout> | undefined;
   const dirty = (): void => {
-    autosize(ta);
-    countEl.textContent = `${countChars(ta.value)} 字`;
+    // 字数按**看得见的字**算，不是按 markdown 源码 —— `**粗体**` 是 2 不是 6
+    countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
     stateEl.textContent = "保存中";
     clearTimeout(timer);
     timer = setTimeout(() => {
       stateEl.textContent = "草稿已保存";
-      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: ta.value, images: [] });
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
     }, 500);
   };
   ta.addEventListener("input", dirty);
 
-  /** 选区变换完写回 textarea，并把光标放回去 —— 不放回去就跳到末尾了 */
-  const apply = (next: { text: string; start: number; end: number }): void => {
-    ta.value = next.text;
-    ta.setSelectionRange(next.start, next.end);
-    ta.focus();
-    dirty();
+  /** 用一个标签把选中的那段包起来。没有原生命令的那两个（mark / code）走这条。 */
+  const wrapSelection = (tag: "mark" | "code"): void => {
+    const picked = window.getSelection()?.toString() ?? "";
+    document.execCommand("insertHTML", false, `<${tag}>${escapeHtml(picked)}</${tag}>`);
   };
 
-  const runTool = (md: ToolMark): void => {
+  const runTool = (mark: ToolMark): void => {
     // **编辑器不可见时一律不生效。** 稿子注释点名过这个坑：「看不见的 textarea ——
     // 用户点了没反应，而数据已经被改了」。
     if (!ta.isConnected || wrapEl.hidden) return;
-    const spec = TOOL_MARK[md];
-    const { selectionStart: a, selectionEnd: b } = ta;
-    apply(
-      spec.kind === "wrap"
-        ? wrap(ta.value, a, b, spec.mark)
-        : prefixLines(ta.value, a, b, spec.mark),
-    );
+    ta.focus();
+    // 不置这一下，浏览器出的是 `<span style="font-weight:bold">` 而不是 `<b>`
+    document.execCommand("styleWithCSS", false, "false");
+    switch (mark) {
+      case "bold":
+        document.execCommand("bold");
+        break;
+      case "ul":
+        document.execCommand("insertUnorderedList");
+        break;
+      case "ol":
+        document.execCommand("insertOrderedList");
+        break;
+      case "hl":
+        wrapSelection("mark");
+        break;
+      case "code":
+        wrapSelection("code");
+        break;
+    }
+    dirty();
   };
 
   for (const t of view.tools) {
@@ -606,7 +639,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     if (e.key === "Escape") {
       // 关掉编辑器，**但不丢草稿**（§6.3：离开不静默丢失未保存内容）
       e.preventDefault();
-      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: ta.value, images: [] });
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
     }
   });
 
@@ -629,15 +662,14 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       for (const b of bytes) bin += String.fromCharCode(b);
       const path = `${view.dir}/assets/${hash}${ext}`;
       images.push({ path, base64: btoa(bin) });
-      // alt 留空：文件名是时间戳，当图注是纯噪音（稿子注释）
-      const at = ta.selectionStart;
-      const mark = `![](assets/${hash}${ext})`;
-      ta.value = ta.value.slice(0, at) + mark + ta.value.slice(ta.selectionEnd);
-      ta.setSelectionRange(at + mark.length, at + mark.length);
+      // alt 留空：文件名是时间戳，当图注是纯噪音（稿子注释）。
+      // 所见即所得了，所以插的是**一张真的图**，不是一行 `![](…)`。
+      ta.focus();
+      document.execCommand("insertImage", false, `assets/${hash}${ext}`);
     }
     if (images.length > 0) {
-      countEl.textContent = `${countChars(ta.value)} 字`;
-      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: ta.value, images });
+      countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images });
     }
   };
 
@@ -907,8 +939,6 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   const ladder = root.querySelector<HTMLElement>(".pills:not(.nextup)");
   if (ladder) ladder.scrollLeft = ladderScroll;
 
-  // 同一个道理：还没进文档的 textarea，scrollHeight 是 0，这时候 autosize
-  // 会把它压成 0 高。所以撑高这一下也放在这里。
-  const ta = root.querySelector<HTMLTextAreaElement>(".recap-editor textarea");
-  if (ta) autosize(ta);
+  // （原先这里还要给 textarea 撑高 —— 换成 contenteditable 之后它本来就随
+  //   内容长高，那段连同 autosize 一起删了。）
 }

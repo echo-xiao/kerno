@@ -1,9 +1,9 @@
-// 真布局里验：一段长题解进编辑器之后，框有没有长到装得下全文。
+// 真布局里验：一段长题解进编辑器之后，框有没有长到装得下全文，
+// 以及**框里是渲染后的样子不是源文本**。
 //
-// 为什么不是一条 vitest：jsdom 没有布局，`scrollHeight` 恒为 0 —— autosize 这件事
-// 它答不了（而且会把框压成 0 高，正好是这段代码要避免的那个 bug）。
+// 为什么不是一条 vitest：jsdom 没有布局，高度恒为 0 —— 这件事它答不了。
 //   node harness/measure-editor-height.mjs
-// 期望：fits: true，且 scrollHeight 明显大于 72（否则这一跑什么都没验）。
+// 期望：fits: true、scrollHeight 明显大于 72、hasMark: true、hasEquals: false。
 import { build } from "esbuild";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -24,22 +24,24 @@ const html = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <script type="module">${js}</script></body></html>`;
 const script = `
 window.addEventListener("load", () => {
-  const ta = document.querySelector("#root .recap-editor textarea");
+  const ta = document.querySelector("#root .recap-input");
   const out = {};
   if (!ta) { out.err = "编辑器没渲染出来"; }
   else {
-    // 先塞一段长文（真机上那份是 909 字）
-    ta.value = "==**分析一，**==这道题的逻辑其实是三层。".repeat(40);
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-    out.chars = ta.value.length;
+    out.chars = (ta.textContent || "").length;
     out.clientHeight = ta.clientHeight;
     out.scrollHeight = ta.scrollHeight;
     out.overflowY = getComputedStyle(ta).overflowY;
     out.fits = ta.scrollHeight <= ta.clientHeight;
-    // 删回去要能缩
-    ta.value = "一行";
-    ta.dispatchEvent(new Event("input", { bubbles: true }));
-    out.shrunkTo = ta.clientHeight;
+    out.editable = ta.getAttribute("contenteditable");
+    // 所见即所得：框里是 <mark>，不是两个等号
+    out.hasMark = ta.querySelector("mark") !== null;
+    // 代码块里的 nums[l] == 0 是字面量，那两个等号本来就该留着
+    // （注意：这段在模板字符串里，不能出现反引号）。
+    // 要问的是「正文里还有没有裸露的标记」，所以先把 pre 摘掉再看。
+    const clone = ta.cloneNode(true);
+    clone.querySelectorAll("pre").forEach((n) => n.remove());
+    out.hasEquals = (clone.textContent || "").includes("==");
   }
   const pre = document.createElement("pre");
   pre.id = "kerno-measure"; pre.textContent = JSON.stringify(out);
