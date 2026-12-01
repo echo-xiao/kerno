@@ -91,7 +91,9 @@ function control(r: SettingRow, send: Send): HTMLElement {
         const b = el("button", undefined, o.label);
         b.setAttribute("aria-pressed", String(o.value === r.current));
         b.disabled = r.disabled || o.disabled;
-        if (!b.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action, value: o.value }));
+        // 没有 action 的行（语言 / 外观）不绑 —— 它们禁用着，也没有消息可发
+        const act = r.action;
+        if (!b.disabled && act) b.addEventListener("click", () => send({ v: 1, type: act, value: o.value }));
         seg.append(b);
       }
       return seg;

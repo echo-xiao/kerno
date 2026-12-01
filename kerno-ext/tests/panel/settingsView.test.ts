@@ -105,7 +105,10 @@ describe("做不了的行：画出来、禁用、给原因", () => {
   });
 
   it("能用的几行不禁用", () => {
-    for (const t of ["复习方式", "每日上限", "语言", "外观"]) {
+    // 「语言」「外观」原来也在这个列表里 —— 那是 2A 画它们时的样子。真浏览器
+    // 上点下去什么都不发生：它们从来没有接过线。它们的断言搬到了
+    // 「画出来的控件必须真的接着线」那一组。
+    for (const t of ["复习方式", "每日上限"]) {
       expect(row(base, t).disabled, t).toBe(false);
     }
   });
@@ -328,5 +331,44 @@ describe("下拉行的值必须在选项里", () => {
       "最近 30 天",
       "最近 7 天",
     ]);
+  });
+});
+
+describe("画出来的控件必须真的接着线", () => {
+  const routerSrc = readFileSync(new URL("../../src/background/router.ts", import.meta.url), "utf8");
+
+  /** 三种模式下的全部设置行 —— 哪张卡出现由 practiceMode 决定。 */
+  const everyRow = () =>
+    (["review", "new", "learn"] as const).flatMap((practiceMode) =>
+      rows({ ...base, practiceMode }),
+    );
+
+  it("每个可用行的 action 在 router 的 switch 里有分支", () => {
+    const missing = everyRow()
+      .filter((r) => !r.disabled)
+      .flatMap((r) => ("action" in r && r.action ? [r.action] : []))
+      .filter((a) => !a.startsWith("openPicker:"))
+      .filter((a) => !routerSrc.includes(`case "${a}":`));
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("外观和语言两行是禁用的，并说明在等什么", () => {
+    for (const title of ["语言", "外观"]) {
+      const r = row(base, title);
+      expect(r.disabled, title).toBe(true);
+      expect(r.note, title).toBeTruthy();
+    }
+  });
+
+  it("禁用也要画出来 —— 不是删掉（2A 定的规矩）", () => {
+    expect(titles(base)).toContain("语言");
+    expect(titles(base)).toContain("外观");
+  });
+
+  it("没接线的行不带 action —— 用一个假 action 占位正是这一片在修的毛病", () => {
+    for (const title of ["语言", "外观"]) {
+      const r = row(base, title);
+      expect("action" in r && r.action, title).toBeFalsy();
+    }
   });
 });

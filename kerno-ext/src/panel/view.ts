@@ -92,28 +92,60 @@ export interface RowView {
 export interface NoteView {
   text: string;
   bad: boolean;
-  action: { label: string; type: string } | null;
+  action: { label: string; type: PanelAction } | null;
 }
+
+/**
+ * 面板会**主动发**的消息类型。`SettingRow.action` 只能用这里面的名字。
+ *
+ * 为什么要这个联合：这个字段原来是 `string`，于是写一个后台不存在的 action
+ * 编译器一声不吭，面板照发，后台的 switch 没有这一分支 → 什么都不发生。
+ * 「点了没反应的按钮」和「不存在的功能」长得一模一样 —— 外观和语言两行就是
+ * 这么在设置页上躺了两片的。
+ *
+ * `router.ts` 那边有一条编译期检查，保证这里的每个名字它都认识。
+ */
+export type PanelAction =
+  | "setTab"
+  | "setMethod"
+  | "setDailyCap"
+  | "setPracticeMode"
+  | "setNewGoal"
+  | "setMainList"
+  | "setScope"
+  | "setScopeTime"
+  | "clearScope"
+  | "previewPolicy"
+  | "applyPolicy"
+  | "retry"
+  | "connect"
+  | "startAuth"
+  | "pollAuth";
+
+/** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
+export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
 export type SettingRow =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
-      options: Array<{ value: string; label: string; disabled: boolean }>; current: string; action: string }
+      options: Array<{ value: string; label: string; disabled: boolean }>; current: string;
+      /** 禁用的行可以没有 action —— 它不发消息。见「语言 / 外观」两行 */
+      action?: PanelAction }
   | { kind: "num"; title: string; disabled: boolean; note: string | null;
-      value: number; unit: string; action: string }
+      value: number; unit: string; action: PanelAction }
   | { kind: "select"; title: string; disabled: boolean; note: string | null;
       /** 当前值。**必须**是 options 里某一项的 value —— 否则 <select> 渲染成空白 */
       value: string;
       /** 「显示什么」和「送什么」分开：题单显示标题、送 listId（§8.2 按路径识别） */
-      options: Array<{ value: string; label: string }>; action: string }
+      options: Array<{ value: string; label: string }>; action: PanelAction }
   | { kind: "pills"; title: string; disabled: boolean; note: string | null;
       /** 这一档梯子上有哪些值 */
       values: number[];
       /** 其中哪几档属于当前规则。2A 写这个控件时它只是展示，所以全按下了 */
       current: number[] }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
-      label: string; action: string }
-  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: string }
+      label: string; action: PickerAction }
+  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null };
 
@@ -300,6 +332,8 @@ function notesFor(state: PanelState): NoteView[] {
 }
 
 const NEEDS_ROUND = "轮次复习要等轮次那一片";
+const NEEDS_THEME = "手动切换白天 / 黑夜要等主题那一片，现在跟随系统";
+const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
 const NEEDS_POLICY = "改间隔梯子要等规则那一片（它会产生新的规则版本）";
 
 /**
@@ -394,18 +428,22 @@ function settingsFor(state: PanelState): SettingsView {
       value: state.newGoal, unit: "道", action: "setNewGoal" },
   ];
 
+  // 这两行**从来没有接过线**：面板发 setLanguage / setAppearance，路由里没有这两条
+  // 消息，kv 里的 appearance 也没人写过，面板更没有把它应用到 DOM 的代码。
+  // 按 2B-4 定的规矩处置 —— 宁可写明原因，也不画一排点了没反应的按钮。
+  // 它们不带 action：用一个假的 action 占位，正是这一片在修的那个毛病。
   const prefs: SettingRow[] = [
-    { kind: "seg", title: "语言", disabled: false, note: null, current: "system", action: "setLanguage",
+    { kind: "seg", title: "语言", disabled: true, note: NEEDS_I18N, current: "system",
       options: [
-        { value: "system", label: "跟随系统", disabled: false },
-        { value: "zh", label: "中文", disabled: false },
-        { value: "en", label: "EN", disabled: false },
+        { value: "system", label: "跟随系统", disabled: true },
+        { value: "zh", label: "中文", disabled: true },
+        { value: "en", label: "EN", disabled: true },
       ] },
-    { kind: "seg", title: "外观", disabled: false, note: null, current: state.appearance, action: "setAppearance",
+    { kind: "seg", title: "外观", disabled: true, note: NEEDS_THEME, current: state.appearance,
       options: [
-        { value: "system", label: "跟随系统", disabled: false },
-        { value: "light", label: "白天", disabled: false },
-        { value: "dark", label: "黑夜", disabled: false },
+        { value: "system", label: "跟随系统", disabled: true },
+        { value: "light", label: "白天", disabled: true },
+        { value: "dark", label: "黑夜", disabled: true },
       ] },
   ];
 

@@ -3,7 +3,7 @@ import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
 import { currentScope } from "./scope.js";
 import type { PolicyParamsInput } from "../practice/policyChange.js";
 import type { PracticeMode } from "../practice/planToday.js";
-import type { Tab } from "../panel/view.js";
+import type { PanelAction, Tab } from "../panel/view.js";
 
 /**
  * 面板和 content script 发过来的消息。
@@ -162,3 +162,14 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
   }
 }
+
+/**
+ * `PanelAction` 必须是 `Msg["type"]` 的子集 —— 面板写一个后台不存在的 action，
+ * 在这里就编译不过。
+ *
+ * 它和 `settingsView.test.ts` 的接线审计是两件事：类型管的是「这个名字存不存在」，
+ * 那条测试管的是「这个名字真的被 switch 处理了」—— 一个 case 被误删，类型不会红。
+ */
+type PanelActionsAreKnown = PanelAction extends Msg["type"] ? true : never;
+const panelActionsAreKnown: PanelActionsAreKnown = true;
+void panelActionsAreKnown;

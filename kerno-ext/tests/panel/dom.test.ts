@@ -12,7 +12,7 @@ const modeRow = {
   disabled: false,
   note: null,
   current: "review",
-  action: "setPracticeMode",
+  action: "setPracticeMode" as const,
   options: [
     { value: "review", label: "复习", disabled: false },
     { value: "new", label: "新题", disabled: false },
@@ -120,7 +120,7 @@ describe("renderPanel", () => {
                   disabled: false,
                   note: "轮次复习要等今日队列那一片做出来",
                   current: "interval",
-                  action: "setMethod",
+                  action: "setMethod" as const,
                   options: [
                     { value: "interval", label: "阶梯复习", disabled: false },
                     { value: "round", label: "轮次复习", disabled: true },
@@ -131,7 +131,7 @@ describe("renderPanel", () => {
                   title: "公司",
                   disabled: true,
                   note: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
-                  action: "openPicker:companies",
+                  action: "openPicker:companies" as const,
                   tags: [],
                   label: "选择 ›",
                 },
@@ -387,7 +387,7 @@ describe("下拉框要真的能用", () => {
       { value: "lists/neetcode-250.md", label: "NeetCode 250" },
       { value: "lists/fall.md", label: "秋招冲刺" },
     ],
-    action: "setMainList",
+    action: "setMainList" as const,
   };
 
   function mountRow(row: typeof selectRow, send: Send) {
