@@ -9,6 +9,16 @@ export interface ListItem {
   problemId: number;
   /** Markdown 里的行号（1 起）。错误提示要用 */
   line: number;
+  /**
+   * 题目列的文字、第三列的难度、题号链接里的 slug —— 都是**只为显示**。
+   *
+   * 身份永远只认题号（§8.2：题号与行顺序是权威输入）。留它们的唯一原因是
+   * 新题还没入库、题库里没有它的标题和链接，而用户自己写的这几列是唯一来源。
+   * 对已入库的题，这几个值一概不用 —— 题目元数据才是准的。
+   */
+  label?: string;
+  difficulty?: string;
+  slug?: string;
 }
 
 export interface ListError {
@@ -31,14 +41,41 @@ const SEPARATOR = /^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?$/;
 /** 第一列里的题号：`1`、`1.`、`[1](url)`。URL 落在捕获组外面，拿不走也不用 */
 const ID = /^(?:\[\s*(\d+)\s*\]\([^)]*\)|(\d+))\s*\.?$/;
 
+/** 一行拆成单元格。"| 1 | x |" split 出来首尾是空串，去掉。 */
+function cellsOf(line: string): string[] {
+  const parts = line.split("|");
+  if (parts[0]!.trim() === "") parts.shift();
+  if (parts.length > 0 && parts[parts.length - 1]!.trim() === "") parts.pop();
+  return parts.map((c) => c.trim());
+}
+
 function firstCell(line: string): string | null {
   if (!line.includes("|")) return null;
-  // "| 1 | x |" split 出来首尾是空串；取第一个非空单元格
-  for (const cell of line.split("|").slice(1)) {
-    const t = cell.trim();
-    if (t !== "") return t;
-  }
+  for (const t of cellsOf(line)) if (t !== "") return t;
   return null;
+}
+
+/** 题号列写成链接时，从 leetcode 题目地址里取 slug。别的站点一律不认。 */
+const LC_SLUG = /^https?:\/\/(?:www\.)?leetcode\.(?:com|cn)\/problems\/([^/?#]+)/;
+
+function slugFrom(cell: string): string | undefined {
+  const m = /\]\(([^)]*)\)/.exec(cell);
+  if (!m) return undefined;
+  return LC_SLUG.exec(m[1] as string)?.[1];
+}
+
+/**
+ * 显示列认的是**列名**，不是列序（§6.5：列名不同或缺列，只有题号是必需的）。
+ *
+ * 按列序取会把「| 题号 | 已做 | 复习次数 |」里的 ✓ 当成标题、99 当成难度。
+ * 认不出来就当没有 —— 宁可一行只有题号，也不要一行胡说。
+ */
+const LABEL_NAMES = ["题目", "标题", "name", "title", "problem"];
+const DIFFICULTY_NAMES = ["难度", "difficulty", "level"];
+
+function columnIndex(header: readonly string[], names: readonly string[]): number | null {
+  const i = header.findIndex((h) => names.includes(h.toLowerCase()));
+  return i >= 0 ? i : null;
 }
 
 function titleOf(listId: string, lines: readonly string[]): string {
@@ -72,6 +109,9 @@ export function parseList(listId: string, markdown: string): ParsedList {
   const errors: ListError[] = [];
   const seen = new Set<number>();
   let headerSeen = false;
+  /** 表头在哪一列写了题目 / 难度。没有表头或没写就一直是 null */
+  let labelAt: number | null = null;
+  let difficultyAt: number | null = null;
 
   lines.forEach((raw, i) => {
     const line = i + 1;
@@ -81,7 +121,13 @@ export function parseList(listId: string, markdown: string): ParsedList {
       headerSeen = true;
       return;
     }
-    if (isHeaderRow(lines, i)) return; // 表头，任何一张表的都算
+    if (isHeaderRow(lines, i)) {
+      // 每张表各自认一遍：一份题单里的两张表可以有不同的列
+      const header = cellsOf(text);
+      labelAt = columnIndex(header, LABEL_NAMES);
+      difficultyAt = columnIndex(header, DIFFICULTY_NAMES);
+      return;
+    }
 
     const cell = firstCell(text);
     if (cell === null) return; // "|||" 这种空行
@@ -100,7 +146,11 @@ export function parseList(listId: string, markdown: string): ParsedList {
       return;
     }
     seen.add(id);
-    items.push({ problemId: id, line });
+    // 显示列只为显示（见 ListItem 的注释）。空字串当没有，不留空壳。
+    const cells = cellsOf(text);
+    const label = labelAt === null ? undefined : cells[labelAt] || undefined;
+    const difficulty = difficultyAt === null ? undefined : cells[difficultyAt] || undefined;
+    items.push({ problemId: id, line, label, difficulty, slug: slugFrom(cell) });
   });
 
   return { listId, title: titleOf(listId, lines), items, errors };

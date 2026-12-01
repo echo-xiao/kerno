@@ -33,6 +33,20 @@ export type QueueState =
   /** 题库还没读到。「我还不知道」，不是「今天没事做」 */
   | { kind: "libraryEmpty" };
 
+/**
+ * 新题的标题 / 链接 / 难度从哪来。
+ *
+ * 题库里**没有**这些：新题按定义就是「还没做过、还没入库」的题
+ * （rebuild 正是靠「在不在题库」把做过的排除掉）。唯一的来源是题单文件
+ * 本身 —— 用户自己写的那几列。所以它是 display-only：身份仍然只认题号
+ * （§8.2 题号与行顺序是权威输入）。
+ */
+export interface NewProblemMeta {
+  label?: string;
+  slug?: string;
+  difficulty?: string;
+}
+
 export interface QueueInput {
   plan: DailyPlan | null;
   library: readonly LibraryEntry[];
@@ -40,6 +54,8 @@ export interface QueueInput {
   events: readonly CompletionEvent[];
   today: CivilDate;
   cap: number;
+  /** 题号 → 题单里写的那几列。没有就渲染成「只有题号的一行」 */
+  newMeta: ReadonlyMap<number, NewProblemMeta>;
 }
 
 /** 组内序号。四组的顺序是硬的：! · + ✓（新题在已完成之前）。 */
@@ -66,9 +82,30 @@ export function queueView(input: QueueInput): QueueState {
   const planIndex = new Map<number, number>();
 
   const push = (problemId: number, kind: "review" | "new", inPlan: boolean, isDone: boolean) => {
+    if (placed.has(problemId)) return;
     const entry = byId.get(problemId);
-    // 题库里没有这道题就不渲染：一行没有标题、没有难度的占位比少一行更糟。
-    if (!entry || placed.has(problemId)) return;
+
+    // 新题不在题库里，这是它的定义，不是数据缺失 —— 所以不能套用下面那条
+    // 「题库里没有就不渲染」。它的标题/链接/难度来自题单（display-only）。
+    if (!entry) {
+      if (kind !== "new") return; // 复习项没有题库记录才是真的坏数据
+      const meta = input.newMeta.get(problemId) ?? {};
+      placed.add(problemId);
+      items.push({
+        problemId,
+        slug: meta.slug ?? "",
+        title: meta.label ?? "",
+        difficulty: meta.difficulty ?? null,
+        kind,
+        done: isDone,
+        // 还没做过的题没有「下次」，也不可能逾期（§7.4）
+        nextDueAt: null,
+        overdueDays: null,
+        inPlan,
+      });
+      return;
+    }
+
     placed.add(problemId);
     const dueAt = entry.schedule.dueAt;
     items.push({

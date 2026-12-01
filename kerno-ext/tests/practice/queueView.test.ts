@@ -73,6 +73,7 @@ const run = (over: Partial<Parameters<typeof queueView>[0]> = {}) =>
     events: [],
     today: TODAY,
     cap: 20,
+    newMeta: new Map(),
     ...over,
   });
 
@@ -203,7 +204,7 @@ describe("进度", () => {
 
 describe("两种「没有队列」是两个断言", () => {
   it("题库是空的 → libraryEmpty（我还不知道）", () => {
-    expect(queueView({ plan: null, library: [], events: [], today: TODAY, cap: 20 }).kind).toBe(
+    expect(queueView({ plan: null, library: [], events: [], today: TODAY, cap: 20, newMeta: new Map() }).kind).toBe(
       "libraryEmpty",
     );
   });
@@ -254,5 +255,87 @@ describe("同组内的顺序", () => {
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
     expect(r.items.map((i) => i.problemId)).toEqual([900, 5, 300]);
+  });
+});
+
+// 真面板上查出来的：计划里排了 3 道新题，今天 tab 一条都没有。
+// 根因是 push() 里那句「题库里没有这道题就不渲染」—— 它写在 2B-2，
+// 那时新题不可能存在；而新题**按定义**就不在题库里（rebuild 正是靠
+// 「在不在题库」把做过的排除掉）。
+describe("新题行要渲染得出来（题库里没有它们）", () => {
+  const planWithNew: DailyPlan = {
+    schemaVersion: 1,
+    planId: "plan-2026-11-29",
+    revision: 1,
+    versionRef: "plans/versions/plan-2026-11-29/1.json",
+    date: TODAY,
+    timezone: "UTC",
+    items: [
+      { itemId: "a", problemId: 1, kind: "review", status: "pending", creditedBy: null },
+      { itemId: "b", problemId: 1929, kind: "new", status: "pending", creditedBy: null },
+    ],
+  };
+
+  it("新题出现在队列里，不被静默丢掉", () => {
+    const got = queueView({
+      plan: planWithNew,
+      library: [entry(1, "2026-11-01")],
+      events: [],
+      today: TODAY,
+      cap: 20,
+      newMeta: new Map(),
+    });
+    expect(got.kind).toBe("ready");
+    if (got.kind !== "ready") return;
+    expect(got.items.map((i) => i.problemId)).toContain(1929);
+    expect(got.items.find((i) => i.problemId === 1929)!.kind).toBe("new");
+  });
+
+  it("标题、难度、链接来自题单 —— 题库里没有这些", () => {
+    const got = queueView({
+      plan: planWithNew,
+      library: [entry(1, "2026-11-01")],
+      events: [],
+      today: TODAY,
+      cap: 20,
+      newMeta: new Map([
+        [1929, { label: "Concatenation of Array", slug: "concatenation-of-array", difficulty: "Easy" }],
+      ]),
+    });
+    if (got.kind !== "ready") return;
+    const fresh = got.items.find((i) => i.problemId === 1929)!;
+    expect(fresh.title).toBe("Concatenation of Array");
+    expect(fresh.slug).toBe("concatenation-of-array");
+    expect(fresh.difficulty).toBe("Easy");
+  });
+
+  it("题单没写标题时也要渲染，不编一个", () => {
+    const got = queueView({
+      plan: planWithNew,
+      library: [entry(1, "2026-11-01")],
+      events: [],
+      today: TODAY,
+      cap: 20,
+      newMeta: new Map(),
+    });
+    if (got.kind !== "ready") return;
+    const fresh = got.items.find((i) => i.problemId === 1929)!;
+    expect(fresh.title).toBe("");
+    expect(fresh.difficulty).toBe(null);
+  });
+
+  it("新题没有到期日 —— 它还没被排过（§7.4）", () => {
+    const got = queueView({
+      plan: planWithNew,
+      library: [entry(1, "2026-11-01")],
+      events: [],
+      today: TODAY,
+      cap: 20,
+      newMeta: new Map(),
+    });
+    if (got.kind !== "ready") return;
+    const fresh = got.items.find((i) => i.problemId === 1929)!;
+    expect(fresh.overdueDays).toBe(null);
+    expect(fresh.nextDueAt).toBe(null);
   });
 });

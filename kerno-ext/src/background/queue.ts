@@ -1,4 +1,5 @@
-import { queueView, type QueueState } from "../practice/queueView.js";
+import { queueView, type NewProblemMeta, type QueueState } from "../practice/queueView.js";
+import type { StoredList } from "./library.js";
 import { rebuild } from "../practice/rebuild.js";
 import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
@@ -24,7 +25,26 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     events: await deps.db.getAllFromIndex("events", "byDay", deps.today),
     today: deps.today,
     cap: deps.cap,
+    newMeta: await newProblemMeta(deps.db),
   });
+}
+
+/**
+ * 新题的标题 / 链接 / 难度 —— 从题单里来。
+ *
+ * 题库里没有它们：新题按定义就是还没做过、还没入库的题。所以这几样只能取
+ * 用户自己在题单里写的那几列，且只用于显示（§8.2 身份只认题号）。
+ */
+async function newProblemMeta(db: KernoDb): Promise<Map<number, NewProblemMeta>> {
+  const out = new Map<number, NewProblemMeta>();
+  for (const list of (await getKv<StoredList[]>(db, "lists")) ?? []) {
+    for (const i of list.items) {
+      // 先写进去的那份赢：一道题出现在多份题单里时，顺序是稳定的
+      if (out.has(i.problemId)) continue;
+      out.set(i.problemId, { label: i.label, slug: i.slug, difficulty: i.difficulty });
+    }
+  }
+  return out;
 }
 
 export interface RebuildDeps {

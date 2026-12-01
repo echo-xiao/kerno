@@ -92,7 +92,9 @@ describe("题单解析（§8.2）", () => {
     // 表里写着「已做 ✓、复习 3 次」，解析器一个字都不信 —— 它只取第一列
     const md = "| 题号 | 已做 | 复习次数 |\n| --- | --- | --- |\n| 42 | ✓ | 99 |\n";
     const got = parseList("lists/a.md", md);
-    expect(got.items).toEqual([{ problemId: 42, line: 3 }]);
+    // 这张表没有「题目」「难度」列，所以显示列一个都不取 ——
+    // 按列序硬取会把 ✓ 当成标题、99 当成难度（§6.5：认列名不认列序）。
+    expect(got.items).toEqual([{ problemId: 42, line: 3, label: undefined, difficulty: undefined, slug: undefined }]);
   });
 });
 
@@ -125,5 +127,42 @@ describe("按分类分成多张表（真实的 NeetCode 250 就是这个形状�
 
   it("分类标题是正文，不进成员", () => {
     expect(parseList("lists/a.md", MULTI).items).toHaveLength(3);
+  });
+});
+
+describe("题单里的显示列（新题行要用）", () => {
+  it("题目列留作显示，身份仍然只认题号", () => {
+    const md = "| 题号 | 题目 | 难度 |\n| --- | --- | --- |\n| 1929 | Concatenation of Array | Easy |\n";
+    const [item] = parseList("lists/a.md", md).items;
+    expect(item!.problemId).toBe(1929);
+    expect(item!.label).toBe("Concatenation of Array");
+    expect(item!.difficulty).toBe("Easy");
+  });
+
+  it("题号写成链接时顺手留下 slug —— 新题行要能点开", () => {
+    const md =
+      "| 题号 | 题目 |\n| --- | --- |\n| [1929](https://leetcode.com/problems/concatenation-of-array/) | X |\n";
+    const [item] = parseList("lists/a.md", md).items;
+    expect(item!.problemId).toBe(1929);
+    expect(item!.slug).toBe("concatenation-of-array");
+  });
+
+  it("不是 leetcode 题目链接就不当 slug 用", () => {
+    const md = "| 题号 |\n| --- |\n| [1](https://evil.example/x) |\n";
+    expect(parseList("lists/a.md", md).items[0]!.slug).toBe(undefined);
+  });
+
+  it("列名认不出来就不取 —— 按列序硬取会把「已做」当成标题", () => {
+    const md = "| 题号 | 已做 | 复习次数 |\n| --- | --- | --- |\n| 42 | ✓ | 99 |\n";
+    const [item] = parseList("lists/a.md", md).items;
+    expect(item!.label).toBe(undefined);
+    expect(item!.difficulty).toBe(undefined);
+  });
+
+  it("只有题号时这两列都是 undefined，不编", () => {
+    const md = "| 题号 |\n| --- |\n| 7 |\n";
+    const [item] = parseList("lists/a.md", md).items;
+    expect(item!.label).toBe(undefined);
+    expect(item!.difficulty).toBe(undefined);
   });
 });

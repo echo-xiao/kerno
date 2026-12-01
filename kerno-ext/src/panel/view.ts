@@ -188,7 +188,9 @@ function queueRows(items: readonly QueueItem[]): RowView[] {
       id: String(i.problemId),
       flag,
       cls,
-      title: `${i.problemId}. ${i.title}`,
+      // 新题的标题来自题单，可能是空的（用户只写了题号）。
+      // 那就只显题号 —— 「1929. 」后面拖一个点更难看。
+      title: i.title ? `${i.problemId}. ${i.title}` : String(i.problemId),
       difficulty: difficultyOf(i.difficulty),
       // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
       due:
