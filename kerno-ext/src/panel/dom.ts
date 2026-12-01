@@ -316,27 +316,40 @@ export function renderPicker(
   return section;
 }
 
-function settings(s: SettingsView, send: Send): HTMLElement[] {
-  const out: HTMLElement[] = [];
-
-  for (const card of s.cards) {
-    const c = el("div", "card");
-    for (const r of card.rows) {
-      const shell = rowShell(r);
-      shell.append(control(r, send));
-      c.append(shell);
-    }
-    out.push(c);
+function card(rows: readonly SettingRow[], send: Send): HTMLElement {
+  const c = el("div", "card");
+  for (const r of rows) {
+    const shell = rowShell(r);
+    shell.append(control(r, send));
+    c.append(shell);
   }
+  return c;
+}
+
+/**
+ * 设置页：练习内容 → 复习卡 → 新题卡 → 应用偏好。
+ *
+ * 用不上的那张卡**不渲染**，而不是渲染出来压暗：压暗说的是「能改但今天
+ * 不生效」，这里说的是「这一档根本没有这组设置」。
+ *
+ * 底部那条绿汇总没有了：它和「今天」tab 报的是同一件事，而那边列的是
+ * 具体哪几道题。范围筛窄了的反馈由 picker 里每个选项后面的计数给。
+ */
+function settings(s: SettingsView, send: Send): HTMLElement[] {
+  const out: HTMLElement[] = [card([s.mode], send)];
+
+  if (s.review) out.push(card(s.review.rows, send));
+  if (s.fresh) {
+    out.push(card(s.fresh.rows, send));
+    out.push(el("p", "card-note", s.fresh.note));
+  }
+  for (const group of s.prefs) out.push(card(group.rows, send));
 
   if (s.connectionNote) {
     const note = el("p", "note bad");
     note.append(el("span", undefined, s.connectionNote));
     out.push(note);
   }
-
-  // 稿子底部那条绿 bar。队列没做出来之前它说的是实话，不是「匹配 N 题」。
-  out.push(el("div", "summary", s.summary));
   return out;
 }
 

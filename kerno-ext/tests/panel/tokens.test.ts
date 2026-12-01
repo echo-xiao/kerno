@@ -22,8 +22,10 @@ describe("面板样式的铁律", () => {
   });
 
   it("颜色只出现在两处主题指派里，规则里一律引用 token", () => {
-    // 去掉 :root 的两段指派之后，不该再有 # 颜色
-    const withoutAssignments = css.replace(/:root[^{]*\{[^}]*\}/g, "");
+    // 先剥注释：注释里写实测色值是有用的（「白字压这个绿只有 2.03:1」），
+    // 它不是一条会生效的规则。再去掉 :root 的两段指派，剩下的不该有 # 颜色。
+    const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const withoutAssignments = withoutComments.replace(/:root[^{]*\{[^}]*\}/g, "");
     expect(withoutAssignments.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
   });
 

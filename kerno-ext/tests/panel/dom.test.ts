@@ -5,6 +5,21 @@ import { renderPanel, renderPicker, type Send } from "../../src/panel/dom.js";
 import type { PanelView, ScopeView } from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
 
+/** 每个设置页夹具都要有的那一行。它决定哪张卡出现。 */
+const modeRow = {
+  kind: "seg" as const,
+  title: "练习内容",
+  disabled: false,
+  note: null,
+  current: "review",
+  action: "setPracticeMode",
+  options: [
+    { value: "review", label: "复习", disabled: false },
+    { value: "new", label: "新题", disabled: false },
+    { value: "learn", label: "复习+新题", disabled: false },
+  ],
+};
+
 const view: PanelView = {
   tab: "today",
   rows: [
@@ -81,7 +96,7 @@ describe("renderPanel", () => {
     expect(root.querySelector(".qlist")).toBeNull();
   });
 
-  it("设置页：四张卡逐行渲染，禁用的行带原因，底部有汇总", () => {
+  it("设置页：分组逐行渲染，禁用的行带原因", () => {
     const root = document.createElement("div");
     renderPanel(
       root,
@@ -92,11 +107,12 @@ describe("renderPanel", () => {
         settings: {
           first: "rules",
           scope: emptyScope(),
-          summary: "今日队列还没做出来（要等今日队列那一片做出来）",
           connectionNote: null,
           appearance: "system",
-          cards: [
-            {
+          mode: modeRow,
+          fresh: null,
+          prefs: [],
+          review: {
               rows: [
                 {
                   kind: "seg",
@@ -119,21 +135,17 @@ describe("renderPanel", () => {
                   tags: [],
                   label: "选择 ›",
                 },
-              ],
-            },
-            {
-              rows: [
                 { kind: "text", title: "GitHub 仓库", disabled: false, note: null, value: "echo-xiao / kerno-data", dot: null },
               ],
-            },
-          ],
+          },
         },
       },
       () => {},
     );
 
+    // 练习内容 + 复习卡那三行
     const rows = [...root.querySelectorAll(".row")];
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(4);
 
     const round = [...root.querySelectorAll(".seg button")].find((b) => b.textContent === "轮次复习")!;
     expect((round as HTMLButtonElement).disabled).toBe(true);
@@ -144,7 +156,8 @@ describe("renderPanel", () => {
     // 不断言具体那句话：理由会随「这一维为什么没数据」变，而规矩不变。
     expect(company.getAttribute("title")).toContain("会员");
 
-    expect(root.querySelector(".summary")!.textContent).toContain("队列");
+    // 底部那条绿汇总没有了：它和「今天」tab 报的是同一件事
+    expect(root.querySelector(".summary")).toBeNull();
     expect(root.textContent).toContain("echo-xiao / kerno-data");
   });
 });
@@ -388,10 +401,12 @@ describe("下拉框要真的能用", () => {
         settings: {
           first: "rules",
           scope: emptyScope(),
-          summary: "",
           connectionNote: null,
           appearance: "system",
-          cards: [{ rows: [row] }],
+          mode: modeRow,
+          review: { rows: [row] },
+          fresh: null,
+          prefs: [],
         },
       },
       send,
@@ -444,11 +459,12 @@ it("间隔阶梯只按下当前规则那几档，不是全都绿", () => {
       settings: {
         first: "rules",
         scope: emptyScope(),
-        summary: "",
         connectionNote: null,
         appearance: "system",
-        cards: [
-          {
+        mode: modeRow,
+        fresh: null,
+        prefs: [],
+        review: {
             rows: [
               {
                 kind: "pills" as const,
@@ -459,8 +475,7 @@ it("间隔阶梯只按下当前规则那几档，不是全都绿", () => {
                 current: [1, 3, 7],
               },
             ],
-          },
-        ],
+        },
       },
     },
     () => {},

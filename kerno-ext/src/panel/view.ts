@@ -117,13 +117,25 @@ export type SettingRow =
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null };
 
+/**
+ * 设置页。版面按「一份计划怎么生出来」排：一条队列一张卡，卡内从上到下是
+ * 范围 → 额度 → 节奏。
+ *
+ * 分组带名字而不是一个 `cards: Array<...>`：面板不该靠下标认卡，
+ * 而「这一档有没有这张卡」是真的要能表达的 —— 用 null，不用空数组。
+ */
 export interface SettingsView {
   first: "connection" | "rules";
-  cards: Array<{ rows: SettingRow[] }>;
+  /** 练习内容那一行。它决定下面哪张卡出现 */
+  mode: SettingRow;
+  /** 复习卡。只做新题时为 null —— 不是空数组，是「这一档没有这组设置」 */
+  review: { rows: SettingRow[] } | null;
+  /** 新题卡。只复习时为 null。note 是卡底那句说明 */
+  fresh: { rows: SettingRow[]; note: string } | null;
+  /** 应用偏好与仓库。它们不在那两条管道上 */
+  prefs: Array<{ rows: SettingRow[] }>;
   /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
   scope: ScopeView;
-  /** 稿子底部那条绿 bar：「匹配 N 题 · 今天到期 K 题 · 已完成 M / 上限 L」 */
-  summary: string;
   connectionNote: string | null;
   appearance: PanelState["appearance"];
 }
@@ -286,9 +298,15 @@ function notesFor(state: PanelState): NoteView[] {
 }
 
 const NEEDS_ROUND = "轮次复习要等轮次那一片";
+const NEEDS_POLICY = "改间隔梯子要等规则那一片（它会产生新的规则版本）";
 
-/** 稿子 `#scope-empty` 的原文。 */
-const SCOPE_EMPTY = "试试减少条件，或清空后查看全部。";
+/**
+ * 梯子上有哪些档 —— 固定 12 档，和设计稿一致。
+ *
+ * 它和「当前规则是哪几档」是两件事：前者是刻度盘，后者是指针。
+ * 2A 的占位件把两者混成一个数组，于是每一档都显示为选中。
+ */
+const LADDER_STEPS = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 90] as const;
 
 const TIME_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "不限" },
@@ -300,78 +318,35 @@ function timeLabel(time: ScopeTime): string {
   return time.kind === "all" ? "不限" : `最近 ${time.days} 天`;
 }
 
-/**
- * 稿子这里是「匹配 3 题 · 今天到期 2 题」。2B-2 时「匹配」还算不出来（范围没做），
- * 所以只印后半句；这一片范围做出来了，前半句补上。
- *
- * 匹配 0 题时只说空态：那种情况下「今天到期 0 题」是真的，但它解释不了原因 ——
- * 原因是范围太窄，而解法写在稿子那句话里。
- */
-function summaryFor(queue: QueueState, scope: ScopeView): string {
-  const matched = `匹配 ${scope.matched} 题`;
-  if (queue.kind === "libraryEmpty") return "还在读仓库里的题库";
-  if (scope.matched === 0) return `${matched} · ${SCOPE_EMPTY}`;
-  switch (queue.kind) {
-    case "ready":
-      return `${matched} · 今天到期 ${queue.progress.due} 题 · 已完成 ${queue.progress.completed} / 上限 ${queue.progress.cap}`;
-    case "notPlanned":
-      return `${matched} · 今日计划尚未同步`;
-  }
-}
 
 function settingsFor(state: PanelState): SettingsView {
   const connected = state.connection.kind === "connected";
   const sc = state.scope;
 
-  // 解禁判据是**数据**，不是写死的常量：有题单才解开新题那三行，有公司数据才
-  // 解开公司。2B-2 的 NEEDS_SCOPE（「要等范围筛选那一片」）从这一片起不存在了
-  // —— 范围做完了，那句话从今天起是错的。
+  // 解禁判据是**数据**，不是写死的常量：有题单才解开新题那张卡，
+  // 索引里有公司数据才解开公司那一行。
   const listsReason = sc.options.lists.reason;
   const hasLists = listsReason === null;
-  const mainListTitle = sc.options.lists.values.find((l) => l.listId === sc.mainListId)?.title;
 
-  // 稿子里 03 屏是四张卡十六行。做不了的行照样画，但禁用并写明原因 ——
-  // 藏起来会让设置页看着只有一半，留着能点又点不动则更糟。
-  const rules: SettingRow[] = [
-    { kind: "seg", title: "练习内容", disabled: !hasLists, note: listsReason,
-      current: state.practiceMode,
-      action: "setPracticeMode",
-      options: [
-        // 「只复习」这一档本身不需要题单，但没有题单时整行都不可动 ——
-        // 一行里两档能点一档不能点，比整行灰着更难理解。
-        { value: "review", label: "复习", disabled: !hasLists },
-        { value: "new", label: "新题", disabled: !hasLists },
-        { value: "learn", label: "复习+新题", disabled: !hasLists },
-      ] },
-    { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
-      value: state.newGoal, unit: "道", action: "setNewGoal" },
-    { kind: "select", title: "主线题单", disabled: !hasLists, note: listsReason,
-      // 没选主线 = 空串，不是一句文案：文案不是一个能被选中的值，
-      // 而 <select> 的 value 落不到任何 option 上时会渲染成空白。
-      value: sc.mainListId ?? "",
-      options: [
-        { value: "", label: "不选（今天不排新题）" },
-        ...sc.options.lists.values.map((l) => ({ value: l.listId, label: l.title })),
-      ],
-      action: "setMainList" },
-    { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
-      current: state.policy.method, action: "setMethod",
-      options: [
-        { value: "interval", label: "阶梯复习", disabled: false },
-        { value: "round", label: "轮次复习", disabled: true },
-      ] },
-    { kind: "num", title: "每日复习上限", disabled: false, note: null,
-      value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
-    // values 和 current 现在是同一份（梯子就是当前规则）。类型把「有哪些档」
-    // 和「选中哪几档」分开，是为了下一片做「点一下换一档」时不用再改形状。
-    { kind: "pills", title: "间隔阶梯", disabled: false, note: null,
-      values: state.policy.intervals, current: state.policy.intervals },
-    { kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND, value: "—", dot: null },
-  ];
+  const mode: SettingRow = {
+    kind: "seg", title: "练习内容", disabled: !hasLists, note: listsReason,
+    current: state.practiceMode, action: "setPracticeMode",
+    options: [
+      // 「只复习」本身不需要题单，但没有题单时整行都不可动 ——
+      // 一行里两档能点一档不能点，比整行灰着更难理解。
+      { value: "review", label: "复习", disabled: !hasLists },
+      { value: "new", label: "新题", disabled: !hasLists },
+      { value: "learn", label: "复习+新题", disabled: !hasLists },
+    ],
+  };
 
-  // 已选项**全部**渲染，一行放不下由 CSS 横向滚动，不折叠成 +N（§7：
-  // 被折进计数里的恰好是「我这次筛了什么」）。
-  const scope: SettingRow[] = [
+  // 复习卡 = 这条队列的整条管道：范围（从题库里挑哪些）→ 额度（今天几道）
+  // → 节奏（做完之后怎么排）。
+  //
+  // 范围在**卡里面**而不是另起一张卡：它是管道的第一段。独立成卡会被读成
+  // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
+  const reviewRows: SettingRow[] = [
+    // 已选项**全部**渲染，放不下由 CSS 横向滚动，不折叠成 +N（§7）
     { kind: "tags", title: "公司", disabled: sc.options.companies.reason !== null,
       note: sc.options.companies.reason, tags: sc.companies, label: "选择 ›",
       action: "openPicker:companies" },
@@ -385,6 +360,36 @@ function settingsFor(state: PanelState): SettingsView {
       options: TIME_OPTIONS, action: "setScopeTime" },
     { kind: "link", title: "重置筛选", disabled: false, note: null, label: "清空",
       action: "clearScope" },
+    { kind: "num", title: "每日上限", disabled: false, note: null,
+      value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
+    { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
+      current: state.policy.method, action: "setMethod",
+      options: [
+        { value: "interval", label: "阶梯复习", disabled: false },
+        { value: "round", label: "轮次复习", disabled: true },
+      ] },
+    // 固定 12 档的梯子，按下的是当前规则那几档（稿子就是这个形状）。
+    // 整行禁用：改梯子要走 applyPolicy 产生新的 policyVersion（§5.2、§8.1），
+    // 那是另一片。画一排点了没反应的按钮比画一排灰的更糟，所以带 note 说明。
+    { kind: "pills", title: "间隔阶梯", disabled: true, note: NEEDS_POLICY,
+      values: [...LADDER_STEPS], current: state.policy.intervals },
+    { kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND, value: "—", dot: null },
+  ];
+
+  // 新题卡：它的「范围」只有一份题单（题单本身就是一次选择），
+  // 「节奏」没有旋钮（顺序由题单定）。短是结论，不是省略。
+  const freshRows: SettingRow[] = [
+    { kind: "select", title: "题单", disabled: !hasLists, note: listsReason,
+      // 没选主线 = 空串，不是一句文案：文案不是一个能被选中的值，
+      // 而 <select> 的 value 落不到任何 option 上时会渲染成空白。
+      value: sc.mainListId ?? "",
+      options: [
+        { value: "", label: "不选（今天不排新题）" },
+        ...sc.options.lists.values.map((l) => ({ value: l.listId, label: l.title })),
+      ],
+      action: "setMainList" },
+    { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
+      value: state.newGoal, unit: "道", action: "setNewGoal" },
   ];
 
   const prefs: SettingRow[] = [
@@ -412,11 +417,18 @@ function settingsFor(state: PanelState): SettingsView {
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
   ];
 
+  // 用不上的那张卡**不存在**，不是压暗：压暗的意思是「能改但今天不生效」，
+  // 而这里的意思是「这一档根本没有这组设置」。
   return {
     first: connected ? "rules" : "connection",
-    cards: [{ rows: rules }, { rows: scope }, { rows: prefs }, { rows: repo }],
+    mode,
+    review: state.practiceMode === "new" ? null : { rows: reviewRows },
+    fresh:
+      state.practiceMode === "review"
+        ? null
+        : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
+    prefs: [{ rows: prefs }, { rows: repo }],
     scope: sc,
-    summary: summaryFor(state.queue, state.scope),
     connectionNote: connectionNote(state.connection),
     appearance: state.appearance,
   };

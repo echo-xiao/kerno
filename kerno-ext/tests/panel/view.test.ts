@@ -117,9 +117,11 @@ describe("设置", () => {
     expect(v.settings!.first).toBe("rules");
   });
 
-  it("设置页给的是四张卡 —— 逐行的细节在 settingsView 那组用例里", () => {
-    const v = viewFor({ ...base, tab: "settings" });
-    expect(v.settings!.cards).toHaveLength(4);
+  it("设置页给的是带名字的分组 —— 逐行的细节在 settingsView 那组用例里", () => {
+    const v = viewFor({ ...base, tab: "settings" }).settings!;
+    expect(v.mode.title).toBe("练习内容");
+    expect(v.review).not.toBe(null);
+    expect(v.prefs).toHaveLength(2);
   });
 
   it("连接失败时把原因摆出来", () => {

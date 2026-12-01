@@ -214,13 +214,16 @@ body {
 .seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--r3); }
 
 .seg button {
-  height: var(--h-ctl); padding: 0 9px;
-  border: 0; border-radius: var(--r2);
+  height: var(--h-ctl); padding: 0 6px;
+  border: 0; border-radius: var(--r1);
   background: transparent; color: var(--ink-2);
   font-size: var(--t-body); cursor: pointer;
 }
 
-.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: var(--lift); }
+/* 选中态只有一种长相（设计系统 §2.3、§2.4 ③）：淡绿底 + 墨字，不加粗、
+   不投影。330px 一列里选中态连着出现五处，五块实心绿会把整屏带着走；
+   而白字压 #30CF79 只有 2.03:1，本来也读不出来。 */
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
 .seg button:disabled { color: var(--ink-4); cursor: not-allowed; }
 
 .pills {
@@ -231,13 +234,13 @@ body {
 
 .pill {
   flex: none; white-space: nowrap;
-  height: var(--h-ctl); padding: 0 var(--s3);
-  border: 1px solid var(--rule); border-radius: var(--rp);
+  height: var(--h-ctl); padding: 0 6px;
+  border: 1px solid var(--rule); border-radius: var(--r1);
   background: var(--card); color: var(--ink-2);
   font-size: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer;
 }
 
-.pill[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); border-color: transparent; }
 
 .sel {
   height: var(--h-ctl); max-width: 120px; padding: 0 6px;
@@ -261,10 +264,16 @@ body {
 /* 禁用的行整行压暗 —— 看得见它存在，看得出它现在不能用。 */
 .row.off .ttl { color: var(--ink-3); }
 .row.off .val, .row.off .seg { opacity: .55; }
+/* 禁用行里的「选择 ›」原来仍是蓝的，看着像能点。它不是降透明度的问题 ——
+   蓝色本身就是「这里可点」的信号。 */
+.row.off .link:disabled, .link:disabled { color: var(--ink-4); cursor: not-allowed; }
 
+/* 已选的筛选值。和选中态同一个盒子 —— 它们说的是同一件事：
+   「这个被选中了」（设计系统 §2.4 ③）。原来是蓝色的 tag-bg/tag-ink，
+   那套留给「题解」那类内容标记。 */
 .chip {
-  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 9px;
-  border-radius: var(--rp); background: var(--tag-bg); color: var(--tag-ink);
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
+  border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
   font-size: var(--t-meta);
 }
 
@@ -276,6 +285,12 @@ body {
   padding: var(--s3); border-radius: var(--r3);
   background: var(--accent-soft); color: var(--accent-text);
   font-size: var(--t-meta); font-weight: var(--w-semi); text-align: center;
+}
+
+/* 新题卡底下那句话：解释它为什么只有两行（顺序由题单定，没有可调的）。 */
+.card-note {
+  margin: 0; padding: 0 2px;
+  font-size: var(--t-meta); color: var(--ink-3); line-height: var(--lh-snug);
 }
 
 /* ---- 状态条：一句话 + 可选动作。
