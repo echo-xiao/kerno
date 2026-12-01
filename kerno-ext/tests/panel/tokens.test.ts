@@ -3,6 +3,16 @@ import { describe, expect, it } from "vitest";
 
 const css = readFileSync(new URL("../../public/panel.css", import.meta.url), "utf8");
 
+/**
+ * 剥掉注释的那一份。
+ *
+ * 字号 / 行高 / 字重这三条审计原先是直接扫全文的，于是**注释里**写一句
+ * 「不写的话落到 UA 的 line-height: normal」就会被当成一条违规的规则。
+ * 注释里引实测值是有用的（「白字压这个绿只有 2.03:1」），它不是会生效的规则。
+ * 「颜色」那一条早就先剥注释了 —— 现在三条统一走同一份。
+ */
+const rules = css.replace(/\/\*[\s\S]*?\*\//g, "");
+
 describe("面板样式的铁律", () => {
   it("四档字阶都在，且没有第五档", () => {
     for (const t of ["--t-display: 20px", "--t-title: 16px", "--t-body: 13px", "--t-meta: 11px"]) {
@@ -17,15 +27,13 @@ describe("面板样式的铁律", () => {
   });
 
   it("规则里不出现字面量字号 —— 只能引用 token", () => {
-    const sizes = [...css.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    const sizes = [...rules.matchAll(/font-size:\s*([^;]+);/g)].map((m) => m[1]!.trim());
     expect(sizes.filter((v) => !v.startsWith("var(--t-"))).toEqual([]);
   });
 
   it("颜色只出现在两处主题指派里，规则里一律引用 token", () => {
-    // 先剥注释：注释里写实测色值是有用的（「白字压这个绿只有 2.03:1」），
-    // 它不是一条会生效的规则。再去掉 :root 的两段指派，剩下的不该有 # 颜色。
-    const withoutComments = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    const withoutAssignments = withoutComments.replace(/:root[^{]*\{[^}]*\}/g, "");
+    // 去掉 :root 的三段指派（浅色、系统深色、手动黑夜），剩下的不该有 # 颜色。
+    const withoutAssignments = rules.replace(/:root[^{]*\{[^}]*\}/g, "");
     expect(withoutAssignments.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
   });
 
@@ -33,14 +41,14 @@ describe("面板样式的铁律", () => {
     expect(css).toContain("--lh-tight: 1.2");
     expect(css).toContain("--lh-snug: 1.4");
     expect(css).toContain("--lh-body: 1.7");
-    const literals = [...css.matchAll(/line-height:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    const literals = [...rules.matchAll(/line-height:\s*([^;]+);/g)].map((m) => m[1]!.trim());
     expect(literals.filter((v) => !v.startsWith("var(--lh-"))).toEqual([]);
   });
 
   it("字重四档且 700 不出现 —— 700 只给衬线 display，面板里没有衬线（§3.5）", () => {
     expect(css).toContain("--w-regular: 400");
     expect(css).toContain("--w-semi: 600");
-    const weights = [...css.matchAll(/font-weight:\s*([^;]+);/g)].map((m) => m[1]!.trim());
+    const weights = [...rules.matchAll(/font-weight:\s*([^;]+);/g)].map((m) => m[1]!.trim());
     expect(weights.filter((v) => !v.startsWith("var(--w-"))).toEqual([]);
   });
 
