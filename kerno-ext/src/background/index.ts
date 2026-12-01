@@ -23,6 +23,7 @@ import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
+import { notifyPanel } from "./notify.js";
 import { runCapture } from "./pipeline.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
@@ -279,6 +280,11 @@ async function tick(reason: string): Promise<void> {
   await ensureTodayPlan(await planDepsFor(d));
 
   await flushNow(d);
+
+  // 面板只在打开时和发完消息后拉状态，而 getState 不等 tick —— 所以 tick 里
+  // 发生的一切（采集、题库刷新、公司回填）都要等下一次打开才看得见。
+  // 推一声「变了」，让它自己来拉。
+  await notifyPanel(chrome.runtime);
 }
 
 async function applySettings(

@@ -1,5 +1,6 @@
 import { renderPanel, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
+import { STATE_CHANGED } from "../domain/messages.js";
 
 const root = document.querySelector("#root") as HTMLElement;
 
@@ -14,6 +15,14 @@ async function paint(): Promise<void> {
 }
 
 void paint();
-// 打开面板时后台会顺手采集 + 推一次队列，那是网络活。
-// 几秒后再取一次，否则刚推成功的结果要等下次打开才看得见。
-setTimeout(() => void paint(), 4000);
+
+// 后台干完一轮活会推一声「状态变了」（notify.ts），面板自己来拉。
+// 这取代了原先那句「4 秒后再取一次」的将就 —— 定时器猜的是「网络活大概多久」，
+// 猜短了白取一次，猜长了还是看不见；而回填要跑十几轮，定时器根本盖不住。
+chrome.runtime.onMessage.addListener((msg: unknown) => {
+  if ((msg as { type?: string } | null)?.type !== STATE_CHANGED) return;
+  // picker 开着时**不重画**：它的勾选是只存在于 DOM 里的草稿（§7：点完成才提交），
+  // 重画一次就把人正在选的东西清了。它关掉时会发消息，那一下自然会重画。
+  if (document.querySelector("#scope-picker")) return;
+  void paint();
+});
