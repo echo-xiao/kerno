@@ -275,9 +275,12 @@ describe("2B-3 的解禁判据", () => {
     expect(r.kind === "select" && r.value).toBe("7");
   });
 
-  it("复习方式的轮次档照旧禁用 —— 轮次整片没做", () => {
+  it("复习方式的轮次档照旧禁用，但说的是它**是什么**，不是它什么时候来", () => {
     const r = row(withScope({}), "复习方式");
     expect(r.kind === "seg" && r.options.find((o) => o.value === "round")!.disabled).toBe(true);
+    // 「要等 X 那一片」是在排队，而轮次并没有在排队 —— 它是另一套调度算法。
+    expect(r.note).not.toContain("那一片");
+    expect(r.note).toContain("阶梯复习");
   });
 
   it("「等范围筛选那一片」这句话从今天起不该再出现", () => {
