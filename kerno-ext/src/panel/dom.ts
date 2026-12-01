@@ -115,9 +115,17 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "select": {
       const sel = el("select", "sel");
       sel.disabled = r.disabled;
-      const opts = r.options.length > 0 ? r.options : [r.value];
-      for (const o of opts) sel.append(el("option", undefined, o));
+      for (const o of r.options) {
+        const opt = el("option", undefined, o.label);
+        opt.value = o.value;
+        sel.append(opt);
+      }
       sel.value = r.value;
+      // 2A 写这个控件时主线题单和时间都禁着，它只要画出来；2B-3 解禁了两行
+      // 却没补这三行 —— 于是选了之后什么都不发生。
+      if (!r.disabled) {
+        sel.addEventListener("change", () => send({ v: 1, type: r.action, value: sel.value }));
+      }
       return sel;
     }
     case "pills": {

@@ -184,7 +184,8 @@ async function handle(msg: Msg): Promise<unknown> {
       return stateOf(d);
     }
     case "setMainList": {
-      await setKv(d, "mainListId", msg.value);
+      // 空串 = 界面上的「不选」。存 null 而不是空串，见 mainListIdOf 的注释。
+      await setKv(d, "mainListId", msg.value === "" ? null : msg.value);
       await applyAndRebuild(d);
       return stateOf(d);
     }

@@ -102,7 +102,10 @@ export type SettingRow =
   | { kind: "num"; title: string; disabled: boolean; note: string | null;
       value: number; unit: string; action: string }
   | { kind: "select"; title: string; disabled: boolean; note: string | null;
-      value: string; options: string[]; action: string }
+      /** 当前值。**必须**是 options 里某一项的 value —— 否则 <select> 渲染成空白 */
+      value: string;
+      /** 「显示什么」和「送什么」分开：题单显示标题、送 listId（§8.2 按路径识别） */
+      options: Array<{ value: string; label: string }>; action: string }
   | { kind: "pills"; title: string; disabled: boolean; note: string | null; values: number[] }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: string }
@@ -339,8 +342,14 @@ function settingsFor(state: PanelState): SettingsView {
     { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: "道", action: "setNewGoal" },
     { kind: "select", title: "主线题单", disabled: !hasLists, note: listsReason,
-      value: mainListTitle ?? "还没有题单",
-      options: sc.options.lists.values.map((l) => l.title), action: "setMainList" },
+      // 没选主线 = 空串，不是一句文案：文案不是一个能被选中的值，
+      // 而 <select> 的 value 落不到任何 option 上时会渲染成空白。
+      value: sc.mainListId ?? "",
+      options: [
+        { value: "", label: "不选（今天不排新题）" },
+        ...sc.options.lists.values.map((l) => ({ value: l.listId, label: l.title })),
+      ],
+      action: "setMainList" },
     { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
       current: state.policy.method, action: "setMethod",
       options: [
@@ -365,8 +374,8 @@ function settingsFor(state: PanelState): SettingsView {
     { kind: "tags", title: "题单", disabled: !hasLists, note: listsReason,
       tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
     { kind: "select", title: "时间", disabled: false, note: null,
-      value: timeLabel(sc.time), options: TIME_OPTIONS.map((o) => o.label),
-      action: "setScopeTime" },
+      value: sc.time.kind === "all" ? "all" : String(sc.time.days),
+      options: TIME_OPTIONS, action: "setScopeTime" },
     { kind: "link", title: "重置筛选", disabled: false, note: null, label: "清空",
       action: "clearScope" },
   ];

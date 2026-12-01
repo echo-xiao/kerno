@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   currentScope,
   listMembersFor,
+  mainListIdOf,
   mainListItems,
   scopeView,
 } from "../../src/background/scope.js";
@@ -140,5 +141,15 @@ describe("ScopeView", () => {
     await setKv(db, "scope", { ...ANY_SCOPE, lists: ["lists/a.md"] });
     const v = await scopeView(db, "2026-11-30", "UTC");
     expect(v.options.lists.counts).toEqual({ "lists/a.md": 2, "lists/b.md": 1 });
+  });
+});
+
+describe("「不选」那一项", () => {
+  it("空串和没有是同一件事 —— 否则会拿空串去找题单", async () => {
+    const db = await fresh();
+    await setKv(db, "lists", [list("lists/a.md", "A", [1])]);
+    await setKv(db, "mainListId", "");
+    expect(await mainListIdOf(db)).toBe(null);
+    expect(await mainListItems(db)).toEqual([]);
   });
 });

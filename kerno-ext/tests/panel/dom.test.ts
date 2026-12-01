@@ -359,3 +359,76 @@ describe("picker（§7：点完成才提交）", () => {
     expect(src).not.toMatch(/\+\$\{[^}]*\.length[^}]*\}/);
   });
 });
+
+// 2B-3 解禁了「主线题单」和「时间」两行，但这个控件是 2A 的占位件：
+// 它只负责画出来。解禁的是外观，不是功能。
+describe("下拉框要真的能用", () => {
+  const selectRow = {
+    kind: "select" as const,
+    title: "主线题单",
+    disabled: false,
+    note: null,
+    value: "lists/neetcode-250.md",
+    options: [
+      { value: "", label: "不选（今天不排新题）" },
+      { value: "lists/neetcode-250.md", label: "NeetCode 250" },
+      { value: "lists/fall.md", label: "秋招冲刺" },
+    ],
+    action: "setMainList",
+  };
+
+  function mountRow(row: typeof selectRow, send: Send) {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        rows: [],
+        settings: {
+          first: "rules",
+          scope: emptyScope(),
+          summary: "",
+          connectionNote: null,
+          appearance: "system",
+          cards: [{ rows: [row] }],
+        },
+      },
+      send,
+    );
+    return root;
+  }
+
+  it("选中之后发消息 —— 不发的话这一行等于没解禁", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = mountRow(selectRow, (m) => sent.push(m));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.value = "lists/fall.md";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent).toEqual([{ v: 1, type: "setMainList", value: "lists/fall.md" }]);
+  });
+
+  it("送的是 listId 不是标题 —— 两份题单可以同名（§8.2 按路径识别）", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = mountRow(selectRow, (m) => sent.push(m));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.selectedIndex = 1;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent[0]!.value).toBe("lists/neetcode-250.md");
+  });
+
+  it("禁用的行不发消息", () => {
+    const sent: unknown[] = [];
+    const root = mountRow({ ...selectRow, disabled: true }, (m) => sent.push(m));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent).toEqual([]);
+  });
+
+  it("当前值一定在选项里 —— 否则 <select> 渲染成空白", () => {
+    const root = mountRow(selectRow, () => {});
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    expect(sel.value).toBe("lists/neetcode-250.md");
+    expect(sel.selectedIndex).toBe(1);
+  });
+});

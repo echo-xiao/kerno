@@ -223,7 +223,11 @@ describe("2B-3 的解禁判据", () => {
       expect(row(s, t).disabled).toBe(false);
     }
     const r = row(s, "主线题单");
-    expect(r.kind === "select" && r.options).toEqual(["秋招冲刺"]);
+    // options 现在是 {value,label}：显示标题、送 listId（§8.2 按路径识别）
+    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
+      "不选（今天不排新题）",
+      "秋招冲刺",
+    ]);
   });
 
   it("标签有数据就解禁；公司没数据则禁用并写实测理由", () => {
@@ -242,14 +246,19 @@ describe("2B-3 的解禁判据", () => {
     const s = withScope({});
     const r = row(s, "时间");
     expect(r.disabled).toBe(false);
-    expect(r.kind === "select" && r.options).toEqual(["不限", "最近 30 天", "最近 7 天"]);
+    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
+      "不限",
+      "最近 30 天",
+      "最近 7 天",
+    ]);
     expect(row(s, "重置筛选").disabled).toBe(false);
   });
 
   it("时间选中值跟着范围走", () => {
     const s = withScope({ time: { kind: "recentDays", days: 7 } });
     const r = row(s, "时间");
-    expect(r.kind === "select" && r.value).toBe("最近 7 天");
+    // value 是送出去的那个值，不是显示的那句话
+    expect(r.kind === "select" && r.value).toBe("7");
   });
 
   it("复习方式的轮次档和轮次进度照旧禁用 —— 轮次整片没做", () => {
@@ -291,5 +300,40 @@ describe("汇总条", () => {
   it("匹配 0 题时出稿子那句空态 —— 「今天到期 0」解释不了原因", () => {
     const s = withScope({ matched: 0 });
     expect(viewFor(s).settings!.summary).toContain("试试减少条件，或清空后查看全部。");
+  });
+});
+
+describe("下拉行的值必须在选项里", () => {
+  const withLists = {
+    options: {
+      ...emptyScope().options,
+      lists: {
+        values: [{ listId: "lists/a.md", title: "A" }],
+        counts: { "lists/a.md": 1 },
+        reason: null,
+      },
+    },
+  };
+
+  it("没选主线题单时 value 是空串，且选项里有「不选」", () => {
+    const r = row(withScope({ ...withLists, mainListId: null }), "主线题单");
+    expect(r.kind === "select" && r.value).toBe("");
+    expect(r.kind === "select" && r.options.some((o) => o.value === "")).toBe(true);
+  });
+
+  it("选了主线题单时 value 是 listId，显示的是标题", () => {
+    const r = row(withScope({ ...withLists, mainListId: "lists/a.md" }), "主线题单");
+    expect(r.kind === "select" && r.value).toBe("lists/a.md");
+    expect(r.kind === "select" && r.options.find((o) => o.value === "lists/a.md")?.label).toBe("A");
+  });
+
+  it("时间行送的是天数，显示的是人话", () => {
+    const r = row(withScope({ time: { kind: "recentDays", days: 7 } }), "时间");
+    expect(r.kind === "select" && r.value).toBe("7");
+    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
+      "不限",
+      "最近 30 天",
+      "最近 7 天",
+    ]);
   });
 });

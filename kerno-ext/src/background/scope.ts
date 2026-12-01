@@ -38,7 +38,11 @@ export async function listMembersFor(
 }
 
 export async function mainListIdOf(d: KernoDb): Promise<string | null> {
-  return await getKv<string>(d, "mainListId");
+  // 空串是界面上那个「不选」项的值，语义就是「没有主线题单」。
+  // 不收口的话 mainListItems 会拿空串去 find，得到 undefined，
+  // 表现为「选了不选，新题还在」。
+  const id = await getKv<string>(d, "mainListId");
+  return id ? id : null;
 }
 
 /** 主线题单的题号，**按题单里的顺序**（§5.1：从一个主线题单按顺序取）。 */
