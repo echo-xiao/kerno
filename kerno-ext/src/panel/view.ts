@@ -268,7 +268,6 @@ export interface RecapView {
 
 const NOT_WRITTEN = "这道题还没写题解。";
 const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
-const NEEDS_EDITOR = "写题解要等编辑那一片";
 const NEEDS_EXPORT = "分享图要等导出那一片";
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */

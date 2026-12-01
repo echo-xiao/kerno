@@ -138,7 +138,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     case "setMethod":
       // 轮次要等轮次那一片，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
-      if (msg.method === "round") return { ok: false, reason: "轮次复习要等今日队列做出来" };
+      if (msg.method === "round") return { ok: false, reason: "轮次复习还没做 —— 它是另一套调度方式" };
       return deps.state();
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
