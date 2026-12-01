@@ -202,7 +202,7 @@ const SETTINGS_MINE = {
   分段选中: '#root .seg button[aria-pressed="true"]',
   分段未选: '#root .seg button[aria-pressed="false"]',
   间隔选中: '#root .pill[aria-pressed="true"]',
-  已选标签: "#root .chip",
+  已选标签: "#root .selected-tag",
   下拉: "#root .sel",
   数字输入: "#root .num",
 };

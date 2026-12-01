@@ -277,7 +277,7 @@ body {
 /* 已选的筛选值。和选中态同一个盒子 —— 它们说的是同一件事：
    「这个被选中了」（设计系统 §2.4 ③）。原来是蓝色的 tag-bg/tag-ink，
    那套留给「题解」那类内容标记。 */
-.chip {
+.selected-tag {
   display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
   border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
   font-size: var(--t-meta);
@@ -419,5 +419,5 @@ mark { background: var(--hl); color: inherit; }
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 .selected-tags::-webkit-scrollbar { display: none; }
-.selected-tags .chip { flex: none; }
+.selected-tags .selected-tag { flex: none; }
 .selected-tags .picker-open { flex: none; margin-left: var(--s1); }

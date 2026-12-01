@@ -81,6 +81,48 @@ it("队列行不画分隔线 —— 斑马纹就是分隔，稿子实测 border 
   expect(rule).not.toMatch(/border/);
 });
 
+describe("选中态只有一种长相（设计系统 §2.3、§2.4 ③）", () => {
+  /** 取某条规则的声明块。先剥注释 —— 注释里写着为什么，那不是声明。 */
+  const bodyOf = (selector: string): string => {
+    const naked = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const esc = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = naked.match(new RegExp(`(^|[\\n,])\\s*${esc}\\s*\\{([^}]*)\\}`));
+    expect(m, `找不到规则 ${selector}`).not.toBeNull();
+    return m![2]!;
+  };
+
+  // 稿子里这个盒子叫 .selected-tag（`docs/design/leet-jounry-ui.html`）。
+  // 面板曾经叫 .chip —— 计算值一样，但比对脚本得靠一张映射表才对得上，
+  // 而映射表会把「两边同一个东西叫两个名字」这件事藏起来。
+  it("已选的筛选值用稿子那个类名", () => {
+    expect(css).toMatch(/\.selected-tag\s*\{/);
+    expect(css).not.toMatch(/\.chip\b/);
+  });
+
+  const 三处选中态 = ['.seg button[aria-pressed="true"]', '.pill[aria-pressed="true"]', ".selected-tag"];
+
+  it("三处都是淡绿底 + 墨字", () => {
+    for (const sel of 三处选中态) {
+      expect(bodyOf(sel), sel).toMatch(/background:\s*var\(--accent-soft\)/);
+      expect(bodyOf(sel), sel).toMatch(/color:\s*var\(--ink\)/);
+    }
+  });
+
+  it("不加粗、不投影 —— 变的只有底色", () => {
+    for (const sel of 三处选中态) {
+      expect(bodyOf(sel), sel).not.toMatch(/font-weight/);
+      expect(bodyOf(sel), sel).not.toMatch(/box-shadow/);
+    }
+  });
+
+  it("--on-accent 只剩两处主题指派 —— 实心绿上的白字已经没有地方用了", () => {
+    const withoutAssignments = css
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/:root[^{]*\{[^}]*\}/g, "");
+    expect(withoutAssignments).not.toMatch(/--on-accent/);
+  });
+});
+
 describe("picker 的样式铁律（值都是 headless 量稿子量出来的）", () => {
   it("选项行保留稿子那条分隔线 —— 这里没有斑马纹，线是唯一的分隔", () => {
     // 2B-2 的教训是「别画稿子没有的灰线」，不是「哪儿都不许有线」。
