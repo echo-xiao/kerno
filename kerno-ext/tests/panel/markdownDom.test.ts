@@ -12,8 +12,17 @@ const html = (src: string): string => {
 };
 
 describe("渲染", () => {
-  it("标题渲染成 h3 —— 面板里只有一档标题字阶", () => {
-    expect(html("# 标题")).toContain("<h3>标题</h3>");
+  it("标题的标签跟着层级走 —— 字阶只有一档是 CSS 的事，不该由标记承担", () => {
+    // 原先一律渲染成 h3，于是层级丢在 DOM 里，而 domToMarkdown 要靠标签名
+    // 把 `# / ## / ###` 还原回去 —— 丢了就往返不相等。
+    expect(html("# 标题")).toContain("<h1>标题</h1>");
+    expect(html("## 二级")).toContain("<h2>二级</h2>");
+    expect(html("### 三级")).toContain("<h3>三级</h3>");
+  });
+
+  it("代码块的语言写进 class —— 不写就还原不出 ```js 那一行", () => {
+    expect(html("```js\nconst x = 1;\n```")).toContain('<code class="language-js">');
+    expect(html("```\nx\n```")).toContain("<code>");
   });
 
   it("==高亮== 渲染成 mark（CSS 里 mark 已经有底色）", () => {

@@ -540,7 +540,12 @@ mark { background: var(--hl); color: inherit; }
 .recap > h3 { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); }
 .recap-body > :first-child { margin-top: 0; }
 .recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
-.recap-body h3 { margin: 0 0 var(--s2); font-size: var(--t-title); font-weight: var(--w-semi); }
+/* 三档标题**同一个字阶**（--t-title）。标签跟着 markdown 的层级走是为了
+   往返不丢层级（domToMarkdown 靠标签名还原 `# / ## / ###`），
+   而「面板里只有一档标题字阶」是样式决定 —— 两件事分开。 */
+.recap-body h1, .recap-body h2, .recap-body h3 {
+  margin: 0 0 var(--s2); font-size: var(--t-title); font-weight: var(--w-semi);
+}
 .recap-body ol, .recap-body ul { margin: 0 0 var(--s2); padding-left: var(--s4); line-height: var(--lh-body); }
 .recap-body code { font-family: var(--mono); font-size: var(--t-meta); }
 .recap-body pre {

@@ -10,7 +10,7 @@ import type { Block, Inline } from "../content/markdown.js";
  */
 
 /** 只放行这几种协议。`javascript:` 之类一律当文字，但不吞掉。 */
-const SAFE_HREF = /^(https?:|mailto:|#|\/|\.{0,2}\/)/i;
+export const SAFE_HREF = /^(https?:|mailto:|#|\/|\.{0,2}\/)/i;
 
 function textOf(nodes: Inline[]): string {
   return nodes
@@ -78,9 +78,11 @@ export function renderBlocks(blocks: Block[]): DocumentFragment {
   for (const b of blocks) {
     switch (b.kind) {
       case "heading": {
-        // 面板里只有一档标题字阶（--t-title）。语义上的偏差记在 spec 的风险里：
-        // 每份题解的 `# …` 其实是文档标题，不是章节标题。
-        const el = document.createElement("h3");
+        // 标签跟着层级走，**字阶只有一档**（--t-title，CSS 里 h1/h2/h3 同样式）。
+        // 原先一律渲染成 h3 —— 那把层级丢在了 DOM 里，而 `domToMarkdown`
+        // 要靠标签名把 `# / ## / ###` 还原回去，丢了就往返不相等。
+        // 「面板里只有一档标题字阶」是个**样式**决定，不该由标记来承担。
+        const el = document.createElement(`h${b.level}`);
         inlineInto(el, b.inline);
         frag.appendChild(el);
         break;
@@ -104,6 +106,9 @@ export function renderBlocks(blocks: Block[]): DocumentFragment {
       case "codeBlock": {
         const pre = document.createElement("pre");
         const code = document.createElement("code");
+        // 语言放 class 上（`language-js`，highlight.js 那套约定）——
+        // 不放的话 `domToMarkdown` 还原不出 ```js 那一行
+        if (b.lang !== null && b.lang !== "") code.className = `language-${b.lang}`;
         code.textContent = b.text;
         pre.appendChild(code);
         frag.appendChild(pre);

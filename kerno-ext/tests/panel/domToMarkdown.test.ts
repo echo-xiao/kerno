@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import { parseMarkdown } from "../../src/content/markdown.js";
+import { renderBlocks } from "../../src/panel/markdownDom.js";
+import { domToMarkdown } from "../../src/panel/domToMarkdown.js";
+
+/** md → 节点树 → DOM → md。这一片的全部正确性就压在它上面。 */
+const trip = (md: string): string => {
+  const host = document.createElement("div");
+  host.append(renderBlocks(parseMarkdown(md)));
+  return domToMarkdown(host);
+};
+
+describe("往返逐字节相等", () => {
+  it.each([
+    "# 标题",
+    "一段话",
+    "---",
+    "- 甲\n- 乙",
+    "1. 甲\n2. 乙",
+    "```js\nconst x = 1;\n```",
+    "**粗体**",
+    "<mark>高亮</mark>",
+    "<mark>**粗体在高亮里**</mark>",
+    "`行内代码`",
+    "[文字](https://example.com)",
+    "![](assets/abc.png)",
+    "# 标题\n\n正文<mark>高亮</mark>结束\n\n---\n\n- 甲\n- 乙",
+  ])("%s", (md) => {
+    expect(trip(md)).toBe(md);
+  });
+
+  it("只出 <mark>，不出 == —— 旧写法读得进来，写回去是新的", () => {
+    expect(trip("==高亮==")).toBe("<mark>高亮</mark>");
+  });
+
+  it("空文档是空字符串，不是换行也不是 #", () => {
+    expect(domToMarkdown(document.createElement("div"))).toBe("");
+  });
+});
+
+describe("浏览器自己插的那些东西", () => {
+  it("按回车插的 <div> 当段落", () => {
+    const host = document.createElement("div");
+    for (const t of ["上", "下"]) {
+      const d = document.createElement("div");
+      d.textContent = t;
+      host.append(d);
+    }
+    expect(domToMarkdown(host)).toBe("上\n\n下");
+  });
+
+  it("<br> 是换行不是新段落", () => {
+    const host = document.createElement("div");
+    const p = document.createElement("p");
+    p.append("上", document.createElement("br"), "下");
+    host.append(p);
+    expect(domToMarkdown(host)).toBe("上\n下");
+  });
+
+  it("认不出来的标签取里面的字，不抛也不丢 —— 粘贴进来的 <span style> 走这条", () => {
+    const host = document.createElement("div");
+    const p = document.createElement("p");
+    const span = document.createElement("span");
+    span.style.color = "red";
+    span.textContent = "红字";
+    p.append("前", span, "后");
+    host.append(p);
+    expect(domToMarkdown(host)).toBe("前红字后");
+  });
+
+  it("空的 <div>（光标占位）不产出一个空段落", () => {
+    const host = document.createElement("div");
+    host.append(document.createElement("div"));
+    const d = document.createElement("div");
+    d.textContent = "正文";
+    host.append(d);
+    expect(domToMarkdown(host)).toBe("正文");
+  });
+
+  it("不安全的 href 只留文字 —— 和渲染那侧同一条白名单", () => {
+    const host = document.createElement("div");
+    const p = document.createElement("p");
+    const a = document.createElement("a");
+    a.setAttribute("href", "javascript:alert(1)");
+    a.textContent = "点我";
+    p.append(a);
+    host.append(p);
+    expect(domToMarkdown(host)).toBe("点我");
+  });
+});
