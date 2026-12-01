@@ -237,9 +237,14 @@ export function renderPicker(
   const footer = el("div", "picker-footer");
   const clear = el("button", "link", "清空");
   clear.id = "picker-clear";
+  // 「**当前**匹配」不是「将匹配」：勾选不发消息（§7：点完成才提交），所以面板
+  // 算不出草稿的总数 —— 同一维多选是 OR、带重叠，per-option 的计数加不出来。
+  // 「选它会多筛出多少」由每个选项自带的计数回答；这一行回答的是「现在筛出多少」。
+  // 稿子 11-30 把设置页底部那条汇总去掉了，这个数就没有出口了，放在这儿。
+  const matched = el("span", "picker-matched", `当前匹配 ${scope.matched} 题`);
   const done = el("button", "cta");
   done.id = "picker-done";
-  footer.append(clear, done);
+  footer.append(clear, matched, done);
 
   // 进入时按「已选 → 未选」定序，**之后不再重排**：搜索时行跳动会点错。
   const ordered = [...group.values].sort(

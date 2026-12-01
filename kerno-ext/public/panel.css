@@ -397,6 +397,13 @@ mark { background: var(--hl); color: inherit; }
 #picker-no-results { padding: 18px 0; font-size: var(--t-body); color: var(--ink-3); }
 
 /* 实测：border-top 1px solid --rule、padding 14px 0 0、margin-top auto、gap 16px */
+/* 页脚里那个「当前匹配 N 题」。稿子的页脚是 space-between 的两个按钮，
+   这一行插在中间 —— 它是稿子去掉设置页汇总条之后这个数唯一的出口。 */
+.picker-matched {
+  font-size: var(--t-meta); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
 .picker-footer {
   display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
   border-top: 1px solid var(--rule);

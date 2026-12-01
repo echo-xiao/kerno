@@ -236,9 +236,14 @@ describe("picker（§7：点完成才提交）", () => {
     listErrors: [],
   };
 
-  function mount(dimension: "companies" | "techniques" | "lists", send: Send = () => {}) {
+  function mount(
+    dimension: "companies" | "techniques" | "lists",
+    send: Send | Partial<ScopeView> = () => {},
+  ) {
     const host = document.createElement("div");
-    host.append(renderPicker(dimension, scope, send, () => {}));
+    const over = typeof send === "function" ? {} : send;
+    const fn = typeof send === "function" ? send : () => {};
+    host.append(renderPicker(dimension, { ...scope, ...over }, fn, () => {}));
     return host;
   }
 
@@ -317,6 +322,14 @@ describe("picker（§7：点完成才提交）", () => {
     const host = mount("techniques");
     const counts = [...host.querySelectorAll("#picker-options .po-count")].map((n) => n.textContent);
     expect(counts).toEqual(["62", "57", "49"]);
+  });
+
+  it("页脚报当前范围匹配多少题", () => {
+    // 写的是「当前」不是「将匹配」：勾选不发消息（§7），面板算不出草稿的总数 ——
+    // 同一维多选是 OR、带重叠，per-option 的计数加不出来。「选它会多筛出多少」
+    // 由每个选项自带的计数回答，这一行回答的是「现在这个范围筛出多少」。
+    const host = mount("techniques", { matched: 85 });
+    expect(host.querySelector(".picker-matched")!.textContent).toBe("当前匹配 85 题");
   });
 
   it("完成按钮带已选数", () => {
