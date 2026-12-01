@@ -221,3 +221,15 @@ describe("手动选 tab 要记下「在哪道题上选的」", () => {
     expect(await getKv(db, "manualTab")).toEqual({ tab: "today", slug: null });
   });
 });
+
+describe("外观", () => {
+  it("setAppearance 落到 kv，并且不碰队列 —— 它不是业务状态", async () => {
+    const d = deps();
+    const res = await handleMessage({ v: 1, type: "setAppearance", value: "dark" }, d);
+    expect(await getKv(db, "appearance")).toBe("dark");
+    // 不走 applyAndRebuild：那条路要读 414 条题库重排队列，而换个底色
+    // 跟今天做哪几道题毫无关系
+    expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    expect(res).toEqual({ state: "ok" });
+  });
+});

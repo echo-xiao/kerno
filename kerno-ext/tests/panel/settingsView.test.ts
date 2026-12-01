@@ -357,12 +357,18 @@ describe("画出来的控件必须真的接着线", () => {
     expect([...new Set(missing)]).toEqual([]);
   });
 
-  it("外观和语言两行是禁用的，并说明在等什么", () => {
-    for (const title of ["语言", "外观"]) {
-      const r = row(base, title);
-      expect(r.disabled, title).toBe(true);
-      expect(r.note, title).toBeTruthy();
-    }
+  it("语言那一行还禁着，并说明在等什么", () => {
+    const r = row(base, "语言");
+    expect(r.disabled).toBe(true);
+    expect(r.note).toBeTruthy();
+  });
+
+  it("外观接线了：三档都能点，note 该消失", () => {
+    const r = row(base, "外观");
+    expect(r.disabled).toBe(false);
+    expect(r.note).toBeNull();
+    expect(r.kind === "seg" && r.options.every((o) => !o.disabled)).toBe(true);
+    expect(r.kind === "seg" && r.current).toBe("system");
   });
 
   it("禁用也要画出来 —— 不是删掉（2A 定的规矩）", () => {
@@ -371,7 +377,7 @@ describe("画出来的控件必须真的接着线", () => {
   });
 
   it("没接线的行不带 action —— 用一个假 action 占位正是这一片在修的毛病", () => {
-    for (const title of ["语言", "外观"]) {
+    for (const title of ["语言"]) {
       const r = row(base, title);
       expect("action" in r && r.action, title).toBeFalsy();
     }

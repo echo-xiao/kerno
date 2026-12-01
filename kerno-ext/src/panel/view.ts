@@ -127,6 +127,7 @@ export type PanelAction =
   | "setScopeTime"
   | "clearScope"
   | "setNextDue"
+  | "setAppearance"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -329,6 +330,11 @@ export interface SettingsView {
 
 export interface PanelView {
   tab: Tab;
+  /**
+   * 明暗。放在**顶层**而不是只在 `settings` 里：主题要施在 `<html>` 上，
+   * 三个 tab 都得施，而 `settings` 只在设置页才有。
+   */
+  appearance: PanelState["appearance"];
   rows: RowView[];
   empty: string | null;
   notes: NoteView[];
@@ -601,10 +607,9 @@ function settingsFor(state: PanelState): SettingsView {
       value: state.newGoal, unit: "道", action: "setNewGoal" },
   ];
 
-  // 这两行**从来没有接过线**：面板发 setLanguage / setAppearance，路由里没有这两条
-  // 消息，kv 里的 appearance 也没人写过，面板更没有把它应用到 DOM 的代码。
-  // 按 2B-4 定的规矩处置 —— 宁可写明原因，也不画一排点了没反应的按钮。
-  // 它们不带 action：用一个假的 action 占位，正是这一片在修的那个毛病。
+  // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
+  // 点了没反应的按钮。「外观」这一片接上了 —— 它原先和语言一样，面板发
+  // setAppearance、路由里没有这条消息、kv 里没人写、DOM 上没人施。
   const prefs: SettingRow[] = [
     { kind: "seg", title: "语言", disabled: true, note: NEEDS_I18N, current: "system",
       options: [
@@ -612,11 +617,12 @@ function settingsFor(state: PanelState): SettingsView {
         { value: "zh", label: "中文", disabled: true },
         { value: "en", label: "EN", disabled: true },
       ] },
-    { kind: "seg", title: "外观", disabled: true, note: NEEDS_THEME, current: state.appearance,
+    { kind: "seg", title: "外观", disabled: false, note: null, current: state.appearance,
+      action: "setAppearance",
       options: [
-        { value: "system", label: "跟随系统", disabled: true },
-        { value: "light", label: "白天", disabled: true },
-        { value: "dark", label: "黑夜", disabled: true },
+        { value: "system", label: "跟随系统", disabled: false },
+        { value: "light", label: "白天", disabled: false },
+        { value: "dark", label: "黑夜", disabled: false },
       ] },
   ];
 
@@ -661,6 +667,7 @@ export function viewFor(state: PanelState): PanelView {
   const rows = state.tab === "settings" ? [] : rowsFor(state);
   return {
     tab: state.tab,
+    appearance: state.appearance,
     rows,
     // 题解卡在时不出空态：「这里会跟着切过去」和一张真的题解卡同时出现是自相矛盾。
     // 真扩展里 currentProblem 和 recap 总是一起有/一起没有，但视图模型不该允许

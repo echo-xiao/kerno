@@ -787,7 +787,25 @@ function ladderIn(view: PanelView): number[] | null {
   return row?.kind === "pills" ? row.current : null;
 }
 
+/**
+ * 明暗施到 `<html data-theme>` 上。
+ *
+ * 为什么挂在 renderPanel 里而不是设置页那个回调上：原先「面板从来没有把
+ * appearance 应用到 DOM 的代码」，正是因为没有任何一个地方**非施不可**。
+ * 放在这里，画一次就施一次，忘不掉。
+ *
+ * `system` 不写这个属性 —— 交回给 CSS 的 `prefers-color-scheme`，
+ * 而不是在 JS 里读一遍系统设置再写死一个值（那样系统中途切换就不跟了）。
+ */
+function applyTheme(appearance: PanelView["appearance"]): void {
+  const html = document.documentElement;
+  if (appearance === "system") delete html.dataset.theme;
+  else html.dataset.theme = appearance;
+}
+
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
+  applyTheme(view.appearance);
+
   // picker 开着的时候，**状态刷新不能重画它**。
   //
   // main.ts 打开面板 4 秒后会再取一次状态并重画（等后台那次采集推完）。

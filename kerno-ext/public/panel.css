@@ -77,7 +77,9 @@
 
 /* 第二处指派。加一个 token 必须同时出现在两段里，缺一个会在另一套主题下露馅。 */
 @media (prefers-color-scheme: dark) {
-  :root {
+  /* `:not([data-theme="light"])`：手动选了白天就不该被系统的深色盖回去。
+     这条 @media 在文件里排在后面，不排除的话它会赢。 */
+  :root:not([data-theme="light"]) {
     --ground: #0E1310;
     --card: #181E1B;
     --inset: #141916;
@@ -99,6 +101,32 @@
     --accent-press: #27B86A;
   }
 }
+
+/* 第三处指派：手动选「黑夜」。
+   和上面那块**逐字相同** —— CSS 没法把一个规则体同时挂到 @media 和一个属性
+   选择器上，所以只能写两遍，由 tests/panel/tokens.test.ts 的审计钉着两边相等。
+   漏一个 token 的后果是「深色下还有一块白的」，那种 bug 只有肉眼能发现。 */
+:root[data-theme="dark"] {
+  --ground: #0E1310;
+  --card: #181E1B;
+  --inset: #141916;
+  --ink: #E6EEEA;
+  --ink-2: #9AA59F;
+  --ink-3: #7C8680;
+  --ink-4: #5F6964;
+  --rule: #262D29;
+  --accent-text: #30CF79;
+  --overdue: #D97757;
+  --gold: #BFA47A;
+  --tag-bg: #1E2535;
+  --tag-ink: #8FA6F0;
+  --hl: rgba(255, 178, 46, .26);
+  --lift: 0 1px 3px rgba(0, 0, 0, .55);
+  --shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  --on-accent: #0E1310;
+  --accent-soft: rgba(48, 207, 121, .18);
+  --accent-press: #27B86A;
+  }
 
 /* 没有这条，min-height 落在内容盒上：行会变成 40 + 内距 10 + 边框 1 = 51。
    档位是「行高 40」，不是「内容 40」。 */

@@ -23,6 +23,7 @@ const modeRow = {
 
 const view: PanelView = {
   tab: "today",
+  appearance: "system",
   rows: [
     {
       id: "643",
@@ -106,6 +107,7 @@ describe("renderPanel", () => {
       {
         ...view,
         tab: "settings",
+        appearance: "system" as const,
         rows: [],
         settings: {
           first: "rules",
@@ -413,6 +415,7 @@ describe("下拉框要真的能用", () => {
       {
         ...view,
         tab: "settings",
+        appearance: "system" as const,
         rows: [],
         settings: {
           first: "rules",
@@ -485,6 +488,7 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
       {
         ...view,
         tab: "settings",
+        appearance: "system" as const,
         rows: [],
         settings: {
           first: "rules",
@@ -627,7 +631,8 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     const root = document.createElement("div");
     renderPanel(
       root,
-      { tab: "problem", rows: [], empty: null, notes: [], settings: null, recap: { ...recap, ...over }, recapEditor: null },
+      { tab: "problem", appearance: "system", rows: [], empty: null, notes: [], settings: null,
+        recap: { ...recap, ...over }, recapEditor: null },
       send,
     );
     return root;
@@ -757,6 +762,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
     root,
     {
       tab: "problem",
+      appearance: "system" as const,
       rows: [],
       empty: null,
       notes: [],
@@ -785,6 +791,7 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
     root,
     {
       tab: "settings",
+      appearance: "system" as const,
       rows: [],
       empty: null,
       notes: [],
@@ -842,8 +849,8 @@ describe("编辑态（稿子 #recap-editor）", () => {
     document.body.append(root);
     renderPanel(
       root,
-      { tab: "problem", rows: [], empty: null, notes: [], settings: null, recap: null,
-        recapEditor: { ...editor, ...over } },
+      { tab: "problem", appearance: "system", rows: [], empty: null, notes: [], settings: null,
+        recap: null, recapEditor: { ...editor, ...over } },
       send,
     );
     return root;
@@ -944,5 +951,36 @@ describe("编辑态（稿子 #recap-editor）", () => {
     Object.defineProperty(e, "clipboardData", { value: { files: [] } });
     ta(root).dispatchEvent(e);
     expect(e.defaultPrevented).toBe(false);
+  });
+});
+
+describe("外观：手动切白天 / 黑夜", () => {
+  beforeEach(resetUiState);
+
+  const paint = (appearance: PanelView["appearance"]) => {
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, appearance }, () => {});
+    return root;
+  };
+
+  it("light / dark 写到 <html data-theme> 上", () => {
+    paint("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    paint("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("跟随系统就**不写**这个属性 —— 交给 prefers-color-scheme", () => {
+    paint("dark");
+    paint("system");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("每次重画都施一遍 —— 不是只在设置页施", () => {
+    // 它挂在 renderPanel 上而不是设置页的某个回调上：原先「面板从来没有把
+    // appearance 应用到 DOM」，就是因为没有任何一个地方非施不可。
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, tab: "today", appearance: "dark" }, () => {});
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });

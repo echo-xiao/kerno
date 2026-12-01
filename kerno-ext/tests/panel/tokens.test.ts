@@ -185,12 +185,59 @@ it("菜单的 hidden 压得住 display:flex —— 不写这条它一开始就�
 });
 
 describe("两档阴影，各管各的（设计系统 §7）", () => {
-  it("两处主题指派里都有 --shadow —— 缺一个会在另一套主题下露馅", () => {
+  it("三处主题指派里都有 --shadow —— 缺一个会在那一套主题下露馅", () => {
+    // 三处：浅色（:root）、系统深色（@media 里）、手动黑夜（[data-theme="dark"]）
     const assigns = css.match(/:root[^{]*\{[^}]*\}/g) ?? [];
-    expect(assigns.filter((a) => a.includes("--shadow"))).toHaveLength(2);
+    expect(assigns.filter((a) => a.includes("--shadow"))).toHaveLength(3);
   });
 
   it("菜单用 --shadow（真正的浮层），不是 --lift（浮片）", () => {
     expect(css).toMatch(/\.recap-actions\s*\{[^}]*box-shadow:\s*var\(--shadow\)/s);
+  });
+});
+
+describe("深色那组 token 出现两处，必须逐字相等", () => {
+  /** 读一个块里的 `--x: y` 对。注释先剥掉 —— 这个文件里的注释本身含 token 名。 */
+  const tokensIn = (block: string): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const m of block.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+      out[m[1]!] = m[2]!.trim();
+    }
+    return out;
+  };
+
+  const blockAfter = (marker: string): string => {
+    const i = css.indexOf(marker);
+    expect(i, marker).toBeGreaterThan(-1);
+    // 从 marker 之后第一个 `{` 数到配对的 `}`
+    const from = css.indexOf("{", i);
+    let depth = 0;
+    for (let k = from; k < css.length; k += 1) {
+      if (css[k] === "{") depth += 1;
+      if (css[k] === "}") {
+        depth -= 1;
+        if (depth === 0) return css.slice(from, k);
+      }
+    }
+    throw new Error(`没找到 ${marker} 的闭合括号`);
+  };
+
+  it("跟随系统那一套和手动「黑夜」那一套是同一组值", () => {
+    // 两处写同样的值是没办法的事：CSS 没法把一个规则体复用到
+    // @media 和一个属性选择器上。所以由这条审计钉着 ——
+    // 漏一个就会出现「深色下还有一块白的」，而那种 bug 只有肉眼能发现。
+    const auto = tokensIn(blockAfter("@media (prefers-color-scheme: dark)"));
+    const manual = tokensIn(blockAfter(':root[data-theme="dark"]'));
+    expect(Object.keys(manual).sort()).toEqual(Object.keys(auto).sort());
+    expect(manual).toEqual(auto);
+  });
+
+  it("手动选了「白天」时，系统的深色盖不回来", () => {
+    // @media 里的选择器必须把 data-theme="light" 排除在外，否则
+    // 「系统深色 + 手动白天」会同时命中两套，而 @media 在后面 → 深色赢。
+    const media = blockAfter("@media (prefers-color-scheme: dark)");
+    expect(media).toContain(':root:not([data-theme="light"]) {');
+    // 一个光秃秃的 `:root {` 会连手动白天一起命中
+    expect(media.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/:root\s*\{/);
   });
 });

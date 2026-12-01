@@ -25,6 +25,7 @@ export type Msg =
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
+  | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
   | { v: 1; type: "openEditor"; problemId: number }
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
@@ -129,6 +130,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 手动选择要记住，**连同它是在哪道题上做的**：在这道题上点了「设置」就留在
       // 设置，但换一道题是新上下文，该自动切回「本题」（见 activeProblem.tabFor）。
       await setKv(d, "manualTab", { tab: msg.tab, slug: await deps.currentSlug() });
+      return deps.state();
+    case "setAppearance":
+      // 纯本地偏好，不进仓库、不重排队列（2A spec 的原话）。
+      // 它不是业务状态，所以不走 applyAndRebuild —— 那条路要读 414 条题库。
+      await setKv(d, "appearance", msg.value);
       return deps.state();
     case "setMethod":
       // 轮次要等轮次那一片，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
