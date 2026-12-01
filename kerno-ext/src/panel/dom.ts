@@ -533,7 +533,23 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     e.preventDefault();
     void takeImages(files);
   });
+  /**
+   * 拖拽态：**整块压一层淡绿 + 虚线框，不弹遮罩层**（稿子注释：330px 的面板里
+   * 一个盖住正文的提示框，比它要提示的那件事更打断人）。
+   *
+   * dragover 必须 preventDefault，否则浏览器会按默认行为「在新标签页打开这张图」，
+   * drop 根本不会触发。
+   */
+  const dropping = (on: boolean): void => {
+    wrapEl.classList.toggle("dropping", on);
+  };
+  ta.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropping(true);
+  });
+  ta.addEventListener("dragleave", () => dropping(false));
   ta.addEventListener("drop", (e) => {
+    dropping(false);
     const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
     if (files.length === 0) return;
     e.preventDefault();

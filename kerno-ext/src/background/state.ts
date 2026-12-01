@@ -129,7 +129,13 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 async function editorState(d: KernoDb, problemId: number): Promise<PanelState["recapEditor"]> {
   const draft = await getDraft(d, problemId);
   if (!draft) return null;
-  return { problemId, dir: problemDir(problemId, draft.slug), text: draft.text, state: "saved" };
+  return {
+    problemId,
+    dir: problemDir(problemId, draft.slug),
+    text: draft.text,
+    // 还没动过 = 刚打开。那句「草稿自动保存」说的是规矩，不是「已经存过了」
+    state: draft.text === (draft.baseText ?? "") ? "fresh" : "saved",
+  };
 }
 
 /**

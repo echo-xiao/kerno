@@ -548,7 +548,23 @@ mark { background: var(--hl); color: inherit; }
 }
 
 /* ---- 编辑态（稿子 #recap-editor）。值都是量稿子量出来的 ---- */
-.recap-editor { display: flex; flex-direction: column; gap: var(--s2); }
+/* position + 圆角是给拖拽态准备的（稿子 802 行） */
+.recap-editor {
+  display: flex; flex-direction: column; gap: var(--s2);
+  position: relative; border-radius: var(--r2);
+}
+
+/* 拖拽态：整块压一层极淡的绿 + 虚线框。**不弹遮罩层** —— 稿子的注释：
+   330px 的面板里一个盖住正文的提示框，比它要提示的那件事更打断人。 */
+.recap-editor.dropping {
+  outline: 1.5px dashed var(--accent); outline-offset: -1.5px;
+  background: var(--accent-soft);
+}
+.recap-editor.dropping::after {
+  content: "松手放进题解";
+  position: absolute; inset: auto 0 0 0; text-align: center;
+  font-size: var(--t-meta); color: var(--accent-text); pointer-events: none;
+}
 
 /* 按类不按 id（稿子的注释：演示屏那个 textarea 没有 id，用 #recap-draft 的话
    它完全不被覆盖，浏览器会给默认边框和默认字体 —— 多数浏览器是等宽）。
@@ -571,6 +587,9 @@ mark { background: var(--hl); color: inherit; }
   width: 22px; height: 22px; display: grid; place-items: center;
   border: 0; background: none; border-radius: var(--r1); color: var(--ink-3);
   font-family: var(--sans); font-size: var(--t-meta); font-weight: var(--w-semi);
+  /* 稿子那条 font: 简写里行高是 1（11px）。令牌表里最小的是 --lh-tight 1.2，
+     记在 compare 的 ALLOWED 里 —— 22×22 的方格里这 2.2px 看不出来。 */
+  line-height: var(--lh-tight);
   cursor: pointer;
 }
 .editor-tools button:hover { background: var(--inset); color: var(--ink); }
@@ -586,6 +605,9 @@ mark { background: var(--hl); color: inherit; }
   margin-left: auto; flex: none; width: 30px; height: 30px;
   display: grid; place-items: center;
   border: 0; border-radius: var(--rp); background: var(--accent); color: var(--accent-ink);
+  /* 不写的话掉进 Chrome 给 button 的 13.3333px —— 比对脚本当场抓出来的。
+     按钮里只有一个 svg，但字号会影响行盒，而行盒影响那 30×30 的居中。 */
+  font-size: var(--t-body);
   cursor: pointer;
 }
 .save-dot:hover { background: var(--accent-press); }

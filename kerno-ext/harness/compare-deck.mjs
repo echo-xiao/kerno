@@ -293,8 +293,10 @@ await build({
 });
 const css = await readFile("public/panel.css", "utf8");
 const js = await readFile(join(dir, "preview.js"), "utf8");
+// **面板也锁成 330**：真面板就是这个宽度，在 724px 下比宽度是在比一个不存在的东西
 const panelHtml = `<!doctype html><html lang="zh"><head><meta charset="utf-8">
-<style>${css}</style></head><body><div id="root"></div>
+<style>${css}
+#root { width: var(--panel-w); }</style></head><body><div id="root"></div>
 <script type="module">${js}</script></body></html>`;
 
 const deck = await readFile(DECK, "utf8");
@@ -623,6 +625,101 @@ for (const k of Object.keys(recapTheirs.__layout ?? {})) {
   console.log(`${same ? "  " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
 }
 
+// ======================= 编辑态（02 屏的另一半） =======================
+//
+// 稿子里 #recap-editor 默认 hidden，要先点「编辑」把它打开；面板那边读 ?editor=1。
+const EDITOR_PROPS = [
+  "font-size",
+  "font-family",
+  "line-height",
+  "color",
+  "background-color",
+  "border-radius",
+  "width",
+  "height",
+  "min-height",
+  "overflow",
+  "padding-top",
+  "gap",
+];
+
+const EDITOR_TARGETS = [
+  ["编辑器", ".recap-editor"],
+  ["输入框", ".recap-editor textarea"],
+  ["工具条", ".editor-foot"],
+  ["工具按钮", '.editor-tools button[data-md="bold"]'],
+  ["高亮按钮", '.editor-tools button[data-md="hl"]'],
+  ["草稿状态", ".draft-state"],
+  ["字数", ".draft-count"],
+  ["保存", ".save-dot"],
+];
+
+const MEASURE_EDITOR = (openSel) => `
+window.addEventListener("load", () => {
+  const open = document.querySelector(${JSON.stringify(openSel)});
+  if (open) open.click();
+  const out = {};
+  for (const [name, sel] of ${JSON.stringify(EDITOR_TARGETS)}) {
+    const node = document.querySelector(sel);
+    if (!node) { out[name] = null; continue; }
+    const cs = getComputedStyle(node);
+    out[name] = Object.fromEntries(${JSON.stringify(EDITOR_PROPS)}.map((p) => [p, cs.getPropertyValue(p)]));
+  }
+  const pre = document.createElement("pre");
+  pre.id = "kerno-measure";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+});
+`;
+
+const panelEditorHtml = panelHtml.replace(
+  '<div id="root"></div>',
+  "<div id=\"root\"></div><script>history.replaceState(null,'','?tab=problem&editor=1')</script>",
+);
+// 稿子那边点「编辑」菜单项；面板那边 ?editor=1 直接就是编辑态，不用点
+const editorTheirs = await render(deck, dir, "deck-editor", MEASURE_EDITOR("#recap-edit"));
+const editorMine = await render(panelEditorHtml, dir, "panel-editor", MEASURE_EDITOR("#nothing"));
+
+const EDITOR_ALLOWED = new Map([
+  ["输入框/line-height", "稿子 1.75 不在令牌表，落到 --lh-body 1.7（设计系统 §10 ⑧⑫ 同族）"],
+  ["编辑器/line-height", "同上（继承来的）"],
+  ["工具条/line-height", "同上"],
+  ["草稿状态/line-height", "同上"],
+  ["字数/line-height", "同上"],
+  ["保存/line-height", "同上"],
+  ["工具按钮/line-height", "稿子的 font: 简写里行高是 1；令牌表最小是 --lh-tight 1.2"],
+  ["高亮按钮/line-height", "同上"],
+  ["编辑器/height", "两边的演示文本长短不同 —— 比的是内容不是样式"],
+  ["输入框/height", "同上（textarea 高度跟内容走）"],
+  ["工具条/height", "同上"],
+  ["草稿状态/height", "同上（文字高度跟着行高走）"],
+  ["字数/height", "同上"],
+  ["保存/border-radius", "稿子写 50%，面板用 --rp（999px）—— 30×30 的方块上两者都是正圆；令牌优先"],
+]);
+
+console.log("\n—— 编辑态 ——");
+for (const [name] of EDITOR_TARGETS) {
+  const a = editorTheirs[name];
+  const b = editorMine[name];
+  if (!a || !b) {
+    console.log(`\n${name}: 稿子=${a ? "有" : "没量到"} 面板=${b ? "有" : "没量到"}  ✗`);
+    bad += 1;
+    continue;
+  }
+  const diffs = EDITOR_PROPS.filter((p) => a[p] !== b[p]);
+  if (diffs.length === 0) {
+    console.log(`\n${name}: 全部一致`);
+    continue;
+  }
+  console.log(`\n${name}`);
+  for (const p of diffs) {
+    const why = EDITOR_ALLOWED.get(`${name}/${p}`);
+    if (!why) bad += 1;
+    console.log(`${why ? "~ " : "✗ "}${p}: 稿子 ${a[p]} | 面板 ${b[p]}${why ? `  —— ${why}` : ""}`);
+  }
+}
+
 console.log(`\n${bad === 0 ? "一致（已知偏差已标 ~）" : `有 ${bad} 处不一致`}`);
 process.exit(bad === 0 ? 0 : 1);
+
 

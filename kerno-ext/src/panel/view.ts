@@ -213,8 +213,13 @@ export interface RecapEditorState {
   dir: string;
   /** 草稿的源文本 */
   text: string;
-  /** 落盘了没有。打字时是 saving，停下来存完是 saved（稿子的两段文案） */
-  state: "saving" | "saved";
+  /**
+   * 草稿状态。**三态**，照稿子：
+   * `fresh` 刚打开还没动过 → 「草稿自动保存」（它说的是规矩，不是结果）
+   * `saving` 打字中 → 「保存中」
+   * `saved` 停下来存完 → 「草稿已保存」
+   */
+  state: "fresh" | "saving" | "saved";
 }
 
 export interface RecapEditorView {
@@ -675,8 +680,13 @@ export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
     dir: editor.dir,
     text: editor.text,
     count: countChars(editor.text),
-    // 稿子的两段文案，逐字
-    stateText: editor.state === "saving" ? "保存中" : "草稿已保存",
+    // 稿子的三段文案，逐字
+    stateText:
+      editor.state === "fresh"
+        ? "草稿自动保存"
+        : editor.state === "saving"
+          ? "保存中"
+          : "草稿已保存",
     tools: TOOLS,
   };
 }
