@@ -66,3 +66,4 @@ app/ios/DerivedData/
 # spike 是一次性验证代码，不进版本库
 spike/
 !docs/superpowers/specs/2026-12-01-kerno-policy-slice-design.md
+!docs/superpowers/specs/2026-12-01-kerno-wysiwyg-recap-design.md
