@@ -1,0 +1,123 @@
+import type { Block, Inline } from "../content/markdown.js";
+
+/**
+ * 节点树 → DOM。只用 `createElement` + `textContent`。
+ *
+ * 两个理由，缺一不可：MV3 的 CSP 拦住了 innerHTML 那条路；以及
+ * **「这是我自己仓库里的内容所以安全」这个假设一次都不该下** ——
+ * 题解里写了 `<script>` 就该显示成那几个字。
+ * `tests/panel/markdownDom.test.ts` 有一条源码审计钉住这件事。
+ */
+
+/** 只放行这几种协议。`javascript:` 之类一律当文字，但不吞掉。 */
+const SAFE_HREF = /^(https?:|mailto:|#|\/|\.{0,2}\/)/i;
+
+function textOf(nodes: Inline[]): string {
+  return nodes
+    .map((n) => {
+      if (n.kind === "text" || n.kind === "code") return n.text;
+      if (n.kind === "image") return n.alt;
+      return textOf(n.children);
+    })
+    .join("");
+}
+
+function inlineInto(parent: Node, nodes: Inline[]): void {
+  for (const n of nodes) {
+    switch (n.kind) {
+      case "text":
+        parent.appendChild(document.createTextNode(n.text));
+        break;
+      case "strong": {
+        const el = document.createElement("strong");
+        inlineInto(el, n.children);
+        parent.appendChild(el);
+        break;
+      }
+      case "mark": {
+        const el = document.createElement("mark");
+        inlineInto(el, n.children);
+        parent.appendChild(el);
+        break;
+      }
+      case "code": {
+        const el = document.createElement("code");
+        el.textContent = n.text;
+        parent.appendChild(el);
+        break;
+      }
+      case "link": {
+        if (!SAFE_HREF.test(n.href)) {
+          // 不认的协议不给可点的 a —— 但也不吞掉，原样显示成 [文字](协议)
+          parent.appendChild(document.createTextNode(`[${textOf(n.children)}](${n.href})`));
+          break;
+        }
+        const el = document.createElement("a");
+        el.href = n.href;
+        el.target = "_blank";
+        el.rel = "noopener noreferrer";
+        inlineInto(el, n.children);
+        parent.appendChild(el);
+        break;
+      }
+      case "image": {
+        const el = document.createElement("img");
+        el.src = n.src;
+        el.alt = n.alt;
+        // 面板宽度是硬的（330px），点图在新标签页看原图，不在面板内放大（§6.3）
+        el.addEventListener("click", () => window.open(n.src, "_blank", "noopener"));
+        parent.appendChild(el);
+        break;
+      }
+    }
+  }
+}
+
+export function renderBlocks(blocks: Block[]): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "heading": {
+        // 面板里只有一档标题字阶（--t-title）。语义上的偏差记在 spec 的风险里：
+        // 每份题解的 `# …` 其实是文档标题，不是章节标题。
+        const el = document.createElement("h3");
+        inlineInto(el, b.inline);
+        frag.appendChild(el);
+        break;
+      }
+      case "paragraph": {
+        const el = document.createElement("p");
+        inlineInto(el, b.inline);
+        frag.appendChild(el);
+        break;
+      }
+      case "list": {
+        const el = document.createElement(b.ordered ? "ol" : "ul");
+        for (const item of b.items) {
+          const li = document.createElement("li");
+          inlineInto(li, item);
+          el.appendChild(li);
+        }
+        frag.appendChild(el);
+        break;
+      }
+      case "codeBlock": {
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        code.textContent = b.text;
+        pre.appendChild(code);
+        frag.appendChild(pre);
+        break;
+      }
+      case "raw": {
+        // 认不出来的原样显示：看得见内容，也看得出「这个还没支持」
+        const pre = document.createElement("pre");
+        pre.className = "md-raw";
+        pre.textContent = b.text;
+        frag.appendChild(pre);
+        break;
+      }
+    }
+  }
+  return frag;
+}
