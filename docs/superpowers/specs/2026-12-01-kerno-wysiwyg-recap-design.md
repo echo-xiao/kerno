@@ -56,7 +56,7 @@ const toMarkdown = el => { const t = document.createElement('div'); t.innerHTML 
 | `<ul><li>` / `<ol><li>` | `- ` / `1. ` |
 | `<pre><code>` | ``` 围栏 |
 | `<b>` / `<strong>` | `**` |
-| `<mark>` | `==` |
+| `<mark>` | `<mark>`（**不是 `==`**，见下面「五」） |
 | `<code>` | `` ` `` |
 | `<a href>` | `[文字](url)` |
 | `<img src alt>` | `![alt](src)` |
@@ -122,9 +122,19 @@ const toMarkdown = el => { const t = document.createElement('div'); t.innerHTML 
 
 做法：
 
-1. **先用一份文件验**，不要一上来迁 101 份。把一道题的 `==x==` 改成
-   `<mark>x</mark>` 推上去，在 GitHub 网页上**亲眼看见黄底**，再往下走。
-   「GitHub 认 mark」是我的判断不是实测 —— 101 份文件不押在一个判断上。
+1. ~~先用一份文件验~~ —— **已经实测过了，而且不用动仓库**。GitHub 有个
+   `POST /markdown` 接口，跑的就是渲染 `.md` 文件的同一条管线：
+
+   ```
+   $ gh api -X POST /markdown -f mode=markdown -f text='<mark>**分析一，**</mark>正文 ==老写法== 结束\n\n---\n\n1. 有序'
+   <p><mark><strong>分析一，</strong></mark>正文 ==老写法== 结束</p>
+   <hr>
+   <ol><li>有序</li></ol>
+   ```
+
+   `<mark>` 活下来了，**而且里面的 `**粗体**` 照样渲染成 `<strong>`**；
+   `==老写法==` 原样当文字（真机截图上看到的就是这个）；`---` 和 `1.` 也都认。
+   **判断变成了实测**，101 份文件不再押在一个判断上。
 2. 读的那一侧**两种都认**：`parseMarkdown` 既收 `==x==` 也收
    `<mark>x</mark>`。旧内容不会因为没迁完就读不出高亮。
 3. 写的那一侧**只出 `<mark>`**。
