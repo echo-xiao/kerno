@@ -503,7 +503,8 @@ describe("题解卡渲染（稿子 02 屏）", () => {
   const recap: RecapView = {
     problemId: 33,
     title: "33. 搜索旋转排序数组",
-    blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
+    heading: null,
+    blocks: parseMarkdown("==**分析一，**==三层"),
     emptyText: null,
     nextup: [
       { days: 3, label: "3天", current: false },

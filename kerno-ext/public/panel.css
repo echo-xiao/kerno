@@ -465,6 +465,8 @@ mark { background: var(--hl); color: inherit; }
 /* 正文颜色跟稿子：--ink-2，不是继承来的 --ink */
 .recap-body { color: var(--ink-2); max-height: calc(3 * var(--t-body) * var(--lh-body)); overflow: hidden; }
 .recap-body.open { max-height: none; }
+/* 文档标题在正文外面（见 view.ts 的 heading 注释）。它是这张卡的标题行。 */
+.recap > h3 { margin: 0; font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); }
 .recap-body > :first-child { margin-top: 0; }
 .recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
 .recap-body h3 { margin: 0 0 var(--s2); font-size: var(--t-title); font-weight: var(--w-semi); }
@@ -491,8 +493,17 @@ mark { background: var(--hl); color: inherit; }
   background: var(--card); border-radius: var(--r1); box-shadow: var(--lift);
 }
 .recap-actions button {
-  border: 0; background: none; padding: 0 var(--s1);
-  color: var(--ink); font-size: var(--t-meta); cursor: pointer;
+  display: flex; align-items: center; gap: var(--s2);
+  border: 0; background: none; padding: var(--s1) var(--s2);
+  color: var(--ink); font-size: var(--t-body); cursor: pointer;
+  /* 菜单是绝对定位的，宽度按内容收缩 —— 不写这一条，「分享」会竖着折成两行 */
+  white-space: nowrap;
+}
+/* 线性图标：描边不填充，跟着文字颜色走 —— 禁用时它和文字一起变灰 */
+.recap-actions svg {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
 }
 .recap-actions button:disabled { color: var(--ink-4); cursor: not-allowed; }
 

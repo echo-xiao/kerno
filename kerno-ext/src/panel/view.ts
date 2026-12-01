@@ -136,10 +136,16 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
  * 分享和编辑画出来但禁用，各带各的原因（§13、2A 定的规矩）。
  */
 export function recapFor(recap: RecapState): RecapView {
+  // 第一个 heading 是文档标题，摘出来；正文只留其余的块
+  const [head, ...rest] = recap.blocks ?? [];
+  const heading = head?.kind === "heading" ? head : null;
+  const body = recap.blocks === null ? null : heading ? rest : recap.blocks;
+
   return {
     problemId: recap.problemId,
     title: recap.title,
-    blocks: recap.blocks,
+    heading,
+    blocks: body,
     emptyText:
       recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null,
     // 必须有预选项：一排没有选中项的按钮就是一个问句，那是我们不做的 Anki 打分条
@@ -149,10 +155,11 @@ export function recapFor(recap: RecapState): RecapView {
       current: days === recap.nextupCurrent,
     })),
     write: { label: "写题解", disabled: true, note: NEEDS_EDITOR },
+    // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
-      { label: "复制", action: "copyRecap", disabled: recap.blocks === null, note: null },
       { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
       { label: "编辑", action: "editRecap", disabled: true, note: NEEDS_EDITOR },
+      { label: "复制", action: "copyRecap", disabled: recap.blocks === null, note: null },
     ],
   };
 }
@@ -181,6 +188,14 @@ export interface RecapView {
       后者在两次渲染交错时会串题。 */
   problemId: number;
   title: string;
+  /**
+   * 题解里的第一个 `# 标题`，**摘出来放在正文外面**。
+   *
+   * 它是文档标题（每份 review.md 都以 `# 33. … · 复盘` 开头），不是章节标题。
+   * 留在正文里的话，收起那三行会被它吃掉大半 —— 真机截图上就是「标题 + 一行半，
+   * 第三行还被从中间裁开」。稿子的 .recap-body 里只有段落。
+   */
+  heading: Block | null;
   blocks: Block[] | null;
   /** blocks 为 null 时显示这句 */
   emptyText: string | null;
@@ -561,7 +576,13 @@ export function viewFor(state: PanelState): PanelView {
   return {
     tab: state.tab,
     rows,
-    empty: state.tab === "settings" ? null : emptyFor(state, rows.length),
+    // 题解卡在时不出空态：「这里会跟着切过去」和一张真的题解卡同时出现是自相矛盾。
+    // 真扩展里 currentProblem 和 recap 总是一起有/一起没有，但视图模型不该允许
+    // 这个组合存在（真机截图上它就同时出现了）。
+    empty:
+      state.tab === "settings" || (state.tab === "problem" && state.recap)
+        ? null
+        : emptyFor(state, rows.length),
     notes: notesFor(state),
     settings: state.tab === "settings" ? settingsFor(state) : null,
     recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,

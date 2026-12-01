@@ -1,5 +1,6 @@
 import type {
   PanelView,
+  RecapAction,
   RecapView,
   ScopeListRef,
   ScopeView,
@@ -406,6 +407,9 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   head.append(nextup);
   card.append(head);
 
+  // 文档标题在正文**外面**：留在里面会把收起的三行吃掉大半（§6.3 收的是正文）
+  if (recap.heading) card.append(renderBlocks([recap.heading]));
+
   if (recap.blocks) {
     const body = el("div", "recap-body");
     body.append(renderBlocks(recap.blocks));
@@ -430,7 +434,31 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   return card;
 }
 
-/** 标题栏右槽那个 ··· 菜单。三项的禁用与否由视图模型说了算。 */
+/**
+ * 菜单项的线性图标。path 逐字抄自稿子（`leet-jounry-ui.html` 的 .recap-actions）。
+ *
+ * 用 createElementNS 一个节点一个节点地建 —— SVG 不在 HTML 命名空间里，
+ * createElement("svg") 建出来的东西浏览器不认；而 innerHTML 那条路这个项目不走
+ * （markdownDom.ts 有一条审计盯着同一件事）。
+ */
+const ICON_PATH: Record<RecapAction, string> = {
+  shareRecap: "M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4",
+  editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
+  copyRecap: "M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6",
+};
+
+function icon(action: RecapAction): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", ICON_PATH[action]);
+  svg.append(path);
+  return svg;
+}
+
+/** 标题栏右槽那个 ··· 菜单。**默认收着**，点 ··· 才展开（稿子就是这样）。 */
 function recapMenu(recap: RecapView, send: Send): HTMLElement {
   const wrap = el("div", "recap-menu-wrap");
   const toggle = el("button", "recap-menu", "···");
@@ -438,7 +466,8 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
   const menu = el("div", "recap-actions");
   menu.hidden = true;
   for (const item of recap.menu) {
-    const b = el("button", undefined, item.label);
+    const b = el("button", undefined);
+    b.append(icon(item.action), el("span", undefined, item.label));
     b.disabled = item.disabled;
     if (item.note) b.title = item.note;
     b.dataset.action = item.action;
