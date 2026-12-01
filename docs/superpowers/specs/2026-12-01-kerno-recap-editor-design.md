@@ -101,7 +101,7 @@ Markdown 语法、LaTeX、自定义字体 / 背景色、**图片插入正文**�
 **做**
 
 - 编辑态：textarea + 五个工具按钮 + ⌘B / ⌘E / ⌘Enter / Esc
-- **耐久草稿**：本地落盘，带「基于哪个 SHA」；关面板、worker 被杀都不丢
+- **耐久草稿**：本地落盘，带「基于哪一版正文」；关面板、worker 被杀都不丢
 - 草稿状态三态：`保存中` → `草稿已保存`；字数按非空白字符
 - 保存：写 `review.md` → outbox → commit；界面**分两段**说（本地已保存 / 已同步）
 - 图片：粘贴与拖拽 → `assets/<hash>.<ext>` → 回填相对路径 → **和正文同一个 commit**
@@ -202,7 +202,7 @@ export interface RecapDraft {
   → 面板发 saveRecap { problemId }（文本和基准都在草稿里，后台自己取）
   → 后台排一条 outbox：{ kind: "recap", problemId, slug, text, baseText, images }
   → 界面立刻变成「本地已保存 · N 条待同步」（§10.1）
-  → flush：planCommit 读远端那份 review.md，**比 SHA**
+  → flush：planCommit 读远端那份 review.md，**比内容**
       ├─ 对得上 / 远端没有这个文件 → 写 review.md + assets/*，一个 commit
       └─ 对不上 → **不写**，这条 outbox 标成 conflict，面板出一条可操作的提示
   → 推成功 → 「已同步到 GitHub · 刚刚」，草稿清掉
@@ -215,8 +215,8 @@ export interface RecapDraft {
 > 这道题的题解在别处改过了。你的改动还在草稿里。　[看远端的] [用我的覆盖]
 
 - **看远端的**：把远端那份拉下来**并排**显示（不覆盖草稿），你自己把要的挪过去
-- **用我的覆盖**：显式的、你点过的覆盖 —— 它和静默覆盖是两件事。点了之后用新的
-  远端 SHA 当基准重排一条 outbox
+- **用我的覆盖**：显式的、你点过的覆盖 —— 它和静默覆盖是两件事。点了之后用
+  **远端当前的内容**当基准重排一条 outbox
 
 **草稿在整个过程中一个字都不动。** 这是这一节唯一不许妥协的地方。
 
