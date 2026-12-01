@@ -7,9 +7,10 @@ import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { scopeView } from "./scope.js";
-import { activityDay } from "../domain/dates.js";
+import { activityDay, daysBetween } from "../domain/dates.js";
 import { allLibrary, getKv, type KernoDb } from "../store/db.js";
 import type { PanelState, Tab } from "../panel/view.js";
+import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 
@@ -110,7 +111,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     scope: await scopeView(d, today, tz),
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
-    recap: await recapState(d, env, problem, policy?.intervals ?? [...CONFIG.intervals]),
+    recap: await recapState(d, env, problem, policy?.intervals ?? [...CONFIG.intervals], today),
   };
 }
 
@@ -124,20 +125,31 @@ async function recapState(
   env: StateEnv,
   problem: { problemId: number; slug: string; title: string } | null,
   intervals: readonly number[],
+  today: CivilDate,
 ): Promise<PanelState["recap"]> {
   if (!problem) return null;
   const content = await env.loadRecap(problem.problemId, problem.slug);
   const entry = (await allLibrary(d)).find((e) => e.problemId === problem.problemId) ?? null;
-  // 当前档 = 这道题所处阶段对应的那一档。阶段超出梯子长度时停在最后一档
-  // （§5.2：最后一档继续循环）。
+  // 当前档：**先看实际到期日**，它落在梯子上就用它；否则回落到阶段对应的那一档。
+  //
+  // 为什么不能只看阶段：改期**不动阶段**（那是定下来的 —— 日期是日期、阶段是阶段），
+  // 所以点完「14天」之后按阶段算出来的仍然是原来那一档，按下的药丸纹丝不动 ——
+  // 真机上的表现就是「点了没反应」，哪怕日期真的改了。
+  //
+  // 为什么不是无条件用到期日：没改过期的题，dueAt 是从**上次完成日**算的，
+  // 到今天的天数通常不在梯子上（比如 3 天前完成、档位 7 天 → 还剩 4 天），
+  // 那时按阶段显示才对。
   const stage = entry?.schedule.stage ?? 0;
-  const currentDays = intervals[Math.min(stage, intervals.length - 1)] ?? intervals[0] ?? 1;
+  const byStage = intervals[Math.min(stage, intervals.length - 1)] ?? intervals[0] ?? 1;
+  const dueAt = entry?.schedule.dueAt ?? null;
+  const left = dueAt ? daysBetween(today, dueAt) : null;
+  const currentDays = left !== null && intervals.includes(left) ? left : byStage;
   return {
     problemId: problem.problemId,
     title: problem.title,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
     empty: content.recap === null ? "notWritten" : null,
-    dueAt: entry?.schedule.dueAt ?? null,
+    dueAt,
     nextupDays: nextupWindow(intervals, currentDays),
     nextupCurrent: currentDays,
   };

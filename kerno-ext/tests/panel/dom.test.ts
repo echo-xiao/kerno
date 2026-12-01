@@ -584,4 +584,46 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(host.querySelector("script")).toBeNull();
     expect(host.textContent).toContain("<script>");
   });
+
+  describe("··· 菜单要关得掉（真机上它盖住药丸，表现为「药丸没反应」）", () => {
+    const open = (host: HTMLElement) => {
+      (host.querySelector(".recap-menu") as HTMLButtonElement).click();
+      return host.querySelector(".recap-actions") as HTMLElement;
+    };
+
+    it("点 ··· 开，再点一次关", () => {
+      const host = mountRecap();
+      const menu = open(host);
+      expect(menu.hidden).toBe(false);
+      (host.querySelector(".recap-menu") as HTMLButtonElement).click();
+      expect(menu.hidden).toBe(true);
+    });
+
+    it("点别处就关 —— 不然它一直盖在药丸上，点药丸等于点在菜单的空白上", () => {
+      const host = mountRecap();
+      document.body.append(host);
+      const menu = open(host);
+      document.body.click();
+      expect(menu.hidden).toBe(true);
+      host.remove();
+    });
+
+    it("Esc 也关", () => {
+      const host = mountRecap();
+      document.body.append(host);
+      const menu = open(host);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(menu.hidden).toBe(true);
+      host.remove();
+    });
+
+    it("选了一项也关 —— 留着它盖住正文没有意义", () => {
+      const host = mountRecap();
+      document.body.append(host);
+      const menu = open(host);
+      (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+      expect(menu.hidden).toBe(true);
+      host.remove();
+    });
+  });
 });

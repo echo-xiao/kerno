@@ -474,10 +474,28 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
     if (!item.disabled) b.addEventListener("click", () => send({ v: 1, type: item.action }));
     menu.append(b);
   }
-  toggle.addEventListener("click", () => {
-    menu.hidden = !menu.hidden;
-    toggle.setAttribute("aria-expanded", String(!menu.hidden));
+  const setOpen = (open: boolean): void => {
+    menu.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+  };
+
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation(); // 否则下面那个 document 监听会立刻把它关掉
+    setOpen(menu.hidden);
   });
+
+  // **点别处要关。** 不做这件事的后果不是「菜单一直开着」这么轻 —— 它绝对定位在
+  // 药丸上方，开着的时候你点药丸实际点在菜单的空白上，表现为「药丸没反应」。
+  // 真机上就是这么撞出来的。
+  document.addEventListener("click", () => {
+    if (!menu.hidden) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) setOpen(false);
+  });
+  // 选了一项也关：留着它盖住正文没有任何意义
+  menu.addEventListener("click", () => setOpen(false));
+
   wrap.append(toggle, menu);
   return wrap;
 }

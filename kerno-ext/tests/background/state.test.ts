@@ -110,3 +110,72 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
     expect(s.newGoal).toBe(0);
   });
 });
+
+describe("本题那一屏的当前档（真机上「点了没反应」就出在这里）", () => {
+  const withSchedule = (over: Partial<LibraryEntry["schedule"]>): LibraryEntry => ({
+    problemId: 33,
+    path: "problems/0033-p33/meta.json",
+    blobSha: "a",
+    slug: "p33",
+    title: "33. 搜索旋转排序数组",
+    difficulty: "Medium",
+    techniques: null,
+    companies: null,
+    lastAcceptedAt: 100,
+    schedule: {
+      method: "interval",
+      state: "scheduled",
+      stage: 1,
+      dueAt: null,
+      lastCompletedAt: null,
+      timezone: "America/Los_Angeles",
+      policyVersion: "pol-x",
+      projectionVersion: 1,
+      ...over,
+    },
+  });
+
+  const envOn33: StateEnv = {
+    ...env,
+    currentProblem: async () => ({ problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" }),
+    loadRecap: async (problemId: number, slug: string) => ({
+      problemId,
+      slug,
+      recap: "# 33\n\n正文",
+      recapSha: "sha-1",
+      readAt: 1_764_500_000,
+    }),
+  };
+
+  it("到期日正好落在梯子上 → 按下的就是那一档（刚改过期的题）", async () => {
+    const db = await fresh();
+    // env.now 在 America/Los_Angeles 是 2025-11-30；+14 天 = 12-14
+    await putLibrary(db, [withSchedule({ dueAt: "2025-12-14" })]);
+    const s = await panelState(db, envOn33);
+    expect(s.recap!.nextupCurrent).toBe(14);
+    expect(s.recap!.nextupDays).toEqual([7, 14, 30]);
+  });
+
+  it("到期日不在梯子上 → 回落到阶段那一档（没改过期的题）", async () => {
+    const db = await fresh();
+    // 还剩 4 天，梯子上没有 4 —— 这时按阶段（stage 1 → 3 天）显示才对
+    await putLibrary(db, [withSchedule({ dueAt: "2025-12-04" })]);
+    const s = await panelState(db, envOn33);
+    expect(s.recap!.nextupCurrent).toBe(3);
+  });
+
+  it("还没排过的题（dueAt 为 null）→ 按阶段显示，不编一个日期出来", async () => {
+    const db = await fresh();
+    await putLibrary(db, [withSchedule({ state: "waitingForFirstReview", stage: null, dueAt: null })]);
+    const s = await panelState(db, envOn33);
+    expect(s.recap!.dueAt).toBeNull();
+    expect(s.recap!.nextupCurrent).toBe(1); // stage null → 0 → 梯子第一档
+  });
+
+  it("恰好一颗按下 —— 没有预选项就成了 Anki 打分条", async () => {
+    const db = await fresh();
+    await putLibrary(db, [withSchedule({ dueAt: "2025-12-14" })]);
+    const s = await panelState(db, envOn33);
+    expect(s.recap!.nextupDays.filter((d) => d === s.recap!.nextupCurrent)).toHaveLength(1);
+  });
+});
