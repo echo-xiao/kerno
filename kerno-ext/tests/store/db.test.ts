@@ -252,3 +252,61 @@ describe("outbox 的顺序（createdAt 是秒，同一秒会失序）", () => {
     expect(new Set((await dueOutbox(db, 1000)).map((e) => e.seq)).size).toBe(4);
   });
 });
+
+describe("折叠同一天的待推计划（§10.2：少撞一次车）", () => {
+  const planEntry = (
+    opId: string,
+    revision: number,
+    planId = "plan-2026-12-01",
+  ): Omit<OutboxEntry, "seq"> => ({
+    opId,
+    writerId: "w-1",
+    ops: [
+      {
+        kind: "plan",
+        plan: { planId, revision, date: "2026-12-01" },
+        version: { planId, revision },
+      },
+    ],
+    status: "pending",
+    attempts: 0,
+    nextAttemptAt: null,
+    lastError: null,
+    createdAt: 100,
+  });
+  const put = (db: KernoDb, entry: Omit<OutboxEntry, "seq">) =>
+    commitCapture(db, { records: [], events: [], advances: [], entry });
+
+  it("后一条取代前一条 —— 连点四下设置只推最后那一版", async () => {
+    const db = await openDb("kerno-fold-1");
+    await put(db, planEntry("op-1", 7));
+    await put(db, planEntry("op-2", 8));
+    expect((await db.getAll("outbox")).map((e) => e.opId)).toEqual(["op-2"]);
+  });
+
+  it("已经在 sending 的不折叠 —— 它可能已经推到一半", async () => {
+    const db = await openDb("kerno-fold-2");
+    await put(db, planEntry("op-1", 7));
+    await patchOutbox(db, "op-1", { status: "sending" });
+    await put(db, planEntry("op-2", 8));
+    expect((await db.getAll("outbox")).map((e) => e.opId).sort()).toEqual(["op-1", "op-2"]);
+  });
+
+  it("跨天不互相折叠", async () => {
+    const db = await openDb("kerno-fold-3");
+    await put(db, planEntry("op-1", 7, "plan-2026-11-30"));
+    await put(db, planEntry("op-2", 1, "plan-2026-12-01"));
+    expect((await db.getAll("outbox")).map((e) => e.opId).sort()).toEqual(["op-1", "op-2"]);
+  });
+
+  it("带归档或 coverage 的条目一律不折叠 —— 那里面不只是计划", async () => {
+    const db = await openDb("kerno-fold-4");
+    const one = planEntry("op-1", 7);
+    await put(db, {
+      ...one,
+      ops: [{ kind: "coverage", coverage: {} as never }, ...one.ops],
+    });
+    await put(db, planEntry("op-2", 8));
+    expect((await db.getAll("outbox")).map((e) => e.opId).sort()).toEqual(["op-1", "op-2"]);
+  });
+});

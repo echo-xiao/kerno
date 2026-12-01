@@ -116,6 +116,18 @@ export async function librarySHAs(db: KernoDb): Promise<Map<string, string>> {
   return new Map((await db.getAll("library")).map((e) => [e.path, e.blobSha]));
 }
 
+/**
+ * 「只排了一份计划」的条目，可以被同一天后来的那一份取代。
+ *
+ * 判据故意写严：ops 里只有一个 plan op。带归档、完成事件、coverage 的条目里
+ * 不只是计划，折掉它就是丢数据。
+ */
+function soloPlanIdOf(entry: { ops: readonly OutboxOp[] }): string | null {
+  if (entry.ops.length !== 1) return null;
+  const [op] = entry.ops;
+  return op && op.kind === "plan" ? op.plan.planId : null;
+}
+
 export async function commitCapture(
   db: KernoDb,
   batch: {
@@ -136,6 +148,20 @@ export async function commitCapture(
     for (const r of batch.records) await tx.objectStore("submissions").put(r);
     for (const e of batch.events) await tx.objectStore("events").put(e);
     for (const a of batch.advances) await tx.objectStore("advances").put(a);
+
+    // 改设置会立刻重建 + 推送，连点四下就是四条 outbox，四条写同一个日计划文件 ——
+    // 彼此必然撞车，而每次冲突重试都会再推一个 commit（实测一天十几条
+    // 「归档 0 条 · 完成 0 题」）。后来的那份计划已经包含前面那些的结果，所以取代它们。
+    const planId = soloPlanIdOf(entry);
+    if (planId !== null) {
+      const outbox = tx.objectStore("outbox");
+      for (const old of await outbox.getAll()) {
+        // sending 的不动：它可能已经推到一半，删了就不知道那次到底成没成。
+        if (old.status !== "pending") continue;
+        if (soloPlanIdOf(old) !== planId) continue;
+        await outbox.delete(old.opId);
+      }
+    }
     await tx.objectStore("outbox").put(entry);
     await tx.done;
   } catch (err) {
