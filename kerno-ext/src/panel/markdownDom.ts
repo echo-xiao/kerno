@@ -109,6 +109,10 @@ export function renderBlocks(blocks: Block[]): DocumentFragment {
         frag.appendChild(pre);
         break;
       }
+      case "hr": {
+        frag.appendChild(document.createElement("hr"));
+        break;
+      }
       case "raw": {
         // 认不出来的原样显示：看得见内容，也看得出「这个还没支持」
         const pre = document.createElement("pre");

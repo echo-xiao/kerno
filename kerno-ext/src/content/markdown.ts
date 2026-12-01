@@ -25,6 +25,8 @@ export type Block =
   | { kind: "paragraph"; inline: Inline[] }
   | { kind: "list"; ordered: boolean; items: Inline[][] }
   | { kind: "codeBlock"; lang: string | null; text: string }
+  /** `---`。42 份真题解在用，而它原先落进段落 —— 屏幕上就是三个横杠 */
+  | { kind: "hr" }
   /** 认不出来的原样留着：渲染成一段源文本，不吞掉 */
   | { kind: "raw"; text: string };
 
@@ -32,8 +34,21 @@ const HEADING = /^(#{1,6})\s+(.*)$/;
 const UL = /^[-*+]\s+(.*)$/;
 const OL = /^\d+[.)]\s+(.*)$/;
 const FENCE = /^```\s*(\S*)\s*$/;
-/** 认不出来的那两类：表格行、裸 HTML 行 */
-const UNSUPPORTED = /^(\||<[a-zA-Z])/;
+/** 单独一行三个以上的 `-`。`-- -` 不算，`- 甲` 也不算（UL 那条先匹配不到它） */
+const HR = /^-{3,}\s*$/;
+/**
+ * 认不出来的那两类：表格行、**块级**裸 HTML 行。
+ *
+ * **不能写成 `/^<[a-zA-Z]/`。** 高亮从 `==` 换成 `<mark>` 之后，101 份题解的
+ * 第一段就是 `<mark>**分析一，**</mark>…` 开头 —— 那条宽正则会把它们全判成
+ * raw，整段变成源文本显示，而且按「落到 raw 就拒绝打开编辑器」的规矩，
+ * 它们的编辑器会跟着一起锁死。
+ *
+ * 所以这里只列**块级**标签。行内那几个（mark / b / strong / code / a / img）
+ * 交给 `parseInline`。
+ */
+const UNSUPPORTED =
+  /^(\||<\/?(div|table|thead|tbody|tfoot|tr|td|th|ul|ol|li|p|blockquote|h[1-6]|pre|section|article|details|summary|figure|iframe|script|style)\b)/i;
 
 export function parseMarkdown(src: string): Block[] {
   const lines = src.replace(/\r\n?/g, "\n").split("\n");
@@ -69,6 +84,13 @@ export function parseMarkdown(src: string): Block[] {
       }
       i += 1; // 跳过收尾的 ```；没有也无所谓，循环已经到头
       out.push({ kind: "codeBlock", lang, text: body.join("\n") });
+      continue;
+    }
+
+    if (HR.test(line.trim())) {
+      flushParagraph();
+      out.push({ kind: "hr" });
+      i += 1;
       continue;
     }
 
@@ -169,6 +191,20 @@ function parseInline(text: string): Inline[] {
         i = end + 1;
         continue;
       }
+    }
+
+    // 高亮的第二种写法：`<mark>…</mark>`。和 `==…==` 产出**同一个**节点 ——
+    // 读的那侧两种都认（旧内容不会因为没迁完就读不出高亮），
+    // 写的那侧只出 `<mark>`（GitHub 认它，`==` 它当文字 —— 实测见 spec）。
+    if (text.startsWith("<mark>", i)) {
+      const end = text.indexOf("</mark>", i + 6);
+      if (end > 0) {
+        flush();
+        out.push({ kind: "mark", children: parseInline(text.slice(i + 6, end)) });
+        i = end + 7;
+        continue;
+      }
+      // 没闭合 → 当普通文字，下面那行会把 `<` 追进 buf
     }
 
     // 粗体与高亮。写成显式两段而不是 for 循环 —— 在循环里 continue 只跳出循环，

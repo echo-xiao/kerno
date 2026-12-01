@@ -148,3 +148,63 @@ describe("行内标记", () => {
     expect(b.kind === "heading" && b.inline.some((n) => n.kind === "strong")).toBe(true);
   });
 });
+
+describe("高亮的两种写法读出来是同一棵树", () => {
+  it("==x== 和 <mark>x</mark> 等价", () => {
+    expect(parseMarkdown("<mark>高亮</mark>")).toEqual(parseMarkdown("==高亮=="));
+  });
+
+  it("<mark> 开头的段落**不是** raw —— 迁移之后那 101 份都是这个形状", () => {
+    // `UNSUPPORTED` 原先是 /^(\||<[a-zA-Z])/：以 < 开头的行一律判 raw。
+    // 迁移后第一段就是 `<mark>**分析一，**</mark>…` —— 那条宽正则会把 101 份
+    // 全判成 raw，整段变源文本显示，而且按「raw 就拒绝打开编辑器」会连编辑一起锁死。
+    const [block] = parseMarkdown("<mark>**分析一，**</mark>这给题目的逻辑");
+    expect(block?.kind).toBe("paragraph");
+  });
+
+  it("<mark> 里套 **粗体**（语料里那 101 份的形状）", () => {
+    expect(parseMarkdown("<mark>**粗**</mark>")).toEqual([
+      {
+        kind: "paragraph",
+        inline: [
+          { kind: "mark", children: [{ kind: "strong", children: [{ kind: "text", text: "粗" }] }] },
+        ],
+      },
+    ]);
+  });
+
+  it("块级裸 HTML 仍然是 raw —— 表格和 div 我们真的不支持", () => {
+    expect(parseMarkdown("<div>x</div>")[0]?.kind).toBe("raw");
+    expect(parseMarkdown("| a | b |")[0]?.kind).toBe("raw");
+    expect(parseMarkdown("<table><tr><td>1</td></tr></table>")[0]?.kind).toBe("raw");
+  });
+
+  it("没闭合的 <mark> 原样当文字 —— 不吞内容", () => {
+    const [block] = parseMarkdown("<mark>没关");
+    expect(block?.kind).toBe("paragraph");
+    expect(JSON.stringify(block)).toContain("<mark>没关");
+  });
+});
+
+describe("--- 是分隔线，不是一段文字（42 份真题解在用）", () => {
+  it("单独一行 --- → hr", () => {
+    expect(parseMarkdown("---")).toEqual([{ kind: "hr" }]);
+  });
+
+  it("前后有正文时也认", () => {
+    expect(parseMarkdown("上\n\n---\n\n下").map((b) => b.kind)).toEqual([
+      "paragraph",
+      "hr",
+      "paragraph",
+    ]);
+  });
+
+  it("三个以上也算；`-- -` 这种不算", () => {
+    expect(parseMarkdown("-----")).toEqual([{ kind: "hr" }]);
+    expect(parseMarkdown("-- -")[0]?.kind).toBe("paragraph");
+  });
+
+  it("`- 甲` 还是列表，没被分隔线那条抢走", () => {
+    expect(parseMarkdown("- 甲")[0]?.kind).toBe("list");
+  });
+});

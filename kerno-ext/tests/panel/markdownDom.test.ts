@@ -76,3 +76,10 @@ describe("不信任自己的文件", () => {
     }
   });
 });
+
+it("hr 渲染成 <hr> —— 42 份真题解在用 ---，原先它是三个横杠", () => {
+  const host = document.createElement("div");
+  host.append(renderBlocks([{ kind: "hr" }]));
+  expect(host.querySelector("hr")).not.toBeNull();
+  expect(host.textContent).toBe("");
+});
