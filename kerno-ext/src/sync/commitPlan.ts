@@ -6,6 +6,7 @@ import {
   journeyPath,
   planVersionPath,
   metaPath,
+  recapPath,
   policyPath,
   problemDir,
   reviewsPath,
@@ -53,6 +54,10 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       if (op.version) paths.add(planVersionPath(op.plan.planId, op.plan.revision));
     } else if (op.kind === "companies") {
       for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
+    } else if (op.kind === "recap") {
+      paths.add(recapPath(op.problemId, op.slug));
+      // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
+      for (const img of op.images) paths.add(img.path);
     } else if (op.kind === "reschedule") {
       paths.add(metaPath(op.problemId, op.slug));
       paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
@@ -71,13 +76,22 @@ export interface CommitInput {
   today: CivilDate;
 }
 
-export function planCommit(input: CommitInput): { files: RepoFile[]; message: string } {
+export function planCommit(input: CommitInput): {
+  files: RepoFile[];
+  message: string;
+  /** 撞上「别人改过了」的那些路径。outbox 据此把条目标成 conflict，等人决定 */
+  conflicts: string[];
+} {
   const { ops, existing, timezone } = input;
   const appended = new Map<string, string[]>();
   const written = new Map<string, string>();
   const metas = new Map<string, ProblemMeta>();
+  /** 二进制文件（图）。和 written 分开，因为它们推上去时要标 base64 */
+  const binary = new Map<string, string>();
+  const conflicts: string[] = [];
   let archived = 0;
   let completed = 0;
+  let recapCount = 0;
 
   const idsIn = (path: string, field: "submissionId" | "eventId"): Set<string> => {
     const raw = existing[path];
@@ -172,6 +186,24 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
       }
       continue;
     }
+    if (op.kind === "recap") {
+      const path = recapPath(op.problemId, op.slug);
+      // **写之前先比**（§10.2）。对计划文件「重算」等于重新生成后覆盖；
+      // 对**用户手写的正文**，「重算」等于停下来问人 —— 所以这里一个字都不写，
+      // 让 outbox 把这条标成 conflict。
+      //
+      // 比的是**内容**不是 blob SHA：planCommit 手里只有内容，而且比内容顺带
+      // 消掉一类假冲突 —— 别人改了又改回来时 SHA 变过而内容没变。
+      if ((existing[path] ?? null) !== op.baseText) {
+        conflicts.push(path);
+        continue;
+      }
+      written.set(path, op.text);
+      // 图和正文进同一个 commit（§8）。冲突时连图都不写 —— 半推上去的图是垃圾。
+      for (const img of op.images) binary.set(img.path, img.base64);
+      recapCount += 1;
+      continue;
+    }
     if (op.kind === "reschedule") {
       const key = metaPath(op.problemId, op.slug);
       const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
@@ -225,6 +257,11 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
   const files: RepoFile[] = [...written]
     .filter(([path, content]) => existing[path] !== content)
     .map(([path, content]) => ({ path, content }));
+  for (const [path, content] of binary) {
+    // 已经在远端的图不重复写（同一张图粘两次是同一个哈希、同一条内容）
+    if (existing[path] === content) continue;
+    files.push({ path, content, encoding: "base64" });
+  }
   for (const [path, lines] of appended) {
     if (lines.length === 0) continue;
     const prev = existing[path] ?? "";
@@ -235,12 +272,13 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
   // 回填那一轮一条提交都没归档、一题都没完成，报成「归档 0 条 · 完成 0 题」
   // 等于在 git log 里留一排看不出干了什么的提交。
   const companySegment = companyCount > 0 ? ` · 公司标签 ${companyCount} 题` : "";
+  const recapSegment = recapCount > 0 ? ` · 题解 ${recapCount} 题` : "";
   const message =
-    `kerno: 归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment} · ${input.today}\n\n` +
+    `kerno: 归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment}${recapSegment} · ${input.today}\n\n` +
     `Kerno-Op-Id: ${input.opId}\n` +
     `Kerno-Writer: ${input.writerId}\n`;
 
-  return { files, message };
+  return { files, message, conflicts };
 }
 
 function parseJson<T>(raw: string | null | undefined): T | null {

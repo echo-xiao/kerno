@@ -185,10 +185,28 @@ export type OutboxOp =
       schedule: Schedule;
       event: ScheduleRebased;
     }
+  | {
+      kind: "recap";
+      problemId: number;
+      slug: string;
+      /** 要写进 review.md 的源文本 */
+      text: string;
+      /**
+       * 打开编辑器那一刻那份文件的原文；null = 当时没有这个文件。
+       * planCommit 拿它和远端的**内容**比 —— 对不上就一个字都不写（§10.2）。
+       */
+      baseText: string | null;
+      images: Array<{ path: string; base64: string }>;
+    }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload);
 
 export interface RepoFile {
   path: string;
   content: string;
+  /**
+   * 内容是什么编码。图是二进制，不标 base64 推上去就坏了
+   * （GitHub 的 blob 接口按这个字段解内容）。缺省当 utf-8。
+   */
+  encoding?: "utf-8" | "base64";
 }

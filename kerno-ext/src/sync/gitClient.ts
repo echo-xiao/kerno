@@ -133,7 +133,8 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       for (const f of files) {
         const blob = await api<{ sha: string }>("/git/blobs", {
           method: "POST",
-          body: JSON.stringify({ content: f.content, encoding: "utf-8" }),
+          // 图是 base64 —— 按 utf-8 推上去的二进制内容是坏的
+          body: JSON.stringify({ content: f.content, encoding: f.encoding ?? "utf-8" }),
         });
         blobs.push({ path: f.path, sha: blob.sha });
       }

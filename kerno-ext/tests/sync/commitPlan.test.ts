@@ -716,3 +716,87 @@ describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）",
     expect(files.some((f) => f.path === META)).toBe(false);
   });
 });
+
+describe("写题解：写之前先比内容（§10.2 对用户正文的那一半）", () => {
+  const REVIEW = "problems/0001-two-sum/review.md";
+  const IMG = "problems/0001-two-sum/assets/abc123.png";
+  const op = (over: Partial<Extract<OutboxOp, { kind: "recap" }>> = {}): OutboxOp => ({
+    kind: "recap",
+    problemId: 1,
+    slug: "two-sum",
+    text: "# 1\n\n新写的",
+    baseText: "# 1\n\n原来的",
+    images: [],
+    ...over,
+  });
+
+  it("要先读到的路径：那份 review.md，以及每一张图", () => {
+    expect(
+      requiredPaths([op({ images: [{ path: IMG, base64: "AAA" }] })], "UTC").sort(),
+    ).toEqual([REVIEW, IMG].sort());
+  });
+
+  it("基准对得上 → 写正文", () => {
+    const { files } = plan([op()], { [REVIEW]: "# 1\n\n原来的" });
+    expect(files.find((f) => f.path === REVIEW)!.content).toBe("# 1\n\n新写的");
+  });
+
+  it("远端没有这个文件、基准是 null → 新建", () => {
+    const { files } = plan([op({ baseText: null })], { [REVIEW]: null });
+    expect(files.find((f) => f.path === REVIEW)).toBeDefined();
+  });
+
+  it("**基准对不上 → 零个文件**（别人改过了）", () => {
+    const { files } = plan([op()], { [REVIEW]: "# 1\n\n别人改的" });
+    expect(files).toEqual([]);
+  });
+
+  it("远端没有这个文件、但基准有值（别人删了它）→ 也是冲突，不新建", () => {
+    const { files } = plan([op()], { [REVIEW]: null });
+    expect(files).toEqual([]);
+  });
+
+  it("别人改了又改回来 → **不算冲突**（这正是比内容而不是比 SHA 的好处）", () => {
+    const { files } = plan([op()], { [REVIEW]: "# 1\n\n原来的" });
+    expect(files.find((f) => f.path === REVIEW)).toBeDefined();
+  });
+
+  it("冲突要报出来，让 outbox 标状态 —— 不是悄悄什么都不干", () => {
+    const got = plan([op()], { [REVIEW]: "# 1\n\n别人改的" });
+    expect(got.conflicts).toEqual([REVIEW]);
+  });
+
+  it("没冲突时 conflicts 是空的", () => {
+    expect(plan([op()], { [REVIEW]: "# 1\n\n原来的" }).conflicts).toEqual([]);
+  });
+
+  it("图和正文在同一个 commit（§8：否则推上去的正文引用一张还没推的图）", () => {
+    const { files } = plan([op({ images: [{ path: IMG, base64: "AAA" }] })], {
+      [REVIEW]: "# 1\n\n原来的",
+      [IMG]: null,
+    });
+    expect(files.map((f) => f.path).sort()).toEqual([REVIEW, IMG].sort());
+  });
+
+  it("图是二进制 —— RepoFile 要标 base64，不然推上去就坏了", () => {
+    const { files } = plan([op({ images: [{ path: IMG, base64: "AAA" }] })], {
+      [REVIEW]: "# 1\n\n原来的",
+      [IMG]: null,
+    });
+    expect(files.find((f) => f.path === IMG)!.encoding).toBe("base64");
+    expect(files.find((f) => f.path === REVIEW)!.encoding ?? "utf-8").toBe("utf-8");
+  });
+
+  it("冲突时连图都不写 —— 半推上去的图是垃圾", () => {
+    const { files } = plan([op({ images: [{ path: IMG, base64: "AAA" }] })], {
+      [REVIEW]: "# 1\n\n别人改的",
+      [IMG]: null,
+    });
+    expect(files).toEqual([]);
+  });
+
+  it("commit message 说的是题解，不是「归档 0 条提交 · 完成 0 题」", () => {
+    const { message } = plan([op()], { [REVIEW]: "# 1\n\n原来的" });
+    expect(message).toContain("题解 1 题");
+  });
+});
