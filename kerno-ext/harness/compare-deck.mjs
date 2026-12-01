@@ -3,7 +3,14 @@
 // 为什么不是看截图：2A 那次「字体、颜色、大小是否一样」靠眼睛看了两轮都没看出
 // 按钮用的是 Arial、行高是 51 而不是 40。计算值不会客气。
 //
-// 用法：node harness/compare-deck.mjs
+// 用法：node harness/compare-deck.mjs [light|dark]（默认 light）
+//
+// **外观必须显式指定。** headless Chrome 默认跟宿主的系统外观走，于是同一份代码
+// 白天跑和晚上跑会得到不同的结论 —— 2026-12-01 就这么漏过一次：浅色下面板的
+// --accent-soft 一直和稿子差 .12 / .14，但那几天比对都是在深色下跑的（两边都是
+// .18），脚本报的是「一致」。一个结论取决于跑它的时间的验证脚本，比没有更糟。
+//
+// 两套都要跑：npm run compare（= light && dark）。
 import { build } from "esbuild";
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
@@ -66,12 +73,28 @@ window.addEventListener("load", () => {
 });
 `;
 
+// 实测（三个值各试一次）：0 = 深色，1 = 浅色，2 = 两个 media query 都不匹配。
+// 不传这个 flag 时跟宿主走 —— 正是上面说的那个坑。
+const SCHEMES = { light: 1, dark: 0 };
+const THEME = process.argv[2] ?? "light";
+if (!(THEME in SCHEMES)) {
+  console.error(`外观只能是 light 或 dark，收到：${THEME}`);
+  process.exit(2);
+}
+
 async function render(html, dir, name, script) {
   const file = join(dir, `${name}.html`);
   await writeFile(file, html.replace("</body>", `<script>${script}</script></body>`));
   const { stdout } = await run(
     CHROME,
-    ["--headless=new", "--disable-gpu", "--virtual-time-budget=3000", "--dump-dom", `file://${file}`],
+    [
+      "--headless=new",
+      "--disable-gpu",
+      `--blink-settings=preferredColorScheme=${SCHEMES[THEME]}`,
+      "--virtual-time-budget=3000",
+      "--dump-dom",
+      `file://${file}`,
+    ],
     { maxBuffer: 64 * 1024 * 1024 },
   );
   const m = stdout.match(/<pre id="kerno-measure">([\s\S]*?)<\/pre>/);
@@ -237,6 +260,23 @@ window.addEventListener("load", () => {
 `;
 
 const dir = await mkdtemp(join(tmpdir(), "kerno-cmp-"));
+
+// flag 没生效的话，「量了两套」实际上是把同一套量了两遍 —— 那种失败必须响，
+// 不能让它静悄悄地变成一句「一致」。
+const probe = await render(
+  "<!doctype html><html><body></body></html>",
+  dir,
+  "theme-probe",
+  `window.addEventListener("load", () => {
+     const p = document.createElement("pre"); p.id = "kerno-measure";
+     p.textContent = JSON.stringify({ dark: matchMedia("(prefers-color-scheme: dark)").matches });
+     document.body.append(p);
+   });`,
+);
+if (probe.dark !== (THEME === "dark")) {
+  throw new Error(`外观没切成 ${THEME}：matchMedia 报 dark=${probe.dark}`);
+}
+console.log(`外观：${THEME}（matchMedia 已确认跟着切了）`);
 
 // 面板：把 preview.ts 打成一个 bundle，和 panel.css 一起装进一页。
 await build({
