@@ -48,7 +48,9 @@ export interface RouterDeps {
   startAuth: () => Promise<unknown>;
   pollAuth: (deviceCode: string) => Promise<unknown>;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
-  /** 单题改期：写 schedule + 记一条 ScheduleRebased + 重建当天计划 */
+  /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
+  currentSlug: () => Promise<string | null>;
+  /** 单题改期：写 schedule + 记一条 ScheduleRebased + 记一条 ScheduleRebased */
   setNextDue: (problemId: number, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
 }
@@ -103,8 +105,9 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "pollAuth":
       return deps.pollAuth(msg.deviceCode);
     case "setTab":
-      // 手动选择要记住：用户点过「设置」就是想待在设置里，哪怕人还在题目页上。
-      await setKv(d, "manualTab", msg.tab);
+      // 手动选择要记住，**连同它是在哪道题上做的**：在这道题上点了「设置」就留在
+      // 设置，但换一道题是新上下文，该自动切回「本题」（见 activeProblem.tabFor）。
+      await setKv(d, "manualTab", { tab: msg.tab, slug: await deps.currentSlug() });
       return deps.state();
     case "setMethod":
       // 轮次要等轮次那一片，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。

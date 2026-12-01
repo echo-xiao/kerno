@@ -25,8 +25,33 @@ export function slugFromUrl(url: string | undefined): string | null {
  * 但用户点过的那一下必须算数 —— 点了「设置」就是想待在设置里，
  * 哪怕人还停在题目页上。
  */
-export function tabFor(current: { slug: string | null }, lastManual: Tab | null): Tab {
-  if (lastManual !== null) return lastManual;
-  if (current.slug !== null) return "problem";
-  return "today";
+/**
+ * 手动选过的 tab，**连同它是在哪道题上选的**。
+ *
+ * slug 为 null = 当时不在题目页上。
+ */
+export interface ManualTab {
+  tab: Tab;
+  slug: string | null;
 }
+
+/**
+ * 现在该显示哪个 tab。
+ *
+ * 三 tab 那份 spec 写的是「打开题目页自动切『本题』；**关掉**回到上次 tab」——
+ * 也就是说手动选择是「不在题目页时的兜底」，不是永久覆盖。
+ *
+ * 原先第一行就是 `if (lastManual !== null) return lastManual`，于是手动点过任何
+ * 一个 tab 之后，打开任何题目页都不再自动切过去 —— 真机上报出来的，而那时
+ * 那句自动切换的代码永远执行不到。
+ *
+ * 现在按**上下文**判：手动选择只在它被做出的那个上下文里有效。在这道题上点了
+ * 「设置」就留在设置；换一道题（或者从别处进到题目页）是新上下文，自动切回本题。
+ */
+export function tabFor(current: { slug: string | null }, lastManual: ManualTab | null): Tab {
+  if (current.slug === null) return lastManual?.tab ?? "today";
+  // 在题目页上：只有「在同一道题上做出的选择」才压得过自动切换
+  if (lastManual && lastManual.slug === current.slug) return lastManual.tab;
+  return "problem";
+}
+

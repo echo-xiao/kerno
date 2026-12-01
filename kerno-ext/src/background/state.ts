@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.js";
-import { tabFor } from "./activeProblem.js";
+import { tabFor, type ManualTab } from "./activeProblem.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
@@ -65,7 +65,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
           : { kind: "ok" };
 
   const problem = await env.currentProblem();
-  const manual = await getKv<Tab>(d, "manualTab");
+  const manual = await getKv<ManualTab>(d, "manualTab");
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =

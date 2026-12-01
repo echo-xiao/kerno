@@ -18,6 +18,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   startAuth: vi.fn(async () => ({ userCode: "ABCD-1234" })),
   pollAuth: vi.fn(async () => ({ kind: "ok" })),
   previewPolicy: vi.fn(async () => ({ changes: [] })),
+  currentSlug: vi.fn(async () => null),
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   ...over,
@@ -200,5 +201,18 @@ describe("单题改期", () => {
     const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
     expect(r).toMatchObject({ ok: false });
     expect(d.setNextDue).not.toHaveBeenCalled();
+  });
+});
+
+describe("手动选 tab 要记下「在哪道题上选的」", () => {
+  it("在题目页上选设置：连 slug 一起存", async () => {
+    const d = deps({ currentSlug: vi.fn(async () => "two-sum") });
+    await handleMessage({ v: 1, type: "setTab", tab: "settings" }, d);
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: "two-sum" });
+  });
+
+  it("不在题目页时选的，slug 是 null —— 那是另一个上下文", async () => {
+    await handleMessage({ v: 1, type: "setTab", tab: "today" }, deps());
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "today", slug: null });
   });
 });
