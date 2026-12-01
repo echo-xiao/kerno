@@ -11,6 +11,7 @@ import { commitCapture, getKv, libraryCount, openDb, setKv, type KernoDb } from 
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
+import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
   applySettingChange,
@@ -354,6 +355,26 @@ async function tick(reason: string): Promise<void> {
     } catch (err) {
       // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] library 同步失败:", String(err));
+    }
+  }
+
+  // 公司标签回填（§7 的公司维度，探针结果见 docs/acceptance.md 2B-3 #27）。
+  // 一轮 40 道，心跳每响一次补一批，填完了自己停（pendingCompanies 返回空）。
+  // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
+  if ((await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+    try {
+      const r = await backfillCompanies({
+        db: d,
+        companyTags: (slug) => makeLcClient().companyTags(slug),
+        writerId: await getWriterId(d),
+        now,
+        newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+        limit: COMPANY_BATCH,
+      });
+      if (r.asked > 0) console.log("[kerno] companies ->", r);
+    } catch (err) {
+      // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
+      console.log("[kerno] 公司回填失败:", String(err));
     }
   }
 

@@ -515,3 +515,78 @@ describe("每日计划进同一个 commit（§7）", () => {
     expect(plan([{ kind: "plan", plan: dailyPlan, version: planVersion }], existing).files).toEqual([]);
   });
 });
+
+describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿得到）", () => {
+  const base: ProblemMeta = { ...(JSON.parse(MIGRATED_RAW) as ProblemMeta), companies: null };
+  const metaAt = (files: { path: string; content: string }[]) =>
+    JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+
+  const companies = (over: Partial<{ problemId: number; slug: string; companies: string[] }> = {}): OutboxOp => ({
+    kind: "companies",
+    updates: [{ problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"], ...over }],
+  });
+
+  it("要先读到的路径里有这道题的 meta", () => {
+    expect(requiredPaths([companies()], "UTC")).toEqual(["problems/0001-two-sum/meta.json"]);
+  });
+
+  it("写进 companies，别的字段一个不动", () => {
+    const { files } = plan([companies()], { "problems/0001-two-sum/meta.json": jsonFile(base) });
+    const m = metaAt(files);
+    expect(m.companies).toEqual(["Google", "Amazon"]);
+    expect({ ...m, companies: null }).toEqual(base);
+  });
+
+  it("空数组是「问过了，这题没有公司」—— 和 null 不是一回事，要写下去", () => {
+    const { files } = plan([companies({ companies: [] })], {
+      "problems/0001-two-sum/meta.json": jsonFile(base),
+    });
+    expect(metaAt(files).companies).toEqual([]);
+  });
+
+  it("值没变就不写 —— 重试不该产生一个内容相同的 commit", () => {
+    const filled = jsonFile({ ...base, companies: ["Google", "Amazon"] });
+    const { files } = plan([companies()], { "problems/0001-two-sum/meta.json": filled });
+    expect(files).toEqual([]);
+  });
+
+  it("远端没有这道题就跳过 —— 不靠一次公司查询凭空造一道题出来", () => {
+    const { files } = plan([companies()], { "problems/0001-two-sum/meta.json": null });
+    expect(files).toEqual([]);
+  });
+
+  it("和同一轮的采集合并进同一个 meta —— 两个 op 不互相覆盖", () => {
+    // 顺序故意反着放：公司在采集之前。planCommit 对公司走第二遍，
+    // 所以它不该依赖 ops 的先后。
+    const { files } = plan([companies(), captured()], {
+      "problems/0001-two-sum/meta.json": jsonFile(base),
+    });
+    const m = metaAt(files);
+    expect(m.companies).toEqual(["Google", "Amazon"]);
+    expect(m.schedule).toEqual(schedule); // 采集那一半也还在
+    expect(m.solutions.some((s) => s.submissionId === "9001")).toBe(true);
+  });
+
+  it("一次可以带很多道题 —— 回填 414 道走的是这条路", () => {
+    const second = { ...base, problemId: 2, slug: "add-two-numbers" };
+    const { files } = plan(
+      [{ kind: "companies", updates: [
+        { problemId: 1, slug: "two-sum", companies: ["Google"] },
+        { problemId: 2, slug: "add-two-numbers", companies: [] },
+      ] }],
+      {
+        "problems/0001-two-sum/meta.json": jsonFile(base),
+        "problems/0002-add-two-numbers/meta.json": jsonFile(second),
+      },
+    );
+    expect(files.map((f) => f.path).sort()).toEqual([
+      "problems/0001-two-sum/meta.json",
+      "problems/0002-add-two-numbers/meta.json",
+    ]);
+  });
+
+  it("commit message 说的是公司，不是「归档 0 条提交 · 完成 0 题」", () => {
+    const { message } = plan([companies()], { "problems/0001-two-sum/meta.json": jsonFile(base) });
+    expect(message).toContain("公司标签 1 题");
+  });
+});

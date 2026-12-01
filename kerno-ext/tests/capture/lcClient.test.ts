@@ -132,3 +132,35 @@ describe("submissionDetail", () => {
     expect("submittedAt" in d).toBe(false);
   });
 });
+
+describe("companyTags（2B-3 #27 探针实测：字段在、拿得到数据）", () => {
+  const client = (body: unknown, status = 200) => {
+    const f = fetchReturning(body, { status });
+    return { lc: makeLcClient(f as unknown as typeof fetch), f };
+  };
+
+  it("只要名字 —— slug 和 timesEncountered 这一片用不上", async () => {
+    const { lc, f } = client({ data: { question: { companyTags: [{ name: "Google" }, { name: "Amazon" }] } } });
+    expect(await lc.companyTags("two-sum")).toEqual(["Google", "Amazon"]);
+    const body = String((f.mock.calls[0]![1] as RequestInit).body);
+    expect(body).toContain("companyTags");
+    // companyTagStats 也拿得到（带 timesEncountered），但它的值是一段 JSON 字符串，
+    // 还要再解一层。这一片只存名字，所以不问它。
+    expect(body).not.toContain("companyTagStats");
+  });
+
+  it("空数组原样返回 —— 「这题没有公司标签」是一个结论，不是缺数据", async () => {
+    const { lc } = client({ data: { question: { companyTags: [] } } });
+    expect(await lc.companyTags("two-sum")).toEqual([]);
+  });
+
+  it("question 为 null（题不存在）时抛错，不返回空数组冒充「没有标签」", async () => {
+    const { lc } = client({ data: { question: null } });
+    await expect(lc.companyTags("nope")).rejects.toThrow();
+  });
+
+  it("接口故障抛错 —— 由调用方决定把 companies 留成 null", async () => {
+    const { lc } = client({}, 500);
+    await expect(lc.companyTags("two-sum")).rejects.toThrow(/500/);
+  });
+});

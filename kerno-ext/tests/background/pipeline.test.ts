@@ -38,6 +38,7 @@ function fakeLc(pages: RawSubmission[][], over: Partial<LcClient> = {}): LcClien
       code: `# ${id}\n`,
       lang: "python3",
     })),
+    companyTags: vi.fn(async (_slug: string) => ["Google", "Amazon"]),
     ...over,
   };
 }
@@ -394,5 +395,67 @@ describe("抵扣今天的计划项（§7.2）", () => {
     const r = await runCapture(deps(fakeLc([[raw("9001")], []])));
     expect(r).toMatchObject({ archived: 1, completions: 1 });
     expect((await eventOf()).source).toBe("free");
+  });
+});
+
+describe("公司标签：只在没问过的时候问一次（§7 的 companies 三值）", () => {
+  const companiesOf = (entry: { ops: readonly unknown[] }) =>
+    (entry.ops as { kind: string; updates?: { problemId: number; companies: string[] }[] }[]).find(
+      (o) => o.kind === "companies",
+    )?.updates;
+
+  it("新 AC 且 companies 为 null → 问一次，结果进同一条 outbox", async () => {
+    await setKv(db, "captureEpochStartedAt", EPOCH);
+    const lc = fakeLc([[raw("1")]]);
+    await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
+    expect(lc.companyTags).toHaveBeenCalledWith("two-sum");
+    const [entry] = await db.getAll("outbox");
+    expect(companiesOf(entry!)).toEqual([{ problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"] }]);
+  });
+
+  it("已经问过（数组，哪怕是空的）就不再问 —— 不做全库刷新", async () => {
+    await setKv(db, "captureEpochStartedAt", EPOCH);
+    const lc = fakeLc([[raw("1")]]);
+    await runCapture(deps(lc, { readMeta: async () => ({ ...migratedMeta(), companies: [] }) }));
+    expect(lc.companyTags).not.toHaveBeenCalled();
+    const [entry] = await db.getAll("outbox");
+    expect(companiesOf(entry!)).toBeUndefined();
+  });
+
+  it("非 AC 不问 —— 这一维跟着「做出来了」走", async () => {
+    await setKv(db, "captureEpochStartedAt", EPOCH);
+    const lc = fakeLc([[raw("1", { statusDisplay: "Wrong Answer" })]]);
+    await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
+    expect(lc.companyTags).not.toHaveBeenCalled();
+  });
+
+  it("同一轮里同一道题交了两次，也只问一次", async () => {
+    await setKv(db, "captureEpochStartedAt", EPOCH);
+    const lc = fakeLc([[raw("2"), raw("1")]]);
+    await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
+    expect(lc.companyTags).toHaveBeenCalledTimes(1);
+  });
+
+  it("问失败不影响归档 —— companies 留 null，下次再问", async () => {
+    await setKv(db, "captureEpochStartedAt", EPOCH);
+    const lc = fakeLc([[raw("1")]], {
+      companyTags: vi.fn(async () => {
+        throw new Error("LC HTTP 500");
+      }),
+    });
+    const r = await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
+    expect(r.kind).toBe("ran");
+    const [entry] = await db.getAll("outbox");
+    expect(companiesOf(entry!)).toBeUndefined();
+    expect((entry!.ops as { kind: string }[]).some((o) => o.kind === "captured")).toBe(true);
+  });
+
+  it("仓库里还没有这道题（新题）也问 —— 它的 meta 这一轮才建，companies 本来就是 null", async () => {
+    await setKv(db, "captureEpochStartedAt", EPOCH);
+    const lc = fakeLc([[raw("1")]]);
+    await runCapture(deps(lc, { readMeta: async () => null }));
+    expect(lc.companyTags).toHaveBeenCalledWith("two-sum");
+    const [entry] = await db.getAll("outbox");
+    expect(companiesOf(entry!)?.[0]?.companies).toEqual(["Google", "Amazon"]);
   });
 });

@@ -51,6 +51,8 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
     } else if (op.kind === "plan") {
       paths.add(dailyPlanPath(op.plan.date));
       if (op.version) paths.add(planVersionPath(op.plan.planId, op.plan.revision));
+    } else if (op.kind === "companies") {
+      for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
     }
   }
   return [...paths];
@@ -144,6 +146,7 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
   };
 
   for (const op of ops) {
+    if (op.kind === "companies") continue; // 第二遍处理，见下面
     if (op.kind === "coverage") {
       written.set(coveragePath(), jsonFile(op.coverage));
       continue;
@@ -173,6 +176,22 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
     applyCaptured(op);
   }
 
+  // 公司标签走第二遍：这样它和同一轮采集落在同一个 meta 上，而且**不依赖 ops 的先后**。
+  // 放在第一遍里的话，「公司 op 排在采集 op 前面」就会读不到 metaSeed，那道新题的
+  // 公司会被静默丢掉 —— 一个只在顺序变了之后才出现的 bug。
+  let companyCount = 0;
+  for (const op of ops) {
+    if (op.kind !== "companies") continue;
+    for (const u of op.updates) {
+      const key = metaPath(u.problemId, u.slug);
+      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      // 远端没有这道题，这一轮也没有它的种子：公司查询不构成「新建一道题」的理由。
+      if (!base) continue;
+      metas.set(key, { ...base, companies: [...u.companies] });
+      companyCount += 1;
+    }
+  }
+
   for (const [key, meta] of metas) written.set(key, jsonFile(meta));
 
   // 和远端一字不差的文件不进计划。重推一条已经到过远端的队列（响应丢了、worker 被杀）
@@ -187,8 +206,11 @@ export function planCommit(input: CommitInput): { files: RepoFile[]; message: st
     files.push({ path, content: head + lines.join("\n") + "\n" });
   }
 
+  // 回填那一轮一条提交都没归档、一题都没完成，报成「归档 0 条 · 完成 0 题」
+  // 等于在 git log 里留一排看不出干了什么的提交。
+  const companySegment = companyCount > 0 ? ` · 公司标签 ${companyCount} 题` : "";
   const message =
-    `kerno: 归档 ${archived} 条提交 · 完成 ${completed} 题 · ${input.today}\n\n` +
+    `kerno: 归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment} · ${input.today}\n\n` +
     `Kerno-Op-Id: ${input.opId}\n` +
     `Kerno-Writer: ${input.writerId}\n`;
 

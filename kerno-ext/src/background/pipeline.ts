@@ -21,6 +21,7 @@ import {
 import type {
   CapturedOp,
   CivilDate,
+  CompanyUpdate,
   CompletionEvent,
   Coverage,
   OutboxOp,
@@ -89,6 +90,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const records: SubmissionRecord[] = [];
   const events: CompletionEvent[] = [];
   const advances = new Map<number, CivilDate>();
+  // 公司标签：一道题只问一次（key 是题号），所以同一轮里同题多次 AC 不会多花请求。
+  const companies = new Map<number, CompanyUpdate>();
   let unclassified = 0;
 
   for (const item of ordered) {
@@ -126,6 +129,18 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     records.push(record);
 
     const meta = problemId === null ? null : await deps.readMeta(problemId, slug);
+
+    // 公司标签只在「做出来了、而且这道题还没问过」时问一次（§7 的 companies 三值：
+    // null 没问过 / [] 问过了没有 / 数组是真数据）。不做全库刷新 —— 已经是数组的
+    // 一律不再问，哪怕它是空的。问失败就留着 null，下次 AC 再碰运气，
+    // 但**不能因此丢掉这一条归档**：代码和完成事件比公司标签重要得多。
+    if (accepted && problemId !== null && (meta?.companies ?? null) === null && !companies.has(problemId)) {
+      try {
+        companies.set(problemId, { problemId, slug, companies: await deps.lc.companyTags(slug) });
+      } catch (err) {
+        console.log("[kerno] 公司标签没问到:", slug, String(err));
+      }
+    }
     const alreadyToday =
       problemId === null
         ? null
@@ -194,6 +209,10 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 账号来自登录态，不是某个从没被写过的配置项。
   const coverage = buildCoverage(prevCoverage, state, login.username, deps.now());
   ops.push({ kind: "coverage", coverage });
+
+  // 公司标签和这一轮的归档进同一个 commit：它改的也是 meta.json，
+  // 分两条 outbox 推就是对同一个文件连写两次，第二次必然撞上「别人改过了」。
+  if (companies.size > 0) ops.push({ kind: "companies", updates: [...companies.values()] });
 
   // 抵扣不是改设置：题目顺序和当时的参数都没变，所以没有新的版本快照（version: null），
   // 只覆盖日计划文件。它和完成日志在同一条 outbox 条目里 = 同一个 commit（§7）。

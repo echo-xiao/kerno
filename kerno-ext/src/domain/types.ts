@@ -142,9 +142,20 @@ export interface PlanPayload {
   version: ({ planId: string; revision: number } & Record<string, unknown>) | null;
 }
 
+/**
+ * 一道题的公司标签。`companies: []` 是「问过了，LeetCode 说这题没有标签」——
+ * 和「没问过」（meta 里的 null）不是一回事，所以它要被写下去。
+ */
+export interface CompanyUpdate {
+  problemId: number;
+  slug: string;
+  companies: string[];
+}
+
 export type OutboxOp =
   | CapturedOp
   | { kind: "coverage"; coverage: Coverage }
+  | { kind: "companies"; updates: readonly CompanyUpdate[] }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload);
 
