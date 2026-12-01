@@ -132,7 +132,9 @@ body {
 .pslot { margin-left: auto; min-width: 16px; min-height: 16px; }
 
 /* ---- 内容区 ---- */
-.pbody { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
+/* 卡间距 17 是稿子实测值（#scope-overview 的 gap）。--s3 是 12，差 5px ——
+   一屏五张卡就差 20px，肉眼看得出来。 */
+.pbody { padding: var(--s4); display: flex; flex-direction: column; gap: 17px; }
 /* 队列是主体时上内距归零，第一行紧贴标题栏 —— 稿子的
    `.pbody:has(> .today-reviews) { padding-top:0; gap:0 }`。
    330px 的面板里，标题栏下面那条 16px 空带白白吃掉半行。 */
@@ -193,9 +195,12 @@ body {
 .row {
   display: flex; align-items: center; gap: 9px;
   min-height: var(--h-row); padding: 5px 10px;
+  /* 圆角在卡上，首尾行由卡的 overflow:hidden 裁出来。行自己带圆角会在
+     行之间露出四个小缺口（稿子实测行的 border-radius 是 0）。 */
+  border-radius: 0;
   /* 稿子里是 border: 1px solid transparent —— 没有分隔线。
      行与行靠卡片内的节奏分开，不靠画线。 */
-  border: 1px solid transparent; border-radius: var(--r2);
+  border: 1px solid transparent;
   background: var(--card);
 }
 
@@ -217,7 +222,8 @@ body {
   height: var(--h-ctl); padding: 0 6px;
   border: 0; border-radius: var(--r1);
   background: transparent; color: var(--ink-2);
-  font-size: var(--t-body); cursor: pointer;
+  /* 稿子实测 11（--t-meta）。13 会让三档在 330px 里挤不下「复习+新题」 */
+  font-size: var(--t-meta); cursor: pointer;
 }
 
 /* 选中态只有一种长相（设计系统 §2.3、§2.4 ③）：淡绿底 + 墨字，不加粗、

@@ -168,6 +168,74 @@ window.addEventListener("load", () => {
 });
 `;
 
+// —— 设置页那一屏 ——
+//
+// 稿子 11-30 重排过：一条队列一张卡、范围在复习卡里面、选中态淡绿。
+// 这一屏加进来之前，设置页漂移了没有任何东西会报警。
+const SETTINGS_PROPS = [
+  "height",
+  "font-size",
+  "font-weight",
+  "line-height",
+  "color",
+  "background-color",
+  "border-radius",
+  "padding-left",
+  "border-bottom-width",
+];
+
+const SETTINGS_TARGETS = [
+  ["设置行", ".lists .row"],
+  ["行标题", ".lists .row .ttl"],
+  ["分段选中", '.schedule-control button[aria-pressed="true"]'],
+  ["分段未选", '.schedule-control button[aria-pressed="false"]'],
+  ["间隔选中", '.interval-preview button[aria-pressed="true"]'],
+  ["已选标签", ".selected-tag"],
+  ["下拉", ".lists .row select"],
+  ["数字输入", ".lists .row input.cap"],
+];
+
+/** 面板那边的对应选择器。类名两边不一样，所以显式配一张表。 */
+const SETTINGS_MINE = {
+  设置行: "#root .card .row",
+  行标题: "#root .card .row .ttl",
+  分段选中: '#root .seg button[aria-pressed="true"]',
+  分段未选: '#root .seg button[aria-pressed="false"]',
+  间隔选中: '#root .pill[aria-pressed="true"]',
+  已选标签: "#root .chip",
+  下拉: "#root .sel",
+  数字输入: "#root .num",
+};
+
+const MEASURE_SETTINGS = (map) => `
+window.addEventListener("load", () => {
+  const out = {};
+  const sel = ${JSON.stringify(map)};
+  for (const [name, q] of Object.entries(sel)) {
+    const node = document.querySelector(q);
+    if (!node) { out[name] = null; continue; }
+    const cs = getComputedStyle(node);
+    out[name] = Object.fromEntries(${JSON.stringify(SETTINGS_PROPS)}.map((p) => [p, cs.getPropertyValue(p)]));
+  }
+  // 布局：卡与卡之间的间距、卡内行高。逐属性比计算值看不见这些。
+  const cards = [...document.querySelectorAll(${JSON.stringify("CARDS")})];
+  out.__layout = {
+    卡数: cards.length,
+    卡间距: cards.length > 1
+      ? Math.round(cards[1].getBoundingClientRect().top - cards[0].getBoundingClientRect().bottom)
+      : null,
+    首行高: (() => {
+      const r = document.querySelector(sel["设置行"]);
+      return r ? Math.round(r.getBoundingClientRect().height) : null;
+    })(),
+  };
+  const pre = document.createElement("pre");
+  pre.id = "kerno-measure";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+});
+`;
+
 const dir = await mkdtemp(join(tmpdir(), "kerno-cmp-"));
 
 // 面板：把 preview.ts 打成一个 bundle，和 panel.css 一起装进一页。
@@ -337,6 +405,68 @@ for (const k of Object.keys(pickerTheirs.__layout ?? {})) {
   const known = k === "选项区到页脚";
   if (!same && !known) bad += 1;
   console.log(`${same ? "  " : known ? "~ " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
+}
+
+// ======================= 设置页 =======================
+const deckSettingsMap = Object.fromEntries(SETTINGS_TARGETS);
+const settingsTheirs = await render(
+  deck,
+  dir,
+  "deck-settings",
+  MEASURE_SETTINGS(deckSettingsMap).replace(JSON.stringify("CARDS"), JSON.stringify("#scope-overview .lists")),
+);
+const settingsMine = await render(
+  panelSettingsHtml,
+  dir,
+  "panel-settings",
+  MEASURE_SETTINGS(SETTINGS_MINE).replace(JSON.stringify("CARDS"), JSON.stringify("#root .card")),
+);
+
+const SETTINGS_ALLOWED = new Map([
+  ["设置行/line-height", "稿子 1.55 不在令牌表，落到 --lh-snug 1.4"],
+  ["行标题/line-height", "同上"],
+  ["分段选中/line-height", "同上"],
+  ["分段未选/line-height", "同上"],
+  ["间隔选中/line-height", "同上"],
+  ["已选标签/line-height", "同上"],
+  ["下拉/line-height", "同上"],
+  ["数字输入/line-height", "同上"],
+  ["设置行/height", "行内容的行高差传到行高上；两边都受 min-height 40 约束"],
+  ["行标题/height", "同上"],
+  // 稿子的分段控件是 flex:1 等分，面板是按内容宽。两种都对，宽度不比。
+  ["分段选中/padding-left", "稿子 flex:1 等分，面板按内容宽"],
+  ["分段未选/padding-left", "同上"],
+]);
+
+console.log("\n—— 设置页 ——");
+for (const [name] of SETTINGS_TARGETS) {
+  const a = settingsTheirs[name];
+  const b = settingsMine[name];
+  if (!a || !b) {
+    console.log(`\n${name}: 稿子=${a ? "有" : "没量到"} 面板=${b ? "有" : "没量到"}  ✗`);
+    bad += 1;
+    continue;
+  }
+  const diffs = SETTINGS_PROPS.filter((p) => a[p] !== b[p]);
+  if (diffs.length === 0) {
+    console.log(`\n${name}: 全部一致`);
+    continue;
+  }
+  console.log(`\n${name}`);
+  for (const p of diffs) {
+    const why = SETTINGS_ALLOWED.get(`${name}/${p}`);
+    if (!why) bad += 1;
+    console.log(`${why ? "~ " : "✗ "}${p}: 稿子 ${a[p]} | 面板 ${b[p]}${why ? `  —— ${why}` : ""}`);
+  }
+}
+
+console.log("\n—— 设置页布局 ——");
+for (const k of Object.keys(settingsTheirs.__layout ?? {})) {
+  const a = settingsTheirs.__layout[k];
+  const b = settingsMine.__layout?.[k];
+  const same = a === b;
+  if (!same) bad += 1;
+  console.log(`${same ? "  " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
 }
 
 console.log(`\n${bad === 0 ? "一致（已知偏差已标 ~）" : `有 ${bad} 处不一致`}`);
