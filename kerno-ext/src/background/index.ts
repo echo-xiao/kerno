@@ -22,6 +22,7 @@ import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
+import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
@@ -141,6 +142,12 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 已经有草稿就别覆盖它 —— 那是你上次写到一半的东西
     if (await getDraft(d, problemId)) return;
     const content = await cachedRecap(d, problemId, slug);
+    // 面板那边已经把「编辑」禁掉了，这里**再挡一道** —— 消息可能从别处发出来，
+    // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
+    if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
+      console.log(`[kerno] 不开编辑器：${problemId} 的题解里有处理不了的写法`);
+      return;
+    }
     await putDraft(d, {
       problemId,
       slug,

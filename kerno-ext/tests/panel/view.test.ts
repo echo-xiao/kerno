@@ -293,6 +293,36 @@ describe("题解卡（稿子 02 屏）", () => {
     expect(v.write.note).toBeNull();
   });
 
+  describe("处理不了的写法：拒绝打开编辑器，并说出是哪一行", () => {
+    // 判据用现成的 `raw` 兜底块 —— 凡是 parseMarkdown 认不出来的都落在那里，
+    // 不另立一套检测。今天 336 份真题解零份落到 raw（有用例钉着），
+    // 这条是给「以后有人在 GitHub 网页上手写了一个表格」准备的。
+    const withTable = () =>
+      viewFor(withRecap({ source: "# 标题\n\n| a | b |\n| - | - |" , blocks: parseMarkdown("# 标题\n\n| a | b |\n| - | - |") })).recap!;
+
+    it("「编辑」和「写题解」都禁用", () => {
+      const v = withTable();
+      expect(v.menu.find((m) => m.label === "编辑")!.disabled).toBe(true);
+      expect(v.write.disabled).toBe(true);
+    });
+
+    it("说得出去哪儿改、是哪一段 —— 宁可不让改，也不把人写的东西悄悄规范化掉", () => {
+      const note = withTable().menu.find((m) => m.label === "编辑")!.note!;
+      expect(note).toContain("GitHub");
+      expect(note).toContain("| a | b |");
+    });
+
+    it("「复制」照常能用 —— 它只读，不改任何东西", () => {
+      expect(withTable().menu.find((m) => m.label === "复制")!.disabled).toBe(false);
+    });
+
+    it("正常题解不受影响", () => {
+      const v = viewFor(withRecap()).recap!;
+      expect(v.menu.find((m) => m.label === "编辑")!.disabled).toBe(false);
+      expect(v.write.disabled).toBe(false);
+    });
+  });
+
   it("读不回来和没写过是两句话", () => {
     const failed = viewFor(withRecap({ blocks: null, source: null, empty: "failed" })).recap!;
     expect(failed.emptyText).not.toBe(

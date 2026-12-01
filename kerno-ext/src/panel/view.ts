@@ -151,6 +151,7 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
  * 分享和编辑画出来但禁用，各带各的原因（§13、2A 定的规矩）。
  */
 export function recapFor(recap: RecapState): RecapView {
+  const blocked = unsupportedNote(recap.blocks);
   // 第一个 heading 是文档标题，摘出来；正文只留其余的块
   const [head, ...rest] = recap.blocks ?? [];
   const heading = head?.kind === "heading" ? head : null;
@@ -170,12 +171,14 @@ export function recapFor(recap: RecapState): RecapView {
       label: `${days}天`,
       current: days === recap.nextupCurrent,
     })),
-    // 2C-2 解禁：点了真的打开编辑器
-    write: { label: "写题解", disabled: false, note: null },
+    // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
+    // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
+    write: { label: "写题解", disabled: blocked !== null, note: blocked },
     // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
       { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
-      { label: "编辑", action: "editRecap", disabled: false, note: null },
+      { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
+      // 「复制」照常能用 —— 它只读，不改任何东西
       { label: "复制", action: "copyRecap", disabled: recap.source === null, note: null },
     ],
   };
@@ -264,6 +267,27 @@ export interface RecapView {
   /** 「写题解」按钮：这一片只读，所以它禁用着 */
   write: { label: string; disabled: boolean; note: string | null };
   menu: Array<{ label: string; action: RecapAction; disabled: boolean; note: string | null }>;
+}
+
+/**
+ * 这份题解里有编辑器处理不了的写法吗？有就返回那句话，没有返回 null。
+ *
+ * 判据用现成的 `raw` 兜底块 —— 凡是 `parseMarkdown` 认不出来的都落在那里
+ * （表格、块级裸 HTML），不另立一套检测。
+ *
+ * **为什么是拒绝而不是放行**：编辑器画的是渲染后的样子，而渲染不出来的东西
+ * 它也写不回去 —— 放行的话，第一次保存就会把那段悄悄规范化掉（= 丢了）。
+ * 宁可不让改，也不把人写的东西悄悄改掉。
+ *
+ * 今天 336 份真题解**零份**落到 raw（`roundtrip.test.ts` 钉着），
+ * 所以这条是给「以后在 GitHub 网页上手写了一个表格」准备的。
+ */
+function unsupportedNote(blocks: Block[] | null): string | null {
+  const raw = blocks?.find((b) => b.kind === "raw");
+  if (!raw || raw.kind !== "raw") return null;
+  // 指出是哪一段：只说「有不支持的写法」等于让人自己去 414 个目录里找
+  const first = raw.text.split("\n")[0] ?? "";
+  return `这份题解里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
 }
 
 const NOT_WRITTEN = "这道题还没写题解。";

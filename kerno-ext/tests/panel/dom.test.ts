@@ -991,12 +991,58 @@ describe("编辑态（稿子 #recap-editor）", () => {
     vi.useRealTimers();
   });
 
-  it("非图片的粘贴照常走默认行为 —— 别把纯文本粘贴吃掉", () => {
-    const root = mount();
+  /** 造一个 paste 事件。所见即所得之后粘贴要自己接管 —— 外来 HTML 会原样长在编辑区里 */
+  const paste = (root: HTMLElement, data: { html?: string; text?: string }) => {
     const e = new Event("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(e, "clipboardData", { value: { files: [] } });
+    Object.defineProperty(e, "clipboardData", {
+      value: {
+        files: [],
+        getData: (t: string) => (t === "text/html" ? (data.html ?? "") : (data.text ?? "")),
+      },
+    });
     ta(root).dispatchEvent(e);
-    expect(e.defaultPrevented).toBe(false);
+    return e;
+  };
+
+  it("粘一段带 <span style> 的 HTML：壳丢掉，字和白名单标签留着", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { html: '<div class="x"><span style="color:red">红</span><b>粗</b></div>' });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).not.toContain("style");
+    expect(inserted).not.toContain("class");
+    expect(inserted).toContain("红");
+    expect(inserted).toContain("<b>粗</b>");
+  });
+
+  it("粘表格：只剩里面的字，不把 <table> 搬进来", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { html: "<table><tr><td>甲</td><td>乙</td></tr></table>" });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).not.toContain("table");
+    expect(inserted).toContain("甲");
+  });
+
+  it("只有纯文本时按原样插，并且转义掉尖括号", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { text: "a < b & c" });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).toBe("a &lt; b &amp; c");
+  });
+
+  it("不安全的 href 只留文字 —— 和渲染那侧同一条白名单", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { html: '<a href="javascript:alert(1)">点我</a>' });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).toBe("点我");
+  });
+
+  it("剪贴板里什么都没有时不拦 —— 别把一次空粘贴也吃掉", () => {
+    const root = mount();
+    expect(paste(root, {}).defaultPrevented).toBe(false);
   });
 });
 

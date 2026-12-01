@@ -11,7 +11,7 @@ import type {
   SettingsView,
   Tab,
 } from "./view.js";
-import { renderBlocks } from "./markdownDom.js";
+import { renderBlocks, SAFE_HREF } from "./markdownDom.js";
 import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -523,6 +523,35 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;");
 }
 
+/** 粘贴时留得下来的标签。和 `domToMarkdown` 认得的那一套对齐 —— 多留一个，
+    写回文件时也只会被当成普通文字，等于白留。 */
+const PASTE_KEEP = new Set(["B", "STRONG", "MARK", "CODE", "A", "BR", "P", "DIV", "LI", "UL", "OL"]);
+
+/**
+ * 洗一段外来 HTML：只留白名单标签，其余要里面的字。
+ *
+ * **用 DOMParser 不用 innerHTML**：前者产出的文档是惰性的（不执行脚本、
+ * 不加载远端资源），而且面板里有源码审计禁 innerHTML。
+ */
+function cleanHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const walk = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent ?? "");
+    if (!(node instanceof Element)) return "";
+    const inner = [...node.childNodes].map(walk).join("");
+    if (!PASTE_KEEP.has(node.tagName)) return inner;
+    if (node.tagName === "BR") return "<br>";
+    if (node.tagName === "A") {
+      const href = node.getAttribute("href") ?? "";
+      // 不安全的 href 只留文字 —— 和渲染那侧同一条白名单
+      return SAFE_HREF.test(href) ? `<a href="${escapeHtml(href)}">${inner}</a>` : inner;
+    }
+    // 属性一律丢掉：style / class / data-* 没有一个是我们认得的
+    return `<${node.tagName.toLowerCase()}>${inner}</${node.tagName.toLowerCase()}>`;
+  };
+  return [...doc.body.childNodes].map(walk).join("");
+}
+
 function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const card = el("section", "recap");
   const wrapEl = el("div", "recap-editor");
@@ -675,10 +704,19 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
 
   ta.addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
-    // 非图片的粘贴走默认行为 —— 别把纯文本粘贴吃掉
-    if (files.length === 0) return;
+    if (files.length > 0) {
+      e.preventDefault();
+      void takeImages(files);
+      return;
+    }
+    // 从网页上粘一段过来会带一大坨 HTML（`<span style>`、`<div class>`、表格…）。
+    // 所见即所得之后这些东西会**原样长在编辑区里**，所以必须洗 ——
+    // 2C-2 那会儿是 textarea，浏览器只会把纯文本塞进去，没有这个问题。
+    const html = e.clipboardData?.getData("text/html") ?? "";
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (html === "" && text === "") return;
     e.preventDefault();
-    void takeImages(files);
+    document.execCommand("insertHTML", false, html === "" ? escapeHtml(text) : cleanHtml(html));
   });
   /**
    * 拖拽态：**整块压一层淡绿 + 虚线框，不弹遮罩层**（稿子注释：330px 的面板里
