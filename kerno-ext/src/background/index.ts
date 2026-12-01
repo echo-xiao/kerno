@@ -417,7 +417,10 @@ async function currentProblem(
   if (!slug) return null;
   const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
   // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
-  return resolveProblem(slug, await allLibrary(d), slugMap, tab?.title?.split(" - ")[0]);
+  const got = resolveProblem(slug, await allLibrary(d), slugMap, tab?.title?.split(" - ")[0]);
+  // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）
+  await setKv(d, "lastProblem", got);
+  return got;
 }
 
 /**

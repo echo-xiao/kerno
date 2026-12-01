@@ -48,11 +48,22 @@ export interface ManualTab {
  * 现在按**上下文**判：手动选择只在它被做出的那个上下文里有效。在这道题上点了
  * 「设置」就留在设置；换一道题（或者从别处进到题目页）是新上下文，自动切回本题。
  */
-export function tabFor(current: { slug: string | null }, lastManual: ManualTab | null): Tab {
-  if (current.slug === null) return lastManual?.tab ?? "today";
-  // 在题目页上：只有「在同一道题上做出的选择」才压得过自动切换
-  if (lastManual && lastManual.slug === current.slug) return lastManual.tab;
-  return "problem";
+export function tabFor(
+  current: { slug: string | null; lastSlug: string | null },
+  lastManual: ManualTab | null,
+): Tab {
+  // 在题目页：只有「在同一道题上做出的选择」才压得过自动切换
+  if (current.slug !== null) {
+    if (lastManual && lastManual.slug === current.slug) return lastManual.tab;
+    return "problem";
+  }
+  // 不在题目页：**不主动切走**。
+  //
+  // 原来这里回「今天」，实际用起来是：在本题读题解 → 切到另一个标签页查点东西 →
+  // 面板跳回今天 → 回来还得再点一次。自动切换只负责「进」，不负责「出」：
+  // 只要我们还记得最后看过哪道题，就留在本题（它的题解也还显示着，见 state.ts）。
+  if (lastManual) return lastManual.tab;
+  return current.lastSlug !== null ? "problem" : "today";
 }
 
 /**

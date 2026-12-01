@@ -66,6 +66,9 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
           : { kind: "ok" };
 
   const problem = await env.currentProblem();
+  // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
+  const last = await getKv<{ problemId: number; slug: string; title: string }>(d, "lastProblem");
+  const shown = problem ?? last ?? null;
   const manual = await getKv<ManualTab>(d, "manualTab");
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
@@ -91,7 +94,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const cap = await dailyCapOf(d);
 
   return {
-    tab: tabFor({ slug: problem?.slug ?? null }, manual),
+    tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual),
     currentProblem: problem,
     connection,
     sync: syncStatus(outbox, lastSyncedAt),
@@ -111,7 +114,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     scope: await scopeView(d, today, tz),
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
-    recap: await recapState(d, env, problem, policy?.intervals ?? [...CONFIG.intervals], today),
+    recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
   };
 }
 

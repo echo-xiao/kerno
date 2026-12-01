@@ -150,6 +150,11 @@ body {
 /* gap 归零之后，列表后面的说明条要自己带间距，否则会贴在最后一行上。 */
 .pbody:has(> .qlist) > .qlist ~ * { margin-top: var(--s3); }
 
+/* 本题那一屏：内容区是**白的**（稿子实测 rgb(255,255,255)），间距 8。
+   这一屏没有卡 —— 题解直接坐在内容区上，所以内容区的底色就是卡的底色。
+   设置页不能这样：那里底色要露出 --ground 当卡与卡之间的沟，间距也是 17。 */
+.pbody:has(> .recap) { background: var(--card); gap: var(--s2); }
+
 /* ---- 列表：行与行贴合、斑马纹分隔、不描圆角 ---- */
 .qlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s4)); }
 
@@ -486,6 +491,12 @@ mark { background: var(--hl); color: inherit; }
   min-width: 16px; border: 0; background: none; padding: 0;
   color: var(--ink-3); font-size: var(--t-body); cursor: pointer;
 }
+/* **这一条不能省。** `hidden` 靠的是 UA 样式表里的 `[hidden] { display: none }`，
+   而下面那条 class 规则里的 `display: flex` 特异性更高，会把它盖掉 ——
+   表现为菜单从渲染那一刻起就是开的，一直盖在药丸上（真机上报的「挡住我点药丸」
+   其实是这个，不是「点别处不关」）。 */
+.recap-actions[hidden] { display: none; }
+
 .recap-actions {
   position: absolute; right: 0; top: 100%; z-index: 3;
   display: flex; flex-direction: column; align-items: flex-start;

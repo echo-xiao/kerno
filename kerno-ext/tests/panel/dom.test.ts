@@ -627,3 +627,29 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     });
   });
 });
+
+it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
+  const root = document.createElement("div");
+  renderPanel(
+    root,
+    {
+      tab: "problem",
+      rows: [],
+      empty: null,
+      notes: [],
+      settings: null,
+      recap: {
+        problemId: 33,
+        title: "33",
+        heading: null,
+        blocks: parseMarkdown("正文"),
+        emptyText: null,
+        nextup: [{ days: 7, label: "7天", current: true }],
+        write: { label: "写题解", disabled: true, note: "等编辑" },
+        menu: [{ label: "复制", action: "copyRecap", disabled: false, note: null }],
+      },
+    },
+    () => {},
+  );
+  expect((root.querySelector(".recap-actions") as HTMLElement).hidden).toBe(true);
+});

@@ -176,3 +176,14 @@ describe("题解卡的样式铁律", () => {
     expect(css).toMatch(/\.recap-body img\s*\{[^}]*cursor:\s*pointer/s);
   });
 });
+
+it("本题那一屏的内容区是白的，间距 8（稿子实测）—— 设置页不受影响", () => {
+  expect(css).toMatch(/\.pbody:has\(> \.recap\)\s*\{[^}]*background:\s*var\(--card\)/s);
+  expect(css).toMatch(/\.pbody:has\(> \.recap\)\s*\{[^}]*gap:\s*var\(--s2\)/s);
+});
+
+it("菜单的 hidden 压得住 display:flex —— 不写这条它一开始就是开的", () => {
+  // UA 样式表的 [hidden]{display:none} 特异性比 class 规则低，会被 .recap-actions
+  // 里的 display:flex 盖掉。真机上的表现是菜单一直盖在药丸上。
+  expect(css).toMatch(/\.recap-actions\[hidden\]\s*\{[^}]*display:\s*none/s);
+});
