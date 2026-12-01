@@ -2,21 +2,27 @@
 
 > 2C-2 做的是**源文本编辑器**：框里直接显示 `==**分析一，**==`。
 > 真机上第一眼就被否了 —— 「为啥还有 `==` 这种东西？为啥不是内容是啥样子、
-> 题解就是啥样子？」flomo 就是所见即所得，稿子那个编辑器也是。
-> **这是我偏离稿子，不是口味之争。**
+> 题解就是啥样子？」flomo 就是所见即所得。
 
-## 它本来就该是这样
+## 这是偏离稿子，而且要记在设计系统里
 
-稿子第 2298 行那个 `toMarkdown`：
+**更正一处我先前写错的判断。** 我原先在这里写「稿子那个编辑器本来就是
+contenteditable，所以源文本是我偏离稿子」—— **看岔了**。稿子那边是
+`rDraft.value = savedMarkdown`，一个放 markdown 源文本的 `textarea`；
+第 2298 行那个 `toMarkdown` 只用过一次，是拿写死在 HTML 里的初始正文
+反推一个起点。所以 2C-2 做成源文本**是照着稿子做的**。
 
-```js
-const toMarkdown = el => { const t = document.createElement('div'); t.innerHTML = el.innerHTML;
-  t.querySelectorAll('mark').forEach(m => m.replaceWith('=='+m.textContent+'==')); return t.textContent.trim(); };
-```
+稿子选源文本还写了理由（第 2470 行）：
 
-—— 稿子的编辑器是 **contenteditable**，存的时候才把 `<mark>` 转回 `==`。
-2C-2 brainstorm 时用户说过「认可，编辑器直接改源文本」，我就照源文本做了；
-看见实物之后改口。**看见实物之后的判断，盖过抽象阶段的同意。**
+> 草稿取自 savedMarkdown 而不是从 DOM 反推：图已经渲染成 `<img>`，
+> 反推回 `![](…)` 是有损的，**编辑几轮源文本就磨没了**。
+
+**所以改成所见即所得才是偏离，按项目规矩要记进设计系统**（已记为 §10 ⑬）。
+2C-2 brainstorm 时用户也说过「认可，编辑器直接改源文本」—— 两处都指向源文本。
+改的理由只有一条，但它够硬：**看见实物之后的判断，盖过抽象阶段的同意**。
+`==**分析一，**==` 出现在一个「写复盘」的框里，人要的是写字不是写标记。
+
+稿子担心的那个损耗不靠「小心」躲，靠量 —— 见下面那条往返闸门。
 
 ## 关键证据：仓库里到底写了什么
 
@@ -156,14 +162,17 @@ const toMarkdown = el => { const t = document.createElement('div'); t.innerHTML 
 | GitHub → Chrome | `tick` 里按 **tree blob SHA** 增量重读当前这道题的 `review.md`，变了就 `notifyPanel` → 面板自己来拉 | 机制在，**延迟最长 5 分钟**（心跳周期），没真机验过 |
 | GitHub → app / Chrome → app | app 读已提交的文件，**不自己重算**（§8） | app 还不存在 |
 
-**要补的一处**：现在只有心跳会去重读。打开侧栏、或者切到另一道题时**不会**
-立刻刷 —— 因为 `getState` 是刻意零网络的（它跑在面板的重画路径上，
-那条路一发网络请求就会卡）。
+**更正：这一处不用补，它本来就在。** 我原先在这里写「只有心跳会去重读，
+打开侧栏不会立刻刷」—— 查错了。`router.ts` 的 `getState` 分支里有
+`void deps.tick("panel")`（**不 await**，回应不等网络），而 `tick` 里就包含
+「按 tree blob SHA 增量重读当前这道题的 `review.md`」+ `notifyPanel`。
+`chrome.tabs.onActivated / onUpdated` 也会 `notifyPanel` → 面板拉一次
+`getState` → 又触发一次 tick。
 
-做法：**回应之后再刷**。`getState` 照常零网络地立刻回，然后 fire-and-forget
-地跑一次 `refreshRecap`；内容真变了才 `notifyPanel`，面板自己来拉第二次。
-这样「在 GitHub 上改完切回 Chrome」是秒级，而不是最长 5 分钟，
-同时没有把网络塞进重画路径。
+所以「开侧栏」「切到另一道题」「每 5 分钟」三条路都会刷，延迟是秒级不是分钟级。
+**这一片在这里只做一件事：把它钉住**（`router.test.ts`：getState 必须触发
+tick("panel")；`content.test.ts`：远端 SHA 变了下一次刷新就读回新的那份）——
+原先这条链一条用例都没有，哪天谁把那行 `void deps.tick` 删了也不会有人知道。
 
 **为什么做不到「立刻」**：GitHub 不会主动通知一个浏览器扩展（没有 webhook
 打得到本机）。只能轮询 —— 所以能做的是「每次你看它的时候顺手刷一下」，

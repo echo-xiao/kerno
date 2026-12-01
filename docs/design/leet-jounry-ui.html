@@ -484,18 +484,26 @@
      保存是一枚绿色圆形对勾。工具栏在下而不是在上 —— 打字时手和视线都在底部，
      格式按钮放上面每次都要往回够。 */
   .recap-editor { display:flex; flex-direction:column; gap:var(--s2); }
-  /* 按类不按 id：演示屏那个 textarea 没有 id，用 #recap-draft 的话它完全不被覆盖，
-     浏览器就会给它默认的边框和默认字体（多数浏览器是等宽）。 */
-  /* overflow:hidden 去掉滚动条，高度由 autosize() 设成内容高度 —— 正在写的时候要
-     全文可见，编辑器不做固定高度裁切。这和阅读态的 3 行收起是两回事（规格 §6.3）：
-     读的时候收，是因为一段长题解会把队列挤出视野；写的时候收，是在跟自己打架。
+  /* 编辑区是 contenteditable，不是 textarea —— **所见即所得**：框里是渲染后的
+     样子，不是 `==**分析一，**==` 那种源文本。
+     改口记录（2026-12-01）：这里原先是个放 markdown 源文本的 textarea，理由写在
+     openEditor 的注释里（「从 DOM 反推是有损的，编辑几轮源文本就磨没了」）。
+     真机上第一眼就被否了 —— 「为啥不是内容是啥样子、题解就是啥样子？」。
+     那个损耗是真的，但它可以量：扩展里拿 336 份真题解逐份跑
+     md → 节点树 → DOM → md，钉「存回去再读出来是同一棵树」和「再存一轮不会再变」
+     （kerno-ext/tests/panel/roundtrip.test.ts）。担心变成了红绿灯。
+
+     不做固定高度裁切 —— 正在写的时候要全文可见。这和阅读态的 3 行收起是两回事
+     （规格 §6.3）：读的时候收，是因为一段长题解会把队列挤出视野；写的时候收，
+     是在跟自己打架。contenteditable **本来就随内容长高**，所以原先那段
+     autosize（先置 auto 再读 scrollHeight）连同 overflow:hidden 一起删了。
      min-height 只兜空题解。 */
-  .recap-editor textarea { width:100%; box-sizing:border-box; resize:none;
-    min-height:72px; overflow:hidden;
+  .recap-input { min-height:72px;
     padding:0; border:0; background:none; color:var(--ink-2);
-    font:var(--t-body)/1.75 var(--sans); }
-  .recap-editor textarea:focus { outline:none; }
-  .recap-editor textarea::placeholder { color:var(--ink-4); }
+    font:var(--t-body)/1.75 var(--sans); overflow-wrap:break-word; }
+  .recap-input:focus { outline:none; }
+  .recap-input > :first-child { margin-top:0; }
+  .recap-input > :last-child { margin-bottom:0; }
   /* 不画分隔线：工具栏和正文之间已经有 8px 间距和「一排图标 vs 一段文字」的
      形态差异，再加一条线是替没有歧义的地方做区分。 */
   .editor-foot { display:flex; align-items:center; gap:var(--s2); padding-top:var(--s2); }
@@ -1601,7 +1609,8 @@
               </div>
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
                 <div class="recap-editor" id="recap-editor" hidden>
-                <textarea id="recap-draft" spellcheck="false" aria-label="编辑题解"></textarea>
+                <div id="recap-draft" class="recap-input" contenteditable="true" spellcheck="false"
+                     role="textbox" aria-multiline="true" aria-label="编辑题解"></div>
                 <div class="editor-foot">
                   <div class="editor-tools" role="toolbar" aria-label="格式">
                     <button type="button" data-md="bold" title="粗体 ⌘B"><b>B</b></button>
@@ -2283,10 +2292,8 @@
     });
   }
   renderNextup();
-  /* 输入框随内容长高，不出滚动条。必须先置 auto 再读 scrollHeight —— 不置的话
-     scrollHeight 永远 >= 当前高度，删字时框不会缩回去。 */
-  const autosize = ta => { ta.style.height='auto'; ta.style.height=ta.scrollHeight+'px'; };
-  $$('.recap-editor textarea').forEach(ta=>{ autosize(ta); ta.addEventListener('input',()=>autosize(ta)); });
+  /* 原先这里有个 autosize（先置 auto 再读 scrollHeight，不置的话删字时框缩不回去）。
+     编辑区换成 contenteditable 之后它本来就随内容长高，整段删了。 */
   /* 题解编辑。阅读态和编辑态共用同一张卡，只换中间那一块。 */
   /* #recap-more 是早先那个 Show More 按钮，改版时从 HTML 里删了，这里的引用
      留了下来 —— 于是 openEditor 在「填好草稿」之后、「显示编辑器」之前抛空指针：
@@ -2294,12 +2301,34 @@
      留着这个变量但允许它是 null，用到的地方都加问号。 */
   const rBody=$('#recap-body'), rEditor=$('#recap-editor'), rDraft=$('#recap-draft'),
         rMore=$('#recap-more'), syncNote=$('#sync-note');
-  /* 正文 ⇄ Markdown 双向转换。高亮在文件里是 ==…==（规格 §8），界面里是 <mark>；
-     两个方向都走这里，不能一边手写一边正则，否则反复编辑几轮高亮就丢了。 */
-  const toMarkdown = el => { const t=document.createElement('div'); t.innerHTML=el.innerHTML;
-    t.querySelectorAll('mark').forEach(m=>m.replaceWith('=='+m.textContent+'==')); return t.textContent.trim(); };
+  /* 正文 ⇄ Markdown 双向转换。**编辑区是所见即所得，所以这两个方向都要能跑**
+     （原先只有 toHtml 在用，toMarkdown 只拿初始 HTML 反推过一次起点）。
+     高亮落盘写 `<mark>…</mark>` 而不是 `==…==`（§8 改口，2026-12-01）：
+     `==` 不是标准 markdown，GitHub 把它当文字显示，而仓库是要人直接去看的；
+     `<mark>` 在 GitHub 的内联 HTML 白名单里，实测连里面的 `**粗体**` 都照样渲染。
+     读的那侧两种都认，旧内容不会因为没迁完就读不出高亮。
+     不能一边手写一边正则 —— 真实现里这一对由 336 份真题解的往返用例钉着
+     （kerno-ext/tests/panel/roundtrip.test.ts）。 */
+  const toMarkdown = el => {
+    const walk = node => {
+      if(node.nodeType===3) return node.textContent;
+      if(node.nodeType!==1) return '';
+      const inner=[...node.childNodes].map(walk).join('');
+      switch(node.tagName){
+        case 'B': case 'STRONG': return '**'+inner+'**';
+        case 'MARK': return '<mark>'+inner+'</mark>';
+        case 'CODE': return '`'+node.textContent+'`';
+        case 'IMG': return '!['+(node.getAttribute('alt')||'')+']('+node.getAttribute('src')+')';
+        case 'BR': return '\n';
+        case 'P': case 'DIV': return inner+'\n\n';
+        default: return inner;
+      }
+    };
+    return [...el.childNodes].map(walk).join('').replace(/\n{3,}/g,'\n\n').trim();
+  };
   const esc = t => t.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
   const toHtml = md => esc(md)
+    .replace(/&lt;mark&gt;([\s\S]*?)&lt;\/mark&gt;/g,'<mark>$1</mark>')
     .replace(/==([^=]+)==/g,'<mark>$1</mark>')
     .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
     .replace(/`([^`]+)`/g,'<code>$1</code>');
@@ -2368,28 +2397,27 @@
     savedMarkdown = md;
   }
 
-  /* 工具栏：包裹型（粗体/高亮/代码）和行首型（列表）是两种不同的操作，
-     合成一个函数会把列表写成 `- 选中的整段`，而不是每行一个 -。 */
-  const WRAP={bold:['**','**'], hl:['==','=='], code:['`','`']};
-  const LINE={ul:'- ', ol:'1. '};
+  /* 工具栏走 document.execCommand，**不是自己改 DOM**。
+     原因是撤销栈：手工改 DOM 会把浏览器自己那本账弄废，⌘Z 就不灵了 ——
+     一个编辑器撤不了销，比少一个加粗按钮严重得多。execCommand 标着
+     deprecated，但它是唯一和原生撤销栈对得上的路。
+     （改口前这里是在 textarea 里切字符串拼 `**…**`。列表那一支当时要
+     逐行加前缀、有序列表还要重新编号 —— 换成 insertOrderedList 之后
+     那些都是浏览器的事了。） */
   function applyFormat(kind){
-    const v=rDraft.value, a=rDraft.selectionStart, b=rDraft.selectionEnd;
-    if(WRAP[kind]){
-      const [l,r]=WRAP[kind];
-      if(a===b){ rDraft.focus(); return; }
-      rDraft.value=v.slice(0,a)+l+v.slice(a,b)+r+v.slice(b);
-      rDraft.setSelectionRange(a, b+l.length+r.length);
-    } else {
-      const ls=v.lastIndexOf('\n',a-1)+1;
-      const le=v.indexOf('\n',b)<0?v.length:v.indexOf('\n',b);
-      /* 有序列表要逐行重新编号，不能每行都写 1. —— 这也是无序和有序
-         不能共用一个前缀常量的原因。 */
-      const lines=v.slice(ls,le).split('\n').map((t,i)=>
-        kind==='ol' ? (i+1)+'. '+t : LINE.ul+t);
-      rDraft.value=v.slice(0,ls)+lines.join('\n')+v.slice(le);
-      rDraft.setSelectionRange(ls, ls+lines.join('\n').length);
+    rDraft.focus();
+    /* 不置这一下，浏览器出的是 <span style="font-weight:bold"> 而不是 <b> */
+    document.execCommand('styleWithCSS', false, 'false');
+    if(kind==='bold') document.execCommand('bold');
+    else if(kind==='ul') document.execCommand('insertUnorderedList');
+    else if(kind==='ol') document.execCommand('insertOrderedList');
+    else {
+      /* 高亮和行内代码没有原生命令 —— 插一对我们自己造的标签 */
+      const tag = kind==='hl' ? 'mark' : 'code';
+      const picked = (window.getSelection()||{toString:()=>''}).toString();
+      document.execCommand('insertHTML', false, '<'+tag+'>'+esc(picked)+'</'+tag+'>');
     }
-    rDraft.focus(); markDirty();
+    markDirty();
   }
   /* 限定在真编辑器里：演示屏也有一排同样的按钮，按类绑会让它们去改这个
      看不见的 textarea —— 用户点了没反应，而数据已经被改了。 */
@@ -2398,7 +2426,9 @@
 
   /* 草稿自动保存。字数按非空白字符算 —— 中文没有空格分词，按词数算永远是 1。 */
   function markDirty(){
-    const n=rDraft.value.replace(/\s/g,'').length;
+    /* 按**看得见的字**算，不是按源码 —— `**粗体**` 是 2 不是 6。
+       字数按非空白字符算：中文没有空格分词，按词数算永远是 1。 */
+    const n=(rDraft.textContent||'').replace(/\s/g,'').length;
     $('#draft-count').textContent=n+' 字';
     const st=$('#draft-state');
     st.classList.add('saving'); st.textContent='保存中';
@@ -2418,13 +2448,11 @@
     const url = URL.createObjectURL(file);
     /* alt 留空：文件名是「Screenshot 2026-11-28 at 12.00.48 PM」这种，
        当图注是纯噪音。想要图注就自己在 ![] 里打字。 */
-    const md = '\n![](' + url + ')\n';
-    const v = rDraft.value, a = rDraft.selectionStart;
-    const le = v.indexOf('\n',a) < 0 ? v.length : v.indexOf('\n',a);
-    rDraft.value = v.slice(0,le) + md + v.slice(le);
-    const pos = le + md.length;
-    rDraft.setSelectionRange(pos,pos);
-    autosize(rDraft); markDirty();
+    /* 所见即所得了，所以插的是**一张真的图**，不是一行 ![](…)。
+       insertImage 也进撤销栈，和工具栏同一个理由。 */
+    rDraft.focus();
+    document.execCommand('insertImage', false, url);
+    markDirty();
   };
 
   if(rEditor && rDraft){
@@ -2467,12 +2495,15 @@
   });
 
   function openEditor(){
-    /* 草稿取自 savedMarkdown 而不是从 DOM 反推：图已经渲染成 <img>，
-       反推回 ![](…) 是有损的，编辑几轮源文本就磨没了。 */
-    rDraft.value=savedMarkdown;
+    /* **所见即所得**：把 markdown 渲染出来给人改，不是把源文本塞进框里。
+       改口前这里是 `rDraft.value=savedMarkdown`，注释写的是「草稿取自
+       savedMarkdown 而不是从 DOM 反推：图已经渲染成 <img>，反推回 ![](…)
+       是有损的，编辑几轮源文本就磨没了」。那个损耗是真的 —— 但它可以量，
+       而量下来（336 份真题解，逐份 md → 节点树 → DOM → md）是零损耗。
+       拿「可能有损」换掉「框里全是 ==」，不值。 */
+    rDraft.innerHTML=toHtml(savedMarkdown);
     rBody.hidden=true; if(rMore) rMore.hidden=true; rEditor.hidden=false;
-    autosize(rDraft);   /* 隐藏时 scrollHeight 是 0，必须显示后再量 */
-    $('#draft-count').textContent=savedMarkdown.replace(/\s/g,'').length+' 字';
+    $('#draft-count').textContent=(rDraft.textContent||'').replace(/\s/g,'').length+' 字';
     $('#draft-state').textContent='草稿自动保存';
     rDraft.focus();
   }
@@ -2491,7 +2522,8 @@
   /* 保存分两段显示：本地落盘和进 GitHub 是两件事，中间隔着网络、授权、限流和分支冲突。
      合成一个「已保存」是在骗人（规格 §3、§10.1）。 */
   if($('#recap-save')) $('#recap-save').addEventListener('click',()=>{
-    const md=rDraft.value.trim();
+    /* 存的是 toMarkdown 的结果 —— 编辑区里是 DOM，文件里是 markdown */
+    const md=toMarkdown(rDraft);
     renderRecap(md); closeEditor();
     const snText=syncNote.querySelector('.sn-text');
     syncNote.hidden=false; syncNote.classList.add('warn');
