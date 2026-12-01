@@ -12,6 +12,7 @@ import type {
   Tab,
 } from "./view.js";
 import { renderBlocks } from "./markdownDom.js";
+import { stepStates, toggleStep } from "../practice/ladder.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -147,11 +148,22 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "pills": {
       const wrap = el("span", "val pills");
       // 2A 这里写死了 "true"：那时它只是把梯子画出来，不表示任何选择。
-      const on = new Set(r.current);
-      for (const d of r.values) {
-        const b = el("button", "pill", `${d}天`);
-        b.setAttribute("aria-pressed", String(on.has(d)));
-        b.disabled = r.disabled;
+      for (const st of stepStates(ladderOf(r.current))) {
+        const b = el("button", "pill", `${st.days}天`);
+        b.setAttribute("aria-pressed", String(st.on));
+        // 点下去会得到一条不合法的梯子 → 这一档直接禁掉（稿子第 2241 行）
+        b.disabled = r.disabled || st.disabled;
+        // 稿子第 2260 行也写了这句 —— 药丸上只有「3天」两个字，
+        // 读屏的人听不出它是选中还是候选。
+        b.setAttribute(
+          "aria-label",
+          `${st.days}天${st.on ? "，已在阶梯中" : "，不在阶梯中"}${
+            b.disabled ? "，当前不可改" : st.on ? "，点击移除" : "，点击加入"
+          }`,
+        );
+        if (!b.disabled) {
+          b.addEventListener("click", () => send({ v: 1, type: `toggleLadder:${st.days}` }));
+        }
         wrap.append(b);
       }
       return wrap;
@@ -347,8 +359,51 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     const shell = rowShell(r);
     shell.append(control(r, send));
     c.append(shell);
+    // 梯子拧过但还没应用时，行底下长出一句预览 —— 只在有改动时出现，
+    // 所以默认形态和稿子一模一样。
+    if (r.kind === "pills" && !r.disabled) {
+      const p = ladderPreview(r, send);
+      if (p) c.append(p);
+    }
   }
   return c;
+}
+
+/**
+ * 「此后生效」那一行。
+ *
+ * 为什么点药丸不直接落盘：§5.3 (a) 的时序是**生成新 policyVersion → 预览
+ * → 用户应用 → 同一事务写 PolicyActivated + outbox**。稿子那边点一下
+ * `ladder` 变量就变了，那是原型不是事务。
+ *
+ * 文案的重点是第二句：人最容易误会的是「我把 7 天改成 5 天，明天那 12 道
+ * 会不会全提前」—— 不会，新参数只影响此后的完成。
+ */
+function ladderPreview(
+  r: Extract<SettingRow, { kind: "pills" }>,
+  send: Send,
+): HTMLElement | null {
+  const draft = ladderOf(r.current);
+  if (sameLadder(draft, r.current)) return null;
+
+  const p = el("p", "note policy-preview");
+  p.append(el("span", undefined, "新规则此后生效，已排好的日期不动"));
+
+  const undo = el("button", "link", "还原");
+  undo.addEventListener("click", () => send({ v: 1, type: "resetLadder" }));
+
+  const apply = el("button", "link apply", "应用");
+  apply.addEventListener("click", () =>
+    send({
+      v: 1,
+      type: "applyPolicy",
+      // 完整快照，不是 diff（§8.1）
+      params: { method: "interval", intervals: draft, ...r.apply },
+    }),
+  );
+
+  p.append(undo, apply);
+  return p;
 }
 
 /**
@@ -389,6 +444,35 @@ let openPicker: PickerDimension | null = null;
 let pickerNode: HTMLElement | null = null;
 
 const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
+
+/**
+ * 正在拧、还没应用的那条梯子。**纯界面状态**，和 picker 的勾选同一个道理。
+ *
+ * 带着 `base`（拧之前那条规则）而不只是结果：规则在底下换掉了
+ * （应用成功、或者别处改了推过来），这份草稿就**作废**——
+ * 它是「相对那一版规则的改动」，不是一条独立的梯子。
+ */
+let ladderDraft: { base: number[]; steps: number[] } | null = null;
+
+const LADDER_ACTION = /^toggleLadder:(\d+)$/;
+
+const sameLadder = (a: number[], b: number[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * 把模块级的界面状态清掉。**给测试用的** —— 真机上侧栏一关这个模块就重新求值，
+ * 没有「上一个用例留下的草稿」这种事；但在一个进程里连跑几十个用例就有。
+ */
+export function resetUiState(): void {
+  ladderDraft = null;
+  openPicker = null;
+  pickerNode = null;
+}
+
+function ladderOf(current: number[]): number[] {
+  if (ladderDraft && !sameLadder(ladderDraft.base, current)) ladderDraft = null;
+  return ladderDraft?.steps ?? current;
+}
 
 /** 工具按钮按下去插什么。和 editor.ts 的纯函数对上。 */
 const TOOL_MARK: Record<ToolMark, { kind: "wrap" | "prefix"; mark: string }> = {
@@ -697,6 +781,12 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
   return wrap;
 }
 
+/** 当前规则那条梯子在哪一行上。没有那一行（轮次复习）时是 null。 */
+function ladderIn(view: PanelView): number[] | null {
+  const row = view.settings?.review?.rows.find((r) => r.kind === "pills");
+  return row?.kind === "pills" ? row.current : null;
+}
+
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   // picker 开着的时候，**状态刷新不能重画它**。
   //
@@ -726,11 +816,27 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   if (view.settings) {
     body.append(
       ...settings(view.settings, (msg) => {
-        const m = PICKER_ACTION.exec(String(msg.type));
-        if (!m) return send(msg);
-        // 「选择 ›」不是一条后台消息，是本地开一页
-        openPicker = m[1] as PickerDimension;
-        renderPanel(root, view, send);
+        const type = String(msg.type);
+        const picker = PICKER_ACTION.exec(type);
+        if (picker) {
+          // 「选择 ›」不是一条后台消息，是本地开一页
+          openPicker = picker[1] as PickerDimension;
+          return renderPanel(root, view, send);
+        }
+        // 拧梯子和还原也不是后台消息：§5.3 (a) 要求先预览、由人应用
+        const step = LADDER_ACTION.exec(type);
+        if (step) {
+          const current = ladderIn(view);
+          if (current) {
+            ladderDraft = { base: current, steps: toggleStep(ladderOf(current), Number(step[1])) };
+          }
+          return renderPanel(root, view, send);
+        }
+        if (type === "resetLadder") {
+          ladderDraft = null;
+          return renderPanel(root, view, send);
+        }
+        send(msg);
       }),
     );
   }

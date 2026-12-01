@@ -62,8 +62,8 @@ describe("设置页照着设计稿的形状", () => {
       "每日上限",
       // 节奏
       "复习方式",
+      // 「轮次进度」不在这里：它属于轮次复习，和间隔阶梯互斥（稿子第 2116 行）
       "间隔阶梯",
-      "轮次进度",
       // 应用
       "语言",
       "外观",
@@ -94,7 +94,7 @@ describe("做不了的行：画出来、禁用、给原因", () => {
   // 2B-3 之后「时间」和「重置筛选」无条件解禁（它们不依赖任何数据），
   // 「公司」等公司数据、「标签」等题库、其余三行等题单 —— 判据见下面
   // 「2B-3 的解禁判据」那一节。base 的范围是空的，所以这些都还禁着。
-  const needsQueue = ["练习内容", "轮次进度", "公司", "标签", "题单"];
+  const needsQueue = ["练习内容", "公司", "标签", "题单"];
 
   it.each(needsQueue)("%s 是禁用的", (title) => {
     expect(row(base, title).disabled).toBe(true);
@@ -125,18 +125,23 @@ describe("做不了的行：画出来、禁用、给原因", () => {
 });
 
 describe("能用的那几行拿到真值", () => {
-  it("间隔阶梯是固定 12 档的刻度盘，按下的才是当前规则", () => {
+  it("间隔阶梯按下的是当前规则那几档；刻度盘不由视图模型搬运", () => {
     const r = row(base, "间隔阶梯");
     expect(r.kind).toBe("pills");
     if (r.kind !== "pills") return;
-    expect(r.values).toEqual([1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 90]);
     expect(r.current).toEqual([1, 3, 7, 14, 30, 60]);
   });
 
-  it("间隔阶梯整行禁用，并说明为什么 —— 不画点了没反应的按钮", () => {
+  it("间隔阶梯能动了 —— 规则那一片做完，note 该消失", () => {
     const r = row(base, "间隔阶梯");
+    expect(r.disabled).toBe(false);
+    expect(r.note).toBeNull();
+  });
+
+  it("没连上仓库时它还是禁的 —— 改规则要产生一条推得上去的事件", () => {
+    const r = row({ ...base, connection: { kind: "needsConnect" } }, "间隔阶梯");
     expect(r.disabled).toBe(true);
-    expect(r.note).toContain("规则");
+    expect(r.note).toContain("数据仓库");
   });
 
   it("每日上限是当前额度", () => {
@@ -270,10 +275,8 @@ describe("2B-3 的解禁判据", () => {
     expect(r.kind === "select" && r.value).toBe("7");
   });
 
-  it("复习方式的轮次档和轮次进度照旧禁用 —— 轮次整片没做", () => {
-    const s = withScope({});
-    expect(row(s, "轮次进度").disabled).toBe(true);
-    const r = row(s, "复习方式");
+  it("复习方式的轮次档照旧禁用 —— 轮次整片没做", () => {
+    const r = row(withScope({}), "复习方式");
     expect(r.kind === "seg" && r.options.find((o) => o.value === "round")!.disabled).toBe(true);
   });
 
@@ -371,6 +374,29 @@ describe("画出来的控件必须真的接着线", () => {
     for (const title of ["语言", "外观"]) {
       const r = row(base, title);
       expect("action" in r && r.action, title).toBeFalsy();
+    }
+  });
+});
+
+describe("两行互斥：间隔阶梯属于阶梯复习，轮次进度属于轮次复习", () => {
+  // 稿子第 2116 行：`$('#interval-settings').hidden=rounds; $('#round-settings').hidden=!rounds`
+  const round = { ...base, policy: { ...base.policy, method: "round" as const } };
+
+  it("阶梯复习：出间隔阶梯，不出轮次进度", () => {
+    expect(titles(base)).toContain("间隔阶梯");
+    expect(titles(base)).not.toContain("轮次进度");
+  });
+
+  it("轮次复习：反过来，长相照稿子是一行字", () => {
+    expect(titles(round)).toContain("轮次进度");
+    expect(titles(round)).not.toContain("间隔阶梯");
+    expect(row(round, "轮次进度").kind).toBe("text");
+  });
+
+  it("不管哪一种，两行都不会同时出现", () => {
+    for (const s of [base, round]) {
+      const both = titles(s).filter((t) => t === "间隔阶梯" || t === "轮次进度");
+      expect(both).toHaveLength(1);
     }
   });
 });

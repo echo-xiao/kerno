@@ -284,10 +284,20 @@ export type SettingRow =
       /** 「显示什么」和「送什么」分开：题单显示标题、送 listId（§8.2 按路径识别） */
       options: Array<{ value: string; label: string }>; action: PanelAction }
   | { kind: "pills"; title: string; disabled: boolean; note: string | null;
-      /** 这一档梯子上有哪些值 */
-      values: number[];
-      /** 其中哪几档属于当前规则。2A 写这个控件时它只是展示，所以全按下了 */
-      current: number[] }
+      /**
+       * 当前规则是哪几档。**刻度盘不在这里** —— 它是 `practice/ladder.ts` 的
+       * `LADDER_STEPS`，由渲染那一侧直接读。视图模型再搬运一遍只会多一个
+       * 能和它对不上的来源（2A 就是把刻度盘和梯子混成一个数组，于是每一档都按下了）。
+       */
+      current: number[];
+      /**
+       * 应用时要和 intervals 一起送的那两项。
+       *
+       * 为什么行上带着它们：`PolicyParams` 是**完整快照不是 diff**（§8.1），
+       * 所以改梯子这一下也得把额度和时区原样送回去。额度有自己那一行，
+       * 这里只是**原样搬运**，不在这儿顺手改它。
+       */
+      apply: { dailyCap: number; timezone: string } }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: PickerAction }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction }
@@ -496,15 +506,7 @@ function notesFor(state: PanelState): NoteView[] {
 const NEEDS_ROUND = "轮次复习要等轮次那一片";
 const NEEDS_THEME = "手动切换白天 / 黑夜要等主题那一片，现在跟随系统";
 const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
-const NEEDS_POLICY = "改间隔梯子要等规则那一片（它会产生新的规则版本）";
-
-/**
- * 梯子上有哪些档 —— 固定 12 档，和设计稿一致。
- *
- * 它和「当前规则是哪几档」是两件事：前者是刻度盘，后者是指针。
- * 2A 的占位件把两者混成一个数组，于是每一档都显示为选中。
- */
-const LADDER_STEPS = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45, 60, 90] as const;
+const NOT_CONNECTED = "还没连上数据仓库 —— 改规则要产生一条推得上去的事件";
 
 const TIME_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "all", label: "不限" },
@@ -566,12 +568,21 @@ function settingsFor(state: PanelState): SettingsView {
         { value: "interval", label: "阶梯复习", disabled: false },
         { value: "round", label: "轮次复习", disabled: true },
       ] },
-    // 固定 12 档的梯子，按下的是当前规则那几档（稿子就是这个形状）。
-    // 整行禁用：改梯子要走 applyPolicy 产生新的 policyVersion（§5.2、§8.1），
-    // 那是另一片。画一排点了没反应的按钮比画一排灰的更糟，所以带 note 说明。
-    { kind: "pills", title: "间隔阶梯", disabled: true, note: NEEDS_POLICY,
-      values: [...LADDER_STEPS], current: state.policy.intervals },
-    { kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND, value: "—", dot: null },
+    // 间隔阶梯属于阶梯复习，轮次进度属于轮次复习 —— 两行**互斥**，
+    // 稿子第 2116 行：`$('#interval-settings').hidden=rounds`。
+    //
+    // 轮次那一行在轮次那一片之前是**藏着**不是灰着：「轮次复习」这个选项本身
+    // 还 disabled，人根本走不到那一行，而一行人走不到的灰行比没有这一行
+    // 更让人以为是坏了。
+    ...(state.policy.method === "round"
+      ? [{ kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND,
+           // 稿子第 1653 行的长相是「第 1 轮 · 18 / 61」。数据等轮次那一片。
+           value: "—", dot: null } as SettingRow]
+      : [{ kind: "pills", title: "间隔阶梯", disabled: !connected,
+           note: connected ? null : NOT_CONNECTED,
+           current: state.policy.intervals,
+           apply: { dailyCap: state.policy.dailyCap, timezone: state.policy.timezone },
+         } as SettingRow]),
   ];
 
   // 新题卡：它的「范围」只有一份题单（题单本身就是一次选择），

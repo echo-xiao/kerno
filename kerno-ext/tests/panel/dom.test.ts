@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
-import { renderPanel, renderPicker, type Send } from "../../src/panel/dom.js";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderPanel, renderPicker, resetUiState, type Send } from "../../src/panel/dom.js";
 import type { PanelView, RecapView, ScopeView } from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
@@ -464,40 +464,142 @@ describe("下拉框要真的能用", () => {
   });
 });
 
-it("间隔阶梯只按下当前规则那几档，不是全都绿", () => {
-  const root = document.createElement("div");
-  renderPanel(
-    root,
-    {
-      ...view,
-      tab: "settings",
-      rows: [],
-      settings: {
-        first: "rules",
-        scope: emptyScope(),
-        connectionNote: null,
-        appearance: "system",
-        mode: modeRow,
-        fresh: null,
-        prefs: [],
-        review: {
-            rows: [
-              {
-                kind: "pills" as const,
-                title: "间隔阶梯",
-                disabled: false,
-                note: null,
-                values: [1, 2, 3, 5, 7, 10],
-                current: [1, 3, 7],
-              },
-            ],
+describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
+  // 草稿是模块级的（它要活过重画），所以用例之间得清 —— 否则上一个用例
+  // 拧过的那条梯子会当成这一个用例的草稿接着用。
+  beforeEach(resetUiState);
+
+  const ladderRow = (current: number[]) => ({
+    kind: "pills" as const,
+    title: "间隔阶梯",
+    disabled: false,
+    note: null,
+    current,
+    apply: { dailyCap: 20, timezone: "America/Los_Angeles" },
+  });
+
+  const mount = (current: number[], send: Send) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        rows: [],
+        settings: {
+          first: "rules",
+          scope: emptyScope(),
+          connectionNote: null,
+          appearance: "system",
+          mode: modeRow,
+          fresh: null,
+          prefs: [],
+          review: { rows: [ladderRow(current)] },
         },
       },
-    },
-    () => {},
-  );
-  const pressed = [...root.querySelectorAll(".pill")].map((b) => b.getAttribute("aria-pressed"));
-  expect(pressed).toEqual(["true", "false", "true", "false", "true", "false"]);
+      send,
+    );
+    return root;
+  };
+
+  const pills = (root: HTMLElement) => [...root.querySelectorAll(".pill")] as HTMLButtonElement[];
+  const pill = (root: HTMLElement, label: string) =>
+    pills(root).find((b) => b.textContent === label)!;
+  const preview = (root: HTMLElement) => root.querySelector(".policy-preview");
+  const btn = (root: HTMLElement, label: string) =>
+    [...root.querySelectorAll(".policy-preview button")].find(
+      (b) => b.textContent === label,
+    ) as HTMLButtonElement | undefined;
+
+  it("刻度盘是固定 12 档，按下的只有当前规则那几档", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    expect(pills(root).map((b) => b.textContent)).toEqual([
+      "1天", "2天", "3天", "5天", "7天", "10天",
+      "14天", "21天", "30天", "45天", "60天", "90天",
+    ]);
+    expect(pills(root).filter((b) => b.getAttribute("aria-pressed") === "true").length).toBe(6);
+  });
+
+  it("点一档只改草稿 —— 一条消息都不发", () => {
+    const sent: unknown[] = [];
+    const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
+    pill(root, "21天").click();
+    expect(sent).toEqual([]);
+  });
+
+  it("按下的是草稿那几档，不是当前规则那几档", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    pill(root, "14天").click();
+    expect(pill(root, "14天").getAttribute("aria-pressed")).toBe("false");
+    expect(pill(root, "7天").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("点下去会违反约束的档位是 disabled 属性，不是点了没反应", () => {
+    // 只剩三档 → 一档都移不掉
+    const root = mount([1, 3, 30], () => {});
+    expect(pill(root, "1天").disabled).toBe(true);
+    expect(pill(root, "30天").disabled).toBe(true);
+    expect(pill(root, "7天").disabled).toBe(false);
+  });
+
+  it("六档满了：没选中的那几档全是 disabled —— 加不进第七档", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    const off = pills(root).filter((b) => b.getAttribute("aria-pressed") === "false");
+    expect(off).toHaveLength(6);
+    expect(off.every((b) => b.disabled)).toBe(true);
+  });
+
+  it("草稿和当前规则一样时没有预览行", () => {
+    expect(preview(mount([1, 3, 7, 14, 30, 60], () => {}))).toBeNull();
+  });
+
+  it("改过之后预览行写明「此后生效」和「已排好的日期不动」", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    pill(root, "14天").click();
+    const text = preview(root)!.textContent!;
+    expect(text).toContain("此后");
+    expect(text).toContain("已排好");
+  });
+
+  it("点应用发 applyPolicy：intervals 是草稿那条，额度和时区原样带上", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
+    // 六档满了加不进第七档，所以先腾一档再换 —— 这正是约束要的效果
+    pill(root, "14天").click();
+    pill(root, "21天").click();
+    btn(root, "应用")!.click();
+    expect(sent).toEqual([
+      {
+        v: 1,
+        type: "applyPolicy",
+        params: {
+          method: "interval",
+          intervals: [1, 3, 7, 21, 30, 60],
+          dailyCap: 20,
+          timezone: "America/Los_Angeles",
+        },
+      },
+    ]);
+  });
+
+  it("点还原：草稿回到当前规则，预览行消失，一条消息都不发", () => {
+    const sent: unknown[] = [];
+    const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
+    pill(root, "14天").click();
+    btn(root, "还原")!.click();
+    expect(preview(root)).toBeNull();
+    expect(pill(root, "14天").getAttribute("aria-pressed")).toBe("true");
+    expect(sent).toEqual([]);
+  });
+
+  it("应用成功后新状态回来 → 草稿自动消失，不会再挂一行预览", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    pill(root, "14天").click();
+    expect(preview(root)).not.toBeNull();
+    // 后台应用完了，新状态里的 intervals 已经是草稿那条
+    const root2 = mount([1, 3, 7, 30, 60], () => {});
+    expect(preview(root2)).toBeNull();
+  });
 });
 
 describe("题解卡渲染（稿子 02 屏）", () => {
