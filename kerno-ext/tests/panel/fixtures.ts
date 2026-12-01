@@ -9,7 +9,7 @@ export const emptyScope = (over: Partial<ScopeView> = {}): ScopeView => ({
   time: ANY_SCOPE.time,
   matched: 0,
   options: {
-    companies: { values: [], counts: {}, reason: "LeetCode 公司标签需要会员，仓库里还没有任何公司数据" },
+    companies: { values: [], counts: {}, reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填" },
     techniques: { values: [], counts: {}, reason: "题库还没读到" },
     lists: { values: [], counts: {}, reason: "仓库里 lists/ 还没有题单" },
   },

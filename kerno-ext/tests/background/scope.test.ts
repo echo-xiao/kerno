@@ -96,7 +96,7 @@ describe("ScopeView", () => {
     await putLibrary(db, [entry(1, ["二叉树"])]);
     const v = await scopeView(db, "2026-11-30", "UTC");
     expect(v.options.companies.values).toEqual([]);
-    expect(v.options.companies.reason).toContain("会员");
+    expect(v.options.companies.reason).toContain("公司数据");
   });
 
   it("没有题单时给出理由", async () => {
@@ -107,7 +107,7 @@ describe("ScopeView", () => {
   it("题库还没读到和「这一维没数据」是两种说法", async () => {
     const v = await scopeView(await fresh(), "2026-11-30", "UTC");
     expect(v.options.techniques.reason).toBe("题库还没读到");
-    expect(v.options.companies.reason).toContain("会员");
+    expect(v.options.companies.reason).toContain("公司数据");
   });
 
   it("已选题单显示标题，但选中值是 listId", async () => {

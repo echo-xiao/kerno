@@ -21,7 +21,7 @@ export interface LibraryEntry {
   title: string;
   difficulty: string | null;
   techniques: string[] | null;
-  /** 三值：null 没问过或问不到（会员墙）；[] 问过了没有；数组是真数据 */
+  /** 三值：null 没问过（或那次问失败了）；[] 问过了，这题没有公司；数组是真数据 */
   companies: string[] | null;
   lastAcceptedAt: UnixSeconds | null;
   schedule: Schedule;

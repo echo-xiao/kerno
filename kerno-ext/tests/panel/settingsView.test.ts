@@ -243,7 +243,7 @@ describe("2B-3 的解禁判据", () => {
     });
     expect(row(s, "标签").disabled).toBe(false);
     expect(row(s, "公司").disabled).toBe(true);
-    expect(row(s, "公司").note).toContain("会员");
+    expect(row(s, "公司").note).toContain("公司数据");
   });
 
   it("时间和重置筛选无条件解禁，时间三档照稿子", () => {

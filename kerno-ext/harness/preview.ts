@@ -60,7 +60,7 @@ const state: PanelState = {
       companies: {
         values: [],
         counts: {},
-        reason: "LeetCode 公司标签需要会员，仓库里还没有任何公司数据",
+        reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
       },
       techniques: {
         values: ["数组双指针", "二叉树", "贪心", "滑动窗口", "链表双指针", "栈与队列"],

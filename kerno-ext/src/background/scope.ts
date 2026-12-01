@@ -5,8 +5,15 @@ import type { StoredList } from "./library.js";
 import type { CivilDate } from "../domain/types.js";
 import type { ScopeListRef, ScopeView } from "../panel/view.js";
 
-/** 实测写在 docs/acceptance.md 的 2B-3 一节：这个账号拿不到公司标签。 */
-const NO_COMPANY_DATA = "LeetCode 公司标签需要会员，仓库里还没有任何公司数据";
+/**
+ * 探针实测（`docs/acceptance.md` 的 2B-3 #27）：公司标签**拿得到** ——
+ * `companyTags { name slug }` 对 two-sum 回了 69 家，`errors` 为 null。
+ * 所以这一维不是没有数据源，而是仓库里还没有数据：只在新 AC 时采一次，
+ * 历史 414 道不回填（spec 风险 1）。
+ *
+ * 禁用理由里**不许**出现「需要会员」—— 探针之前那句是猜的，实测推翻了它。
+ */
+const NO_COMPANY_DATA = "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填";
 const NO_LISTS = "仓库里 lists/ 还没有题单";
 const NO_LIBRARY = "题库还没读到";
 

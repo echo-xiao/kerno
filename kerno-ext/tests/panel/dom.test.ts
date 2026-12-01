@@ -130,7 +130,7 @@ describe("renderPanel", () => {
                   kind: "tags",
                   title: "公司",
                   disabled: true,
-                  note: "LeetCode 公司标签需要会员，仓库里还没有任何公司数据",
+                  note: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
                   action: "openPicker:companies",
                   tags: [],
                   label: "选择 ›",
@@ -154,7 +154,7 @@ describe("renderPanel", () => {
     expect(company.classList.contains("off")).toBe(true);
     // 禁用必须说得出原因 —— 悬停看得到。断言原因**被带到了 DOM 上**，
     // 不断言具体那句话：理由会随「这一维为什么没数据」变，而规矩不变。
-    expect(company.getAttribute("title")).toContain("会员");
+    expect(company.getAttribute("title")).toContain("公司数据");
 
     // 底部那条绿汇总没有了：它和「今天」tab 报的是同一件事
     expect(root.querySelector(".summary")).toBeNull();
@@ -224,7 +224,7 @@ describe("picker（§7：点完成才提交）", () => {
     time: { kind: "all" },
     matched: 62,
     options: {
-      companies: { values: [], counts: {}, reason: "需要会员" },
+      companies: { values: [], counts: {}, reason: "仓库里还没有公司数据" },
       techniques: {
         values: ["二叉树", "贪心", "滑动窗口"],
         counts: { 二叉树: 62, 贪心: 57, 滑动窗口: 49 },

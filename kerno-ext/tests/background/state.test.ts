@@ -79,7 +79,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
     const s = await panelState(await fresh(), env);
     expect(s.scope.matched).toBe(0);
     expect(s.scope.options.lists.reason).toContain("lists/");
-    expect(s.scope.options.companies.reason).toContain("会员");
+    expect(s.scope.options.companies.reason).toContain("公司数据");
   });
 
   it("范围存在 kv 里，读出来就是它", async () => {
