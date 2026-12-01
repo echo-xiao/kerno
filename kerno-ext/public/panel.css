@@ -586,15 +586,19 @@ mark { background: var(--hl); color: inherit; }
 }
 .recap-actions button:disabled { color: var(--ink-4); cursor: not-allowed; }
 
-/* 设置页那排 12 颗：它一直能横滚（实测 330px 下 scrollWidth 482 / clientWidth 215），
-   但 scrollbar-width: none 让人看不出来，而 2B-4 把档数从 6 改成 12 之后它一定溢出。
-   右侧加一道渐隐当提示 —— 不解禁、不改档数，那是规则那一片的活。
-   本题那排只有三颗、不会溢出，所以不要这道渐隐。 */
-.pills:not(.nextup) { position: relative; }
-.pills:not(.nextup)::after {
-  content: ""; position: sticky; right: 0; flex: none;
-  width: var(--s4); align-self: stretch;
-  background: linear-gradient(to right, transparent, var(--card));
+/* 设置页那排 12 颗：它一直能横滚（实测 330px 下 scrollWidth 521 / clientWidth 215），
+   但 scrollbar-width: none 让人看不出来。右侧一道渐隐当提示。
+   本题那排只有三颗、不会溢出，所以不要这道渐隐。
+
+   **渐隐是遮罩，不是一个 sticky 的伪元素。** 原先那版是 `::after { position: sticky }`
+   放在滚动容器**里面** —— 滚动容器里有 sticky 后代，Chrome 就不能把这个滚动
+   交给合成线程，每一帧都得回主线程重贴一次。真机上的说法是「可以滑了，
+   但是不丝滑」。遮罩贴在容器自己身上，内容滚它不动，一帧都不用重算。
+
+   mask 里的 black 不是颜色是**透明通道**（黑=保留、透明=擦掉），
+   所以它不违反「规则里不许出现颜色字面量」那条审计 —— 那条管的是看得见的颜色。 */
+.pills:not(.nextup) {
+  mask-image: linear-gradient(to right, black calc(100% - var(--s4)), transparent);
 }
 
 /* ---- 编辑态（稿子 #recap-editor）。值都是量稿子量出来的 ---- */

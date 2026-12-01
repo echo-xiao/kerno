@@ -173,7 +173,13 @@ describe("题解卡的样式铁律", () => {
   });
 
   it("设置页那排药丸有渐隐提示，本题那三颗没有 —— 它不会溢出", () => {
-    expect(css).toMatch(/\.pills:not\(\.nextup\)::after/);
+    expect(rules).toMatch(/\.pills:not\(\.nextup\)\s*\{[^}]*mask-image:/);
+  });
+
+  it("渐隐不能是滚动容器里的 sticky 后代 —— 那会把滚动踢回主线程", () => {
+    // 真机上的说法是「可以滑了，但是不丝滑」。滚动容器里有 sticky 后代，
+    // Chrome 就不能把滚动交给合成线程，每帧都要回主线程重贴一次。
+    expect(rules).not.toMatch(/\.pills[^{]*::after\s*\{[^}]*position:\s*sticky/);
   });
 
   it("图可点，但面板里不放大 —— 点开新标签页看原图（§6.3）", () => {
