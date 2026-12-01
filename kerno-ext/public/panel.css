@@ -96,6 +96,12 @@
    档位是「行高 40」，不是「内容 40」。 */
 *, *::before, *::after { box-sizing: border-box; }
 
+/* 表单控件**不继承** font-family —— 不写这一条，button / input / select 全都落到
+   Arial。2A 在分段控件上单修过一次（注释还在），但那是逐处修；02 屏的比对把
+   font-family 加进对比属性之后，设置页的分段、下拉、数字输入三处当场全红 ——
+   它们一直是 Arial，只是没人量过。 */
+button, input, select, textarea { font-family: inherit; }
+
 html, body { margin: 0; height: 100%; background: var(--ground); }
 
 body {
@@ -258,6 +264,8 @@ body {
 
 .num {
   height: var(--h-ctl); width: 56px; padding: 0 6px;
+  /* 稿子那个输入框是等宽的（实测 ui-monospace…）—— 一列数字不等宽会抖 */
+  font-family: var(--mono);
   border: 1px solid var(--rule); border-radius: var(--r1);
   background: var(--card); color: var(--ink);
   font-size: var(--t-meta); text-align: center;
@@ -279,6 +287,18 @@ body {
 /* 已选的筛选值。和选中态同一个盒子 —— 它们说的是同一件事：
    「这个被选中了」（设计系统 §2.4 ③）。原来是蓝色的 tag-bg/tag-ink，
    那套留给「题解」那类内容标记。 */
+/* 内容标记（稿子的 .chip）：蓝底蓝字的药丸，用在「题解」这类**说这是什么**的
+   标签上。它和 .selected-tag 是两回事 —— 后者是「这个值被选中了」。
+   2B-4 把已选筛选值从 .chip 换成 .selected-tag 时，连这一套也一起删了，
+   直到 02 屏的比对把它找回来。 */
+.chip {
+  /* 圆角和内距跟稿子**面板作用域**那条覆盖（deck 第 1096 行：--r2 / --s1 --s2），
+     不是它顶上那条通用的 999px / 2.5px 9px —— 面板里是另一套。 */
+  display: inline-block; padding: var(--s1) var(--s2); border-radius: var(--r2);
+  background: var(--tag-bg); color: var(--tag-ink);
+  font-size: var(--t-body); font-weight: var(--w-medium);
+}
+
 .selected-tag {
   display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
   border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
@@ -432,7 +452,9 @@ mark { background: var(--hl); color: inherit; }
 .selected-tags .picker-open { flex: none; margin-left: var(--s1); }
 
 /* ---- 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡，编辑器是 2C-2 ---- */
-.recap { padding: var(--s3); gap: var(--s2); }
+/* 稿子里 .recap 是个**纯容器**（flex column、gap 8），不是卡片 —— 白底圆角内距
+   是比对脚本抓出来的、我自己发明的东西。 */
+.recap { display: flex; flex-direction: column; gap: var(--s2); }
 .recap-head { display: flex; align-items: center; gap: var(--s2); }
 .recap-head .nextup { margin-left: auto; }
 
@@ -440,7 +462,8 @@ mark { background: var(--hl); color: inherit; }
    生效，正文里一旦出现块级元素（标题、列表、代码块）就失效 —— §6.3 明写，
    而这一片的正文本来就有块级元素。所以用容器 max-height。
    3 行 = 3 × (--t-body × --lh-body)。 */
-.recap-body { max-height: calc(3 * var(--t-body) * var(--lh-body)); overflow: hidden; }
+/* 正文颜色跟稿子：--ink-2，不是继承来的 --ink */
+.recap-body { color: var(--ink-2); max-height: calc(3 * var(--t-body) * var(--lh-body)); overflow: hidden; }
 .recap-body.open { max-height: none; }
 .recap-body > :first-child { margin-top: 0; }
 .recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }

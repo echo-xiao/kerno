@@ -2,6 +2,7 @@
 // 不是测试，也不进扩展产物 —— 只是让「我做的」和「稿子」能放在一起看。
 import { renderPanel } from "../src/panel/dom.js";
 import { viewFor, type PanelState } from "../src/panel/view.js";
+import { parseMarkdown } from "../src/content/markdown.js";
 import type { QueueItem } from "../src/practice/queueView.js";
 
 const qi = (
@@ -38,6 +39,26 @@ const items: QueueItem[] = [
   qi(121, "买卖股票的最佳时机", "Easy", { done: true, nextDueAt: "2026-12-29" }),
   qi(206, "反转链表", "Easy", { done: true, nextDueAt: "2027-01-28" }),
 ];
+
+/**
+ * 比对用的固定题解。形状照真实数据来：一个 # 标题 + 一段含 ==高亮== 的话
+ * （336 份里 101 份有粗体、13 份有行内代码），外加一个代码块 —— 真实数据里
+ * 现在零例，但渲染路径要能被量到。
+ */
+const RECAP_SRC = [
+  "# 1004. 最大连续1的个数 III · 复盘",
+  "",
+  "关键是「不用真的翻转」—— 只要窗口里 0 的个数不超过 k 就合法。",
+  "==**第一次**==一直在想怎么真的翻转那 k 个 0，完全没意识到根本不需要。",
+  "",
+  "1. 右边界一直往前走",
+  "2. 0 的个数超了就收缩左边界",
+  "",
+  "```python",
+  "while zeros > k:",
+  "    zeros -= nums[l] == 0",
+  "```",
+].join("\n");
 
 const state: PanelState = {
   tab: (new URLSearchParams(location.search).get("tab") as PanelState["tab"]) ?? "today",
@@ -83,7 +104,15 @@ const state: PanelState = {
     progress: { completed: 5, due: 14, cap: 20 },
   },
   todayAc: [],
-  recap: null,
+  recap: {
+    problemId: 1004,
+    title: "1004. 最大连续1的个数 III",
+    blocks: parseMarkdown(RECAP_SRC),
+    empty: null,
+    dueAt: "2026-12-05",
+    nextupDays: [3, 7, 14],
+    nextupCurrent: 7,
+  },
 };
 
 renderPanel(document.querySelector("#root") as HTMLElement, viewFor(state), () => {});

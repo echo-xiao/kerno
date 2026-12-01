@@ -96,7 +96,10 @@ describe("选中态只有一种长相（设计系统 §2.3、§2.4 ③）", () =
   // 而映射表会把「两边同一个东西叫两个名字」这件事藏起来。
   it("已选的筛选值用稿子那个类名", () => {
     expect(css).toMatch(/\.selected-tag\s*\{/);
-    expect(css).not.toMatch(/\.chip\b/);
+    // 原来这里禁的是整个 .chip。那条太宽了：稿子的 .chip 是**内容标记**
+    // （题解卡头上那个蓝药丸），和「这个值被选中了」是两回事，02 屏的比对
+    // 把它找了回来。真正要禁的是「已选筛选值用 .chip」。
+    expect(css).not.toMatch(/\.selected-tags\s+\.chip/);
   });
 
   const 三处选中态 = ['.seg button[aria-pressed="true"]', '.pill[aria-pressed="true"]', ".selected-tag"];

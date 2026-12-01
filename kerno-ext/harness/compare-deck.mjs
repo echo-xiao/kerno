@@ -198,6 +198,9 @@ window.addEventListener("load", () => {
 const SETTINGS_PROPS = [
   "height",
   "font-size",
+  // 02 屏的比对发现 .pill 一直是 Arial（按钮不继承 font-family），而这一屏
+  // 当时没比字体，所以一直没响。加进来。
+  "font-family",
   "font-weight",
   "line-height",
   "color",
@@ -509,5 +512,124 @@ for (const k of Object.keys(settingsTheirs.__layout ?? {})) {
   console.log(`${same ? "  " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
 }
 
+// ======================= 本题（02 屏） =======================
+//
+// 稿子那边根选择器是 `.recap`；面板那边要先切到「本题」（preview.ts 读 ?tab=）。
+// 元素组按「会被看出来」挑：卡本身、chip、正文、正文里的段落、按下的那颗药丸。
+const RECAP_PROPS = [
+  "font-size",
+  "font-family",
+  "font-weight",
+  "line-height",
+  "color",
+  "background-color",
+  "border-radius",
+  "padding-top",
+  "padding-left",
+  "max-height",
+  "overflow",
+];
+
+const RECAP_TARGETS = [
+  ["题解卡", "A"],
+  ["chip", "A .chip"],
+  ["正文", "A .recap-body"],
+  ["正文段落", "A .recap-body p"],
+  ["按下的药丸", 'A .interval-preview button[aria-pressed="true"]'],
+];
+
+/** 面板那边有几个选择器和稿子不同名，逐条映射（和设置页那一节同一个做法）。 */
+const RECAP_MINE = {
+  题解卡: "#root .recap",
+  chip: "#root .recap .chip",
+  正文: "#root .recap-body",
+  正文段落: "#root .recap-body p",
+  按下的药丸: '#root .nextup button[aria-pressed="true"]',
+};
+
+const MEASURE_RECAP = (map) => `
+window.addEventListener("load", () => {
+  const out = {};
+  const sel = ${JSON.stringify(map)};
+  for (const [name, q] of Object.entries(sel)) {
+    const node = document.querySelector(q);
+    if (!node) { out[name] = null; continue; }
+    const cs = getComputedStyle(node);
+    out[name] = Object.fromEntries(${JSON.stringify(RECAP_PROPS)}.map((p) => [p, cs.getPropertyValue(p)]));
+  }
+  // 布局：收起之后正文到底多高。这是这一屏最要紧的一个数 —— 逐属性比看不出
+  // 「三行」到底是不是三行（§6.3 的收起是容器 max-height，不是 line-clamp）。
+  const body = document.querySelector(sel["正文"]);
+  out.__layout = {
+    正文收起高度: body ? Math.round(body.getBoundingClientRect().height) : null,
+    正文被截断: body ? body.scrollHeight > body.clientHeight : null,
+  };
+  const pre = document.createElement("pre");
+  pre.id = "kerno-measure";
+  pre.textContent = JSON.stringify(out);
+  document.body.append(pre);
+});
+`;
+
+// 稿子里那张卡没有 id，但整份文件里 class="recap" 只出现一次（实测），
+// 所以直接用 .recap 定位 —— 不用再给稿子加 id。
+const deckRecapMap = Object.fromEntries(
+  RECAP_TARGETS.map(([name, q]) => [name, q.replace("A", ".recap")]),
+);
+const panelProblemHtml = panelHtml.replace(
+  '<div id="root"></div>',
+  "<div id=\"root\"></div><script>history.replaceState(null,'','?tab=problem')</script>",
+);
+
+const recapTheirs = await render(deck, dir, "deck-recap", MEASURE_RECAP(deckRecapMap));
+const recapMine = await render(panelProblemHtml, dir, "panel-recap", MEASURE_RECAP(RECAP_MINE));
+
+const RECAP_ALLOWED = new Map([
+  ["正文段落/line-height", "稿子 1.55 不在令牌表，落到 --lh-body 1.7"],
+  ["题解卡/line-height", "同上"],
+  ["chip/line-height", "同上"],
+  ["按下的药丸/line-height", "同上"],
+  ["正文/line-height", "同上"],
+  // §6.3 要求面板里的题解正文收到三行（容器 max-height，不是 line-clamp）。
+  // 稿子那份演示正文只有三行多一点，没触发收起，所以它量出来是 none / 未截断。
+  // 规格管行为、稿子管视觉 —— 这两条按规格走。
+  ["正文/max-height", "§6.3 要求收三行；稿子那份演示正文短，没触发"],
+  ["正文/overflow", "同上（收起靠 overflow: hidden）"],
+]);
+
+console.log("\n—— 本题（02 屏）——");
+for (const [name] of RECAP_TARGETS) {
+  const a = recapTheirs[name];
+  const b = recapMine[name];
+  if (!a || !b) {
+    console.log(`\n${name}: 稿子=${a ? "有" : "没量到"} 面板=${b ? "有" : "没量到"}  ✗`);
+    bad += 1;
+    continue;
+  }
+  const diffs = RECAP_PROPS.filter((p) => a[p] !== b[p]);
+  if (diffs.length === 0) {
+    console.log(`\n${name}: 全部一致`);
+    continue;
+  }
+  console.log(`\n${name}`);
+  for (const p of diffs) {
+    const why = RECAP_ALLOWED.get(`${name}/${p}`);
+    if (!why) bad += 1;
+    console.log(`${why ? "~ " : "✗ "}${p}: 稿子 ${a[p]} | 面板 ${b[p]}${why ? `  —— ${why}` : ""}`);
+  }
+}
+
+console.log("\n—— 本题布局 ——");
+for (const k of Object.keys(recapTheirs.__layout ?? {})) {
+  const a = recapTheirs.__layout[k];
+  const b = recapMine.__layout?.[k];
+  const same = a === b;
+  // 这两项同理：稿子没收起，面板按 §6.3 收三行，所以高度和截断状态必然不同。
+  const known = k === "正文收起高度" || k === "正文被截断";
+  if (!same && !known) bad += 1;
+  console.log(`${same ? "  " : known ? "~ " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
+}
+
 console.log(`\n${bad === 0 ? "一致（已知偏差已标 ~）" : `有 ${bad} 处不一致`}`);
 process.exit(bad === 0 ? 0 : 1);
+

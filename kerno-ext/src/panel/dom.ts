@@ -387,10 +387,11 @@ const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
  * 这一片只画阅读态。
  */
 function recapCard(recap: RecapView, send: Send): HTMLElement {
-  const card = el("section", "card recap");
+  const card = el("section", "recap");
 
   const head = el("div", "recap-head");
-  head.append(el("span", "selected-tag", "题解"));
+  // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
+  head.append(el("span", "chip", "题解"));
   // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
   // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
   const nextup = el("span", "val pills nextup");
