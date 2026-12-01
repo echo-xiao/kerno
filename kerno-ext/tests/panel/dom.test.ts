@@ -432,3 +432,39 @@ describe("下拉框要真的能用", () => {
     expect(sel.selectedIndex).toBe(1);
   });
 });
+
+it("间隔阶梯只按下当前规则那几档，不是全都绿", () => {
+  const root = document.createElement("div");
+  renderPanel(
+    root,
+    {
+      ...view,
+      tab: "settings",
+      rows: [],
+      settings: {
+        first: "rules",
+        scope: emptyScope(),
+        summary: "",
+        connectionNote: null,
+        appearance: "system",
+        cards: [
+          {
+            rows: [
+              {
+                kind: "pills" as const,
+                title: "间隔阶梯",
+                disabled: false,
+                note: null,
+                values: [1, 2, 3, 5, 7, 10],
+                current: [1, 3, 7],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    () => {},
+  );
+  const pressed = [...root.querySelectorAll(".pill")].map((b) => b.getAttribute("aria-pressed"));
+  expect(pressed).toEqual(["true", "false", "true", "false", "true", "false"]);
+});

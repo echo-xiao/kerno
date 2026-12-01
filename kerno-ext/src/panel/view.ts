@@ -106,7 +106,11 @@ export type SettingRow =
       value: string;
       /** 「显示什么」和「送什么」分开：题单显示标题、送 listId（§8.2 按路径识别） */
       options: Array<{ value: string; label: string }>; action: string }
-  | { kind: "pills"; title: string; disabled: boolean; note: string | null; values: number[] }
+  | { kind: "pills"; title: string; disabled: boolean; note: string | null;
+      /** 这一档梯子上有哪些值 */
+      values: number[];
+      /** 其中哪几档属于当前规则。2A 写这个控件时它只是展示，所以全按下了 */
+      current: number[] }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: string }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: string }
@@ -358,7 +362,10 @@ function settingsFor(state: PanelState): SettingsView {
       ] },
     { kind: "num", title: "每日复习上限", disabled: false, note: null,
       value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
-    { kind: "pills", title: "间隔阶梯", disabled: false, note: null, values: state.policy.intervals },
+    // values 和 current 现在是同一份（梯子就是当前规则）。类型把「有哪些档」
+    // 和「选中哪几档」分开，是为了下一片做「点一下换一档」时不用再改形状。
+    { kind: "pills", title: "间隔阶梯", disabled: false, note: null,
+      values: state.policy.intervals, current: state.policy.intervals },
     { kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND, value: "—", dot: null },
   ];
 

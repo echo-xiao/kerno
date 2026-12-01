@@ -130,9 +130,11 @@ function control(r: SettingRow, send: Send): HTMLElement {
     }
     case "pills": {
       const wrap = el("span", "val pills");
+      // 2A 这里写死了 "true"：那时它只是把梯子画出来，不表示任何选择。
+      const on = new Set(r.current);
       for (const d of r.values) {
         const b = el("button", "pill", `${d}天`);
-        b.setAttribute("aria-pressed", "true");
+        b.setAttribute("aria-pressed", String(on.has(d)));
         b.disabled = r.disabled;
         wrap.append(b);
       }
