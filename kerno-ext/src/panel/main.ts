@@ -23,6 +23,36 @@ function disconnected(err: unknown): void {
   root.append(p, why);
 }
 
+/**
+ * 最后一份成功拿到的状态。
+ *
+ * 后台抛错时**不该把整个面板换成一屏错误** —— 那一屏之后什么都点不动，而真机上
+ * 看见的只是「编辑点不开」「外观没反应」「tab 切不动」，根本不知道是同一件事。
+ * 留着上一份状态，出错时照常画那一屏，只在底下多一条红的说明。
+ */
+let lastState: PanelState | null = null;
+
+/**
+ * 后台回了 `{ error }`，或者 getState 抛了。
+ *
+ * 这条路原先是**隐身**的：`index.ts` 的监听器把异常转成 `{ error: String(err) }`
+ * 回给面板，而面板看它没有 `tab` 字段就当成「这条消息不回状态」，退回去再拉一次
+ * —— 错误字符串直接被扔掉。这个项目在静默失败上栽过三次，这是第四处。
+ */
+function failed(err: unknown): void {
+  console.error("[kerno] 后台出错：", err);
+  if (!lastState) {
+    disconnected(err);
+    return;
+  }
+  const view = viewFor(lastState);
+  renderPanel(
+    root,
+    { ...view, notes: [...view.notes, { text: `后台出错了：${String(err)}`, bad: true, actions: [] }] },
+    send,
+  );
+}
+
 const send: Send = (msg) => {
   // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
   //
@@ -34,7 +64,12 @@ const send: Send = (msg) => {
   void chrome.runtime
     .sendMessage(msg)
     .then((res: unknown) => {
+      if (res && typeof res === "object" && "error" in res) {
+        failed((res as { error: unknown }).error);
+        return;
+      }
       if (res && typeof res === "object" && "tab" in res) {
+        lastState = res as PanelState;
         renderPanel(root, viewFor(res as PanelState), send);
         return;
       }
@@ -45,9 +80,15 @@ const send: Send = (msg) => {
 
 async function paint(): Promise<void> {
   try {
-    const state = (await chrome.runtime.sendMessage({ v: 1, type: "getState" })) as PanelState;
-    renderPanel(root, viewFor(state), send);
+    const res: unknown = await chrome.runtime.sendMessage({ v: 1, type: "getState" });
+    if (res && typeof res === "object" && "error" in res) {
+      failed((res as { error: unknown }).error);
+      return;
+    }
+    lastState = res as PanelState;
+    renderPanel(root, viewFor(res as PanelState), send);
   } catch (err) {
+    // 这里才是真的「通道断了」：连回应都没拿到（扩展重载、worker 还没起来）
     disconnected(err);
   }
 }
