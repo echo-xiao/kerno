@@ -123,3 +123,19 @@ describe("面板那条路：纯本地，零网络", () => {
     } satisfies ProblemContent);
   });
 });
+
+describe("GitHub 上改了，Chrome 这边看得见", () => {
+  it("远端内容变了（SHA 跟着变）→ 下一次刷新就读回新的那份", async () => {
+    await refreshRecap(deps());
+    const after = await refreshRecap(
+      deps({
+        tree: vi.fn(async () => [{ path: PATH, sha: "sha-github" }]),
+        readText: vi.fn(async () => ({ [PATH]: "# 33\n\n在 GitHub 网页上改的" })),
+        now: () => 5000,
+      }),
+    );
+    expect(after.recap).toContain("在 GitHub 网页上改的");
+    // 面板那条路（零网络）跟着看到新的 —— 它读的就是这份缓存
+    expect((await cachedRecap(db, 33, "p33")).recap).toContain("在 GitHub 网页上改的");
+  });
+});

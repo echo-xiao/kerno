@@ -154,6 +154,16 @@ describe("轮次方式下改范围要被显式拒绝（§5.2）", () => {
 });
 
 describe("tick 等不等", () => {
+  it("getState 会去刷一次 —— 「在 GitHub 上改完切回 Chrome」就是靠这一下", async () => {
+    // tick 里包含「按 tree SHA 增量重读当前这道题的 review.md + 推一声」。
+    // 所以开侧栏、切标签页都会刷，不用等那 5 分钟的心跳。
+    // GitHub 没有 webhook 打得到本机，**能做的就是「每次你看它的时候顺手刷一下」**，
+    // 不是推送 —— 这条写进验收，免得把「几秒后才变」当成 bug。
+    const d = deps();
+    await handleMessage({ v: 1, type: "getState" }, d);
+    expect(d.tick).toHaveBeenCalledWith("panel");
+  });
+
   it("getState 不等采集 —— 第一帧不能被网络挡住", async () => {
     let done = false;
     const d = deps({ tick: vi.fn(async () => { await new Promise((r) => setTimeout(r, 20)); done = true; }) });
