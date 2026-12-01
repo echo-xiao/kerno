@@ -62,6 +62,15 @@ describe("pendingCompanies", () => {
     expect(pendingCompanies([entry(1, [])], 10)).toEqual([]);
   });
 
+  // 真机上就是这么卡住的：索引按 blob SHA 增量，2B-3 加 companies 字段之前写进去的
+  // 414 条根本没有这个键。判据写成 === null 时它们一道都挑不出来，回填静悄悄地
+  // 什么都不做 —— 连一行日志都没有。
+  it("旧条目**没有**这个字段，也算「没问过」", () => {
+    const old = { ...entry(1, null) } as Partial<LibraryEntry>;
+    delete old.companies;
+    expect(pendingCompanies([old as LibraryEntry], 10).map((e) => e.problemId)).toEqual([1]);
+  });
+
   it("一次最多 limit 条 —— 414 道要分批，不是一口气 414 个请求", () => {
     const all = Array.from({ length: 414 }, (_, i) => entry(i + 1, null));
     expect(pendingCompanies(all, 40)).toHaveLength(40);

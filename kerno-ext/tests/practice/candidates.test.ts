@@ -193,3 +193,29 @@ describe("范围筛选（§7）", () => {
     expect(JSON.stringify(e.schedule)).toBe(before);
   });
 });
+
+describe("缺字段和「字段是 null」都算「这道题没有」", () => {
+  // 索引按 blob SHA 增量：某个字段加进 LibraryEntry 之前写下的条目里压根没有这个键。
+  // 判据写成 === null 的那一版会往下走到 .some，对 undefined 调用它直接抛 ——
+  // 筛选当场崩，而不是少筛出几道。真机上 414 条索引全是这个形状。
+  const withoutCompanies = () => {
+    const e = { ...tagged(1, ["二叉树"]) } as Partial<LibraryEntry>;
+    delete e.companies;
+    return e as LibraryEntry;
+  };
+
+  it("选了公司时，缺字段的题不匹配，而且不抛", () => {
+    expect(() =>
+      matchesScope(withoutCompanies(), scope({ companies: ["Google"] }), ctx()),
+    ).not.toThrow();
+    expect(matchesScope(withoutCompanies(), scope({ companies: ["Google"] }), ctx())).toBe(
+      false,
+    );
+  });
+
+  it("没选公司时，缺字段不影响别的维度", () => {
+    expect(matchesScope(withoutCompanies(), scope({ techniques: ["二叉树"] }), ctx())).toBe(
+      true,
+    );
+  });
+});

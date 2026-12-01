@@ -26,12 +26,16 @@ export interface BackfillDeps {
 /**
  * 还没问过公司的题，按题号升序取前 `limit` 道。
  *
- * 判据是 `companies === null`。**空数组不算**：那是「问过了，LeetCode 说这题
- * 没有标签」—— 把它也算进来，每一轮都会把这些题重新问一遍，永远填不完。
+ * 判据是 `companies` 为 null **或者压根没有这个字段**。索引按 blob SHA 增量，
+ * 2B-3 加这个字段之前写进去的条目（414 条）里没有它 —— 写成 `=== null` 的那版
+ * 一道都挑不出来，回填静悄悄地什么都不做。「没有这个字段」就是「没问过」。
+ *
+ * **空数组不算**：那是「问过了，LeetCode 说这题没有标签」—— 把它也算进来，
+ * 每一轮都会把这些题重新问一遍，永远填不完。
  */
 export function pendingCompanies(entries: readonly LibraryEntry[], limit: number): LibraryEntry[] {
   return entries
-    .filter((e) => e.companies === null)
+    .filter((e) => e.companies == null)
     .sort((a, b) => a.problemId - b.problemId)
     .slice(0, limit);
 }
@@ -63,7 +67,7 @@ export async function backfillCompanies(
     }
   }
 
-  const pendingAfter = all.filter((e) => e.companies === null).length - updates.length;
+  const pendingAfter = all.filter((e) => e.companies == null).length - updates.length;
 
   if (updates.length === 0) return { asked: batch.length, failed, remaining: pendingAfter };
 

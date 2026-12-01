@@ -102,7 +102,8 @@ export async function scopeView(
   // 回填要跑十来轮（每次心跳 40 道），期间这一行该说「补到哪了」。判据是本地索引：
   // 等于题库总数 = 一条都没问过；小于 = 正在补。索引会先于仓库变绿（回填当场写回），
   // 所以这个数说的**不是**「仓库里有多少」—— 推送成功前两者不一致，而用户关心前者。
-  const unfilled = library.filter((e) => e.companies === null).length;
+  // `== null` 不是手滑：旧索引条目里压根没有这个字段，它和 null 都是「没问过」。
+  const unfilled = library.filter((e) => e.companies == null).length;
   const companyReason =
     companies.length > 0 && unfilled === 0
       ? null

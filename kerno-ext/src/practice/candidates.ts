@@ -34,11 +34,16 @@ export interface ScopeContext {
   timezone: string;
 }
 
-function overlaps(selected: readonly string[], owned: readonly string[] | null): boolean {
+function overlaps(selected: readonly string[], owned: readonly string[] | null | undefined): boolean {
   if (selected.length === 0) return true; // 未选 = 不限
   // null 不是通配符：把「这道题没有标签」算成「满足任何标签」，队列里会混进
   // 用户明确排除掉的题，而他看不出为什么。宁可少，不可混。
-  if (owned === null) return false;
+  //
+  // `== null` 连 undefined 一起收：索引按 blob SHA 增量，某个字段加进
+  // LibraryEntry 之前写下的条目里压根**没有这个键**。写成 `=== null` 的那一版
+  // 会往下走到 `.some`，对 undefined 调用它直接抛 —— 筛选当场崩，
+  // 而不是「少筛出几道」。
+  if (owned == null) return false;
   return owned.some((v) => selected.includes(v));
 }
 

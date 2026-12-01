@@ -200,6 +200,16 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
     expect(v.options.companies.reason).toContain("还没有公司数据");
   });
 
+  it("旧条目没有 companies 这个字段时也算「没问过」", async () => {
+    const db = await fresh();
+    const old = { ...entry(2, ["贪心"]) } as Partial<LibraryEntry>;
+    delete old.companies;
+    await putLibrary(db, [{ ...entry(1, ["二叉树"]), companies: ["Google"] }, old as LibraryEntry]);
+    expect((await scopeView(db, "2026-12-01", "UTC")).options.companies.reason).toBe(
+      "正在补公司标签，还剩 1 题",
+    );
+  });
+
   it("题库还没读到的时候不说进度 —— 那是另一回事", async () => {
     const v = await scopeView(await fresh(), "2026-12-01", "UTC");
     expect(v.options.companies.reason).toContain("还没有公司数据");
