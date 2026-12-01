@@ -77,9 +77,9 @@ function notes(view: PanelView, send: Send): HTMLElement[] {
   return view.notes.map((n) => {
     const p = el("p", `note${n.bad ? " bad" : ""}`);
     p.append(el("span", undefined, n.text));
-    if (n.action) {
-      const b = el("button", "link", n.action.label);
-      b.addEventListener("click", () => send({ v: 1, type: n.action!.type }));
+    for (const a of n.actions) {
+      const b = el("button", "link", a.label);
+      b.addEventListener("click", () => send({ v: 1, type: a.type }));
       p.append(b);
     }
     return p;

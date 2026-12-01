@@ -53,6 +53,18 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
         today: deps.today,
       });
 
+      // **冲突要先判。** 它也产出零个文件，而下面那条「零个文件 = 远端已经有了」
+      // 会把它当成已同步 —— 用户以为存上了，其实一个字都没进仓库。
+      // 这正是这个项目反复栽过的那种静默失败，所以它排在前面，而且有一条用例钉住。
+      if (plan.conflicts.length > 0) {
+        await patchOutbox(db, entry.opId, {
+          status: "conflict",
+          lastError: "这道题的题解在别处改过了",
+          nextAttemptAt: null,
+        });
+        return "conflict";
+      }
+
       // 远端已经有这批内容：没有文件要写，也就没有 commit 要推。
       if (plan.files.length === 0) {
         await patchOutbox(db, entry.opId, { status: "synced", lastError: null });

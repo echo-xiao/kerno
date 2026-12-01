@@ -36,7 +36,7 @@ const view: PanelView = {
     },
   ],
   empty: null,
-  notes: [{ text: "已同步到 GitHub · 刚刚", bad: false, action: null }],
+  notes: [{ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] }],
   settings: null,
   recap: null,
 };
@@ -85,7 +85,7 @@ describe("renderPanel", () => {
     const root = document.createElement("div");
     renderPanel(
       root,
-      { ...view, notes: [{ text: "同步失败", bad: true, action: { label: "重试", type: "retry" } }] },
+      { ...view, notes: [{ text: "同步失败", bad: true, actions: [{ label: "重试", type: "retry" }] }] },
       () => {},
     );
     expect(root.querySelector(".note.bad button")!.textContent).toBe("重试");

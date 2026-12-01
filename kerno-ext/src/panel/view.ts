@@ -95,7 +95,12 @@ export interface RowView {
 export interface NoteView {
   text: string;
   bad: boolean;
-  action: { label: string; type: PanelAction } | null;
+  /**
+   * 这条提示上挂的动作。**是个数组** —— 写题解撞上「别人改过了」时要给两个
+   * （看远端的 / 用我的覆盖），而一个 `action | null` 装不下第二个。
+   * 空数组 = 只是一句话。
+   */
+  actions: Array<{ label: string; type: PanelAction }>;
 }
 
 /**
@@ -124,7 +129,9 @@ export type PanelAction =
   | "retry"
   | "connect"
   | "startAuth"
-  | "pollAuth";
+  | "pollAuth"
+  | "resolveTheirs"
+  | "resolveMine";
 
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
@@ -396,19 +403,32 @@ function notesFor(state: PanelState): NoteView[] {
   switch (state.sync.kind) {
     case "pending":
       // 本地落盘和进 GitHub 是两件事，合成一个「已保存」是在骗人（§1.2 链路 B）。
-      notes.push({ text: `本地已保存 · ${state.sync.count} 条待同步`, bad: false, action: null });
+      notes.push({ text: `本地已保存 · ${state.sync.count} 条待同步`, bad: false, actions: [] });
       break;
     case "synced":
-      notes.push({ text: "已同步到 GitHub · 刚刚", bad: false, action: null });
+      notes.push({ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] });
+      break;
+    case "recapConflict":
+      // 两个动作，缺一不可：只给「用我的覆盖」是在逼人盲选，只给「看远端的」
+      // 又让人没法往下走。草稿在整个过程中一个字都不动 —— 文案要说出这一点。
+      notes.push({
+        text: "这道题的题解在别处改过了。你的改动还在草稿里。",
+        bad: true,
+        actions: [
+          { label: "看远端的", type: "resolveTheirs" },
+          { label: "用我的覆盖", type: "resolveMine" },
+        ],
+      });
       break;
     case "failed":
       notes.push({
         text: `同步失败：${state.sync.reason}`,
         bad: true,
-        action:
+        actions: [
           state.sync.action === "reauth"
-            ? { label: "重新授权", type: "startAuth" }
-            : { label: "重试", type: "retry" },
+            ? { label: "重新授权", type: "startAuth" as const }
+            : { label: "重试", type: "retry" as const },
+        ],
       });
       break;
     case "never":
@@ -416,13 +436,13 @@ function notesFor(state: PanelState): NoteView[] {
   }
 
   if (state.capture.kind === "incomplete") {
-    notes.push({ text: `更早的历史未采集（${state.capture.reason}）`, bad: false, action: null });
+    notes.push({ text: `更早的历史未采集（${state.capture.reason}）`, bad: false, actions: [] });
   }
 
   // 题单读坏了要说出来（§8.2：保留上次有效版本**并显示错误**）。不标 bad ——
   // 题单还能用，只是有几行没读懂，这不是一个需要立刻处理的故障。
   for (const e of state.scope.listErrors) {
-    notes.push({ text: e.text, bad: false, action: null });
+    notes.push({ text: e.text, bad: false, actions: [] });
   }
 
   return notes;
@@ -576,6 +596,7 @@ function syncLabel(sync: PanelState["sync"]): string {
     case "synced": return "已同步";
     case "pending": return `待同步 ${sync.count} 条`;
     case "failed": return sync.reason;
+    case "recapConflict": return "题解在别处改过了";
     case "never": return "还没同步过";
   }
 }

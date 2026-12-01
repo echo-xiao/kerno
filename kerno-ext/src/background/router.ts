@@ -25,6 +25,8 @@ export type Msg =
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
+  | { v: 1; type: "resolveTheirs" }
+  | { v: 1; type: "resolveMine" }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "retry" }
@@ -50,7 +52,9 @@ export interface RouterDeps {
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
-  /** 单题改期：写 schedule + 记一条 ScheduleRebased + 记一条 ScheduleRebased */
+  /** 写题解撞上「别人改过了」之后，人做的那个决定 */
+  resolveConflict: (how: "mine" | "theirs") => Promise<void>;
+  /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (problemId: number, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
 }
@@ -167,6 +171,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await deps.setNextDue(msg.problemId, msg.days);
       return deps.state();
     }
+    case "resolveTheirs":
+    case "resolveMine":
+      await deps.resolveConflict(msg.type === "resolveMine" ? "mine" : "theirs");
+      return deps.state();
     case "previewPolicy":
       return deps.previewPolicy(msg.params);
     case "applyPolicy":

@@ -6,7 +6,15 @@ export type SyncStatus =
   | { kind: "never" }
   | { kind: "synced"; at: UnixSeconds }
   | { kind: "pending"; count: number }
-  | { kind: "failed"; reason: string; action: "retry" | "reauth" };
+  | { kind: "failed"; reason: string; action: "retry" | "reauth" }
+  /**
+   * 写题解撞上「别人改过了」。
+   *
+   * 它**不是** failed —— failed 给的动作是「重试」，而这件事重试一百次结果一样：
+   * 远端那一版还在那儿。它要人做一个决定（看远端的 / 用我的覆盖），
+   * 所以单独一种，面板据此给出那两个动作。
+   */
+  | { kind: "recapConflict"; problemId: number };
 
 export type ConnectionStatus =
   | { kind: "connected"; owner: string; repo: string }
@@ -48,6 +56,12 @@ export function syncStatus(
   lastSyncedAt: UnixSeconds | null,
 ): SyncStatus {
   const live = entries.filter((e) => e.status !== "synced");
+  // 冲突排在最前：它需要人做决定，而「失败」至少还能重试、「待同步」只是在排队。
+  const conflicted = live.find((e) => e.status === "conflict");
+  if (conflicted) {
+    const op = conflicted.ops.find((o) => o.kind === "recap");
+    if (op && op.kind === "recap") return { kind: "recapConflict", problemId: op.problemId };
+  }
   // 失败优先：它需要人做决定，而「还有 3 条待同步」只是在描述排队。
   const failed = live.find((e) => e.lastError);
   if (failed) return { kind: "failed", ...reasonFor(failed.lastError as string) };

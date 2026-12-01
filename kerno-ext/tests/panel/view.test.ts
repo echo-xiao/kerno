@@ -86,7 +86,7 @@ describe("同步状态文案", () => {
     const n = v.notes.find((x) => x.bad)!;
     expect(n.text).toContain("授权失效");
     expect(n.text).not.toMatch(/\d{3}/);
-    expect(n.action).toEqual({ label: "重新授权", type: "startAuth" });
+    expect(n.actions).toEqual([{ label: "重新授权", type: "startAuth" }]);
   });
 
   it("可重试的失败给重试按钮", () => {
@@ -94,7 +94,7 @@ describe("同步状态文案", () => {
       ...base,
       sync: { kind: "failed", reason: "仓库上有别的改动，正在重新合并", action: "retry" },
     });
-    expect(v.notes.find((x) => x.bad)!.action).toEqual({ label: "重试", type: "retry" });
+    expect(v.notes.find((x) => x.bad)!.actions).toEqual([{ label: "重试", type: "retry" }]);
   });
 
   it("从没同步过不说「已同步」", () => {

@@ -123,6 +123,11 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     if (r.kind === "ok") await putTokens(d, r.tokens);
     return { kind: r.kind };
   },
+  // Task 5 接真实现（它要读草稿、取远端当前内容、重排一条 op）。
+  // 现在先出声 —— 静默的占位正是这个项目栽过两次的那种东西。
+  resolveConflict: async (how: "mine" | "theirs") => {
+    console.log(`[kerno] 冲突处置「${how}」还没实现（2C-2 Task 5）`);
+  },
   setNextDue: async (problemId: number, days: number) => {
     // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
     // 查了半天，而仓库里一条 ScheduleRebased 都没有，日志里也什么都没有。

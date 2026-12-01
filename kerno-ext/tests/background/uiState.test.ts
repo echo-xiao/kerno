@@ -72,3 +72,29 @@ describe("reasonFor 把状态码翻成人话", () => {
     expect(r.reason).not.toMatch(/\d{3}/);
   });
 });
+
+describe("写题解的冲突是另一类状态", () => {
+  const recapConflict = () =>
+    e({
+      status: "conflict",
+      lastError: "这道题的题解在别处改过了",
+      ops: [
+        { kind: "recap", problemId: 33, slug: "p33", text: "我写的", baseText: "旧的", images: [] },
+      ],
+    });
+
+  it("它不是「失败」—— 重试一百次结果一样，要人做决定", () => {
+    const s = syncStatus([recapConflict()], null);
+    expect(s.kind).toBe("recapConflict");
+    expect(s.kind === "recapConflict" && s.problemId).toBe(33);
+  });
+
+  it("它比「待同步」靠前 —— 需要人决定的事比「还在推」更急", () => {
+    const s = syncStatus([recapConflict(), e({ opId: "op-2" })], null);
+    expect(s.kind).toBe("recapConflict");
+  });
+
+  it("没有冲突时照旧", () => {
+    expect(syncStatus([e({})], null).kind).toBe("pending");
+  });
+});

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GitError, type GitClient } from "../../src/sync/gitClient.js";
-import { flush, nextBackoff, statusForError } from "../../src/sync/outbox.js";
+import { flush, nextBackoff, statusForError, flushOne } from "../../src/sync/outbox.js";
 import {
   commitCapture,
   dueOutbox,
@@ -240,5 +240,50 @@ describe("串行", () => {
     const [e] = await db.getAll("outbox");
     expect(e!.ops).toEqual(entry().ops);
     expect(e!.attempts).toBe(1);
+  });
+});
+
+describe("写题解撞上「别人改过了」", () => {
+  /** 远端那几个路径现在是什么内容 */
+  const depsWith = (existing: Record<string, string | null>) =>
+    deps(fakeGit({ readPaths: vi.fn(async () => existing) }));
+
+  const REVIEW = "problems/0001-two-sum/review.md";
+  const recapEntry = () =>
+    entry("op-recap", {
+      ops: [
+        {
+          kind: "recap",
+          problemId: 1,
+          slug: "two-sum",
+          text: "我写的",
+          baseText: "我打开时的样子",
+          images: [],
+        },
+      ],
+    });
+
+  it("标成 conflict 等人决定 —— 不是悄悄当成「已同步」", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    // 远端的内容和 baseText 对不上 = 别人改过了
+    const status = await flushOne(depsWith({ [REVIEW]: "别人改的" }), recapEntry());
+    expect(status).toBe("conflict");
+    const [e] = await db.getAll("outbox");
+    expect(e!.status).toBe("conflict");
+    expect(e!.lastError).toContain("在别处改过");
+  });
+
+  it("基准对得上就照常推", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    const status = await flushOne(depsWith({ [REVIEW]: "我打开时的样子" }), recapEntry());
+    expect(status).toBe("synced");
+  });
+
+  // 这条是防回归用的：flush 原先把「零个文件」一律当成「远端已经有这批内容」→ synced。
+  // 冲突恰好也产出零个文件，于是它会被**悄悄咽掉** —— 用户以为存上了，其实没有。
+  it("冲突产出零个文件，但它不是「远端已经有了」", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    const status = await flushOne(depsWith({ [REVIEW]: "别人改的" }), recapEntry());
+    expect(status).not.toBe("synced");
   });
 });
