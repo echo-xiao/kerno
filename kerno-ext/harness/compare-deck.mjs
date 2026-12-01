@@ -651,11 +651,8 @@ const EDITOR_PROPS = [
 
 const EDITOR_TARGETS = [
   ["编辑器", ".recap-editor"],
-  // 两边的元素**不是同一种**：稿子是 textarea（放 markdown 源文本），
-  // 面板改成了 contenteditable（所见即所得，见设计系统 §10 ⑬）。
-  // 选择器写成两个一起匹配 —— 这里要比的是排版（字体/字号/行高/颜色），
-  // 那部分两边必须一样。
-  ["输入框", ".recap-editor textarea, .recap-input"],
+  // 稿子也跟着改成 contenteditable 了（见设计系统 §10 ⑬），所以两边同一个类名
+  ["输入框", ".recap-input"],
   ["工具条", ".editor-foot"],
   ["工具按钮", '.editor-tools button[data-md="bold"]'],
   ["高亮按钮", '.editor-tools button[data-md="hl"]'],
@@ -701,10 +698,12 @@ const EDITOR_ALLOWED = new Map([
   ["高亮按钮/line-height", "同上"],
   ["编辑器/height", "两边的演示文本长短不同 —— 比的是内容不是样式"],
   ["输入框/height", "同上（高度跟内容走）"],
-  ["输入框/overflow", "稿子 textarea 要 hidden 配合 autosize；contenteditable 本来就长高，不需要"],
   ["工具条/height", "同上"],
   ["草稿状态/height", "同上（文字高度跟着行高走）"],
   ["字数/height", "同上"],
+  // 稿子改成所见即所得之后，字数数的是**看得见的字**（93），而面板夹具那份
+  // 演示题解更长（155）—— 三位数比两位数宽。比的是内容不是样式。
+  ["字数/width", "两边演示文本长短不同：稿子 93 字（两位数）、面板 155 字（三位数）"],
   ["保存/border-radius", "稿子写 50%，面板用 --rp（999px）—— 30×30 的方块上两者都是正圆；令牌优先"],
 ]);
 
