@@ -4,14 +4,40 @@ import { STATE_CHANGED } from "../domain/messages.js";
 
 const root = document.querySelector("#root") as HTMLElement;
 
+/**
+ * 和后台断了的时候说出来。
+ *
+ * 扩展重载之后，**已经开着的侧栏仍然跑着旧代码**，而它到后台的通道已经断了 ——
+ * 于是点什么都发不出去。原先这件事是**静默**的（`sendMessage` 的 promise 悄悄
+ * 拒绝），表现为「整个面板点不动」，而用户没有任何线索。
+ * MV3 的 worker 本来就会休眠重启，这条路径不是开发期才有的。
+ */
+function disconnected(err: unknown): void {
+  root.textContent = "";
+  const p = document.createElement("p");
+  p.className = "note bad";
+  p.textContent = "面板和后台断开了 —— 把侧栏关掉重新打开一次。";
+  const why = document.createElement("p");
+  why.className = "empty";
+  why.textContent = String(err);
+  root.append(p, why);
+}
+
 const send: Send = (msg) => {
   // 面板不发网络请求，只发消息（数据流 D7）。发完就重画，状态由后台说了算。
-  void chrome.runtime.sendMessage(msg).then(() => paint());
+  void chrome.runtime
+    .sendMessage(msg)
+    .then(() => paint())
+    .catch(disconnected);
 };
 
 async function paint(): Promise<void> {
-  const state = (await chrome.runtime.sendMessage({ v: 1, type: "getState" })) as PanelState;
-  renderPanel(root, viewFor(state), send);
+  try {
+    const state = (await chrome.runtime.sendMessage({ v: 1, type: "getState" })) as PanelState;
+    renderPanel(root, viewFor(state), send);
+  } catch (err) {
+    disconnected(err);
+  }
 }
 
 void paint();
