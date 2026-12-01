@@ -454,6 +454,20 @@ const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
  */
 let ladderDraft: { base: number[]; steps: number[] } | null = null;
 
+/**
+ * 那一行横向滚到哪儿了。
+ *
+ * 重画会把整棵树换掉（`root.textContent = ""`），新那个 `.pills` 的 `scrollLeft`
+ * 自然是 0 —— 真机上表现为「滑得动，但一点药丸就溜回最左边」。
+ * 12 档在 330px 的面板里只露得出 5 档半，所以这不是锦上添花：不记着它，
+ * 右边那几档点一次就得重新滑一次。
+ *
+ * **在重画前当场读，不靠 scroll 事件。** scroll 事件是异步派发的（下一帧），
+ * 「滑一下紧接着点一下」这个序列里它可能根本还没来得及跑 —— 那正是
+ * 要救的那个序列。
+ */
+let ladderScroll = 0;
+
 const LADDER_ACTION = /^toggleLadder:(\d+)$/;
 
 const sameLadder = (a: number[], b: number[]): boolean =>
@@ -465,6 +479,7 @@ const sameLadder = (a: number[], b: number[]): boolean =>
  */
 export function resetUiState(): void {
   ladderDraft = null;
+  ladderScroll = 0;
   openPicker = null;
   pickerNode = null;
 }
@@ -806,6 +821,10 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
 
+  // 清树之前把滚动位置拿下来（见 ladderScroll）
+  const before = root.querySelector<HTMLElement>(".pills:not(.nextup)");
+  if (before) ladderScroll = before.scrollLeft;
+
   // picker 开着的时候，**状态刷新不能重画它**。
   //
   // main.ts 打开面板 4 秒后会再取一次状态并重画（等后台那次采集推完）。
@@ -866,4 +885,9 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   body.append(...notes(view, send));
 
   root.append(body);
+
+  // 滚动位置要在**进了文档之后**才放得回去：对一个还没布局的节点写
+  // scrollLeft，浏览器会把它夹回 0。
+  const ladder = root.querySelector<HTMLElement>(".pills:not(.nextup)");
+  if (ladder) ladder.scrollLeft = ladderScroll;
 }
