@@ -39,6 +39,7 @@ docs/superpowers/specs/*
 !docs/superpowers/specs/2026-11-30-kerno-scope-filter-design.md
 !docs/superpowers/specs/2026-11-30-kerno-unlocked-placeholders-design.md
 !docs/superpowers/specs/2026-11-30-kerno-panel-layout-design.md
+!docs/superpowers/specs/2026-12-01-kerno-2b-loose-ends-design.md
 .DS_Store
 /data/
 logs/
