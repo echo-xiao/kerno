@@ -549,14 +549,10 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(sent).toEqual([{ v: 1, type: "setNextDue", problemId: 33, days: 14 }]);
   });
 
-  it("Show More 切 open —— 收起的是正文，不是卡片（§6.3）", () => {
+  it("没有 Show More —— 正文整段显示（2026-12-01 定的）", () => {
     const host = mountRecap();
-    const body = host.querySelector(".recap-body")!;
-    const more = host.querySelector(".recap-more") as HTMLButtonElement;
-    expect(body.classList.contains("open")).toBe(false);
-    more.click();
-    expect(body.classList.contains("open")).toBe(true);
-    expect(more.textContent).toBe("Show Less");
+    expect(host.querySelector(".recap-more")).toBeNull();
+    expect(host.querySelector(".recap-body")).not.toBeNull();
   });
 
   it("没题解：空态 + 禁用的「写题解」，没有正文", () => {

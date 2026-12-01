@@ -557,11 +557,11 @@ window.addEventListener("load", () => {
     const cs = getComputedStyle(node);
     out[name] = Object.fromEntries(${JSON.stringify(RECAP_PROPS)}.map((p) => [p, cs.getPropertyValue(p)]));
   }
-  // 布局：收起之后正文到底多高。这是这一屏最要紧的一个数 —— 逐属性比看不出
-  // 「三行」到底是不是三行（§6.3 的收起是容器 max-height，不是 line-clamp）。
+  // 布局：只量「有没有被截断」。
+  // **不量正文的绝对高度** —— 两边的演示文本长短不同，那比的是内容不是样式；
+  // 收起撤掉之后它恒定会红一条，而红一条没有信息量的脚本会被习惯性忽略。
   const body = document.querySelector(sel["正文"]);
   out.__layout = {
-    正文收起高度: body ? Math.round(body.getBoundingClientRect().height) : null,
     正文被截断: body ? body.scrollHeight > body.clientHeight : null,
   };
   const pre = document.createElement("pre");
@@ -590,11 +590,6 @@ const RECAP_ALLOWED = new Map([
   ["chip/line-height", "同上"],
   ["按下的药丸/line-height", "同上"],
   ["正文/line-height", "同上"],
-  // §6.3 要求面板里的题解正文收到三行（容器 max-height，不是 line-clamp）。
-  // 稿子那份演示正文只有三行多一点，没触发收起，所以它量出来是 none / 未截断。
-  // 规格管行为、稿子管视觉 —— 这两条按规格走。
-  ["正文/max-height", "§6.3 要求收三行；稿子那份演示正文短，没触发"],
-  ["正文/overflow", "同上（收起靠 overflow: hidden）"],
 ]);
 
 console.log("\n—— 本题（02 屏）——");
@@ -624,10 +619,8 @@ for (const k of Object.keys(recapTheirs.__layout ?? {})) {
   const a = recapTheirs.__layout[k];
   const b = recapMine.__layout?.[k];
   const same = a === b;
-  // 这两项同理：稿子没收起，面板按 §6.3 收三行，所以高度和截断状态必然不同。
-  const known = k === "正文收起高度" || k === "正文被截断";
-  if (!same && !known) bad += 1;
-  console.log(`${same ? "  " : known ? "~ " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
+  if (!same) bad += 1;
+  console.log(`${same ? "  " : "✗ "}${k}: 稿子 ${a} | 面板 ${b}`);
 }
 
 console.log(`\n${bad === 0 ? "一致（已知偏差已标 ~）" : `有 ${bad} 处不一致`}`);

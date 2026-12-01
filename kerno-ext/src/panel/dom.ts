@@ -414,15 +414,6 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     const body = el("div", "recap-body");
     body.append(renderBlocks(recap.blocks));
     card.append(body);
-    // 收起的是读不完的那段正文，不是卡片（§6.3）。能不能展开由 CSS 的
-    // max-height 说了算，这里只给开关 —— 判断「要不要这个按钮」需要量布局，
-    // 而量布局要等它进了文档，所以一律给，收起状态下它才有用。
-    const more = el("button", "link recap-more", "Show More");
-    more.addEventListener("click", () => {
-      const open = body.classList.toggle("open");
-      more.textContent = open ? "Show Less" : "Show More";
-    });
-    card.append(more);
   } else if (recap.emptyText) {
     card.append(el("p", "empty", recap.emptyText));
     const write = el("button", "link", recap.write.label);

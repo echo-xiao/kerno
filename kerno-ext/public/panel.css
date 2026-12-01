@@ -472,9 +472,11 @@ mark { background: var(--hl); color: inherit; }
    生效，正文里一旦出现块级元素（标题、列表、代码块）就失效 —— §6.3 明写，
    而这一片的正文本来就有块级元素。所以用容器 max-height。
    3 行 = 3 × (--t-body × --lh-body)。 */
-/* 正文颜色跟稿子：--ink-2，不是继承来的 --ink */
-.recap-body { color: var(--ink-2); max-height: calc(3 * var(--t-body) * var(--lh-body)); overflow: hidden; }
-.recap-body.open { max-height: none; }
+/* 正文颜色跟稿子：--ink-2，不是继承来的 --ink。
+   **不收起。** §6.3 要求面板里收三行，理由是「一段完整题解会把今日队列整条挤出
+   视野」—— 但题解卡在「本题」那一屏，那里根本没有队列，这个理由不成立。
+   稿子自己也把 Show More 删了（注释还在）。2026-12-01 用户定：不收。 */
+.recap-body { color: var(--ink-2); }
 /* 文档标题在正文外面（见 view.ts 的 heading 注释）。它是这张卡的标题行。 */
 .recap > h3 { margin: 0; font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); }
 .recap-body > :first-child { margin-top: 0; }
