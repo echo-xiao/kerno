@@ -64,3 +64,8 @@ export function planVersionPath(planId: string, revision: number): string {
 export function journeyPath(): string {
   return "journey.json";
 }
+
+/** 轮次快照（架构规格 §8）。开轮后 order / scope 不改，所以没有版本文件 —— 重建 = 新 roundId */
+export function roundPath(roundId: string): string {
+  return `plans/rounds/${roundId}.json`;
+}

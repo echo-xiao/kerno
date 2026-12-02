@@ -1,0 +1,114 @@
+import { matchesScope, type Scope } from "./candidates.js";
+import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { LibraryEntry } from "../store/db.js";
+
+/**
+ * 一轮（架构规格 §5.2）。order / scope / startedOn 开轮后**不改**；
+ * 变的只有 status、endedOn 和 done（done 是完成事件的投影，§8）。
+ */
+export interface Round {
+  schemaVersion: 1;
+  roundId: string;
+  number: number;
+  startedOn: CivilDate;
+  timezone: string;
+  createdAt: UnixSeconds;
+  policyVersion: string;
+  scope: Scope;
+  order: number[];
+  status: "active" | "finished" | "stopped";
+  endedOn: CivilDate | null;
+  done: number[];
+}
+
+export interface StartRoundInput {
+  library: readonly LibraryEntry[];
+  scope: Scope;
+  listMembers: ReadonlySet<number> | null;
+  number: number;
+  today: CivilDate;
+  timezone: string;
+  policyVersion: string;
+  createdAt: UnixSeconds;
+}
+
+/** 不含随机数、不含时间戳：完成事件引用它，重放时要对得上。 */
+export function roundIdFor(number: number, startedOn: CivilDate): string {
+  return `round-${number}-${startedOn}`;
+}
+
+/**
+ * 开一轮：范围内所有做过的题，**最久没做的先**（用户 2026-12-02 定）。
+ * 没有 AC 时间的排最前（最可能忘），并列按题号 —— 全序，重启不会排出另一份。
+ */
+export function startRound(i: StartRoundInput): Round {
+  const ctx = { listMembers: i.listMembers, today: i.today, timezone: i.timezone };
+  const order = i.library
+    .filter((e) => matchesScope(e, i.scope, ctx))
+    .sort(
+      (a, b) =>
+        (a.lastAcceptedAt ?? -Infinity) - (b.lastAcceptedAt ?? -Infinity) ||
+        a.problemId - b.problemId,
+    )
+    .map((e) => e.problemId);
+  return {
+    schemaVersion: 1,
+    roundId: roundIdFor(i.number, i.today),
+    number: i.number,
+    startedOn: i.today,
+    timezone: i.timezone,
+    createdAt: i.createdAt,
+    policyVersion: i.policyVersion,
+    scope: i.scope,
+    order,
+    status: "active",
+    endedOn: null,
+    done: [],
+  };
+}
+
+/** 还没做、题库里还在的，按冻结顺序。读不到的跳过 —— 不记成完成（§5.2 阻塞项）。 */
+export function roundPending(round: Round, known: ReadonlySet<number>): number[] {
+  const done = new Set(round.done);
+  return round.order.filter((id) => !done.has(id) && known.has(id));
+}
+
+export function isRoundPending(round: Round | null, problemId: number): boolean {
+  return (
+    round !== null &&
+    round.status === "active" &&
+    round.order.includes(problemId) &&
+    !round.done.includes(problemId)
+  );
+}
+
+/**
+ * 一次 AC 抵扣本轮。不抵扣就是 null（不在单里 / 已做 / 不是 active）。
+ * 剩下的都读不到时也算这一轮结束 —— 读不到的题不能把一轮永远挂着。
+ */
+export function creditRound(
+  round: Round,
+  problemId: number,
+  day: CivilDate,
+  known: ReadonlySet<number>,
+): Round | null {
+  if (!isRoundPending(round, problemId)) return null;
+  const next: Round = { ...round, done: [...round.done, problemId] };
+  if (roundPending(next, known).length === 0) {
+    return { ...next, status: "finished", endedOn: day };
+  }
+  return next;
+}
+
+export function roundProgress(
+  round: Round,
+  known: ReadonlySet<number>,
+): { number: number; done: number; total: number; missing: number } {
+  const done = new Set(round.done);
+  return {
+    number: round.number,
+    done: round.done.length,
+    total: round.order.length,
+    missing: round.order.filter((id) => !done.has(id) && !known.has(id)).length,
+  };
+}

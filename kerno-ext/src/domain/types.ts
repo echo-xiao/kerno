@@ -30,6 +30,8 @@ export interface CompletionEvent {
   attemptId: string | null;
   originPlanId: string | null;
   creditedPlanItems: string[];
+  /** 抵扣了哪一轮（轮次方式下）。旧事件没有这个键 = 没抵扣轮次 */
+  roundId?: string | null;
   policyVersion: string;
   timezone: string;
   activityDay: CivilDate;

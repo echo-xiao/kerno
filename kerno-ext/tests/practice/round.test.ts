@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import {
+  creditRound, isRoundPending, roundIdFor, roundPending, roundProgress, startRound, type Round,
+} from "../../src/practice/round.js";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
+import { roundPath } from "../../src/domain/paths.js";
+import type { LibraryEntry } from "../../src/store/db.js";
+
+const lib = (problemId: number, lastAcceptedAt: number | null, over: Partial<LibraryEntry> = {}): LibraryEntry => ({
+  problemId,
+  path: `problems/${problemId}-x/meta.json`,
+  blobSha: "a",
+  slug: `p${problemId}`,
+  title: `题 ${problemId}`,
+  difficulty: "Easy",
+  techniques: null,
+  companies: null,
+  lastAcceptedAt,
+  schedule: {
+    method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30",
+    lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-x", projectionVersion: 1,
+  },
+  ...over,
+});
+
+const start = (library: LibraryEntry[], over: Partial<Parameters<typeof startRound>[0]> = {}) =>
+  startRound({
+    library, scope: ANY_SCOPE, listMembers: null, number: 1, today: "2026-12-02",
+    timezone: "UTC", policyVersion: "pol-r", createdAt: 1, ...over,
+  });
+
+const known = (...ids: number[]) => new Set(ids);
+
+describe("开一轮", () => {
+  it("最久没做的先，没有时间的最前，并列按题号", () => {
+    const r = start([lib(3, 300), lib(1, 100), lib(2, 100), lib(9, null)]);
+    expect(r.order).toEqual([9, 1, 2, 3]);
+  });
+
+  it("只收范围内的题；待开始池的旧题也收", () => {
+    const r = start(
+      [lib(1, 100, { techniques: ["dp"] }), lib(2, 100, { techniques: ["graph"] }),
+       lib(3, 100, { techniques: ["dp"], schedule: { ...lib(3, 1).schedule, state: "waitingForFirstReview", dueAt: null, stage: null, method: null } })],
+      { scope: { ...ANY_SCOPE, techniques: ["dp"] } },
+    );
+    expect(r.order).toEqual([1, 3]);
+  });
+
+  it("id 确定、状态 active、快照带范围", () => {
+    const r = start([lib(1, 1)], { number: 2 });
+    expect(r.roundId).toBe("round-2-2026-12-02");
+    expect(roundIdFor(2, "2026-12-02")).toBe(r.roundId);
+    expect(r).toMatchObject({ number: 2, status: "active", endedOn: null, done: [], startedOn: "2026-12-02", scope: ANY_SCOPE });
+    expect(roundPath(r.roundId)).toBe("plans/rounds/round-2-2026-12-02.json");
+  });
+});
+
+describe("待做", () => {
+  it("按冻结顺序，跳过已做和读不到的", () => {
+    const r: Round = { ...start([lib(1, 1), lib(2, 2), lib(3, 3)]), done: [1] };
+    expect(roundPending(r, known(1, 3))).toEqual([3]);
+  });
+
+  it("isRoundPending 只认 active、在单里、没做过", () => {
+    const r: Round = { ...start([lib(1, 1), lib(2, 2)]), done: [1] };
+    expect(isRoundPending(r, 2)).toBe(true);
+    expect(isRoundPending(r, 1)).toBe(false);
+    expect(isRoundPending(r, 7)).toBe(false);
+    expect(isRoundPending({ ...r, status: "stopped" }, 2)).toBe(false);
+    expect(isRoundPending(null, 2)).toBe(false);
+  });
+});
+
+describe("抵扣", () => {
+  const r = start([lib(1, 1), lib(2, 2), lib(3, 3)]);
+
+  it("不在单里 / 已做 / 不是 active → null", () => {
+    expect(creditRound(r, 7, "2026-12-02", known(1, 2, 3))).toBeNull();
+    expect(creditRound({ ...r, done: [1] }, 1, "2026-12-02", known(1, 2, 3))).toBeNull();
+    expect(creditRound({ ...r, status: "finished" }, 1, "2026-12-02", known(1, 2, 3))).toBeNull();
+  });
+
+  it("记进 done，没做完还是 active", () => {
+    expect(creditRound(r, 2, "2026-12-02", known(1, 2, 3))).toMatchObject({ done: [2], status: "active", endedOn: null });
+  });
+
+  it("最后一题 → finished，endedOn 是活动日；读不到的不挡路", () => {
+    const r2 = creditRound({ ...r, done: [1] }, 2, "2026-12-04", known(1, 2));
+    expect(r2).toMatchObject({ done: [1, 2], status: "finished", endedOn: "2026-12-04" });
+  });
+});
+
+describe("进度", () => {
+  it("done / total / 读不到", () => {
+    const r: Round = { ...start([lib(1, 1), lib(2, 2), lib(3, 3)]), done: [1] };
+    expect(roundProgress(r, known(1, 2))).toEqual({ number: 1, done: 1, total: 3, missing: 1 });
+  });
+});
