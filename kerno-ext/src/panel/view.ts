@@ -1317,7 +1317,7 @@ const TOOLS: Array<{ md: ToolMark; label: string; title: string }> = [
   { md: "ul", label: "☰", title: "无序列表" },
   { md: "ol", label: "1.", title: "有序列表" },
   { md: "hl", label: "A", title: "高亮 ⌘E" },
-  { md: "code", label: "</>", title: "行内代码" },
+  { md: "code", label: "</>", title: "代码（选中一段 → 行内；空行或多行 → 代码块）" },
 ];
 
 export function recapEditorFor(editor: RecapEditorState): RecapEditorView {

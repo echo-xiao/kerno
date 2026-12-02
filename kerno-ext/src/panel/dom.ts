@@ -31,6 +31,18 @@ import type {
 import { renderBlocks, SAFE_HREF } from "./markdownDom.js";
 import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
+import {
+  blockAtCaret,
+  clearBlock,
+  codeButton,
+  enterInCode,
+  filterSlash,
+  parseFence,
+  parseSlash,
+  startHighlight,
+  toCodeBlock,
+  type SlashCommand,
+} from "./slashCommands.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { reconcile, type Block } from "./reconcile.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
@@ -1206,11 +1218,110 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
         wrapSelection("mark");
         break;
       case "code":
-        wrapSelection("code");
+        // 跨行 / 空行 → 代码块；选中一段字 → 行内代码（照旧）
+        if (!codeButton(ta)) wrapSelection("code");
         break;
     }
     dirty();
   };
+
+  /* ── 斜杠命令（spec §9.1）：行首打 / 弹菜单 ── */
+  const menu = el("div", "slash-menu");
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "插入");
+  menu.hidden = true;
+  let menuItems: Array<{ id: SlashCommand }> = [];
+  let active = 0;
+  let menuLang = "";
+  const closeMenu = (): void => {
+    menu.hidden = true;
+    menuItems = [];
+  };
+  const paintMenu = (): void => {
+    menu.replaceChildren();
+    menuItems.forEach((c, i) => {
+      const item = filterSlash("").find((x) => x.id === c.id)!;
+      const row = el("div", "slash-item");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(i === active));
+      row.append(el("span", undefined, item.label), el("small", undefined, item.hint));
+      // mousedown 不抢焦点：点菜单时光标还留在编辑区那一行
+      row.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        runSlash(c.id);
+      });
+      menu.append(row);
+    });
+  };
+  const refreshMenu = (): void => {
+    const block = ta.isConnected ? blockAtCaret(ta) : null;
+    const parsed = block && /^(P|DIV)$/.test(block.tagName) ? parseSlash(block.textContent ?? "") : null;
+    const found = parsed ? filterSlash(parsed.query) : [];
+    if (!parsed || found.length === 0) {
+      closeMenu();
+      return;
+    }
+    menuLang = parsed.lang;
+    menuItems = found.map((c) => ({ id: c.id }));
+    active = Math.min(active, menuItems.length - 1);
+    menu.hidden = false;
+    paintMenu();
+  };
+  const runSlash = (id: SlashCommand): void => {
+    const block = blockAtCaret(ta);
+    closeMenu();
+    active = 0;
+    if (!block) return;
+    if (id === "code") {
+      toCodeBlock(block, menuLang);
+      dirty();
+    } else if (id === "hl") {
+      startHighlight(block);
+      dirty();
+    } else {
+      clearBlock(block);
+      runTool(id);
+    }
+  };
+  ta.addEventListener("input", refreshMenu);
+  ta.addEventListener("keydown", (e) => {
+    if (!menu.hidden && menuItems.length > 0) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const n = menuItems.length;
+        active = (active + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        paintMenu();
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        runSlash(menuItems[active]!.id);
+        return;
+      }
+      if (e.key === "Escape") {
+        // 只关菜单，不关编辑器
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeMenu();
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.isComposing) {
+      const block = blockAtCaret(ta);
+      const lang = block && block.tagName !== "PRE" ? parseFence(block.textContent ?? "") : null;
+      if (block && lang !== null) {
+        e.preventDefault();
+        toCodeBlock(block, lang);
+        dirty();
+        return;
+      }
+      if (enterInCode(ta)) {
+        e.preventDefault();
+        dirty();
+      }
+    }
+  });
 
   for (const t of view.tools) {
     const b = el("button", undefined, t.label);
@@ -1328,7 +1439,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   });
 
   foot.append(tools, stateEl, countEl, save);
-  wrapEl.append(ta, foot);
+  wrapEl.append(ta, menu, foot);
   card.append(wrapEl);
   return card;
 }

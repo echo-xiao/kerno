@@ -33,7 +33,8 @@ export function domToMarkdown(root: ParentNode): string {
     if (md !== null && md !== "") blocks.push(md);
   }
   flush();
-  return blocks.join("\n\n");
+  // 零宽空格是 /hl 在空行里留给光标的落脚点（slashCommands.ts），不是内容
+  return blocks.join("\n\n").replace(/\u200b/g, "");
 }
 
 const INLINE_TAGS = new Set(["IMG", "B", "STRONG", "MARK", "CODE", "A", "SPAN", "EM", "I", "BR"]);
@@ -64,7 +65,9 @@ function blockOf(node: ChildNode): string | null {
       // 语言写在 class 上（`language-js`）—— 渲染那侧就是这么放的
       const lang =
         [...(code?.classList ?? [])].find((c) => c.startsWith("language-"))?.slice(9) ?? "";
-      return `\`\`\`${lang}\n${code?.textContent ?? node.textContent ?? ""}\n\`\`\``;
+      // 编辑器里的代码块末尾总留一个 \n 给光标落脚（slashCommands.ts），存的时候去掉
+      const text = (code?.textContent ?? node.textContent ?? "").replace(/\n$/, "");
+      return `\`\`\`${lang}\n${text}\n\`\`\``;
     }
     case "UL":
     case "OL": {
