@@ -28,20 +28,27 @@
 
 ### 做什么
 
-给题解加一条**单请求**的读法。GitHub 的 GraphQL 支持按表达式直接取一个 blob：
+给题解加一条**单请求**的读法。REST 的 contents 接口一次就给齐：
 
-```graphql
-repository(owner: $o, name: $r) {
-  object(expression: "main:problems/0033-xxx/review.md") {
-    ... on Blob { oid text }
-  }
-}
+```
+GET /repos/{owner}/{repo}/contents/{path}?ref={branch}
+→ { sha, content: "<base64>", encoding: "base64" }
 ```
 
-一次请求同时拿到 **oid（就是 blob sha，用来判断变没变）和 text**。
+一次请求同时拿到 **sha（用来判断变没变）和内容**。
 不需要 `getHead`，不需要整棵树。
 
-- `GitClient` 加 `readOne(path): Promise<{ oid, text } | null>`，null = 文件不存在
+**为什么是 REST 不是 GraphQL**：项目里**两种都有** —— `gitClient` 全程 REST
+（一个 `api()` helper，错误分类 `kindOf` 挂在它上面），而 `library/client.ts`
+另有一条 GraphQL（题库那 414 个 blob 批量读，20 个一批）。
+题解这一个文件放进 `gitClient` 更顺：它本来就在那儿读写，错误形状也现成。
+GraphQL 那条是为「一次读几十个」设计的，为读一个文件走它等于绕路。
+
+**已知边界**：contents 接口对 >1MB 的文件不返回内容（只给元数据）。
+题解是 2KB 量级，但这条要在代码里写明并退回老路（整棵树 + blob），
+不能让一份超大题解变成「读不出来」。
+
+- `GitClient` 加 `readOne(path): Promise<{ sha, text } | null>`，null = 文件不存在
 - `refreshRecap` 改走它：拿回来的 oid 和缓存里的 `recapSha` 一样就什么都不做
 - **`treeEntries` 那条路留着** —— 题库索引刷新要的就是整棵树（414 个 blob sha
   一次拿齐），那条路上它是对的。换掉的只是「读一个文件」这件事
@@ -55,10 +62,11 @@ repository(owner: $o, name: $r) {
 
 ### 怎么验
 
-1. `readOne` 文件不存在 → null，不抛
-2. `readOne` 的 oid 和 `treeEntries` 给同一个文件的 sha **一致**（两条路要对得上）
+1. `readOne` 文件不存在（404）→ null，不抛
+2. `readOne` 的 sha 和 `treeEntries` 给同一个文件的 sha **一致**（两条路要对得上）
+2b. 内容为空（>1MB，接口不给 content）→ 退回老路，不是「读不出来」
 3. `refreshRecap` 只发**一个**请求（用假 client 数调用次数）
-4. oid 没变 → 一个字节都不读（这是缓存键的全部意义，原有用例照旧）
+4. sha 没变 → 一个字节都不读（这是缓存键的全部意义，原有用例照旧）
 5. 真机：在 GitHub 上改一句 → 切回侧栏 → 记下实际等了多久（期望 < 1 秒）
 
 ---
