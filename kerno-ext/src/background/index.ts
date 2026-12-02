@@ -153,6 +153,58 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       await notifyPanel(chrome.runtime);
     }
   },
+  /**
+   * 远端变了没有。面板每 POLL_MS 发一条，这里发那个条件请求（D7）。
+   *
+   * 绝大多数时候是 304：零配额、零写盘、零推送。
+   */
+  pollRemote: async () => {
+    if (!(await getTokens(d))) return { changed: false }; // 没授权就别问
+    const git = gitFor(d, now);
+    let res: Awaited<ReturnType<typeof git.headIfChanged>>;
+    try {
+      res = await git.headIfChanged((await getKv<string>(d, "refEtag")) ?? null);
+    } catch (err) {
+      // 断网、限流 —— 轮询失败不值得惊动界面，下一个周期再来
+      console.log("[kerno] 轮询失败:", String(err));
+      return { changed: false };
+    }
+    // 没变：零配额、零写盘、零推送。这是绝大多数时候走的那条路。
+    if (res === "unchanged") return { changed: false };
+
+    if (res.etag) await setKv(d, "refEtag", res.etag);
+    const seen = await getKv<string>(d, "lastSeenHead");
+    if (res.sha === seen) return { changed: false };
+    await setKv(d, "lastSeenHead", res.sha);
+
+    // HEAD 真变了。两样东西要刷，而**这一刻才付那 570ms 的整棵树** ——
+    // 真变是低频事件（你自己提交的那几次）。不刷树的话「在 GitHub 上改了
+    // 评级」要等 5 分钟 alarm，六方向表那句话就是假的。
+    let libraryChanged = false;
+    try {
+      libraryChanged = (await syncLibraryAt(d, res.sha)).changed;
+    } catch (err) {
+      console.log("[kerno] 题库索引刷新失败:", String(err));
+    }
+
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    let recapChanged = false;
+    if (cur) {
+      const before = await cachedRecap(d, cur.problemId, cur.slug);
+      // ref 用刚轮到的那个 sha，不用 main（见 readOne 的注释）
+      const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug), res.sha);
+      recapChanged = after.recap !== before.recap;
+    }
+    // **内容真变了才推一声** —— 推一声会让面板重算一遍全量状态。
+    // 「内容」两样都算：这道题的题解，和题库索引（在 GitHub 上改了评级 / meta，
+    // 列表要跟着变 —— 只看题解的话那条就要等下一次别的事触发重画）。
+    // HEAD 变了但两样都没变（比如别的题的题解）→ 不推。
+    if (recapChanged || libraryChanged) {
+      console.log(`[kerno] 远端内容变了 -> ${res.sha.slice(0, 7)}，推一声`);
+      await notifyPanel(chrome.runtime);
+    }
+    return { changed: true };
+  },
   connect: async () => {
     const r = await connect(d, now);
     // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
@@ -437,6 +489,37 @@ async function doFlush(d: KernoDb): Promise<void> {
   }
 }
 
+/**
+ * 把题库索引和题单刷到 `head` 这个提交。心跳和轮询共用。
+ *
+ * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
+ * 索引和题单会落在两个不同的提交上。
+ */
+async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boolean }> {
+  const git = gitFor(d, now);
+  const lib = makeLibraryClient({
+    owner: CONFIG.repo.owner,
+    repo: CONFIG.repo.repo,
+    token: tokenProvider(d, now),
+  });
+  const libraryDeps = {
+    db: d,
+    head: async () => head,
+    tree: (sha: string) => git.treeEntries(sha),
+    readMetas: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
+  };
+  const r = await syncLibrary(libraryDeps);
+  // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
+  // SHA 没变时是 0 个请求。
+  const l = await syncLists(libraryDeps);
+  // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
+  // 记早了会把一次半成品当成「这个提交已经读过了」。
+  await setKv(d, "syncedHead", head);
+  console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
+  // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画
+  return { changed: r.read > 0 || l.read > 0 };
+}
+
 async function tick(reason: string): Promise<void> {
   const d = await db();
   if (!(await getTokens(d))) return; // 没授权就什么都不做
@@ -491,27 +574,7 @@ async function tick(reason: string): Promise<void> {
   }
   if (head !== null && (!haveLibrary || head !== syncedHead)) {
     try {
-      const lib = makeLibraryClient({
-        owner: CONFIG.repo.owner,
-        repo: CONFIG.repo.repo,
-        token: tokenProvider(d, now),
-      });
-      const libraryDeps = {
-        db: d,
-        // 用刚读到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
-        // 索引和题单会落在两个不同的提交上。
-        head: async () => head as string,
-        tree: (sha: string) => git.treeEntries(sha),
-        readMetas: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
-      };
-      const r = await syncLibrary(libraryDeps);
-      // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
-      // SHA 没变时是 0 个请求。
-      const l = await syncLists(libraryDeps);
-      // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
-      // 记早了会把一次半成品当成「这个提交已经读过了」。
-      await setKv(d, "syncedHead", head);
-      console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
+      await syncLibraryAt(d, head);
     } catch (err) {
       // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] library 同步失败:", String(err));

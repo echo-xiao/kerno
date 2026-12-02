@@ -1,6 +1,7 @@
 import { renderPanel, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
 import { STATE_CHANGED } from "../domain/messages.js";
+import { startRemotePolling } from "./poll.js";
 
 const root = document.querySelector("#root") as HTMLElement;
 
@@ -59,7 +60,7 @@ function failed(err: unknown): void {
  * 不列在这里的话，`send` 看回应里没有 `tab` 就退回去拉一次 —— 那比回全量
  * 更糟（又一次全量 + 一次重画）。而轮询会把这件事乘上 12 次/分钟。
  */
-const QUIET = new Set(["saveDraft"]);
+const QUIET = new Set(["saveDraft", "pollRemote"]);
 
 const send: Send = (msg) => {
   // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
@@ -103,6 +104,27 @@ async function paint(): Promise<void> {
 }
 
 void paint();
+
+/**
+ * 远端变了没有，每 POLL_MS 问一次 —— 面板只计时，请求由后台发（D7）。
+ *
+ * **5 秒是估的，不是量的**（spec 写明了「5 秒是我拍的数」）。真值由
+ * acceptance #30a（GitHub 传播延迟）定：传播本身要 3 秒的话，把周期压到
+ * 2 秒只是耗电。停表靠 document.hidden，侧栏到底报不报它也待 #30b 实测 ——
+ * 不报的话停表那一半要搬到后台，到时候按实测结论改，不要两条都实现。
+ */
+const POLL_MS = 5000;
+
+startRemotePolling(
+  {
+    hidden: () => document.hidden,
+    on: (type, fn) => document.addEventListener(type, fn),
+    setInterval: (fn, ms) => setInterval(fn, ms) as unknown as number,
+    clearInterval: (id) => clearInterval(id),
+  },
+  () => send({ v: 1, type: "pollRemote" }),
+  POLL_MS,
+);
 
 // 后台干完一轮活会推一声「状态变了」（notify.ts），面板自己来拉。
 // 这取代了原先那句「4 秒后再取一次」的将就 —— 定时器猜的是「网络活大概多久」，

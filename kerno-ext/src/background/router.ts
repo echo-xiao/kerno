@@ -37,7 +37,8 @@ export type Msg =
   | { v: 1; type: "connect" }
   | { v: 1; type: "startAuth" }
   | { v: 1; type: "pollAuth"; deviceCode: string }
-  | { v: 1; type: "lcSubmissionObserved"; reason: string };
+  | { v: 1; type: "lcSubmissionObserved"; reason: string }
+  | { v: 1; type: "pollRemote" };
 
 /**
  * 路由要用的环境。走网络、碰 chrome.* 的那几样都在这里注入 ——
@@ -81,6 +82,8 @@ export interface RouterDeps {
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (problemId: number, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+  /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
+  pollRemote: () => Promise<{ changed: boolean }>;
 }
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
@@ -225,6 +228,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await setKv(d, "editing", null);
       await deps.discardDraft(msg.problemId);
       return deps.state();
+    case "pollRemote":
+      // **不回状态。** 这条每 5 秒来一次，回全量状态就是每分钟 12 次
+      // 「读 414 条题库 + 数各维候选」。真变了后台会 notifyPanel。
+      return deps.pollRemote();
     case "previewPolicy":
       return deps.previewPolicy(msg.params);
     case "applyPolicy":

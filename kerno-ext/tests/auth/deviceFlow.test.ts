@@ -148,6 +148,7 @@ describe("preflight", () => {
     treeEntries: async () => [],
     readPaths: async () => ({}),
     readOne: async () => null,
+    headIfChanged: async () => "unchanged" as const,
     createCommit: async () => "x",
     updateRef: async () => {},
     findCommitByOpId: async () => null,

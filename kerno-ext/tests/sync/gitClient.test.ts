@@ -12,7 +12,8 @@ function routed(routes: Record<string, Route | Route[]>) {
     if (!key) throw new Error(`没有为 ${u} 准备响应`);
     const r = routes[key]!;
     const one = Array.isArray(r) ? (r.shift() as Route) : r;
-    return new Response(JSON.stringify(one.body), {
+    // 304 是「空体状态」：Response 构造器带体会直接抛
+    return new Response(one.status === 304 ? null : JSON.stringify(one.body), {
       status: one.status,
       headers: { "content-type": "application/json", ...(one.headers ?? {}) },
     });
@@ -259,5 +260,41 @@ describe("readOne", () => {
     const one = await git.readOne("c1", "a/review.md");
     const entries = await git.treeEntries("c1");
     expect(one!.sha).toBe(entries.find((e) => e.path === "a/review.md")!.sha);
+  });
+});
+
+describe("headIfChanged", () => {
+  it("304 → 返回 \"unchanged\"，**不抛**", async () => {
+    const { impl } = routed({ "git/ref/heads/main": { status: 304, body: null } });
+    expect(await makeGitClient(cfg(impl)).headIfChanged('W/"abc"')).toBe("unchanged");
+  });
+
+  it("带上 If-None-Match", async () => {
+    const { impl, calls } = routed({ "git/ref/heads/main": { status: 304, body: null } });
+    await makeGitClient(cfg(impl)).headIfChanged('W/"abc"');
+    expect((calls[0]!.init.headers as Record<string, string>)["If-None-Match"]).toBe('W/"abc"');
+  });
+
+  it("没有 etag（第一次）→ 不带那个头", async () => {
+    const { impl, calls } = routed({
+      "git/ref/heads/main": { status: 200, body: { object: { sha: "s1" } }, headers: { etag: 'W/"e1"' } },
+    });
+    await makeGitClient(cfg(impl)).headIfChanged(null);
+    expect((calls[0]!.init.headers as Record<string, string>)["If-None-Match"]).toBeUndefined();
+  });
+
+  it("200 → 给回 sha 和新的 etag", async () => {
+    const { impl } = routed({
+      "git/ref/heads/main": { status: 200, body: { object: { sha: "s2" } }, headers: { etag: 'W/"e2"' } },
+    });
+    expect(await makeGitClient(cfg(impl)).headIfChanged('W/"e1"')).toEqual({
+      sha: "s2",
+      etag: 'W/"e2"',
+    });
+  });
+
+  it("401 照样抛 —— 只有 304 是正常返回值", async () => {
+    const { impl } = routed({ "git/ref/heads/main": { status: 401, body: { message: "nope" } } });
+    await expect(makeGitClient(cfg(impl)).headIfChanged(null)).rejects.toMatchObject({ kind: "auth" });
   });
 });

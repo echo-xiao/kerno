@@ -37,6 +37,11 @@ export interface GitClient {
    * null = 文件不存在（404）。
    */
   readOne(ref: string, path: string): Promise<{ sha: string; text: string } | null>;
+  /**
+   * 远端的 HEAD 变了没有。`"unchanged"` 是**正常返回值**（见 conditional）。
+   * etag 存回 kv，下一次带着去问。
+   */
+  headIfChanged(etag: string | null): Promise<{ sha: string; etag: string | null } | "unchanged">;
   createCommit(input: { baseSha: string; files: RepoFile[]; message: string }): Promise<string>;
   updateRef(commitSha: string): Promise<void>;
   findCommitByOpId(opId: string): Promise<string | null>;
@@ -67,24 +72,56 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     return "other";
   }
 
+  async function headers(extra?: Record<string, string>): Promise<Record<string, string>> {
+    return {
+      Authorization: `Bearer ${await cfg.token()}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+      "content-type": "application/json",
+      ...extra,
+    };
+  }
+
   async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     let res: Response;
     try {
       res = await fetchImpl(`${base}${path}`, {
         ...init,
-        headers: {
-          Authorization: `Bearer ${await cfg.token()}`,
-          Accept: "application/vnd.github+json",
-          "X-GitHub-Api-Version": "2022-11-28",
-          "content-type": "application/json",
-          ...(init.headers as Record<string, string> | undefined),
-        },
+        headers: await headers(init.headers as Record<string, string> | undefined),
       });
     } catch (err) {
       throw new GitError("network", 0, err instanceof Error ? err.message : String(err));
     }
     if (res.ok) return (await res.json()) as T;
 
+    const text = await res.text();
+    throw new GitError(kindOf(res, text), res.status, `GitHub ${res.status}: ${text.slice(0, 200)}`);
+  }
+
+  /**
+   * 条件请求的出口。**304 是正常返回值，不是异常。**
+   *
+   * `api()` 走不了这条路：它是 `if (res.ok)`，而 **304 的 res.ok 是 false** ——
+   * 那条路会把「没变」当成异常抛出去。而「没变」是这条路上最常见的那个结果
+   * （轮询绝大多数时候什么都没变），把最热的路径做成 throw 是不对的。
+   */
+  async function conditional<T>(
+    path: string,
+    etag: string | null,
+  ): Promise<{ status: 200; body: T; etag: string | null } | { status: 304 }> {
+    let res: Response;
+    try {
+      res = await fetchImpl(`${base}${path}`, {
+        headers: await headers(etag ? { "If-None-Match": etag } : undefined),
+      });
+    } catch (err) {
+      throw new GitError("network", 0, err instanceof Error ? err.message : String(err));
+    }
+    // 没变。**零配额**（实测：三次连续 304，x-ratelimit-remaining 一个数没动）
+    if (res.status === 304) return { status: 304 };
+    if (res.ok) {
+      return { status: 200, body: (await res.json()) as T, etag: res.headers.get("etag") };
+    }
     const text = await res.text();
     throw new GitError(kindOf(res, text), res.status, `GitHub ${res.status}: ${text.slice(0, 200)}`);
   }
@@ -138,6 +175,15 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     async getHead(): Promise<string> {
       const ref = await api<{ object: { sha: string } }>(`/git/ref/heads/${cfg.branch}`);
       return ref.object.sha;
+    },
+
+    async headIfChanged(etag) {
+      const res = await conditional<{ object: { sha: string } }>(
+        `/git/ref/heads/${cfg.branch}`,
+        etag,
+      );
+      if (res.status === 304) return "unchanged";
+      return { sha: res.body.object.sha, etag: res.etag };
     },
 
     async treeEntries(commitSha) {

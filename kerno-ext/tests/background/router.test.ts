@@ -27,6 +27,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   discardDraft: vi.fn(async () => {}),
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
+  pollRemote: vi.fn(async () => ({ changed: false })),
   ...over,
 });
 
@@ -297,5 +298,13 @@ describe("editing 的四个出入口", () => {
     await setKv(db, "editing", { problemId: 33 });
     await handleMessage({ v: 1, type: "discardDraft", problemId: 33 }, deps());
     expect(await getKv(db, "editing")).toBeNull();
+  });
+});
+
+describe("pollRemote", () => {
+  it("回的是 { changed }，**不回状态**（否则踩 saveDraft 那个坑）", async () => {
+    const d = deps({ pollRemote: vi.fn(async () => ({ changed: false })) });
+    expect(await handleMessage({ v: 1, type: "pollRemote" }, d)).toEqual({ changed: false });
+    expect(d.state).not.toHaveBeenCalled();
   });
 });
