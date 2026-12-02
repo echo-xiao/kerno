@@ -910,3 +910,17 @@ describe("轮次快照", () => {
     expect(plan([{ kind: "round", round: round() }], { [PATH]: body }).files.find((x) => x.path === PATH)).toBeUndefined();
   });
 });
+
+describe("没有归档、没有完成的提交：说明写改了什么", () => {
+  const round = (status: "active" | "stopped", done: number[] = []) => ({
+    schemaVersion: 1 as const, roundId: "round-2-2026-12-02", number: 2, startedOn: "2026-12-02", timezone: "UTC",
+    createdAt: 0, policyVersion: "p", scope: null as never, order: [1], status, endedOn: null, done,
+  });
+  it("开轮 / 停轮", () => {
+    expect(plan([{ kind: "round", round: round("active") }]).message.split("\n")[0]).toBe("kerno: 开第 2 轮 · 2026-11-29");
+    expect(plan([{ kind: "round", round: round("stopped") }]).message.split("\n")[0]).toBe("kerno: 停第 2 轮 · 2026-11-29");
+  });
+  it("什么都认不出时照旧", () => {
+    expect(plan([]).message.split("\n")[0]).toBe("kerno: 归档 0 条提交 · 完成 0 题 · 2026-11-29");
+  });
+});

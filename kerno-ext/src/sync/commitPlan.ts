@@ -326,9 +326,12 @@ export function planCommit(input: CommitInput): {
   // 只有撤销的那一笔不报「归档 0 条 · 完成 0 题」—— 在 git log 里它读起来像
   // 「什么都没干」，而它干的恰恰是把一次完成收回去。
   const voidSegment = voidCount > 0 ? `撤销 ${voidCount} 次完成` : "";
+  // 改设置、开 / 停轮次、重排今天这些也不是「归档 0 条 · 完成 0 题」（真机 2026-12-02：
+  // 来回切了几次复习方式，git log 里一排 18 条看不出干了什么的提交）。
+  const extras = changeSegments(ops);
   const head =
-    voidCount > 0 && archived === 0 && completed === 0
-      ? `${voidSegment}${companySegment}${recapSegment}`
+    archived === 0 && completed === 0 && (voidCount > 0 || extras.length > 0)
+      ? [voidSegment, ...extras].filter(Boolean).join(" · ") + companySegment + recapSegment
       : `归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment}${recapSegment}` +
         (voidCount > 0 ? ` · ${voidSegment}` : "");
   const message =
@@ -337,6 +340,26 @@ export function planCommit(input: CommitInput): {
     `Kerno-Writer: ${input.writerId}\n`;
 
   return { files, message, overwritten };
+}
+
+/** 提交说明里「这一笔改了什么」—— 只用在没有归档、没有完成的那些提交上 */
+function changeSegments(ops: readonly OutboxOp[]): string[] {
+  const out: string[] = [];
+  let rescheduled = 0;
+  for (const op of ops) {
+    if (op.kind === "connect") out.push(op.event ? "改设置" : "连接仓库");
+    else if (op.kind === "round") {
+      const r = op.round;
+      out.push(
+        r.status === "stopped" ? `停第 ${r.number} 轮`
+          : r.status === "finished" ? `第 ${r.number} 轮做完`
+            : r.done.length === 0 ? `开第 ${r.number} 轮` : `第 ${r.number} 轮进度`,
+      );
+    } else if (op.kind === "plan") out.push(op.version ? `今天的计划第 ${op.plan.revision} 版` : "今天的计划");
+    else if (op.kind === "reschedule") rescheduled += 1;
+  }
+  if (rescheduled > 0) out.push(`改期 ${rescheduled} 题`);
+  return [...new Set(out)];
 }
 
 function parseJson<T>(raw: string | null | undefined): T | null {
