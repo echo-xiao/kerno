@@ -517,7 +517,7 @@ function methodPreview(r: Extract<SettingRow, { kind: "seg" }>, send: Send): HTM
       undefined,
       draft === "round"
         ? roundPreviewText(a.roundSize, a.dailyCap, a.nextNumber)
-        : "切回阶梯复习：这一轮停在这里，下次日期一直在走，不用重算",
+        : "切回阶梯：本轮停下，下次日期照旧",
     ),
   );
   const cancel = el("button", "link", "取消");
