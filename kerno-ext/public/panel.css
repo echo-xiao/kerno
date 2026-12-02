@@ -537,14 +537,26 @@ mark { background: var(--hl); color: inherit; }
 /* 文档标题在正文外面（见 view.ts 的 heading 注释）。
    **和正文一样大，只加粗** —— 不另起一个字阶层级（2026-12-01 用户定，flomo 那套：
    极简，重点是把信息留着，不是把它放大）。 */
-.recap > h3 { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); }
+/* 摘到正文外面的那个文档标题。**和正文一样大，只加粗**（flomo 那套：极简，
+   重点是把信息留着，不是把它放大 —— 设计系统 §10 ⑪）。
+
+   三个标签一起写：`renderBlocks` 从「一律渲染成 h3」改成「跟着 markdown 层级走」
+   之后（往返要靠标签名还原 `# / ## / ###`），只写 `h3` 的那一版对不上 h1，
+   于是标题**掉进浏览器默认的 `h1 { font-size: 2em }`** —— 真机上看到的就是
+   那个巨大的标题。字阶只有一档是 CSS 的事，别让标记来承担。 */
+.recap > h1, .recap > h2, .recap > h3 {
+  margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
+}
 .recap-body > :first-child { margin-top: 0; }
 .recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
-/* 三档标题**同一个字阶**（--t-title）。标签跟着 markdown 的层级走是为了
-   往返不丢层级（domToMarkdown 靠标签名还原 `# / ## / ###`），
-   而「面板里只有一档标题字阶」是样式决定 —— 两件事分开。 */
+/* 题解里的标题**和正文一样大，只加粗** —— 三个层级都一样，不另起字阶。
+   （flomo 那套：极简，重点是把信息留着，不是把它放大。真机上的原话是
+   「github 任何的字体到了 chrome 里面，都要一样」。）
+
+   标签仍然跟着 markdown 的层级走，那是为了往返不丢层级（domToMarkdown 靠标签名
+   还原 `# / ## / ###`）—— **怎么渲染是 CSS 的事，别让标记来承担**。 */
 .recap-body h1, .recap-body h2, .recap-body h3 {
-  margin: 0 0 var(--s2); font-size: var(--t-title); font-weight: var(--w-semi);
+  margin: 0 0 var(--s2); font-size: var(--t-body); font-weight: var(--w-semi);
 }
 .recap-body ol, .recap-body ul { margin: 0 0 var(--s2); padding-left: var(--s4); line-height: var(--lh-body); }
 .recap-body code { font-family: var(--mono); font-size: var(--t-meta); }
@@ -641,6 +653,10 @@ mark { background: var(--hl); color: inherit; }
 }
 .recap-input:focus { outline: none; }
 /* 编辑区里的块元素间距跟阅读态一致 —— 两态共用同一套渲染，长相就不该有差 */
+/* 编辑区里的标题同理 —— 所见即所得，所以它必须和阅读态长得一模一样 */
+.recap-input h1, .recap-input h2, .recap-input h3 {
+  margin: 0 0 var(--s2); font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
+}
 .recap-input > :first-child { margin-top: 0; }
 .recap-input > :last-child { margin-bottom: 0; }
 

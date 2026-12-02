@@ -210,6 +210,24 @@ describe("两档阴影，各管各的（设计系统 §7）", () => {
   });
 });
 
+describe("题解里的标题：一律和正文一样大、只加粗", () => {
+  // `renderBlocks` 从「一律渲染成 h3」改成「跟着 markdown 层级走」之后
+  // （往返要靠标签名还原 `# / ## / ###`），只写 h3 的选择器对不上 h1，
+  // 标题就掉进浏览器默认的 `h1 { font-size: 2em }` —— 真机上看到的是一个
+  // 巨大的标题。三处渲染题解的地方都要盖全。
+  it.each([
+    ["\\.recap > h1, \\.recap > h2, \\.recap > h3", "摘到正文外面的文档标题"],
+    ["\\.recap-body h1, \\.recap-body h2, \\.recap-body h3", "正文里的标题"],
+    ["\\.recap-input h1, \\.recap-input h2, \\.recap-input h3", "编辑区里的标题"],
+  ])("%s（%s）", (selector) => {
+    // **必须是 --t-body**，不是「某个 --t- 开头的」：正文里的标题原先是
+    // --t-title（16px 比正文 13px 大），而真机上要的是「都要一样」。
+    expect(rules).toMatch(
+      new RegExp(`${selector}\\s*\\{[^}]*font-size:\\s*var\\(--t-body\\)`, "s"),
+    );
+  });
+});
+
 describe("禁用的档位靠压暗说话", () => {
   it(".pill:disabled 压暗到 .3（稿子第 1244 行）", () => {
     // 这一条**比对量不到**：去掉「最多 6 档」之后，默认梯子上一档都不禁
