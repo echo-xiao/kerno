@@ -540,7 +540,8 @@
 
 
   /* 面板里的 device code：#auth-device 那套用的是 ios token，这里是面板档。 */
-  .auth-code{ font:var(--t-display)/1.2 var(--mono); letter-spacing:.12em; color:var(--ink); }
+  .auth-code{ font:var(--t-display)/1.2 var(--mono); letter-spacing:.12em; color:var(--ink); text-align:center; user-select:all; cursor:copy; }
+  .auth-code + .sub{ text-align:center; }
   .auth-why{ margin:0; font-size:var(--t-meta); line-height:1.7; color:var(--ink-3); }
   .auth-why b{ color:var(--ink-2); font-weight:600; }
 
@@ -1537,7 +1538,7 @@
             <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
               <div class="pbody mig">
                 <h3>在 GitHub 输入这串码</h3>
-                <div class="auth-code">B93B-7856</div>
+                <div class="auth-code" title="点一下复制">B93B-7856</div>
                 <p class="sub">等待确认… 15 秒</p>
                 <button class="cta" type="button">复制</button>
               </div></div>
