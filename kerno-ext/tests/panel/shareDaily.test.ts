@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
-import { dailyCard, sharePreview, updateSharePreview, type ShareDeps } from "../../src/panel/shareDaily.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { browserShareDeps, dailyCard, sharePreview, updateSharePreview, type ShareDeps } from "../../src/panel/shareDaily.js";
 import type { ShareDailyView } from "../../src/panel/view.js";
 
 const card: ShareDailyView = {
@@ -136,4 +136,37 @@ it("源码审计：shareDaily.ts 里不出现 innerHTML / outerHTML / insertAdja
     "",
   );
   expect(src).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML/);
+});
+
+describe("预览层的生命周期与 CSS 读取", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("预览被别的路径拿掉后，Esc 不再调 close", () => {
+    const d = deps();
+    const o = sharePreview(card, d);
+    document.body.append(o);
+    o.remove();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(d.close).not.toHaveBeenCalled();
+  });
+
+  it("CSS 读失败不缓存：下一次重新读，成功才缓存", async () => {
+    vi.stubGlobal("chrome", { runtime: { getURL: (p: string) => p } });
+    const f = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("net"))
+      .mockResolvedValueOnce({ ok: true, text: async () => "css" });
+    vi.stubGlobal("fetch", f);
+    const { loadCss } = browserShareDeps(() => undefined);
+    await expect(loadCss()).rejects.toThrow();
+    await expect(loadCss()).resolves.toBe("css");
+    await expect(loadCss()).resolves.toBe("css");
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("CSS 读到非 2xx：当失败处理", async () => {
+    vi.stubGlobal("chrome", { runtime: { getURL: (p: string) => p } });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })));
+    await expect(browserShareDeps(() => undefined).loadCss()).rejects.toThrow();
+  });
 });

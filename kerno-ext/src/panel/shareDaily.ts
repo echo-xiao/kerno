@@ -157,11 +157,15 @@ export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
     deps.close();
   };
   close.addEventListener("click", shut);
-  // 预览被别的路径拿掉（切 tab）时这个监听还挂着，直到下一次 Esc：那时 shut() 摘掉它，
-  // 顺带调一次 deps.close() —— dom.ts 的 close 只是把 ui.shareOpen 置 false 再重画，幂等
+  // 预览被别的路径拿掉（切 tab）后这个监听还挂着：下一次按键时发现 overlay 已脱离 DOM，
+  // 就只摘掉监听，不再调 deps.close() —— 免得给一个已经不存在的预览发关闭
   document.addEventListener(
     "keydown",
     (e) => {
+      if (!overlay.isConnected) {
+        listeners.abort();
+        return;
+      }
       if (e.key === "Escape") shut();
     },
     { signal: listeners.signal },
@@ -182,8 +186,20 @@ export function updateSharePreview(overlay: HTMLElement, v: ShareDailyView): voi
 export function browserShareDeps(close: () => void): ShareDeps {
   let css: Promise<string> | null = null;
   return {
-    // 扩展包内的文件，不是网络请求（D7 不受影响）。读一次就缓存
-    loadCss: () => (css ??= fetch(chrome.runtime.getURL("panel.css")).then((r) => r.text())),
+    // 扩展包内的文件，不是网络请求（D7 不受影响）。
+    // 成功才缓存；失败（含非 2xx）要清掉，下一次重读
+    loadCss: () => {
+      css ??= fetch(chrome.runtime.getURL("panel.css"))
+        .then((r) => {
+          if (!r.ok) throw new Error(`panel.css ${r.status}`);
+          return r.text();
+        })
+        .catch((e) => {
+          css = null;
+          throw e;
+        });
+      return css;
+    },
     theme: () => {
       const t = document.documentElement.dataset.theme;
       if (t === "dark" || t === "light") return t;
