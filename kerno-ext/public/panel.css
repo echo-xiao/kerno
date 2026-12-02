@@ -370,7 +370,8 @@ body {
 .link {
   height: var(--h-ctl); padding: 0;
   border: 0; background: none; color: var(--tag-ink);
-  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+  /* 2026-12-02 用户：「选择 ›」这类蓝字不要加粗 —— 颜色已经说明「能点」，再加粗就重了 */
+  font-size: var(--t-meta); font-weight: var(--w-regular); cursor: pointer;
 }
 
 /* 禁用的行整行压暗 —— 看得见它存在，看得出它现在不能用。 */
@@ -528,11 +529,12 @@ mark { background: var(--hl); color: inherit; }
 /* picker 要相对 pbody 定位 */
 .pbody { position: relative; }
 
-/* 实测：gap 15px、padding-bottom 18px；标题 600 16px */
-.picker-head { display: flex; align-items: center; gap: 15px; padding-bottom: 18px; }
+/* 2026-12-02 用户：标题小一些，和面板别处统一 —— 用正文那档 13 / 600（设计系统 §3：
+   一个层级最多动两样，这里只动字重），不再用 16 的 --t-title。间距跟着收。 */
+.picker-head { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); }
 .picker-head h3 {
   margin: 0;
-  font-size: var(--t-title); font-weight: var(--w-semi); line-height: var(--lh-snug);
+  font-size: var(--t-body); font-weight: var(--w-semi); line-height: var(--lh-snug);
   color: var(--ink);
 }
 
