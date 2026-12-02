@@ -413,6 +413,9 @@ export function renderPicker(
 function card(rows: readonly SettingRow[], send: Send): HTMLElement {
   const c = el("div", "card");
   for (const r of rows) {
+    // 预览「轮次复习」时梯子先藏起来：它属于阶梯复习，两行同时在像是两套一起生效
+    // （真机 2026-12-02：「轮次复习里面，为啥还有间隔阶梯？」）。取消就回来。
+    if (r.kind === "pills" && ui.methodDraft === "round") continue;
     const shell = rowShell(r);
     shell.append(control(r, send));
     c.append(shell);

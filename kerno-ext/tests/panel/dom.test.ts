@@ -677,6 +677,16 @@ describe("复习方式：点选项只出预览，应用才落盘（轮次 spec �
     expect(seg(root, "轮次复习").getAttribute("aria-pressed")).toBe("true");
   });
 
+  it("预览轮次时间隔阶梯藏起来，取消就回来", () => {
+    const ladder = { kind: "pills" as const, title: "间隔阶梯", disabled: false, note: null,
+      current: [1, 3, 7], apply: { dailyCap: 20, timezone: "UTC" } };
+    const root = mount([methodRow("interval"), ladder], () => {});
+    seg(root, "轮次复习").click();
+    expect(root.textContent).not.toContain("间隔阶梯");
+    btn(root, "取消").click();
+    expect(root.textContent).toContain("间隔阶梯");
+  });
+
   it("点应用发 applyPolicy：method round，梯子 / 额度 / 时区原样带上", () => {
     const sent: unknown[] = [];
     const root = mount([methodRow("interval")], (m) => sent.push(m));
