@@ -454,7 +454,7 @@
   .chip {
     display: inline-block; padding: 2.5px 9px; border-radius: 999px;
     background: var(--tag-bg); color: var(--tag-ink);
-    font-family: var(--sans); font-size: var(--t-body); font-weight: 500;
+    font-family: var(--sans); font-size: var(--t-body); font-weight: 600; /* 全局 600（share-recap spec：中文只用 400 / 600） */
   }
 
 
@@ -1149,7 +1149,6 @@
        （3px 不是圆角 token，插件也没有）。 */
   .share-recap, .share-daily { line-height:1.4; }
   .share-recap .recap-body, .share-recap .recap-body p { line-height:1.7; }
-  .share-recap .chip { font-weight:600; }
   .share-recap mark { border-radius:0; padding:0; }
   .share-foot b { font-weight:400; }
   .share-daily { border-radius:var(--r4); }

@@ -84,7 +84,11 @@ if (!(THEME in SCHEMES)) {
 
 async function render(html, dir, name, script) {
   const file = join(dir, `${name}.html`);
-  await writeFile(file, html.replace("</body>", `<script>${script}</script></body>`));
+  // 插在**最后一个** </body> 前面：面板的 bundle 里自己就有一个 "</body>" 字符串
+  // （PNG 导出拼 SVG foreignObject 用的），插在第一个前面就把测量脚本塞进了面板 JS 中间，
+  // 整页 JS 语法错 —— 「没有量到东西」报了好几天就是这个。
+  const at = html.lastIndexOf("</body>");
+  await writeFile(file, `${html.slice(0, at)}<script>${script}</script>${html.slice(at)}`);
   const { stdout } = await run(
     CHROME,
     [
