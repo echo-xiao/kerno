@@ -1,4 +1,5 @@
 import { reviewCandidates, type Scope } from "./candidates.js";
+import { roundPending, type Round } from "./round.js";
 import { remainingFor, usedOn, type Limits } from "./quota.js";
 import type { CivilDate, CompletionEvent, UnixSeconds } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
@@ -51,8 +52,8 @@ export type PlanVersion = {
   };
   policyVersion: string;
   itemOrder: string[];
-  /** 轮次不在这一片，但字段留着：数据结构要装得下它（§5.2） */
-  roundRef: null;
+  /** 轮次方式下是当前 roundId（§8 每日版本带轮次引用），阶梯方式是 null */
+  roundRef: string | null;
 };
 
 export interface PlanInput {
@@ -71,6 +72,24 @@ export interface PlanInput {
   timezone: string;
   policyVersion: string;
   createdAt: UnixSeconds;
+  /** 轮次方式下当前生效的那一轮；阶梯方式是 null */
+  round: Round | null;
+}
+
+/**
+ * 复习候选从哪来。**planToday 和 rebuild 共用这一个** —— 两份各写一遍，
+ * 「改了设置」和「换天」就会排出两种队列。
+ *
+ * 轮次方式：冻结顺序里没做完、题库里还在的（不看到期，不看现在的范围 ——
+ * 范围改了是下一轮的事）。阶梯方式：照旧按到期 + 范围。
+ */
+export function reviewSource(input: PlanInput): LibraryEntry[] {
+  if (input.round) {
+    const byId = new Map(input.library.map((e) => [e.problemId, e]));
+    return roundPending(input.round, new Set(byId.keys())).map((id) => byId.get(id)!);
+  }
+  const ctx = { listMembers: input.listMembers, today: input.today, timezone: input.timezone };
+  return reviewCandidates(input.library, input.today, input.scope, ctx);
 }
 
 /** planId 只由日期决定：当天改设置是同一份计划的新 revision，不是换一份计划（§7）。 */
@@ -100,12 +119,7 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
   const items: PlanItem[] = [];
 
   if (input.mode !== "new") {
-    const ctx = {
-      listMembers: input.listMembers,
-      today: input.today,
-      timezone: input.timezone,
-    };
-    for (const entry of reviewCandidates(input.library, input.today, input.scope, ctx)) {
+    for (const entry of reviewSource(input)) {
       if (items.length >= remaining.review) break;
       if (doneToday.has(entry.problemId)) continue;
       items.push({
@@ -166,7 +180,7 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
     },
     policyVersion: input.policyVersion,
     itemOrder: items.map((i) => i.itemId),
-    roundRef: null,
+    roundRef: input.round?.roundId ?? null,
   };
 
   return { plan, version };

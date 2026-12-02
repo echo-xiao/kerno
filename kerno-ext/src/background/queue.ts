@@ -5,6 +5,7 @@ import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, validEventsOn, type KernoDb } from "../store/db.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import type { Limits } from "../practice/quota.js";
+import type { Round } from "../practice/round.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 
 export interface QueueDeps {
@@ -59,6 +60,8 @@ export interface RebuildDeps {
   listMembers: ReadonlySet<number> | null;
   mainList: readonly number[];
   mainListId: string | null;
+  /** 轮次方式下当前 active 的那一轮；缺省 = 阶梯方式（planDepsFor 填） */
+  round?: Round | null;
   now: () => UnixSeconds;
   writerId: string;
   newId: (prefix: string) => string;
@@ -89,6 +92,7 @@ export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null>
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,
     createdAt: deps.now(),
+    round: deps.round ?? null,
   });
 
   await commitCapture(deps.db, {

@@ -1,3 +1,4 @@
+import type { Round } from "../practice/round.js";
 import { listPathsOf, staleMetas, type TreeEntry } from "../library/index.js";
 import { parseList, type ParsedList } from "../library/lists.js";
 import { planToday, type DailyPlan, type PracticeMode } from "../practice/planToday.js";
@@ -167,6 +168,8 @@ export interface PlanDeps {
   listMembers: ReadonlySet<number> | null;
   mainList: readonly number[];
   mainListId: string | null;
+  /** 轮次方式下当前 active 的那一轮；缺省 = 阶梯方式 */
+  round?: Round | null;
   now: () => UnixSeconds;
   writerId: string;
   newId: (prefix: string) => string;
@@ -199,6 +202,7 @@ export async function ensureTodayPlan(deps: PlanDeps): Promise<DailyPlan | null>
     timezone: deps.timezone,
     policyVersion: deps.policyVersion,
     createdAt: deps.now(),
+    round: deps.round ?? null,
   });
 
   await commitCapture(deps.db, {

@@ -806,6 +806,7 @@ async function planDepsFor(d: KernoDb): Promise<RebuildDeps> {
     listMembers: await listMembersFor(d, scope),
     mainList: await mainListItems(d),
     mainListId: await mainListIdOf(d),
+    round: null,
     now,
     writerId: await getWriterId(d),
     newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,

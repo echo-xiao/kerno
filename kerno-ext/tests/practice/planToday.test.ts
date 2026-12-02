@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planToday, type PlanInput } from "../../src/practice/planToday.js";
+import { startRound } from "../../src/practice/round.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { CompletionEvent } from "../../src/domain/types.js";
 import type { LibraryEntry } from "../../src/store/db.js";
@@ -58,6 +59,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     timezone: "America/Los_Angeles",
     policyVersion: "pol-x",
     createdAt: 1_795_985_000,
+    round: null,
     ...over,
   };
 }
@@ -180,5 +182,33 @@ describe("范围快照（§8.1）", () => {
     };
     expect(old.settings.scope ?? ANY_SCOPE).toEqual(ANY_SCOPE);
     expect(old.settings.mainListId ?? null).toBe(null);
+  });
+});
+
+
+describe("轮次方式", () => {
+  const round = () => ({
+    ...startRound({
+      library: input().library, scope: ANY_SCOPE, listMembers: null, number: 1,
+      today: "2026-11-29", timezone: "America/Los_Angeles", policyVersion: "pol-r", createdAt: 1,
+    }),
+    done: [1],
+  });
+
+  it("复习项按轮次顺序取，不看到期；已做的跳过；roundRef 是这一轮", () => {
+    // 1/2/3 lastAcceptedAt=100，99 是 500 → 顺序 1,2,3,99；1 已做
+    const { plan, version } = planToday(input({ round: round(), limits: { reviewLimit: 2, newGoal: 0 } }));
+    expect(plan.items.map((i) => i.problemId)).toEqual([2, 3]);
+    expect(version.roundRef).toBe("round-1-2026-11-29");
+  });
+
+  it("今天已经做过的不再排", () => {
+    const { plan } = planToday(input({ round: round(), events: [done(2)] }));
+    expect(plan.items.map((i) => i.problemId)).toEqual([3, 99]);
+  });
+
+  it("新题照旧从主线题单取", () => {
+    const { plan } = planToday(input({ round: round(), mode: "learn", mainList: [500], limits: { reviewLimit: 1, newGoal: 1 } }));
+    expect(plan.items.map((i) => [i.kind, i.problemId])).toEqual([["review", 2], ["new", 500]]);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rebuild } from "../../src/practice/rebuild.js";
+import { startRound } from "../../src/practice/round.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { itemIdFor, planIdFor, type DailyPlan, type PlanInput, type PlanItem } from "../../src/practice/planToday.js";
 import type { LibraryEntry } from "../../src/store/db.js";
@@ -81,6 +82,7 @@ function input(over: Partial<PlanInput> = {}): PlanInput {
     timezone: "UTC",
     policyVersion: "pol-x",
     createdAt: 1_795_985_000,
+    round: null,
     ...over,
   };
 }
@@ -287,5 +289,19 @@ describe("新题也要重建（§5.1、§7.1）", () => {
     expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(2);
     expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
     expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 3)]);
+  });
+});
+
+describe("轮次方式", () => {
+  it("补位从轮次待做里按顺序取（rebuild 和 planToday 同一个来源）", () => {
+    const base = startRound({
+      library: [lib(5), lib(6), lib(7), lib(8)], scope: ANY_SCOPE, listMembers: null, number: 1,
+      today: TODAY, timezone: "UTC", policyVersion: "pol-x", createdAt: 1,
+    });
+    const round = { ...base, order: [8, 5, 6, 7], done: [6] };
+    const { plan, version } = rebuild(planWith([item(5, "pending")]), input({ round, limits: { reviewLimit: 3, newGoal: 0 } }));
+    // 5 已经在计划里，6 本轮做过 → 补 8、7；不看到期（lib 默认都早就到期了，阶梯方式会按 1..30 补）
+    expect(plan.items.map((i) => i.problemId)).toEqual([5, 8, 7]);
+    expect(version.roundRef).toBe("round-1-2026-11-29");
   });
 });

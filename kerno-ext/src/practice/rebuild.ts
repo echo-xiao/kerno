@@ -1,7 +1,7 @@
-import { reviewCandidates } from "./candidates.js";
 import { remainingFor, roomFor, usedOn } from "./quota.js";
 import {
   itemIdFor,
+  reviewSource,
   versionRefFor,
   type DailyPlan,
   type PlanInput,
@@ -46,8 +46,7 @@ export function rebuild(
 
   const topUp: PlanItem[] = [];
   const room = input.mode === "new" ? 0 : roomFor(remaining.review, keepPending.length);
-  const ctx = { listMembers: input.listMembers, today: input.today, timezone: input.timezone };
-  for (const entry of reviewCandidates(input.library, input.today, input.scope, ctx)) {
+  for (const entry of reviewSource(input)) {
     if (topUp.length >= room) break;
     if (present.has(entry.problemId) || doneToday.has(entry.problemId)) continue;
     topUp.push({
@@ -115,7 +114,7 @@ export function rebuild(
     },
     policyVersion: input.policyVersion,
     itemOrder: items.map((i) => i.itemId),
-    roundRef: null,
+    roundRef: input.round?.roundId ?? null,
   };
 
   return { plan, version, dropped };
