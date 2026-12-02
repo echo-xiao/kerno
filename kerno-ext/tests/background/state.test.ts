@@ -50,6 +50,13 @@ describe("面板状态", () => {
     expect(s.connection.kind).toBe("needsAuth");
   });
 
+  it("外观默认是白天，不是跟随系统（2026-12-02 用户定）；选过的照旧", async () => {
+    expect((await panelState(await fresh(), env)).appearance).toBe("light");
+    const db = await fresh();
+    await setKv(db, "appearance", "system");
+    expect((await panelState(db, env)).appearance).toBe("system");
+  });
+
   it("connected 的 owner/repo 来自 kv，不是写死的那个", async () => {
     const db = await fresh();
     await setKv(db, "tokens", { accessToken: "a", expiresAt: 9e9, refreshToken: "r", refreshExpiresAt: 9e9 });

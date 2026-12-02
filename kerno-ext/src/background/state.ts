@@ -136,7 +136,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       timezone: tz,
       policyVersion: policy?.policyVersion ?? "",
     },
-    appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
+    // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
+    appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
     newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
     scope: await scopeView(d, today, tz),
