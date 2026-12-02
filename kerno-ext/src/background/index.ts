@@ -544,6 +544,22 @@ async function tick(reason: string): Promise<void> {
   if (!policy) return; // 没连接过
   const epoch = await getKv<UnixSeconds>(d, "captureEpochStartedAt");
 
+  // 面板上那道题的题解：**排在 tick 的最前面。**
+  //
+  // 原先它排在采集、题库整棵树、公司回填 40 道后面，于是「多久看得见」由最慢
+  // 那条决定。秒级的那条路现在是 pollRemote（面板开着时），而这一段是
+  // 面板关着时的兜底 —— 兜底也没有理由排在队尾。
+  //
+  // 放在授权 / 连接那两道闸之后：没授权时这一请求必败，白跑一趟。
+  // **问的是和渲染同一个函数**（shownProblem）—— 只看当前标签页的话，人一开
+  // GitHub 就再也不刷，而那恰恰是「在 GitHub 上改完想切回来看看」的场景。
+  try {
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    if (cur) await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+  } catch (err) {
+    console.log("[kerno] 题解刷新失败:", String(err));
+  }
+
   const git = gitFor(d, now);
   if (reason !== "startup") {
     const r = await runCapture({
@@ -616,16 +632,6 @@ async function tick(reason: string): Promise<void> {
       // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] 公司回填失败:", String(err));
     }
-  }
-
-  // 面板上那道题的题解：跟着心跳刷，不挂在面板的重画路径上（那条必须零网络）。
-  // **问的是和渲染同一个函数** —— 原先这里只看当前标签页，于是人一开 GitHub
-  // 就再也不刷（而那恰恰是「在 GitHub 上改完想切回来看看」的场景）。
-  try {
-    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
-    if (cur) await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
-  } catch (err) {
-    console.log("[kerno] 题解刷新失败:", String(err));
   }
 
   // 保证今天有一份计划。纯本地：planToday 不读网络。
