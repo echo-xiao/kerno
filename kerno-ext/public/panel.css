@@ -999,11 +999,6 @@ mark { background: var(--hl); color: inherit; }
 @keyframes kslide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 .slide-in { animation: kslide .18s ease-out; }
 .conn-steps li.has-more .step-body { cursor: pointer; }
-.conn-steps .step-more {
-  margin: 0 0 0 34px; padding: var(--s3); border-radius: var(--r2); background: var(--inset);
-  font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
-  white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 220px; overflow: auto;
-}
 
 /* 设置页「新建题单」滑出来的那块：放哪 + prompt + 复制 */
 .list-prompt { display: flex; flex-direction: column; gap: var(--s2); padding: 0 10px 10px; }
@@ -1022,3 +1017,14 @@ mark { background: var(--hl); color: inherit; }
 .row-toggle { cursor: pointer; }
 .row-toggle .link { font-size: var(--t-title); color: var(--ink-3); transition: transform .15s; }
 .row-toggle.open .link { transform: rotate(90deg); }
+
+/* 步骤下面滑出来的那块：竖排、和步骤文字左对齐（序号圈 22px + gap） */
+.conn-steps li.step-more { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); margin-left: 34px; }
+.conn-steps li.step-more .step-more-head { margin: 0; font-size: var(--t-meta); color: var(--ink-3); }
+.conn-steps li.step-more .pick { width: 100%; }
+.conn-steps li.step-more .conn-actions { width: 100%; }
+.conn-steps li.step-more .prompt-text {
+  margin: 0; padding: var(--s3); border-radius: var(--r2); background: var(--inset);
+  font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 220px; overflow: auto;
+}

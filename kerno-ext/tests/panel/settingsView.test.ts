@@ -498,7 +498,7 @@ describe("回溯历史那一行（2026-12-02 新稿：不另起迁移历史行�
   });
 });
 
-describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
+describe("引导：选仓库一屏四步（2026-12-02）", () => {
   type NeedsRepo = Extract<PanelState["connection"], { kind: "needsRepo" }>;
   const two: NeedsRepo = {
     kind: "needsRepo",
@@ -515,106 +515,77 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
     expect(NEW_REPO_URL).toBe("https://github.com/new?name=kerno-data&visibility=private");
   });
 
-  it("ask（默认）→ 「笔记存在哪？」两个选项 + 主按钮「下一步」；默认压着「新建私有仓库」", () => {
+  it("一屏四步（2026-12-02）：建仓库（打开 › + 点开选已有的）/ 装上插件 / 导入历史笔记（复制 + 点开 prompt）/ 回到这里", () => {
     const c = repoCard(two, local());
-    expect(c.mode).toBe("ask");
-    expect(c.title).toBe("笔记存在哪？");
-    expect(c.lines).toEqual([]);
-    expect(c.options).toEqual([
-      { value: "new", label: "新建私有仓库", pressed: true },
-      { value: "existing", label: "用已有的", pressed: false },
-    ]);
-    expect(c.actions).toEqual([{ kind: "local", label: "下一步", type: "repoNext", primary: true }]);
-    expect(c.repos).toBeNull();
-  });
-
-  it("ask 点了「用已有的」→ 压着的换成它", () => {
-    const c = repoCard(two, local({ ask: "existing" }));
-    expect(c.options!.map((o) => o.pressed)).toEqual([false, true]);
-  });
-
-  it("viewFor 在 needsRepo 时给 ask 那一张，并把原始状态交给面板（本地模式由面板换）", () => {
-    const s = viewFor({ ...base, connection: two }).settings!;
-    expect(s.connection!.title).toBe("笔记存在哪？");
-    expect(s.repoChoice).toEqual(two);
-    expect(viewFor(base).settings!.repoChoice).toBeNull();
-  });
-
-  it("new + 后台在等 → waitNew：四步（建仓 / 装 Kerno / 导入笔记 / 回来），前两步「打开」、第三步「复制」+ 点开看全文", () => {
-    const c = repoCard({ ...two, watching: true }, local({ mode: "new" }));
-    expect(c.mode).toBe("waitNew");
+    expect(c.mode).toBe("setup");
     expect(c.title).toBe("去 GitHub 建好仓库");
     expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上插件", "导入历史笔记", "回到这里"]);
+    expect(c.steps![0]!.more).toEqual({ kind: "repos" });
+    expect(c.steps![2]!.more).toEqual({ kind: "import", prompt: IMPORT_PROMPT });
     expect(c.steps![2]!.link).toEqual({ label: "复制", copy: IMPORT_PROMPT });
     expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
     expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), null, null]);
-    expect(c.wait).toBe(true);
-    expect(c.actions).toEqual([]);
-  });
-
-  it("new 但后台不等了（10 分钟到了 / 新增不止一个 / worker 重启）→ 退到 pick，让人自己挑", () => {
-    const c = repoCard(two, local({ mode: "new" }));
-    expect(c.mode).toBe("pick");
-    expect(c.title).toBe("选一个仓库");
-  });
-
-  it("existing → pick：仓库列表 + 主按钮「开始迁移」+ 次按钮「没看到？去安装」", () => {
-    const c = repoCard(two, local({ mode: "existing" }));
-    expect(c.mode).toBe("pick");
-    expect(c.title).toBe("选一个仓库");
+    // 已有仓库列表 + 「用这个」画在第 1 步滑出来的那块里
     expect(c.repos!.map((r) => r.label)).toEqual(["kerno-data", "pub"]);
-    expect(c.repos![1]!.tag).toBe("公开");
-    expect(labels(c).slice(0, 2)).toEqual(["开始迁移", "没看到？去安装"]);
-    expect(c.actions[0]!.primary).toBe(true);
-    expect(c.actions[1]).toMatchObject({ kind: "open", primary: false });
-    expect((c.actions[1] as { url: string }).url).toMatch(/^https:\/\/github\.com\//);
+    expect(labels(c)).toEqual(["用这个", "没看到？去安装", "刷新"]);
   });
 
-  it("pick 还没点哪一个 → 「开始迁移」不带仓库（面板画成禁用）；恰好一个也不替人选", () => {
+  it("进度条只在点过「打开 ›」且后台真在等时出现", () => {
+    expect(repoCard(two, local()).wait).toBe(false);
+    expect(repoCard({ ...two, watching: true }, local()).wait).toBe(false);
+    expect(repoCard({ ...two, watching: true }, local({ watching: true })).wait).toBe(true);
+  });
+
+  it("viewFor 在 needsRepo 时给这一屏，并把原始状态交给面板", () => {
+    const v = viewFor({ ...base, connection: two }).settings!;
+    expect(v.connection!.title).toBe("去 GitHub 建好仓库");
+    expect(v.repoChoice).toEqual(two);
+  });
+
+  it("pick 还没点哪一个 → 「用这个」不带仓库（面板画成禁用）；恰好一个也不替人选", () => {
     const one: NeedsRepo = { ...two, repos: [two.repos![0]!] };
-    const c = repoCard(one, local({ mode: "existing" }));
+    const c = repoCard(one, local());
     expect(c.repos!.every((r) => !r.pressed)).toBe(true);
-    expect(c.actions[0]).toEqual({ kind: "choose", label: "开始迁移", repo: null, primary: true });
+    expect(c.actions[0]).toEqual({ kind: "choose", label: "用这个", repo: null, primary: true });
   });
 
-  it("pick 点了一个 → 它压着，「开始迁移」带它的三元组", () => {
-    const c = repoCard(two, local({ mode: "existing", picked: "me/pub" }));
+  it("pick 点了一个 → 它压着，「用这个」带它的三元组", () => {
+    const c = repoCard(two, local({ picked: "me/pub" }));
     expect(c.repos!.map((r) => r.pressed)).toEqual([false, true]);
     expect(c.actions[0]).toEqual({
-      kind: "choose", label: "开始迁移", repo: { owner: "me", repo: "pub", branch: "trunk" }, primary: true,
+      kind: "choose", label: "用这个", repo: { owner: "me", repo: "pub", branch: "trunk" }, primary: true,
     });
   });
 
-  it("后台认出来但不够格自动选的那一个（suggested）→ 列表里压着它，「开始迁移」带它，但要人点", () => {
-    const c = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local({ mode: "new" }));
-    expect(c.mode).toBe("pick");
+  it("后台认出来但不够格自动选的那一个（suggested）→ 列表里压着它，「用这个」带它，但要人点", () => {
+    const c = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local());
     expect(c.repos!.map((r) => r.pressed)).toEqual([false, true]);
     expect(c.repos![1]!.tag).toBe("公开"); // 公开的警告照样在
     expect(c.actions[0]).toMatchObject({ kind: "choose", repo: { owner: "me", repo: "pub", branch: "trunk" } });
     // 人自己点过别的，以人的为准
-    const mine = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local({ mode: "new", picked: "me/kerno-data" }));
+    const mine = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local({ picked: "me/kerno-data" }));
     expect(mine.repos!.map((r) => r.pressed)).toEqual([true, false]);
   });
 
   it("两行同名（不同 owner）→ 写成 owner / repo，否则只写名字", () => {
     const c = repoCard(
       { ...two, repos: [...two.repos!, { owner: "org", repo: "kerno-data", branch: "main", private: true }] },
-      local({ mode: "existing" }),
+      local(),
     );
     expect(c.repos!.map((r) => r.label)).toEqual(["me / kerno-data", "pub", "org / kerno-data"]);
   });
 
   it("pick 记着的那个已经不在列表里了 → 当没点", () => {
-    const c = repoCard(two, local({ mode: "existing", picked: "me/gone" }));
+    const c = repoCard(two, local({ picked: "me/gone" }));
     expect((c.actions[0] as { repo: unknown }).repo).toBeNull();
   });
 
   it("pick 还在列 / 列失败 / 一个都没有", () => {
-    expect(repoCard({ ...two, repos: null }, local({ mode: "existing" })).lines).toEqual(["正在列装了 Kerno 的仓库…"]);
-    const bad = repoCard({ ...two, repos: null, listError: "连不上 GitHub —— 断网了？" }, local({ mode: "existing" }));
+    expect(repoCard({ ...two, repos: null }, local()).lines).toEqual(["正在列装了 Kerno 的仓库…"]);
+    const bad = repoCard({ ...two, repos: null, listError: "连不上 GitHub —— 断网了？" }, local());
     expect(bad.bad).toBe(true);
     expect(bad.actions).toEqual([{ kind: "send", label: "重试", type: "listRepos", primary: true }]);
-    const none = repoCard({ ...two, repos: [] }, local({ mode: "existing" }));
+    const none = repoCard({ ...two, repos: [] }, local());
     expect(none.lines).toEqual(["还没有装了 Kerno 的仓库"]);
     expect(none.actions[0]).toMatchObject({ kind: "open", label: "去安装", primary: true });
   });

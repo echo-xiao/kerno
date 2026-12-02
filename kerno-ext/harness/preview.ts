@@ -178,20 +178,10 @@ const root = document.querySelector("#root") as HTMLElement;
 renderPanel(root, viewFor(state, NOW), () => {});
 
 /**
- * 选仓库那几屏走到哪是面板本地的（dom.ts 的 ui.repo），状态里没有 —— 照真人那样点过去：
- * ?conn=repos&repo=existing[&pick=1]  →「选一个仓库」（pick=1 再点中第一行）
- * ?conn=repos&repo=new                →「去 GitHub 建好仓库」（后台回来的状态带 watching）
+ * 选仓库那一屏的展开是面板本地的（dom.ts 的 ui.stepOpen），状态里没有 —— 照真人那样点：
+ * ?conn=repos&open=1  → 展开第 1 步（已有仓库）；open=3 → 展开第 3 步（prompt + 选文件导入）
  */
-const repoParam = new URLSearchParams(location.search).get("repo");
-const click = (text: string): void =>
-  [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === text)?.click();
-if (repoParam === "existing") {
-  click("用已有的");
-  click("下一步");
-  if (new URLSearchParams(location.search).get("pick") === "1") {
-    root.querySelector<HTMLButtonElement>(".conn .pick button")?.click();
-  }
-} else if (repoParam === "new" && state.connection.kind === "needsRepo") {
-  click("下一步");
-  renderPanel(root, viewFor({ ...state, connection: { ...state.connection, watching: true } }, NOW), () => {});
+const openParam = Number(new URLSearchParams(location.search).get("open") ?? "0");
+if (openParam > 0) {
+  root.querySelectorAll<HTMLElement>(".conn-steps li:not(.step-more) .step-body")[openParam - 1]?.click();
 }

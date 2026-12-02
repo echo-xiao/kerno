@@ -1600,7 +1600,9 @@
       .mig pre.sample { margin:0; white-space:pre-wrap; font-family:var(--mono); font-size:var(--t-meta); color:var(--ink-2); }
       .mig .ghost { padding:10px 20px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); color:var(--ink); font-weight:600; }
       .mig .steps li.has-more > span { cursor:pointer; }
-      .mig .steps li.step-more { display:block; padding-left:34px; }
+      .mig .steps li.step-more { display:flex; flex-direction:column; align-items:stretch; gap:var(--s3); padding-left:34px; }
+      .mig .steps li.step-more .step-more-head { margin:0; font-size:var(--t-meta); color:var(--ink-3); }
+      .mig .steps li.step-more .text-button { margin:0 auto; }
       .mig .steps li.step-more pre.sample { padding:var(--s3); border-radius:var(--r2); background:var(--inset); max-height:220px; overflow:auto; }
       .mig .repo-inline { display:flex; flex-direction:column; gap:var(--s3); }
       .slide-in { animation:kslide .18s ease-out; }
@@ -1619,43 +1621,31 @@
     <div class="sec-head"><h2><span class="kicker">迁移</span>先迁 3 天，其余慢慢补完</h2></div>
     <div class="rail">
 
+      <!-- 2026-12-02 用户定：选仓库合成一屏四步，替代「笔记存在哪？→ 新建 / 用已有的 → 选一个仓库」三屏，
+           也替代连上之后的「有以前的笔记吗？」。点一步在下面滑出来（再点收起）：
+           ① 建仓库：右边「打开 ›」开建仓页并开始等（2 秒后补开安装页）；点开 = 已有仓库列表，点一行再点「用这个」。
+           ③ 导入历史笔记：右边「复制」；点开 = prompt 全文 +「选文件导入」。连上之前导入的先在本机排队，
+              连上、回溯补到那题再写，不多发请求。
+           插件不能替用户建仓库（要账号级 Administration 权限，不要）。 -->
       <div class="unit">
-        <div class="cap"><b>①</b> 仓库</div>
-        <div class="panel">
-          <div class="pbody mig">
-            <h3>笔记存在哪？</h3>
-            <!-- 2026-12-02 用户：点「用已有的」，仓库列表就在下面滑出来，不另跳一屏「选一个仓库」。点「新建私有仓库」收回去，按钮回到「下一步」 -->
-            <div class="pick" id="repo-ask">
-              <button type="button" aria-pressed="false" data-ask="new">新建私有仓库</button>
-              <button type="button" aria-pressed="true" data-ask="existing">用已有的</button>
-            </div>
-            <div class="repo-inline slide-in" id="repo-inline">
-              <div class="pick">
-                <button type="button" aria-pressed="true">kerno-data</button>
-                <button type="button" aria-pressed="false">my-notes</button>
-              </div>
-              <button class="cta" type="button">开始迁移</button>
-              <button class="text-button" type="button">没看到？去安装</button>
-            </div>
-            <button class="cta" type="button" id="repo-next" hidden>下一步</button>
-          </div></div>
-      </div>
-
-      <!-- 新建：插件不能替用户建仓库（要账号级 Administration 权限，不要）。点「新建」→ 新标签打开 GitHub 建仓页
-           （名字 kerno-data、Private、勾 README 免得空仓库）→ Create → 跳装 Kerno 页 → Install。
-           这一屏等着，两步都完成后自动认出仓库、选中，进「开始迁移」。 -->
-      <div class="unit">
-        <div class="cap"><b>①</b> 新建</div>
+        <div class="cap"><b>①</b> 选仓库</div>
         <div class="panel">
           <div class="pbody mig">
             <h3>去 GitHub 建好仓库</h3>
-            <!-- 2026-12-02 用户：长句折行太丑 → 圆圈序号 · 短标题 + 一行小字 · 右边「打开 ›」；进度条放最下面 -->
             <ol class="steps">
-              <li><i>1</i><span><b>建仓库</b><small>名字已填好，点 Create repository</small></span><button class="text-button" type="button">打开 ›</button></li>
+              <li class="has-more" data-more="s1"><i>1</i><span><b>建仓库</b><small>名字已填好 · 已经有了点这里选</small></span><button class="text-button" type="button">打开 ›</button></li>
+              <li class="step-more slide-in" id="s1">
+                <p class="step-more-head">已经有了？选一个</p>
+                <div class="pick">
+                  <button type="button" aria-pressed="true">kerno-data</button>
+                  <button type="button" aria-pressed="false">my-notes</button>
+                </div>
+                <button class="cta" type="button">用这个</button>
+                <button class="text-button" type="button">没看到？去安装</button>
+              </li>
               <li><i>2</i><span><b>装上插件</b><small>只选 kerno-data，点 Install</small></span><button class="text-button" type="button">打开 ›</button></li>
-              <!-- 2026-12-02 用户：点这一步，prompt 在下面滑出来；右边「复制」 -->
-              <li class="has-more" id="step3"><i>3</i><span><b>导入历史笔记</b><small>可选，点开看 prompt，让 AI 转好格式</small></span><button class="text-button" type="button">复制</button></li>
-              <li class="step-more slide-in" id="step3-more"><pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
+              <li class="has-more" data-more="s3"><i>3</i><span><b>导入历史笔记</b><small>可选，点开看 prompt，让 AI 转好格式</small></span><button class="text-button" type="button">复制</button></li>
+              <li class="step-more slide-in" id="s3" hidden><pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
 1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
 2. 第一行写「题号. 题名」，例如「22. 括号生成」。
 3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
@@ -1665,31 +1655,12 @@
 7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
 
 笔记：
-&lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre></li>
-              <li><i>4</i><span><b>回到这里</b><small>会自己继续，再选文件导入</small></span></li>
+&lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre><button class="cta" type="button">选文件导入</button></li>
+              <li><i>4</i><span><b>回到这里</b><small>会自己继续</small></span></li>
             </ol>
             <div class="meter wait"><i></i></div>
           </div></div>
       </div>
-
-      <!-- 「选一个仓库」不再单独成屏（2026-12-02）：它在上面「用已有的」下面展开。
-           只有新建后等不到仓库（10 分钟 / 冒出不止一个）时，插件才退到同样一张列表让人自己挑。 -->
-
-      <!-- 2026-12-02 用户定：导入不是设置项。连上之后设置页最上面这一张，导过或点「跳过」就不再出现。
-           题库还空（回溯没补到）时，看得出题号的先在本地排队，补到那题再写，不多发请求。
-           导完卡片留着显示结果，「跳过」变「完成」。prompt 交给用户自己的 AI，Kerno 不调用 AI。 -->
-      <div class="unit">
-        <div class="cap"><b>②</b> 以前的题解</div>
-        <div class="panel">
-          <div class="pbody mig">
-            <h3>有以前的笔记吗？</h3>
-            <!-- 2026-12-02 用户：prompt 挪到等仓库那屏第 3 步，这里只管选文件 -->
-            <p>一条一个 .md，用转好的文件就行</p>
-            <button class="cta" type="button">选文件导入</button>
-            <button class="text-button" type="button">跳过</button>
-          </div></div>
-      </div>
-
 
     </div>
   </section>
@@ -2750,17 +2721,10 @@ document.querySelectorAll('#lc-group .kswitch').forEach(function (sw) {
 <script>
 /* 引导 + 新建题单：点开 / 收起（稿子里能点着看） */
 (function () {
-  var ask = document.getElementById('repo-ask');
-  if (ask) ask.addEventListener('click', function (e) {
-    var b = e.target.closest('button'); if (!b) return;
-    ask.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', String(x === b)); });
-    var existing = b.dataset.ask === 'existing';
-    document.getElementById('repo-inline').hidden = !existing;
-    document.getElementById('repo-next').hidden = existing;
-  });
-  var s3 = document.getElementById('step3');
-  if (s3) s3.querySelector('span').addEventListener('click', function () {
-    var m = document.getElementById('step3-more'); m.hidden = !m.hidden;
+  document.querySelectorAll('.mig .steps li.has-more > span').forEach(function (sp) {
+    sp.addEventListener('click', function () {
+      var m = document.getElementById(sp.parentElement.dataset.more); m.hidden = !m.hidden;
+    });
   });
   var row = document.getElementById('list-prompt-row');
   if (row) row.addEventListener('click', function () {

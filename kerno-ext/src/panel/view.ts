@@ -611,9 +611,7 @@ export interface SettingsView {
  */
 export type ConnectionAction =
   | { kind: "send"; label: string; type: PanelAction; primary: boolean }
-  /** 面板本地动作：「下一步」（看压着的是新建还是用已有的，见 dom.ts） */
-  | { kind: "local"; label: string; type: "repoNext"; primary: boolean }
-  /** 「开始迁移」：发 chooseRepo。repo 为 null = 还没点哪一个，画成禁用 */
+  /** 「用这个」：发 chooseRepo。repo 为 null = 还没点哪一个，画成禁用 */
   | { kind: "choose"; label: string; repo: { owner: string; repo: string; branch: string } | null; primary: boolean }
   | { kind: "copyOpen"; label: string; code: string; url: string; primary: boolean }
   | { kind: "open"; label: string; url: string; primary: boolean };
@@ -621,7 +619,7 @@ export type ConnectionAction =
 /** spec §五 那张表，一行一种形状。面板照着画，不再判状态 */
 export interface ConnectionCardView {
   /** 选仓库那几屏是哪一屏。别的状态没有 */
-  mode?: "ask" | "waitNew" | "pick";
+  mode?: "setup";
   title: string;
   /** 正文，一段一行 */
   lines: string[];
@@ -633,19 +631,25 @@ export interface ConnectionCardView {
    */
   code: { text: string; expiresAt: number; left: string; label?: string } | null;
   /**
-   * 选仓库：一行一个。pressed = 本地点中了（再点「开始迁移」才发 chooseRepo）。
+   * 选仓库：一行一个。pressed = 本地点中了（再点「用这个」才发 chooseRepo）。
    * 没有 pressed 字段的老形状：点一行就直接选它
    */
   repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null; pressed?: boolean }> | null;
-  /** 「笔记存在哪？」那两个选项 */
-  options?: Array<{ value: "new" | "existing"; label: string; pressed: boolean }> | null;
   /** 等新仓库时那条来回走的进度条（稿子 .meter.wait） */
   wait?: boolean;
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
-  /** 一个仓库都没有时的两步引导 */
-  /** link：url = 打开网页；copy = 复制这段字（第 3 步「复制 prompt」） */
-  steps: Array<{ text: string; sub?: string; /** 点这一步在下面滑出来的全文 */ more?: string; link: { label: string; url: string } | { label: string; copy: string } | null }> | null;
+  /**
+   * 选仓库那一屏的四步。link：url = 打开网页；copy = 复制这段字。
+   * more = 点这一步在下面滑出来的：repos（已有仓库列表 + 本卡的 lines / repos / actions 画在这里）、
+   * import（prompt 全文 + 选文件导入）
+   */
+  steps: Array<{
+    text: string;
+    sub?: string;
+    more?: { kind: "repos" } | { kind: "import"; prompt: string };
+    link: { label: string; url: string } | { label: string; copy: string } | null;
+  }> | null;
   actions: ConnectionAction[];
 }
 
@@ -682,10 +686,7 @@ export interface PanelView {
    * K 顶栏 + 这一张卡，tab / 设置行 / 队列都不出（设计稿 first-migration 每屏一张卡）。
    * 可选是为了老夹具不用改。
    */
-  onboarding?: (Pick<SettingsView, "connection" | "repoChoice"> & {
-    /** 连上之后那一步「有以前的笔记吗？」（整屏，导完或跳过才进主界面）。缺 / null = 不是这一步 */
-    importOffer?: { queued: number } | null;
-  }) | null;
+  onboarding?: Pick<SettingsView, "connection" | "repoChoice"> | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -717,21 +718,25 @@ export function installUrl(): string {
  */
 export const NEW_REPO_URL = "https://github.com/new?name=kerno-data&visibility=private";
 
-/** 选仓库那几屏的本地状态（dom.ts 的 ui 里那三样）。picked = "owner/repo" */
-export type RepoMode = "ask" | "new" | "existing";
+/**
+ * 选仓库那一屏的本地状态（dom.ts 的 ui.repo）。picked = "owner/repo"；
+ * watching = 点过第 1 步「打开 ›」，后台在等新仓库出现（离开这屏时要叫它停）
+ */
 export interface RepoLocal {
-  mode: RepoMode;
-  /** 「笔记存在哪？」压着哪一个 */
-  ask: "new" | "existing";
   picked: string | null;
+  watching: boolean;
 }
-export const REPO_LOCAL_DEFAULT: RepoLocal = { mode: "ask", ask: "new", picked: null };
+export const REPO_LOCAL_DEFAULT: RepoLocal = { picked: null, watching: false };
 
 const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.repo}`;
 
 /**
- * 选仓库那三屏：题存在哪 → 新建（等它出现）/ 用已有的（列表里挑）。
- * 每屏一句话 + 一个主按钮；解释都在这里的注释里，不上界面。
+ * 选仓库：一屏四步（2026-12-02 用户定，替代「笔记存在哪？→ 新建 / 用已有的 → 选一个仓库」三屏，
+ * 以及连上之后的「有以前的笔记吗？」）。
+ *
+ * ① 建仓库：右边「打开 ›」开建仓页并开始等；点这一步，已有仓库的列表滑出来，选一个点「用这个」。
+ * ② 装上插件。③ 导入历史笔记（可选）：点开是 prompt +「选文件导入」，右边「复制」。④ 回到这里。
+ * 解释都在注释里，不上界面。
  */
 export function repoCard(
   c: Extract<ConnectionStatus, { kind: "needsRepo" }>,
@@ -740,44 +745,21 @@ export function repoCard(
   const base: ConnectionCardView = {
     title: "", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
   };
-  if (local.mode === "ask") {
-    const ask: ConnectionCardView = {
-      ...base,
-      mode: "ask",
-      title: "笔记存在哪？",
-      options: [
-        { value: "new", label: "新建私有仓库", pressed: local.ask === "new" },
-        { value: "existing", label: "用已有的", pressed: local.ask === "existing" },
-      ],
-      actions: [{ kind: "local", label: "下一步", type: "repoNext", primary: true }],
-    };
-    // 「用已有的」：仓库列表就在选项下面滑出来，不另跳一屏（2026-12-02 用户）
-    if (local.ask === "existing") return pickCard(c, local, ask);
-    return ask;
-  }
-  // 新建且后台还在等。不等了（10 分钟到了、新冒出来不止一个、worker 被杀）就退到
-  // 「选一个仓库」—— 列表里有那个新仓库的话人自己点一下就行，不会卡在一屏没有出口的等待里
-  if (local.mode === "new" && c.watching) {
-    return {
-      ...base,
-      mode: "waitNew",
-      title: "去 GitHub 建好仓库",
-      // 一句「建好、装上」新用户不知道要做两件事、安装时要选对仓库（2026-12-02 用户定）。
-      // 每步右边的链接就是重新打开那一页，所以不再另放「重新打开 GitHub」。
-      steps: [
-        // 标题短、细节一行（2026-12-02 用户：长句折行太丑）
-        { text: "建仓库", sub: "名字已填好，点 Create repository", link: { label: "打开 ›", url: NEW_REPO_URL } },
-        { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
-        // 2026-12-02 用户：四步 —— 等仓库的时候就能先让 AI 把旧笔记转好，回来直接选文件导入
-        // 点这一步，prompt 在下面滑出来；右边「复制」（2026-12-02 用户）
-        { text: "导入历史笔记", sub: "可选，点开看 prompt，让 AI 转好格式", link: { label: "复制", copy: IMPORT_PROMPT }, more: IMPORT_PROMPT },
-        { text: "回到这里", sub: "会自己继续，再选文件导入", link: null },
-      ],
-      wait: true,
-      actions: [],
-    };
-  }
-  return pickCard(c, local, { ...base, mode: "pick" as const, title: "选一个仓库" });
+  // 已有仓库的列表、出错 / 正在列 那句、「用这个」等按钮 —— 都画在第 1 步滑出来的那块里
+  const pick = pickCard(c, local, { ...base, mode: "setup", title: "去 GitHub 建好仓库" });
+  return {
+    ...pick,
+    steps: [
+      { text: "建仓库", sub: "名字已填好 · 已经有了点这里选",
+        link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
+      { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
+      { text: "导入历史笔记", sub: "可选，点开看 prompt，让 AI 转好格式",
+        link: { label: "复制", copy: IMPORT_PROMPT }, more: { kind: "import", prompt: IMPORT_PROMPT } },
+      { text: "回到这里", sub: "会自己继续", link: null },
+    ],
+    // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
+    wait: local.watching && c.watching === true,
+  };
 }
 
 /** 「选一个仓库」的列表 + 按钮。「笔记存在哪？」选了「用已有的」时也用它：列表就在选项下面展开 */
@@ -799,9 +781,9 @@ function pickCard(
       actions: [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, refresh],
     };
   }
-  // **不替人预选**，恰好一个也不：选错的代价是往别人的仓库里写东西。点中一行，再点「开始迁移」。
+  // **不替人预选**，恰好一个也不：选错的代价是往别人的仓库里写东西。点中一行，再点「用这个」。
   // 例外是后台等新仓库时认出来、但不够格自动选的那一个（suggested：公开的 / 不叫 kerno-data）——
-  // 压着它省人找一眼，「开始迁移」仍要人点，公开的那个「公开」标也照样在。人自己点过的优先。
+  // 压着它省人找一眼，「用这个」仍要人点，公开的那个「公开」标也照样在。人自己点过的优先。
   const want = local.picked ?? (c.suggested ? repoKey(c.suggested) : null);
   const chosen = c.repos.find((r) => repoKey(r) === want) ?? null;
   // 稿子只写仓库名；两行同名（不同 owner）时才写 owner / repo，不然分不清
@@ -820,7 +802,7 @@ function pickCard(
     actions: [
       {
         kind: "choose",
-        label: "开始迁移",
+        label: "用这个",
         repo: chosen ? { owner: chosen.owner, repo: chosen.repo, branch: chosen.branch } : null,
         primary: true,
       },
@@ -1334,10 +1316,7 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
   // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
   const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
   if (connection) return { connection, repoChoice: state.connection.kind === "needsRepo" ? state.connection : null };
-  // 连上之后的下一步：「有以前的笔记吗？」也是引导整屏（2026-12-02 用户：不放设置页）
-  if (state.connection.kind === "connected" && state.importOffer?.show) {
-    return { connection: null, repoChoice: null, importOffer: { queued: state.importOffer.queued } };
-  }
+  // 「有以前的笔记吗？」那一屏没了（2026-12-02 用户）：导入在选仓库那屏第 3 步
   return null;
 }
 

@@ -488,14 +488,14 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(labels(c)[0]).toBe("重新开始");
   });
 
-  it("needsRepo → 不管列表列没列完，卡都是「笔记存在哪？」（列表那几屏见 settingsView.test 的 repoCard）", () => {
+  it("needsRepo → 不管列表列没列完，卡都是「去 GitHub 建好仓库」（列表那几屏见 settingsView.test 的 repoCard）", () => {
     for (const c of [
       card({ kind: "needsRepo", repos: null, listError: null }),
       card({ kind: "needsRepo", repos: [], listError: null }),
       card({ kind: "needsRepo", repos: null, listError: "断网" }),
       card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null }),
     ]) {
-      expect(c!.title).toBe("笔记存在哪？");
+      expect(c!.title).toBe("去 GitHub 建好仓库");
       expect(sends(c)).not.toContain("chooseRepo");
     }
   });
@@ -724,11 +724,10 @@ describe("导入题解的文案", () => {
   });
 });
 
-describe("onboarding：连上之后「有以前的笔记吗？」", () => {
-  it("连上了且没跳过 → 整屏这一步；跳过 / 没连上 → 不是这一步", () => {
+describe("onboarding：连上之后没有「有以前的笔记吗？」那一屏了（2026-12-02）", () => {
+  it("连上了 → 不是引导", () => {
     const connected = { ...base, connectedBefore: true, connection: { kind: "connected" as const, owner: "o", repo: "r" } };
-    expect(viewFor({ ...connected, importOffer: { show: true, queued: 2 } }).onboarding).toEqual({ connection: null, repoChoice: null, importOffer: { queued: 2 } });
-    expect(viewFor({ ...connected, importOffer: { show: false, queued: 0 } }).onboarding).toBeNull();
+    expect(viewFor({ ...connected, importOffer: { show: true, queued: 2 } }).onboarding).toBeNull();
   });
 });
 

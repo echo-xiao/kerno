@@ -235,17 +235,6 @@ describe("设置页的「反馈」", () => {
   });
 });
 
-describe("引导：连上之后「有以前的笔记吗？」", () => {
-  it("整屏只有这张卡：选文件导入 + 跳过（prompt 在等仓库那屏第 3 步）；「跳过」发 dismissImportOffer", () => {
-    mount({ ...view(), onboarding: { connection: null, repoChoice: null, importOffer: { queued: 0 } } } as unknown as PanelView);
-    expect(root.querySelector(".pnav")).toBeNull();
-    expect(root.querySelector(".import-offer .prompt-text")).toBeNull();
-    expect(root.querySelector(".import-offer .cta")!.textContent).toBe("选文件导入");
-    [...root.querySelectorAll<HTMLButtonElement>(".import-offer button.link")].find((b) => b.textContent === "跳过")!.click();
-    expect(sent).toEqual([{ v: 1, type: "dismissImportOffer" }]);
-  });
-});
-
 describe("从今天移出", () => {
   it("没做完的行有 ×，做完的没有；点 × 发 removeFromToday，不冒泡到行", () => {
     mount();

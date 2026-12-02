@@ -765,52 +765,12 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
  * 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
  */
 function onboardingCards(
-  s: Pick<SettingsView, "connection" | "repoChoice"> & { importOffer?: { queued: number } | null },
+  s: Pick<SettingsView, "connection" | "repoChoice">,
   send: Send,
 ): HTMLElement[] {
   const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
   const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
-  // 连上之后那一步：整屏只有这张卡
-  if (!conn && s.importOffer) out.push(importOfferCard(s.importOffer.queued, send));
   return out;
-}
-
-/**
- * 连上之后那一步：「有以前的笔记吗？」—— 选文件导入 / 复制 prompt / 跳过（2026-12-02 用户定，
- * 导入不放设置项里）。版面和连接卡同一套（.card.conn.mig）。
- */
-function importOfferCard(queued: number, send: Send): HTMLElement {
-  const wrap = el("div", "card conn mig import-offer");
-  wrap.append(el("p", "conn-title", "有以前的笔记吗？"));
-  // prompt 不在这里了（2026-12-02 用户）：等仓库那屏第 3 步已经能复制，这里只管选文件
-  wrap.append(el("p", "conn-line", "一条一个 .md，用转好的文件就行"));
-  if (ui.importNote) wrap.append(el("p", "conn-line conn-hint import-note", ui.importNote));
-  else if (queued > 0) wrap.append(el("p", "conn-line conn-hint", `${queued} 篇等回溯补到那题再写`));
-
-  const actions = el("div", "conn-actions");
-  const input = el("input") as HTMLInputElement;
-  input.type = "file";
-  input.multiple = true;
-  input.accept = ".md";
-  input.hidden = true;
-  input.addEventListener("change", () => {
-    const all = [...(input.files ?? [])];
-    input.value = "";
-    void importFiles(all, send);
-  });
-  const pick = el("button", "cta", "选文件导入");
-  pick.type = "button";
-  pick.addEventListener("click", () => input.click());
-  // 导完不自动进主界面：结果要让人看见。「完成」「跳过」都是记下这一步做完了
-  const done = el("button", "link", ui.importNote ? "完成" : "跳过");
-  done.type = "button";
-  done.addEventListener("click", () => {
-    ui.importNote = null;
-    send({ v: 1, type: "dismissImportOffer" });
-  });
-  actions.append(pick, input, done);
-  wrap.append(actions);
-  return wrap;
 }
 
 /** 「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
@@ -870,12 +830,44 @@ function copyCode(text: string, status: HTMLElement, hint: HTMLElement): void {
  * github.com，一条路好守；而且 `copyOpen` 要在同一次点击里先写剪贴板再开页，
  * 两种链接走同一条路更不容易漏。
  */
+/** 点一行 = 本地选中，再点「用这个」才发 chooseRepo */
+function repoPickList(c: ConnectionCardView, send: Send): HTMLElement | null {
+  if (!c.repos || c.repos.length === 0) return null;
+  const pick = el("div", "pick");
+  for (const r of c.repos) {
+    const b = el("button", undefined);
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(r.pressed === true));
+    b.append(el("span", undefined, r.label));
+    if (r.tag) b.append(el("small", "conn-tag", r.tag));
+    b.addEventListener("click", () => send({ v: 1, type: "repoPick", key: `${r.owner}/${r.repo}` }));
+    pick.append(b);
+  }
+  return pick;
+}
+
+/** 主按钮一整条（.cta），次要的是一排文字按钮跟在下面 */
+function actionsBar(actions: readonly ConnectionAction[], send: Send, hint: HTMLElement): HTMLElement | null {
+  if (actions.length === 0) return null;
+  const bar = el("div", "conn-actions");
+  const links = el("div", "conn-links");
+  for (const a of actions) {
+    const b = connectionButton(a, send, hint);
+    if (a.primary) bar.append(b);
+    else links.append(b);
+  }
+  if (links.childElementCount > 0) bar.append(links);
+  return bar;
+}
+
 function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   // 版面照设计稿「迁移」一节的 .mig：标题、一句话、（选项 / 列表 / 码）、一个主按钮
   const wrap = el("div", `card conn mig${c.bad ? " bad" : ""}`);
   // 授权中（码 + 等待确认）：「在 GitHub 输入这串码」不当标题，是码上面一行居中小字，码才是主角
   wrap.append(c.code?.label ? el("p", "conn-line conn-lead", c.title) : el("p", "conn-title", c.title));
-  for (const line of c.lines) wrap.append(el("p", "conn-line", line));
+  // 选仓库那一屏：那几句（正在列 / 出错 / 一个都没有）画在第 1 步滑出来的那块里
+  const reposSlot = c.steps?.some((st) => st.more?.kind === "repos") ?? false;
+  if (!reposSlot) for (const line of c.lines) wrap.append(el("p", "conn-line", line));
 
   // 剪贴板失败时说一句的地方。平时是空的
   const hint = el("p", "conn-line conn-hint");
@@ -904,21 +896,12 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     }
   }
 
-  if (c.options) {
-    const pick = el("div", "pick");
-    for (const o of c.options) {
-      const b = el("button", undefined, o.label);
-      b.type = "button";
-      b.setAttribute("aria-pressed", String(o.pressed));
-      b.addEventListener("click", () => send({ v: 1, type: "repoAsk", value: o.value }));
-      pick.append(b);
-    }
-    wrap.append(pick);
-  }
 
 
   if (c.steps) {
     const ol = el("ol", "conn-steps");
+    // 有仓库被压着（自己点过 / 后台认出来一个）而还没人点开过哪一步：第 1 步默认展开，看得见压着的是谁
+    const autoOpen = ui.stepOpen === null && (c.repos ?? []).some((r) => r.pressed) ? 0 : null;
     c.steps.forEach((step, i) => {
       const li = el("li");
       li.append(el("span", "step-no", String(i + 1)));
@@ -927,12 +910,13 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
       if (step.sub) body.append(el("small", undefined, step.sub));
       li.append(body);
       const more = step.more;
+      const open = more !== undefined && (ui.stepOpen === i || autoOpen === i);
       if (more !== undefined) {
-        // 点这一步：全文在下面滑出来，再点收起（面板本地，不发消息）
+        // 点这一步：下面滑出来，再点收起（面板本地，不发消息）
         li.classList.add("has-more");
-        li.setAttribute("aria-expanded", String(ui.stepOpen === i));
+        li.setAttribute("aria-expanded", String(open));
         body.addEventListener("click", () => {
-          ui.stepOpen = ui.stepOpen === i ? null : i;
+          ui.stepOpen = open ? -1 : i;
           repaintLatest();
         });
       }
@@ -943,13 +927,44 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
         if ("copy" in link) {
           const text = link.copy;
           b.addEventListener("click", () => copyText(b, link.label, text));
+        } else if (link.url === NEW_REPO_URL) {
+          // 第 1 步「打开 ›」：开建仓页 + 开始等新仓库 + 稍后补开安装页（面板本地动作 repoNew）
+          b.addEventListener("click", () => send({ v: 1, type: "repoNew" }));
         } else {
           b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: link.url }));
         }
         li.append(b);
       }
       ol.append(li);
-      if (more !== undefined && ui.stepOpen === i) ol.append(el("pre", "prompt-text step-more slide-in", more));
+      if (more !== undefined && open) {
+        const slot = el("li", "step-more slide-in");
+        if (more.kind === "repos") {
+          slot.append(el("p", "conn-line step-more-head", "已经有了？选一个"));
+          for (const line of c.lines) slot.append(el("p", `conn-line${c.bad ? " bad" : ""}`, line));
+          const list = repoPickList(c, send);
+          if (list) slot.append(list);
+          const bar = actionsBar(c.actions, send, hint);
+          if (bar) slot.append(bar);
+        } else {
+          slot.append(el("pre", "prompt-text", more.prompt));
+          if (ui.importNote) slot.append(el("p", "conn-line conn-hint import-note", ui.importNote));
+          const input = el("input") as HTMLInputElement;
+          input.type = "file";
+          input.multiple = true;
+          input.accept = ".md";
+          input.hidden = true;
+          input.addEventListener("change", () => {
+            const all = [...(input.files ?? [])];
+            input.value = "";
+            void importFiles(all, send);
+          });
+          const pickBtn = el("button", "cta", "选文件导入");
+          pickBtn.type = "button";
+          pickBtn.addEventListener("click", () => input.click());
+          slot.append(pickBtn, input);
+        }
+        ol.append(slot);
+      }
     });
     wrap.append(ol);
   }
@@ -963,48 +978,31 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(meter);
   }
 
-  if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {
-    // 新形状：点一行 = 本地选中，再点「开始迁移」才发 chooseRepo。
-    // 「笔记存在哪？」里展开的那份从选项下面滑出来
-    const pick = el("div", c.options ? "pick slide-in" : "pick");
-    for (const r of c.repos) {
-      const b = el("button", undefined);
-      b.type = "button";
-      b.setAttribute("aria-pressed", String(r.pressed === true));
-      b.append(el("span", undefined, r.label));
-      if (r.tag) b.append(el("small", "conn-tag", r.tag));
-      b.addEventListener("click", () => send({ v: 1, type: "repoPick", key: `${r.owner}/${r.repo}` }));
-      pick.append(b);
+  if (!reposSlot) {
+    if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {
+      const list = repoPickList(c, send);
+      if (list) wrap.append(list);
+    } else if (c.repos) {
+      const list = el("div", "conn-repos");
+      for (const r of c.repos) {
+        const b = el("button", "row conn-repo");
+        b.type = "button";
+        b.append(el("span", "ttl", r.label));
+        if (r.tag) b.append(el("em", "conn-tag", r.tag));
+        b.addEventListener("click", () =>
+          send({ v: 1, type: "chooseRepo", owner: r.owner, repo: r.repo, branch: r.branch }),
+        );
+        list.append(b);
+      }
+      wrap.append(list);
     }
-    wrap.append(pick);
-  } else if (c.repos) {
-    const list = el("div", "conn-repos");
-    for (const r of c.repos) {
-      const b = el("button", "row conn-repo");
-      b.type = "button";
-      b.append(el("span", "ttl", r.label));
-      if (r.tag) b.append(el("em", "conn-tag", r.tag));
-      b.addEventListener("click", () =>
-        send({ v: 1, type: "chooseRepo", owner: r.owner, repo: r.repo, branch: r.branch }),
-      );
-      list.append(b);
-    }
-    wrap.append(list);
   }
 
   if (c.footnote) wrap.append(el("p", "conn-line conn-foot", c.footnote));
   wrap.append(hint);
-  if (c.actions.length > 0) {
-    // 主按钮一整条（.cta），次要的是一排文字按钮跟在下面
-    const bar = el("div", "conn-actions");
-    const links = el("div", "conn-links");
-    for (const a of c.actions) {
-      const b = connectionButton(a, send, hint);
-      if (a.primary) bar.append(b);
-      else links.append(b);
-    }
-    if (links.childElementCount > 0) bar.append(links);
-    wrap.append(bar);
+  if (!reposSlot) {
+    const bar = actionsBar(c.actions, send, hint);
+    if (bar) wrap.append(bar);
   }
   return wrap;
 }
@@ -1019,8 +1017,6 @@ function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): H
     if (a.kind === "send" || a.kind === "choose") b.disabled = true;
     switch (a.kind) {
       case "send":
-        return send({ v: 1, type: a.type });
-      case "local":
         return send({ v: 1, type: a.type });
       case "choose":
         if (!a.repo) return;
@@ -1862,24 +1858,14 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
       ui.listPromptOpen = !ui.listPromptOpen;
       return repaint();
     }
-    if (type === "repoAsk") {
-      ui.repo = { ...ui.repo, ask: msg.value === "existing" ? "existing" : "new" };
-      return repaint();
-    }
     if (type === "repoPick") {
       ui.repo = { ...ui.repo, picked: String(msg.key) };
       return repaint();
     }
-    if (type === "repoNext") {
-      if (ui.repo.ask === "existing") {
-        // 列表 main.ts 在进 needsRepo 时已经列过一次了（makeRepoLister），这里不再发
-        ui.repo = { ...ui.repo, mode: "existing" };
-        return repaint();
-      }
-      ui.repo = { ...ui.repo, mode: "new" };
+    if (type === "repoNew") {
+      // 第 1 步「打开 ›」：开建仓页、叫后台开始等；2 秒后补开一次安装页（开在后面）
+      ui.repo = { ...ui.repo, watching: true };
       send({ v: 1, type: "openUrl", url: NEW_REPO_URL });
-      // 回来的状态带 watching，那一次重画就是「去 GitHub 建好仓库」—— 这里不先画：
-      // 先画的话 watching 还没有，会闪一下「选一个仓库」
       send({ v: 1, type: "watchNewRepo", on: true });
       if (installTimer === null) {
         installTimer = setTimeout(() => {
@@ -2221,12 +2207,13 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
 
-  // 离开了选仓库（选上了、连不上、授权丢了…）：本地那几屏的进度作废，下次从「笔记存在哪？」开始。
+  // 离开了选仓库（选上了、连不上、授权丢了…）：本地那一屏的进度作废，下次从头开始。
   // 还在等新仓库的话发一声停 —— 后台认出来时自己已经停了，这一声是空操作；
   // 别的原因离开的，靠它停，不白列到 10 分钟。只在设置页上判：别的 tab 上看不出连接走到哪了
   const conn = view.onboarding ?? view.settings;
-  if (conn && !conn.repoChoice && ui.repo.mode !== "ask") {
-    if (ui.repo.mode === "new") send({ v: 1, type: "watchNewRepo", on: false });
+  if (conn && !conn.repoChoice && (ui.repo.watching || ui.repo.picked !== null || ui.stepOpen !== null)) {
+    if (ui.repo.watching) send({ v: 1, type: "watchNewRepo", on: false });
+    ui.stepOpen = null;
     ui.repo = { ...REPO_LOCAL_DEFAULT };
     clearInstallTimer();
   }

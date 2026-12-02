@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
 import {
+  IMPORT_PROMPT,
   NEW_REPO_URL,
   REPO_LOCAL_DEFAULT,
   installUrl,
@@ -1752,7 +1753,7 @@ describe("主界面的入口", () => {
   });
 });
 
-describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repoMode）", () => {
+describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen）", () => {
   beforeEach(() => resetUiState());
   type NeedsRepo = Extract<PanelState["connection"], { kind: "needsRepo" }>;
   const two: NeedsRepo = {
@@ -1785,104 +1786,69 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === text)!;
   const title = (root: HTMLElement) => root.querySelector(".conn-title")!.textContent;
 
-  it("ask：两个选项是 .pick 里的按钮，aria-pressed 跟着点的走；下一步是 .cta", () => {
-    const root = document.createElement("div");
-    renderPanel(root, at(two), () => {});
-    expect(title(root)).toBe("笔记存在哪？");
-    const opts = [...root.querySelector(".conn .pick")!.querySelectorAll<HTMLButtonElement>("button")];
-    expect(opts.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
-    expect(btn(root, "下一步").classList.contains("cta")).toBe(true);
-    opts[1]!.click();
-    expect([...root.querySelector(".conn .pick")!.querySelectorAll("button")].map((b) => b.getAttribute("aria-pressed"))).toEqual([
-      "false",
-      "true",
-    ]);
-  });
+  const step = (root: HTMLElement, n: number) =>
+    root.querySelectorAll<HTMLElement>(".conn-steps li:not(.step-more) .step-body")[n]!;
 
-  it("用已有的：仓库列表就在选项下面滑出来，不跳屏、不发任何消息（列表 main.ts 早列过了）", () => {
+  it("一屏四步；点第 1 步，已有仓库列表滑出来；点一行压住它，「用这个」从禁用变可点，点了发 chooseRepo", () => {
     const root = document.createElement("div");
     const send = vi.fn();
     renderPanel(root, at(two), send);
-    btn(root, "用已有的").click();
-    expect(title(root)).toBe("笔记存在哪？");
-    expect(root.querySelector(".conn .pick.slide-in")).not.toBeNull();
-    expect(btn(root, "下一步")).toBeUndefined();
-    expect(send).not.toHaveBeenCalled();
-  });
-
-  it("pick：点一行压住它，「开始迁移」从禁用变可点，点了发 chooseRepo", () => {
-    const root = document.createElement("div");
-    const send = vi.fn();
-    renderPanel(root, at(two), send);
-    btn(root, "用已有的").click();
-    expect(btn(root, "开始迁移").disabled).toBe(true);
-    const rows = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick.slide-in button")];
+    expect(title(root)).toBe("去 GitHub 建好仓库");
+    expect(root.querySelector(".step-more")).toBeNull();
+    step(root, 0).click();
+    expect(root.querySelector(".step-more.slide-in .pick")).not.toBeNull();
+    expect(send).not.toHaveBeenCalled(); // 列表 main.ts 早列过了
+    expect(btn(root, "用这个").disabled).toBe(true);
+    const rows = [...root.querySelectorAll<HTMLButtonElement>(".step-more .pick button")];
     expect(rows.map((b) => b.textContent)).toEqual(["kerno-data", "pub公开"]);
     rows[1]!.click();
     expect(send).not.toHaveBeenCalled(); // 点一行只是选中
-    expect(root.querySelectorAll('.conn .pick.slide-in button[aria-pressed="true"]')).toHaveLength(1);
-    btn(root, "开始迁移").click();
+    renderPanel(root, at(two, repoCard(two, { ...REPO_LOCAL_DEFAULT, picked: "me/pub" })), send);
+    expect(root.querySelectorAll('.step-more .pick button[aria-pressed="true"]')).toHaveLength(1);
+    btn(root, "用这个").click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" });
   });
 
-  it("新建 → 下一步：开建仓页 + 开始等；2 秒后**只补开一次**安装页（开在后面）", () => {
+  it("第 3 步：点开 prompt + 选文件导入；右边「复制」", () => {
+    const root = document.createElement("div");
+    renderPanel(root, at(two), () => {});
+    step(root, 2).click();
+    expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
+    expect(btn(root, "选文件导入")).toBeDefined();
+    expect(btn(root, "复制")).toBeDefined();
+    step(root, 2).click();
+    expect(root.querySelector(".step-more")).toBeNull();
+  });
+
+  it("第 1 步「打开 ›」：开建仓页 + 开始等；2 秒后**只补开一次**安装页（开在后面）", () => {
     vi.useFakeTimers();
     try {
       const root = document.createElement("div");
       const send = vi.fn();
       renderPanel(root, at(two), send);
-      btn(root, "下一步").click();
+      root.querySelector<HTMLButtonElement>(".conn-steps li button")!.click();
       expect(send.mock.calls.map((c) => c[0])).toEqual([
         { v: 1, type: "openUrl", url: NEW_REPO_URL },
         { v: 1, type: "watchNewRepo", on: true },
       ]);
-      // 后台回来的状态带 watching → 等待那一屏，带来回走的进度条
-      renderPanel(root, at({ ...two, watching: true }), send);
-      expect(title(root)).toBe("去 GitHub 建好仓库");
-      expect(root.querySelector(".conn .meter.wait")).not.toBeNull();
       vi.advanceTimersByTime(1999);
       expect(send).toHaveBeenCalledTimes(2);
       vi.advanceTimersByTime(1);
       expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: installUrl(), background: true });
-      renderPanel(root, at({ ...two, watching: true }), send);
       vi.advanceTimersByTime(10_000);
       expect(send).toHaveBeenCalledTimes(3);
-      // 第 1 步右边的「打开」再开一次同一个建仓页
-      root.querySelector<HTMLButtonElement>(".conn-steps li button")!.click();
-      expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: NEW_REPO_URL });
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("新建但后台不等了（watching 没了）→ 退到「选一个仓库」", () => {
-    const root = document.createElement("div");
-    const send = vi.fn();
-    renderPanel(root, at(two), send);
-    btn(root, "下一步").click();
-    renderPanel(root, at({ ...two, watching: true }), send);
-    renderPanel(root, at(two), send);
-    expect(title(root)).toBe("选一个仓库");
-  });
-
-  it("离开选仓库（选上了 / 连不上）再回来 → 从「笔记存在哪？」重新开始", () => {
-    const root = document.createElement("div");
-    renderPanel(root, at(two), () => {});
-    btn(root, "用已有的").click();
-    renderPanel(root, at(null, { title: "连不上仓库", lines: ["x"], bad: true, code: null, footnote: null, repos: null, steps: null, actions: [] }), () => {});
-    renderPanel(root, at(two), () => {});
-    expect(title(root)).toBe("笔记存在哪？");
   });
 
   it("等着等着离开了选仓库（认出来了 / 授权丢了…）→ 发一次 watchNewRepo on:false 兜底", () => {
     const root = document.createElement("div");
     const send = vi.fn();
     renderPanel(root, at(two), send);
-    btn(root, "下一步").click();
-    renderPanel(root, at({ ...two, watching: true }), send);
+    root.querySelector<HTMLButtonElement>(".conn-steps li button")!.click();
     send.mockClear();
     renderPanel(root, at(null, { title: "正在连接", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [] }), send);
-    // 后台认出来时自己已经停了，这一声是空操作；授权丢了之类就靠它停 —— 不白列到 10 分钟
     expect(send.mock.calls.map((c) => c[0])).toEqual([{ v: 1, type: "watchNewRepo", on: false }]);
     renderPanel(root, at(null, { title: "正在连接", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [] }), send);
     expect(send).toHaveBeenCalledTimes(1);
@@ -1891,14 +1857,14 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
   it("发消息的按钮点一下就禁用，等回话重画（连点不翻倍打 GitHub）", () => {
     const root = document.createElement("div");
     const send = vi.fn();
-    renderPanel(root, at({ ...two, repos: [] }), send);
-    btn(root, "用已有的").click();
+    const empty = { ...two, repos: [] };
+    renderPanel(root, at(empty), send);
+    step(root, 0).click();
     btn(root, "刷新").click();
     expect(btn(root, "刷新").disabled).toBe(true);
     btn(root, "刷新").click();
     expect(send.mock.calls.filter((c) => c[0].type === "listRepos")).toHaveLength(1);
-    // 回话来了 → 整张卡重画，按钮回来
-    renderPanel(root, at({ ...two, repos: [] }), send);
+    renderPanel(root, at(empty), send);
     expect(btn(root, "刷新").disabled).toBe(false);
   });
 
@@ -1956,7 +1922,7 @@ describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡"
     });
   }
 
-  it("needsRepo：题存在哪 → 用已有的 → 选一个仓库，照样走（还是独立整屏）", () => {
+  it("needsRepo：一屏四步，点开第 1 步选仓库，照样走（还是独立整屏）", () => {
     const root = document.createElement("div");
     const send = vi.fn();
     const v = viewFor(
@@ -1972,14 +1938,7 @@ describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡"
     );
     renderPanel(root, v, send);
     standalone(root);
-    expect(root.querySelector(".conn-title")!.textContent).toBe("笔记存在哪？");
-    const btn = (t: string) => [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === t)!;
-    btn("用已有的").click();
-    expect(root.querySelector(".conn-title")!.textContent).toBe("笔记存在哪？");
-    standalone(root);
-    root.querySelector<HTMLButtonElement>(".conn .pick.slide-in button")!.click();
-    btn("开始迁移").click();
-    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "kerno-data", branch: "main" });
+    expect(root.querySelector(".conn-title")!.textContent).toBe("去 GitHub 建好仓库");
   });
 
   it("连不上（旧格式仓库）是连接卡的一态 → 也是独立整屏，「重试」还在", () => {
