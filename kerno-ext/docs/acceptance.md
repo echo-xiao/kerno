@@ -965,3 +965,54 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
 - [ ] **#66 `npm run compare` 两套外观都退出码 0**（撤销按钮加在已完成行的右槽，
       不该动到稿子比对的那一行）
       观测：
+
+## 连接流程搬进设置页（2026-12-01）
+
+spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-settings-design.md` 的第七节。
+编号接 #66。
+
+**先做这一步**：`.env.local` 里加上 `KERNO_GITHUB_APP_SLUG=<你那个 App 的 slug>`
+（App 设置页 URL 里 `github.com/settings/apps/<slug>` 那一段）→ `npm run build` →
+**关掉侧栏** → 扩展页 ↻ → 重新打开侧栏。
+
+**第一件事（spec §八）**：`/user/installations` 和 `/user/installations/{id}/repositories`
+是照 REST 文档写的，没在真机上调过。在 SW 控制台里用当前 token 调一次，确认返回里
+有 `installations[].id`、`repositories[].permissions.push`。不对就先回 spec 改口，再往下验。
+观测：
+
+- [ ] **#77 我自己这份旧安装升级后**（先验这条 —— 它碰的是真仓库）：**直接是已连接**，
+      设置页「GitHub 仓库」那行是 `echo-xiao / kerno-data`，什么都不用点。SW 控制台里有一行
+      「旧安装：仓库补成 echo-xiao/kerno-data」（只在第一次唤醒时出现）。之后照常采集、推送。
+      观测：
+
+- [ ] **#67 新 Chrome profile 装扩展**：设置页第一张卡是「连接 GitHub」；今天那屏是空态 +「去设置」
+      观测：
+
+- [ ] **#68 点连接 → 出码 →「复制并打开 GitHub」** → 新标签页是输码页，粘贴就是那串码
+      观测：
+
+- [ ] **#69 授权前关掉侧栏、去 GitHub 点完授权、再打开侧栏** → 不是新码，直接进入选仓库
+      观测：
+
+- [ ] **#70 选仓库那屏只列装了 App 的仓库**，不列别的公开仓库；公开仓库行尾标「公开」
+      观测：
+
+- [ ] **#71 没装 App 时**：两步引导；装完点「装好了，刷新」出现
+      观测：
+
+- [ ] **#72 选一个空仓库** →「仓库是空的…」+「换一个仓库」能用（回到选仓库那屏、重新列）
+      观测：
+
+- [ ] **#73 选对** → 已连接，outbox 推出去，远端出现 `journey.json`
+      观测：
+
+- [ ] **#74 在 GitHub 上撤销授权**（Settings → Applications → Authorized GitHub Apps → Revoke）
+      → 下一次同步后设置页变「GitHub 授权失效了（被撤销了）」，今天那屏 note 是「去重新授权」
+      （撤销之后 access token 可能还要等它自己过期才被拒 —— 观测里记下隔了多久）
+      观测：
+
+- [ ] **#75 重新授权** → 仓库还是原来那个，outbox 里积着的那几条推出去
+      观测：
+
+- [ ] **#76 码等 15 分钟不输** →「这串码过期了」+ 换一串码
+      观测：

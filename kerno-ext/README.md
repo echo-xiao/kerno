@@ -11,6 +11,7 @@ Kerno 的写端：Chrome 扩展。把 LeetCode 的 AC 采集下来，记成一�
 ```bash
 npm install
 echo "KERNO_GITHUB_CLIENT_ID=Iv23li..." > .env.local   # 见下
+echo "KERNO_GITHUB_APP_SLUG=kerno-xxx" >> .env.local  # 见下
 npm run build
 ```
 
@@ -33,6 +34,14 @@ npm run typecheck
 4. Webhook 的 **Active** 去掉勾
 5. 建完在页面顶部抄 **Client ID**（`Iv23li...`），写进 `.env.local`
 6. **Install App** → **Only select repositories** → 只选数据仓库那一个
+7. 抄 App 的 **slug**（设置页 URL `github.com/settings/apps/<slug>` 的最后一段，
+   也是公开页 `github.com/apps/<slug>`），写进 `.env.local` 的 `KERNO_GITHUB_APP_SLUG`。
+   设置页「选一个仓库」那张卡上的「去装 App」拼的就是 `github.com/apps/<slug>/installations/new`；
+   没配时退回 `github.com/settings/installations`（从那儿装不了新的），构建时会警告
+
+仓库**不再写死**：第一次连接时在设置页里选（只列装了这个 App、你能推的仓库）。
+2026-12-01 之前装的那一份会在启动时自动补成原来那个仓库（`background/repo.ts` 的
+`migrateRepo`），不用重新选。
 
 Client ID 不是秘密，它会明文编进 `dist/background.js` —— Device Flow 不需要
 client secret，扩展里没有任何需要藏的东西。真正不能外泄的是运行期的 token，
