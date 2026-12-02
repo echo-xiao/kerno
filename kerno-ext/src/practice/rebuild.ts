@@ -41,8 +41,13 @@ export function rebuild(
   // —— 复习 ——
   // 已完成的那些不占「还能排几道」—— 它们已经在 used 里算过一次了。
   // 只做新题模式下一道都不留：这一档就是「今天不安排复习」（§5.1）。
-  const keepPending = input.mode === "new" ? [] : pending.slice(0, Math.max(0, remaining.review));
-  const droppedReview = pending.slice(keepPending.length).map((i) => i.itemId);
+  // 轮次方式：不在本轮待做里的复习项（比如刚从阶梯切过来时队列里那几道）移出 ——
+  // 否则它们占着额度，「今天」就不是这一轮的题。移出的不算完成也不算失败（同收缩）。
+  const inRound = input.round ? new Set(reviewSource(input).map((e) => e.problemId)) : null;
+  const eligible = inRound ? pending.filter((i) => inRound.has(i.problemId)) : pending;
+  const keepPending = input.mode === "new" ? [] : eligible.slice(0, Math.max(0, remaining.review));
+  const kept = new Set(keepPending.map((i) => i.itemId));
+  const droppedReview = pending.filter((i) => !kept.has(i.itemId)).map((i) => i.itemId);
 
   const topUp: PlanItem[] = [];
   const room = input.mode === "new" ? 0 : roomFor(remaining.review, keepPending.length);

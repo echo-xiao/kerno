@@ -304,4 +304,16 @@ describe("轮次方式", () => {
     expect(plan.items.map((i) => i.problemId)).toEqual([5, 8, 7]);
     expect(version.roundRef).toBe("round-1-2026-11-29");
   });
+
+  it("刚切到轮次：今天原有的、不在本轮待做里的复习项移出；已完成的一个不动", () => {
+    const base = startRound({
+      library: [lib(5), lib(6)], scope: ANY_SCOPE, listMembers: null, number: 1,
+      today: TODAY, timezone: "UTC", policyVersion: "pol-x", createdAt: 1,
+    });
+    const round = { ...base, order: [5, 6] };
+    const current = planWith([item(1, "done"), item(2, "pending"), item(5, "pending")]);
+    const { plan, dropped } = rebuild(current, input({ round, events: [doneEvent(1)], limits: { reviewLimit: 3, newGoal: 0 } }));
+    expect(plan.items.map((i) => [i.problemId, i.status])).toEqual([[1, "done"], [5, "pending"], [6, "pending"]]);
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 2)]);
+  });
 });
