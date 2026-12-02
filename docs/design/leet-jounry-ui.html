@@ -1239,6 +1239,11 @@
   .pbar .mag { flex:none; display:grid; place-items:center; width:24px; height:24px; margin-left:-4px; padding:0; border:0; border-radius:var(--r2); background:none; color:var(--ink-3); cursor:pointer; }
   .pbar .mag:hover { background:var(--accent-soft); color:var(--ink); }
   /* 回溯进度（2026-12-02）：一句话，看得见，不藏在悬停里 */
+  /* LeetCode 开关（2026-12-02 讨论稿）：iOS 式拨杆，开 = 主色 */
+  .kswitch { position:relative; width:40px; height:24px; padding:0; border:0; border-radius:999px; background:var(--rule); cursor:pointer; transition:background .15s; }
+  .kswitch i { position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .15s; }
+  .kswitch[aria-checked="true"] { background:var(--accent); }
+  .kswitch[aria-checked="true"] i { transform:translateX(16px); }
   .backfill-progress { margin:0; padding:0 10px 8px; font-size:var(--t-meta); color:var(--ink-3); line-height:var(--lh-snug); }
   .picker-hint { font-size:var(--t-meta); color:var(--ink-3); margin:14px 0 8px; }
   .picker-options { height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
@@ -1814,10 +1819,18 @@
           <div class="lists">
             <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / kerno-data</span></div>
             <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
-            <!-- 2026-12-02 回溯历史（spec history-backfill）：首次只采最近 3 天，这里往回补，
-                 每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
-            <div class="row"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
-            <p class="backfill-progress">已迁移 312 / 500 道 · 正在补</p>
+          </div>
+          <!-- 2026-12-02 讨论稿：LeetCode 是笔记之上的「平台更新器」，单独一组、一个开关。
+               开：每 5 分钟看一次新提交，AC 了自动建卡 / 刷新 updatedAt / 排复习，新题补公司标签（tags 里的「公司/…」）；回溯历史也归这里。
+               关：插件一个 LeetCode 请求都不发，Kerno 就是纯笔记 + 复习；已有的 LeetCode 卡照常显示、照常复习，只是不再自动更新。
+               默认开。以后接别的平台（Codeforces…）就是这里多一组，笔记层不动。 -->
+          <div class="lists" id="lc-group">
+            <div class="row"><span class="ttl">LeetCode</span><button class="kswitch" type="button" role="switch" aria-checked="true" aria-label="LeetCode 自动同步"><i></i></button></div>
+            <div class="row lc-on"><span class="ttl">账号</span><span class="pg">echo · 3 分钟前同步</span></div>
+            <!-- 回溯历史（spec history-backfill）：首次只采最近 3 天，这里往回补，每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
+            <div class="row lc-on"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
+            <p class="backfill-progress lc-on">已迁移 312 / 500 道 · 正在补</p>
+            <p class="backfill-progress lc-off" hidden>关着不发 LeetCode 请求，已有的题照常复习</p>
           </div>
           <!-- 2026-12-02 反馈放设置最底下：点「写反馈 ›」内容区换成反馈卡，写完跳到 GitHub 预填好的 issue 页（工具栏图标右键「反馈…」也能进） -->
           <div class="lists">
@@ -2686,4 +2699,16 @@
 })();
 </script>
 
+<script>
+/* LeetCode 开关：关掉只剩一句说明，账号 / 回溯历史 收起 */
+document.querySelectorAll('#lc-group .kswitch').forEach(function (sw) {
+  sw.addEventListener('click', function () {
+    var on = sw.getAttribute('aria-checked') !== 'true';
+    sw.setAttribute('aria-checked', String(on));
+    var g = sw.closest('#lc-group');
+    g.querySelectorAll('.lc-on').forEach(function (n) { n.hidden = !on; });
+    g.querySelectorAll('.lc-off').forEach(function (n) { n.hidden = on; });
+  });
+});
+</script>
 </body></html>
