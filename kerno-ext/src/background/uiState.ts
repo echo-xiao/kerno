@@ -69,6 +69,10 @@ export type CaptureStatus =
 const OVERWROTE_FRESH = 120;
 
 export function reasonFor(lastError: string): { reason: string; action: "retry" | "reauth" } {
+  // 旧格式仓库（outbox 的 LEGACY_LAYOUT_ERROR）。「重试」= 跑一轮心跳：搬完家 HEAD 变了就放开
+  if (lastError.includes("旧格式")) {
+    return { reason: "仓库还是旧格式，先搬家", action: "retry" };
+  }
   if (lastError.includes("notFastForward")) {
     return { reason: "仓库上有别的改动，正在重新合并", action: "retry" };
   }

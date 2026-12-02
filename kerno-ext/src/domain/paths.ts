@@ -23,6 +23,24 @@ export function cardIdFor(problemId: number, slug: string): string {
   return `lc-${String(problemId).padStart(4, "0")}-${slug}`;
 }
 
+const LEGACY_META = /^problems\/\d{4,}-[^/]+\/meta\.json$/;
+const CARD_META = /^cards\/[^/]+\/meta\.json$/;
+
+/**
+ * 还没搬家的仓库：有 `problems/<题号>-<slug>/meta.json`、却一张 `cards/*​/meta.json` 都没有。
+ * 新版本往这种仓库里写，会在 `problems/` 旁边另起一套 `cards/`、丢掉原来的间隔，
+ * 所以写之前先认出来、停下，叫人先跑 scripts/migrate-to-cards.mjs。
+ * 纯函数：吃的是调用方**已经拿到**的那棵树，不发请求。
+ */
+export function isLegacyLayout(paths: Iterable<string>): boolean {
+  let legacy = false;
+  for (const p of paths) {
+    if (CARD_META.test(p)) return false;
+    if (!legacy && LEGACY_META.test(p)) legacy = true;
+  }
+  return legacy;
+}
+
 export function cardDir(cardId: string): string {
   return `cards/${cardId}`;
 }

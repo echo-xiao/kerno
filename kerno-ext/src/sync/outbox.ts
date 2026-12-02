@@ -1,6 +1,7 @@
 import { redact } from "../auth/deviceFlow.js";
 import {
   dueOutbox,
+  getKv,
   patchOutbox,
   setKv,
   type KernoDb,
@@ -9,6 +10,7 @@ import {
 } from "../store/db.js";
 import { planCommit, requiredPaths } from "./commitPlan.js";
 import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
+import { isLegacyLayout } from "../domain/paths.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 
 export const MAX_FAST_FORWARD_RETRIES = 3;
@@ -49,6 +51,34 @@ export interface Overwrote {
   at: number;
 }
 
+/**
+ * 仓库还是旧格式（problems/）时记下的旗子：`{ head }` = 在哪个 HEAD 上认出来的。
+ * 旗子在 → flush 不推、采集 / 回填不打 LeetCode。HEAD 变了（多半是搬完家推上来了）
+ * 由 resumeIfHeadMoved 清掉，再按新树判一次。
+ */
+export const LEGACY_LAYOUT_KEY = "legacyLayout";
+export const LEGACY_LAYOUT_ERROR = "仓库还是旧格式（problems/），先运行搬家脚本";
+
+export async function legacyBlocked(db: KernoDb): Promise<boolean> {
+  return (await getKv<{ head: string }>(db, LEGACY_LAYOUT_KEY)) !== null;
+}
+
+/**
+ * 心跳本来就要问一次 HEAD（不额外发请求）。旗子在、而 HEAD 已经不是认出旧格式时那个了
+ * → 清旗子，把被旧格式挡住的条目退回待推；下一次 flush 按新树再判。返回有没有放开。
+ */
+export async function resumeIfHeadMoved(db: KernoDb, head: string): Promise<boolean> {
+  const flag = await getKv<{ head: string }>(db, LEGACY_LAYOUT_KEY);
+  if (!flag || flag.head === head) return false;
+  await setKv(db, LEGACY_LAYOUT_KEY, null);
+  for (const e of await db.getAll("outbox")) {
+    if (e.status !== "authRequired" || e.lastError !== LEGACY_LAYOUT_ERROR) continue;
+    await patchOutbox(db, e.opId, { status: "pending", lastError: null, nextAttemptAt: null });
+  }
+  console.log("[kerno] HEAD 变了，重新看仓库是不是还是旧格式");
+  return true;
+}
+
 export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpStatus> {
   const { db, git, now } = deps;
   await patchOutbox(db, entry.opId, { status: "sending", attempts: entry.attempts + 1 });
@@ -56,12 +86,19 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
   for (let attempt = 1; attempt <= MAX_FAST_FORWARD_RETRIES; attempt++) {
     try {
       const baseSha = await git.getHead();
+      // 树和 readPaths 用的是同一份缓存（按 commit），先取树不多发请求 —— readPaths 本来就要它。
+      const tree = (await git.treeEntries(baseSha)).map((e) => e.path);
+      // 还没搬家的仓库：不写（会在 problems/ 旁边另起一套 cards/、丢掉间隔）。
+      // 要人处理，不进重试；记旗子，flush 据此停下。
+      if (isLegacyLayout(tree)) {
+        await patchOutbox(db, entry.opId, { status: "authRequired", lastError: LEGACY_LAYOUT_ERROR, nextAttemptAt: null });
+        await setKv(db, LEGACY_LAYOUT_KEY, { head: baseSha });
+        console.log("[kerno] 仓库还是旧格式（problems/），不推；先运行 scripts/migrate-to-cards.mjs");
+        return "authRequired";
+      }
       const existing = await git.readPaths(baseSha, requiredPaths(entry.ops, deps.timezone));
-      // 导入题解要知道哪些 card.md 已经在树里。树和 readPaths 用的是同一份缓存，
-      // 不额外发请求；只有带 recapImport 的条目才取。
-      const remotePaths = entry.ops.some((o) => o.kind === "recapImport")
-        ? new Set((await git.treeEntries(baseSha)).map((e) => e.path))
-        : undefined;
+      // 导入题解要知道哪些 card.md 已经在树里。
+      const remotePaths = entry.ops.some((o) => o.kind === "recapImport") ? new Set(tree) : undefined;
       const plan = planCommit({
         ops: entry.ops,
         existing,
@@ -164,9 +201,16 @@ export async function flush(deps: FlushDeps): Promise<{
     console.log(`[kerno] 旧的冲突条目退回待推 -> ${e.opId}`);
   }
 
+  // 旧格式仓库：一个请求都不发，等 HEAD 变了（resumeIfHeadMoved）再说。
+  if (await legacyBlocked(deps.db)) return tally;
+
   // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
   for (const entry of await dueOutbox(deps.db, deps.now())) {
     const status = await flushOne(deps, entry);
+    if (status === "authRequired" && (await legacyBlocked(deps.db))) {
+      tally.authRequired += 1;
+      break;
+    }
     if (status === "synced") {
       tally.synced += 1;
       for (const op of entry.ops) {

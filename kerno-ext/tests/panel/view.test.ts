@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/content/markdown.js";
-import { shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
+import { IMPORT_NOTE, importResultText, shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
@@ -505,12 +505,28 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
   });
 
   it("failed → 「连不上仓库」+ 一句原因 + 重试 / 换一个仓库", () => {
-    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "仓库是空的，建 README 被拒" });
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "写 README 失败：GitHub 403: nope" });
     expect(c!.title).toBe("连不上仓库");
-    expect(c!.lines).toEqual(["仓库是空的，建 README 被拒"]);
+    // 正文是固定的一句；GitHub 的原话只进 note
+    expect(c!.lines).toEqual(["仓库是空的，建 README 没成功"]);
     expect(c!.bad).toBe(true);
     expect(sends(c)).toEqual(["connect", "changeRepo"]);
     expect(labels(c)).toEqual(["重试", "换一个仓库"]);
+  });
+
+  it("emptyRepo 的 note：只放 GitHub 原话（截到 80 字左右），不重复正文那句", () => {
+    const detail = "写 README 失败：" + "x".repeat(300);
+    const v = viewFor({ ...base, tab: "settings", connection: { kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail } });
+    const note = v.settings!.connectionNote!;
+    expect(note.length).toBeLessThanOrEqual(81);
+    expect(note.startsWith("写 README 失败：")).toBe(true);
+    expect(note).not.toContain("仓库是空的");
+  });
+
+  it("legacyLayout → 一句「仓库还是旧格式，先搬家」+ 换一个仓库", () => {
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "legacyLayout", detail: "仓库还是旧格式（problems/），先运行搬家脚本" });
+    expect(c!.lines).toEqual(["仓库还是旧格式，先搬家"]);
+    expect(labels(c)).toContain("换一个仓库");
   });
 
 });
@@ -687,5 +703,17 @@ describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
 
   it("没题解就没有卡", () => {
     expect(shareRecapFor({ ...recap(), blocks: null, empty: "notWritten" }, "echo-lc")).toBeNull();
+  });
+});
+
+describe("导入题解的文案", () => {
+  it("说明只有一行短的", () => {
+    expect(IMPORT_NOTE).not.toContain("\n");
+    expect(IMPORT_NOTE.length).toBeLessThanOrEqual(40);
+  });
+  it("结果：已排队 N 篇，已有题解的不覆盖（有跳过才说跳过）", () => {
+    expect(importResultText(3, 0)).toBe("已排队 3 篇，已有题解的不覆盖");
+    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇");
+    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇");
   });
 });

@@ -160,10 +160,14 @@ describe("redact", () => {
 });
 
 describe("preflight", () => {
-  const gitWith = (head: () => Promise<string>, createFirstFile: (p: string, c: string, m: string) => Promise<string> = async () => "x") => ({
+  const gitWith = (
+    head: () => Promise<string>,
+    createFirstFile: (p: string, c: string, m: string) => Promise<string> = async () => "x",
+    tree: Array<{ path: string; sha: string }> = [],
+  ) => ({
     getHead: head,
     createFirstFile,
-    treeEntries: async () => [],
+    treeEntries: vi.fn(async (_sha: string) => tree),
     readPaths: async () => ({}),
     readOne: async () => null,
     readBinary: async () => null,
@@ -259,6 +263,21 @@ describe("preflight", () => {
     );
     expect(createFirstFile).toHaveBeenCalledTimes(1);
     expect(r).toMatchObject({ ok: false, problem: "emptyRepo", detail: "写 README 失败：nope" });
+  });
+
+  it("旧格式仓库（problems/ 有题、cards/ 没有）→ legacyLayout，用的是 HEAD 那棵树", async () => {
+    const git = gitWith(async () => "base1", undefined, [{ path: "problems/0001-two-sum/meta.json", sha: "m" }]);
+    const r = await preflight(git, async () => false);
+    expect(r).toMatchObject({ ok: false, problem: "legacyLayout" });
+    expect(git.treeEntries).toHaveBeenCalledWith("base1");
+  });
+
+  it("搬过家的仓库照常通过", async () => {
+    const git = gitWith(async () => "base1", undefined, [
+      { path: "problems/0001-two-sum/meta.json", sha: "m" },
+      { path: "cards/lc-0001-two-sum/meta.json", sha: "m" },
+    ]);
+    expect(await preflight(git, async () => false)).toMatchObject({ ok: true });
   });
 
   it("非空仓库从不写文件", async () => {

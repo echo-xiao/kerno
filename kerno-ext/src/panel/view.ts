@@ -467,8 +467,16 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
 }
 
 /** 导入题解那一行的说明（规则同 README） */
-export const IMPORT_NOTE =
-  "一题一个 .md；文件名或第一行标题以题号开头即可，如 347.md、347 前K个高频元素.md、# 347. 前 K 个高频元素。已有题解的题不会覆盖。";
+export const IMPORT_NOTE = "一题一个 .md，文件名或标题以题号开头";
+
+/**
+ * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
+ * 这里报不出来：说「已排队」，不夸大成「导入 N 篇」。
+ */
+export function importResultText(imported: number, skipped: number): string {
+  if (imported === 0) return `导入 0 篇，跳过 ${skipped} 篇`;
+  return `已排队 ${imported} 篇，已有题解的不覆盖${skipped > 0 ? `，跳过 ${skipped} 篇` : ""}`;
+}
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
 export type SettingRow =
@@ -837,7 +845,8 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
  *   最常见是没装，所以主按钮是「去安装」。
  * - signedCommitsRequired：分支开了强制签名，扩展写出的 commit 未签名，推不上去。
  *   要在 GitHub 的分支保护里关掉，或者换一个仓库。
- * - emptyRepo：仓库是空的，自动建 README 没成功 —— detail 已经是人话（Task 6），原样说。
+ * - emptyRepo：仓库是空的，自动建 README 没成功。正文固定一句；GitHub 原话只进 note（截短）。
+ * - legacyLayout：仓库还是 problems/ 旧格式（没跑搬家脚本）。连上会在旁边另起一套 cards/。
  * - unknown：检查本身没做完（断网、GitHub 5xx）。原话在 detail 里，console 里有。
  */
 function failedShort(c: Extract<ConnectionStatus, { kind: "failed" }>): string {
@@ -847,10 +856,16 @@ function failedShort(c: Extract<ConnectionStatus, { kind: "failed" }>): string {
     case "signedCommitsRequired":
       return "分支要求签名提交";
     case "emptyRepo":
-      return c.detail || "仓库是空的";
+      return "仓库是空的，建 README 没成功";
+    case "legacyLayout":
+      return "仓库还是旧格式，先搬家";
     case "unknown":
       return "检查没做完";
   }
+}
+
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
 /** 连接失败的三种形状，逐条说清楚 —— GitHub 自己分不出前两种。 */
@@ -860,7 +875,10 @@ function connectionNote(c: ConnectionStatus): string | null {
     case "repoUnreachable":
       return "找不到仓库：App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）";
     case "emptyRepo":
-      return `仓库是空的，自动建 README 没成功：${c.detail}`;
+      // 正文已经说了「仓库是空的」—— 这里只放 GitHub 的原话，截短
+      return clip(c.detail, 80);
+    case "legacyLayout":
+      return "仓库还是 problems/ 旧格式：先在本机跑 scripts/migrate-to-cards.mjs 搬家，或者换一个仓库";
     case "signedCommitsRequired":
       return "分支开了强制签名，而扩展写出的 commit 未签名，推不上去";
     case "unknown":

@@ -1,5 +1,6 @@
 import { GitError, type GitClient } from "../sync/gitClient.js";
 import type { UnixSeconds } from "../domain/types.js";
+import { isLegacyLayout } from "../domain/paths.js";
 
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -131,7 +132,7 @@ export function redact(text: string): string {
     .replace(/\b(gho_|ghu_|ghr_|ghs_)[A-Za-z0-9_]+/g, "$1<redacted>");
 }
 
-export type PreflightProblem = "repoUnreachable" | "emptyRepo" | "signedCommitsRequired";
+export type PreflightProblem = "repoUnreachable" | "emptyRepo" | "signedCommitsRequired" | "legacyLayout";
 
 export async function preflight(
   git: GitClient,
@@ -163,7 +164,7 @@ export async function preflight(
     }
   }
 
-  return afterHead(headSha, probeSignedCommits);
+  return afterHead(git, headSha, probeSignedCommits);
 }
 
 /**
@@ -181,6 +182,7 @@ function isEmptyRepoError(err: unknown): boolean {
 const FIRST_FILE = "# kerno\n\nKerno 的数据仓库。\n";
 
 async function afterHead(
+  git: GitClient,
   headSha: string,
   probeSignedCommits: () => Promise<boolean | null>,
 ): Promise<
@@ -194,6 +196,11 @@ async function afterHead(
       problem: "signedCommitsRequired",
       detail: "分支开了强制签名，而扩展写出的 commit 未签名，推不上去",
     };
+  }
+  // 还没搬家的仓库不连：连上会写 journey/policy、在 problems/ 旁边另起一套 cards/。
+  // 这棵树不是新请求 —— connect 紧接着读 journey.json 本来就要它（同一个 client 按 commit 缓存）。
+  if (isLegacyLayout((await git.treeEntries(headSha)).map((e) => e.path))) {
+    return { ok: false, problem: "legacyLayout", detail: "仓库还是旧格式（problems/），先运行搬家脚本" };
   }
   return { ok: true, headSha, signedCommitsKnown: signed !== null };
 }

@@ -4,6 +4,7 @@ import {
   cardIdFor,
   coveragePath,
   extForLang,
+  isLegacyLayout,
   journeyPath,
   metaPath,
   policyPath,
@@ -74,5 +75,23 @@ describe("recapPath", () => {
 
   it("UI 叫「题解」，文件是 card.md（§2：不增造 solution.md）", () => {
     expect(recapPath(1, "two-sum").endsWith("/card.md")).toBe(true);
+  });
+});
+
+describe("isLegacyLayout —— 还没搬家的仓库（problems/ 有题、cards/ 没有）", () => {
+  it("只有 problems/<四位>-<slug>/meta.json → 旧格式", () => {
+    expect(isLegacyLayout(["journey.json", "problems/0001-two-sum/meta.json", "problems/0001-two-sum/review.md"])).toBe(true);
+    expect(isLegacyLayout(["problems/12345-x/meta.json"])).toBe(true);
+  });
+  it("已经有 cards/*/meta.json → 不算（搬过了，或者两种都有）", () => {
+    expect(isLegacyLayout(["problems/0001-two-sum/meta.json", "cards/lc-0001-two-sum/meta.json"])).toBe(false);
+    expect(isLegacyLayout(["cards/lc-0001-two-sum/meta.json"])).toBe(false);
+  });
+  it("新仓库（只有 README）、名字不像题目目录的、更深一层的 → 不算", () => {
+    expect(isLegacyLayout(["README.md"])).toBe(false);
+    expect(isLegacyLayout([])).toBe(false);
+    expect(isLegacyLayout(["problems/notes/meta.json"])).toBe(false);
+    expect(isLegacyLayout(["problems/0001-a/sub/meta.json"])).toBe(false);
+    expect(isLegacyLayout(["x/problems/0001-a/meta.json"])).toBe(false);
   });
 });

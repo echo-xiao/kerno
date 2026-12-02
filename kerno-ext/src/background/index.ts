@@ -23,7 +23,7 @@ import {
   setKv,
   type KernoDb,
 } from "../store/db.js";
-import { flush } from "../sync/outbox.js";
+import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
@@ -782,10 +782,14 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   }
 
   const git = gitFor(d, now);
+  // 仓库还是旧格式（flush 认出来、记了旗子）：推不上去，就别为它打 LeetCode。
+  // 面板那句「仓库还是旧格式，先搬家」来自被挡住的那条 outbox（reasonFor）。
+  const legacy = await legacyBlocked(d);
+  if (legacy) console.log("[kerno] 仓库还是旧格式：这一轮不采集、不回填");
   if (reason !== "startup" && !capture) {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
-  if (reason !== "startup" && capture) {
+  if (reason !== "startup" && capture && !legacy) {
     const r = await runCapture({
       db: d,
       lc: makeLcClient(),
@@ -831,6 +835,9 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   } catch (err) {
     console.log("[kerno] 读 HEAD 失败:", String(err));
   }
+  // 旧格式旗子：HEAD 变了（多半是搬完家推上来了）就放开，下面的 flush 按新树再判。
+  // 用的是上面这一个 getHead，不多发请求。
+  if (head !== null) await resumeIfHeadMoved(d, head);
   if (head !== null && (!haveLibrary || head !== syncedHead)) {
     try {
       await syncLibraryAt(d, head);
@@ -845,7 +852,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
   let companiesAsked = 0;
-  if (capture && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+  if (capture && !legacy && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
     try {
       const r = await backfillCompanies({
         db: d,
@@ -869,6 +876,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   if (
     reason === "alarm" &&
     capture &&
+    !legacy &&
     companiesAsked === 0 &&
     (await getKv<string>(d, "lastLoginState")) === "ok"
   ) {

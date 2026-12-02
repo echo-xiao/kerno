@@ -3,6 +3,7 @@ import { pickImportFiles } from "../content/importRecaps.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
 import {
   difficultyOf,
+  importResultText,
   installUrl,
   minutesLeft,
   NEW_REPO_URL,
@@ -988,7 +989,7 @@ async function importFiles(all: File[], send: Send): Promise<void> {
   for (const i of accepted) files.push({ fileName: all[i]!.name, text: await all[i]!.text() });
   ui.importNote = null;
   if (files.length === 0) {
-    ui.importNote = `导入 0 篇，跳过 ${skipped} 篇`;
+    ui.importNote = importResultText(0, skipped);
     repaintLatest();
     return;
   }
@@ -999,11 +1000,7 @@ async function importFiles(all: File[], send: Send): Promise<void> {
 export function acceptImportResult(res: { imported: number; skipped: number }): void {
   const skipped = res.skipped + ui.importPendingSkipped;
   ui.importPendingSkipped = 0;
-  // 已有 card.md 的题要等推送时对着远端树才知道，这里报不出来：不夸大成「导入 N 篇」
-  ui.importNote =
-    res.imported > 0
-      ? `已提交 ${res.imported} 篇，跳过 ${skipped} 篇；已有题解的不会覆盖`
-      : `导入 0 篇，跳过 ${skipped} 篇`;
+  ui.importNote = importResultText(res.imported, skipped);
   repaintLatest();
 }
 

@@ -645,14 +645,14 @@ describe("等待确认 / 连不上：一句话 + 一个主按钮（Task 7）", (
     expect(c.actions[0]).toMatchObject({ label: "重试", primary: true });
   });
 
-  it("空仓库 → 说 detail（Task 6 已经让它说清楚了）", () => {
+  it("空仓库 → 正文固定一句（GitHub 原话只进 note，不在卡上重复）", () => {
     const c = failed("emptyRepo", "建 README 被拒（403）");
-    expect(c.lines).toEqual(["建 README 被拒（403）"]);
+    expect(c.lines).toEqual(["仓库是空的，建 README 没成功"]);
     expect(c.actions[0]).toMatchObject({ label: "重试", primary: true });
   });
 
   it("每种都还有「换一个仓库」这条退路，且只有一个主按钮", () => {
-    for (const p of ["repoUnreachable", "signedCommitsRequired", "unknown", "emptyRepo"]) {
+    for (const p of ["repoUnreachable", "signedCommitsRequired", "unknown", "emptyRepo", "legacyLayout"]) {
       const c = failed(p, "x");
       expect(c.actions.filter((a) => a.primary)).toHaveLength(1);
       expect(c.actions.map((a) => a.label)).toContain("换一个仓库");

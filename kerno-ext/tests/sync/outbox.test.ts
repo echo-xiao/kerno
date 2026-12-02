@@ -6,6 +6,9 @@ import {
   statusForError,
   flushOne,
   OVERWROTE_KEY,
+  LEGACY_LAYOUT_ERROR,
+  LEGACY_LAYOUT_KEY,
+  resumeIfHeadMoved,
   type Overwrote,
 } from "../../src/sync/outbox.js";
 import {
@@ -14,6 +17,7 @@ import {
   getKv,
   openDb,
   patchOutbox,
+  setKv,
   type KernoDb,
   type OutboxEntry,
 } from "../../src/store/db.js";
@@ -354,5 +358,77 @@ describe("写题解撞上「别人改过了」", () => {
     const deps = depsWith({ [REVIEW]: "别人改的" });
     await flushOne(deps, recapEntry());
     expect(deps.git.createCommit).toHaveBeenCalled();
+  });
+});
+
+describe("旧格式仓库（problems/ 还没搬）：不写、不重试、停下", () => {
+  const legacyTree = [
+    { path: "journey.json", sha: "j" },
+    { path: "problems/0001-two-sum/meta.json", sha: "m" },
+  ];
+
+  it("树是旧格式 → 不 commit，条目要人处理（不进重试），记下旗子，后面的条目不再推", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-a") });
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-b", { createdAt: TS + 1 }) });
+    const git = fakeGit({ treeEntries: vi.fn(async () => legacyTree) });
+    const t = await flush(deps(git));
+
+    expect(git.createCommit).not.toHaveBeenCalled();
+    expect(git.updateRef).not.toHaveBeenCalled();
+    // 只看了第一条就停：第二条连 HEAD 都不再问
+    expect(git.getHead).toHaveBeenCalledTimes(1);
+    const a = (await db.get("outbox", "op-a"))!;
+    expect(a.status).toBe("authRequired");
+    expect(a.lastError).toBe(LEGACY_LAYOUT_ERROR);
+    expect(a.nextAttemptAt).toBeNull();
+    expect((await db.get("outbox", "op-b"))!.status).toBe("pending");
+    expect(await getKv(db, LEGACY_LAYOUT_KEY)).toEqual({ head: "base1" });
+    expect(t.synced).toBe(0);
+    // dueOutbox 不再自动领它（不是无限重试）
+    expect((await dueOutbox(db, TS + 10_000)).map((e) => e.opId)).toEqual(["op-b"]);
+  });
+
+  it("旗子在时 flush 一个请求都不发", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-a") });
+    await setKv(db, LEGACY_LAYOUT_KEY, { head: "base1" });
+    const git = fakeGit();
+    await flush(deps(git));
+    expect(git.getHead).not.toHaveBeenCalled();
+  });
+
+  it("旧格式判定用的就是 readPaths 共用的那棵树（不额外取别的）", async () => {
+    const git = fakeGit({ treeEntries: vi.fn(async () => legacyTree) });
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-a") });
+    await flushOne(deps(git), entry("op-a"));
+    expect(git.treeEntries).toHaveBeenCalledWith("base1");
+    expect(git.readPaths).not.toHaveBeenCalled();
+  });
+
+  it("新格式 / 空仓库照常推", async () => {
+    const git = fakeGit({ treeEntries: vi.fn(async () => [{ path: "cards/lc-0001-two-sum/meta.json", sha: "m" }]) });
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-a") });
+    expect(await flushOne(deps(git), entry("op-a"))).toBe("synced");
+    expect(await getKv(db, LEGACY_LAYOUT_KEY)).toBeNull();
+  });
+
+  it("resumeIfHeadMoved：HEAD 变了（多半是搬完家推上来了）→ 清旗子、被旧格式挡住的退回待推；没变什么都不动", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-a") });
+    await patchOutbox(db, "op-a", { status: "authRequired", lastError: LEGACY_LAYOUT_ERROR });
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-auth") });
+    await patchOutbox(db, "op-auth", { status: "authRequired", lastError: "401 auth: x" });
+    await setKv(db, LEGACY_LAYOUT_KEY, { head: "base1" });
+
+    expect(await resumeIfHeadMoved(db, "base1")).toBe(false);
+    expect(await getKv(db, LEGACY_LAYOUT_KEY)).toEqual({ head: "base1" });
+
+    expect(await resumeIfHeadMoved(db, "base2")).toBe(true);
+    expect(await getKv(db, LEGACY_LAYOUT_KEY)).toBeNull();
+    expect((await db.get("outbox", "op-a"))!).toMatchObject({ status: "pending", lastError: null });
+    // 授权挡住的不归它管
+    expect((await db.get("outbox", "op-auth"))!.status).toBe("authRequired");
+  });
+
+  it("resumeIfHeadMoved：没有旗子 → false", async () => {
+    expect(await resumeIfHeadMoved(db, "x")).toBe(false);
   });
 });
