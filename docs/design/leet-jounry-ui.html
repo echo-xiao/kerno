@@ -1101,9 +1101,9 @@
   .link+.link { margin-top:var(--s4); }
   .link+.link::before { height:var(--s3); top:calc(-1 * var(--s3)); }
   .plat-open { color:var(--ink); padding:0; }
-  /* 2026-12-02 标签统一：平台标签、#标签、候选里的类型标签同一套字——小字号、500、胶囊。颜色按角色：平台蓝、#标签绿。 */
-  .chip, #card-note .tag, #card-note .suggest small { display:inline-block; font-family:var(--sans); font-size:var(--t-meta); font-weight:500; line-height:1.5; padding:1px 8px; border-radius:999px; vertical-align:middle; }
-  .chip { background:var(--tag-bg); color:var(--tag-ink); }
+  /* 2026-12-02 标签统一，照设计系统 §2.3/§3.5/§5/§6：11（--t-meta）· 400 · 圆角 --r1 · 高 --h-ctl 24 · --tag-bg/--tag-ink。
+     平台标签、#标签、候选里的类型标签一套样式一个颜色；绿淡底只给「选中态」，标签不用。中文不用 500。 */
+  .chip, #card-note .tag, #card-note .suggest small { display:inline-flex; align-items:center; height:var(--h-ctl); padding:0 var(--s2); font-family:var(--sans); font-size:var(--t-meta); font-weight:400; border-radius:var(--r1); background:var(--tag-bg); color:var(--tag-ink); vertical-align:middle; }
   .drawer { background:var(--ios-ground); box-shadow:var(--shadow); border-right:0; padding-top:var(--s1); }
   .dtop { padding:var(--s1) var(--s5) var(--s6); gap:var(--s3); }
   .dtop .me { font-size:var(--t-title); }
@@ -1137,7 +1137,7 @@
   /* 两张分享卡用面板的字阶，不用这页文档的（2026-12-02 用户定：分享和插件字号统一）。
      卡在稿子里放在 .panel 外面，会继承页面那档 16/12/20 —— 单题卡因此比「本题」
      里同一段题解大了 3px。这里把 .panel 的四档原样钉到卡上。 */
-  .share-recap, .share-daily { --t-display:20px; --t-title:16px; --t-body:13px; --t-meta:11px; --h-row:40px; }
+  .share-recap, .share-daily { --t-display:20px; --t-title:16px; --t-body:13px; --t-meta:11px; --h-row:40px; --h-ctl:24px; }
   /* ---- 两张分享卡按设计系统对齐（2026-12-02，docs/2026-11-17-kerno-design-system.md）----
      字号：§3.1 面板四档（上面已钉 20/16/13/11）。
      行高：§3.4 只有三档 —— 界面文字 1.4（snug），成段的话 1.7（body）。卡里原先
@@ -2038,7 +2038,7 @@
        见 spec §9.1–9.3。阶段 5 做，本轮不做。 -->
   <section id="card-note">
     <style>
-      #card-note .tag { background:var(--accent-soft); color:var(--accent-text); white-space:nowrap; }
+      #card-note .tag { white-space:nowrap; }
       #card-note .clink { color:var(--tag-ink); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
       #card-note .clink.missing { color:var(--ink-3); }
       #card-note .backlinks { margin:var(--s3) 0 0; font-size:var(--t-meta); color:var(--ink-3); }
@@ -2048,7 +2048,7 @@
       #card-note .suggest div { padding:8px var(--s3); font-size:var(--t-body); color:var(--ink); }
       #card-note .suggest div + div { border-top:1px solid var(--rule); }
       #card-note .suggest div[aria-selected="true"] { background:var(--accent-soft, rgba(46,204,113,.08)); }
-      #card-note .suggest small { background:var(--tag-bg); color:var(--tag-ink); margin-left:6px; }
+      #card-note .suggest small { margin-left:6px; }
       #card-note .ntitle { display:block; text-decoration:none; margin:0 0 var(--s2); font-size:var(--t-title); font-weight:600; color:var(--ink); }
       #card-note .pname { color:var(--ink); font-size:var(--t-body); padding:4px 10px; border:1px solid var(--rule); border-radius:var(--r2, 8px); }
       #card-note .pname.edited { border-color:var(--accent); }
