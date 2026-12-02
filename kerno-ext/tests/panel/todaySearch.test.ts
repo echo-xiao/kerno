@@ -31,7 +31,8 @@ const mount = (v: PanelView = view()) => {
   const send: Send = (m) => sent.push(m);
   renderPanel(root, v, send);
 };
-const input = () => root.querySelector<HTMLInputElement>(".today-search input")!;
+const input = () => root.querySelector<HTMLInputElement>(".barsearch input")!;
+const openSearch = () => root.querySelector<HTMLButtonElement>(".mag")!.click();
 const type = (q: string) => {
   input().value = q;
   input().dispatchEvent(new Event("input"));
@@ -45,15 +46,32 @@ beforeEach(() => {
 });
 
 describe("搜索框", () => {
-  it("只在 view.search 时出现", () => {
-    mount(view({ search: false }));
-    expect(root.querySelector(".today-search")).toBeNull();
+  it("平时是放大镜（K 去掉了）；点开整条标题栏变成搜索框，tab 让位", () => {
     mount();
+    expect(root.querySelector(".plogo")).toBeNull();
+    expect(root.querySelector(".barsearch")).toBeNull();
+    openSearch();
     expect(input().placeholder).toBe("搜题号或题名，加到今天");
+    expect(root.querySelector(".pnav")).toBeNull();
+  });
+
+  it("不在「今天」点放大镜：先切到今天", () => {
+    mount(view({ search: false, tab: "problem" } as Partial<PanelView>));
+    openSearch();
+    expect(sent).toEqual([{ v: 1, type: "setTab", tab: "today" }]);
+  });
+
+  it("取消：收起，回到 tab 和队列", () => {
+    mount();
+    openSearch();
+    root.querySelector<HTMLButtonElement>(".barsearch .cancel")!.click();
+    expect(root.querySelector(".barsearch")).toBeNull();
+    expect(root.querySelector(".pnav")).not.toBeNull();
   });
 
   it("停 150ms 才发 searchProblems；先显示「正在搜」，队列让位", () => {
     mount();
+    openSearch();
     type("10");
     expect(sent).toEqual([]);
     expect(root.textContent).toContain("正在搜");
@@ -64,6 +82,7 @@ describe("搜索框", () => {
 
   it("结果：做过的 ·、没做过的 +；在今天的显示「已在今天」，其余有「+」；输入框节点不换", () => {
     mount();
+    openSearch();
     const box = input();
     type("1");
     acceptSearchResults(results("1"));
@@ -76,6 +95,7 @@ describe("搜索框", () => {
 
   it("过时的结果（不是框里现在的词）扔掉", () => {
     mount();
+    openSearch();
     type("10");
     acceptSearchResults(results("1"));
     expect(root.textContent).toContain("正在搜");
@@ -83,27 +103,30 @@ describe("搜索框", () => {
 
   it("点「+」发 addToToday，框清空", () => {
     mount();
+    openSearch();
     type("1");
     acceptSearchResults(results("1"));
     root.querySelector<HTMLButtonElement>(".search-results button.add")!.click();
     expect(sent.at(-1)).toEqual({ v: 1, type: "addToToday", problemId: 1004 });
     mount();
-    expect(input().value).toBe("");
+    expect(root.querySelector(".barsearch")).toBeNull();
   });
 
   it("没清单时的说明照出；没结果说没找到", () => {
     mount();
+    openSearch();
     type("zzz");
     acceptSearchResults(results("zzz", { results: [], note: "LeetCode 题目清单没拉到，只搜了本机题库和题单", source: "local" }));
     expect(root.textContent).toContain("只搜了本机");
     expect(root.textContent).toContain("没有找到这道题");
   });
 
-  it("Esc 清空，回到队列", () => {
+  it("Esc 收起，回到队列", () => {
     mount();
+    openSearch();
     type("1");
     input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-    expect(input().value).toBe("");
+    expect(root.querySelector(".barsearch")).toBeNull();
     expect(root.querySelector("a.q")).not.toBeNull();
   });
 });
@@ -144,5 +167,41 @@ describe("拖拽排序", () => {
     fire(a1!, "dragstart");
     fire(done!, "drop", -1);
     expect(sent).toEqual([]);
+  });
+});
+
+describe("反馈", () => {
+  const fb = () => root.querySelector<HTMLButtonElement>(".fb")!;
+  it("点「反馈」内容区换成反馈卡；空着不能发", () => {
+    mount();
+    fb().click();
+    expect(root.querySelector(".feedback")).not.toBeNull();
+    expect(root.querySelector("a.q")).toBeNull();
+    expect(root.querySelector<HTMLButtonElement>(".fb-actions .primary")!.disabled).toBe(true);
+  });
+  it("写了点发送：打开 kerno-feedback 的预填页，卡收起", () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    mount();
+    fb().click();
+    const t = root.querySelector<HTMLTextAreaElement>(".fb-body")!;
+    t.value = "搜索有点慢";
+    t.dispatchEvent(new Event("input"));
+    root.querySelector<HTMLButtonElement>(".fb-actions .primary")!.click();
+    const url = new URL(String(open.mock.calls[0]![0]));
+    expect(url.pathname).toBe("/echo-xiao/kerno-feedback/issues/new");
+    expect(url.searchParams.get("body")).toContain("搜索有点慢");
+    expect(root.querySelector(".feedback")).toBeNull();
+    expect(sent).toEqual([]); // 零消息：只是开网页
+    open.mockRestore();
+  });
+  it("取消 / 点 tab 都收起", () => {
+    mount();
+    fb().click();
+    root.querySelector<HTMLButtonElement>(".fb-actions button:not(.primary)")!.click();
+    expect(root.querySelector(".feedback")).toBeNull();
+    fb().click();
+    root.querySelector<HTMLButtonElement>(".pnav button")!.click();
+    mount();
+    expect(root.querySelector(".feedback")).toBeNull();
   });
 });

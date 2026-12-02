@@ -159,7 +159,34 @@ body {
   border-bottom: 1px solid var(--rule);
 }
 
-.plogo { flex: none; width: 16px; height: 16px; color: var(--accent-text); font-weight: var(--w-semi); }
+/* 左边放大镜（原来「K」的位置 —— Chrome 侧栏自己的标题栏已经写着 Kerno）。
+   右边「反馈」胶囊 + ···。 */
+.mag {
+  flex: none; display: grid; place-items: center; width: var(--h-ctl); height: var(--h-ctl);
+  margin-left: calc(-1 * var(--s1)); padding: 0; border: 0; border-radius: var(--r2);
+  background: none; color: var(--ink-3); cursor: pointer;
+}
+.mag:hover { background: var(--accent-soft); color: var(--ink); }
+.fb {
+  flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--s1);
+  height: var(--h-ctl); padding: 0 var(--s2);
+  border: 1px solid var(--rule); border-radius: var(--rp); background: var(--card);
+  color: var(--ink-2); font: inherit; font-size: var(--t-meta); cursor: pointer;
+}
+.fb:hover, .fb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink-4); }
+.fb ~ .pslot, .fb ~ .recap-menu-wrap { margin-left: 0; }
+/* 放大镜点开：整条标题栏就是搜索框，右边「取消」 */
+.barsearch { flex: 1; display: flex; align-items: center; gap: var(--s2); color: var(--ink-3); min-width: 0; }
+.barsearch input {
+  flex: 1; min-width: 0; border: 0; outline: none; background: none;
+  font: inherit; font-size: var(--t-body); color: var(--ink);
+}
+.barsearch input::placeholder { color: var(--ink-3); }
+.barsearch input::-webkit-search-cancel-button { display: none; }
+.barsearch .cancel {
+  flex: none; border: 0; background: none; padding: 0;
+  font-size: var(--t-body); color: var(--accent-text); cursor: pointer;
+}
 
 .pnav { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: var(--s3); }
 
@@ -821,11 +848,9 @@ mark { background: var(--hl); color: inherit; }
 /* ---- 「今天」：搜索加题 + 拖拽排序（spec 2026-12-02 今天搜索加题） ----
    搜索框沿用 picker 的那一套（.picker-search）：同一种「在本机里找」的控件不长两样。
    队列那一屏上内距是 0（第一行贴标题栏），框自己带上下间距。 */
-.today-search { margin: var(--s3) 0; }
-/* 有搜索框的「今天」：不管下面是队列还是结果，框的位置都一样（上内距归零，框自带间距） */
-.pbody:has(> .today-search) { padding-top: 0; gap: 0; }
-.pbody:has(> .qlist) > .today-search ~ .qlist { margin-top: 0; }
 .search-results { display: flex; flex-direction: column; gap: var(--s2); }
+.pbody:has(> .search-results) { padding-top: 0; gap: 0; }
+.search-results > .note, .search-results > .empty { padding-top: var(--s3); }
 .search-results .note { margin: 0; }
 .pbody > .search-results ~ * { margin-top: var(--s3); }
 
@@ -847,3 +872,23 @@ mark { background: var(--hl); color: inherit; }
 .q.dragging { opacity: .5; }
 .q.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .q.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+
+/* ---- 反馈卡（2026-12-02）：写完跳到 GitHub 预填好的新建 issue 页 ---- */
+.feedback { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s4); }
+.feedback h3 { margin: 0; font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); }
+.feedback input, .feedback textarea {
+  width: 100%; box-sizing: border-box; padding: var(--s2) var(--s3);
+  border: 1px solid var(--rule); border-radius: var(--r2); background: var(--inset);
+  font: inherit; font-size: var(--t-body); line-height: var(--lh-snug); color: var(--ink); outline: none;
+}
+.feedback textarea { resize: vertical; min-height: 120px; }
+.feedback input:focus, .feedback textarea:focus { border-color: var(--accent); }
+.feedback input::placeholder, .feedback textarea::placeholder { color: var(--ink-3); }
+.feedback .note { display: block; line-height: var(--lh-snug); }
+.fb-actions { display: flex; gap: var(--s2); }
+.fb-actions button {
+  height: var(--h-ctl); padding: 0 var(--s3); border: 1px solid var(--rule); border-radius: var(--r1);
+  background: var(--card); color: var(--ink); font-size: var(--t-meta); cursor: pointer;
+}
+.fb-actions button.primary { border-color: transparent; background: var(--accent-soft); font-weight: var(--w-semi); }
+.fb-actions button:disabled { color: var(--ink-4); cursor: default; }

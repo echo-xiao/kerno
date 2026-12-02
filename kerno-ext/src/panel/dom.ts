@@ -1,4 +1,5 @@
 import { countChars, extForMime } from "./editor.js";
+import { browserLabel, feedbackUrl, FEEDBACK_REPO } from "./feedback.js";
 import { difficultyOf, minutesLeft, roundPreviewText } from "./view.js";
 import type {
   ConnectionAction,
@@ -48,7 +49,13 @@ function nav(view: PanelView, send: Send): HTMLElement {
     const b = el("button", undefined, t.label);
     // 点 tab 不在本地切 —— 该显示哪个 tab 由后台算（它要看当前标签页）。
     if (t.id === view.tab) b.setAttribute("aria-current", "true");
-    b.addEventListener("click", () => send({ v: 1, type: "setTab", tab: t.id }));
+    b.addEventListener("click", () => {
+      // 点 tab = 离开反馈 / 搜索
+      ui.feedbackOpen = false;
+      ui.searchOpen = false;
+      ui.search = { q: "", results: null };
+      send({ v: 1, type: "setTab", tab: t.id });
+    });
     n.append(b);
   }
   return n;
@@ -79,11 +86,52 @@ function barBlocks(view: PanelView, send: Send): Block[] {
           update: (node) => updateActionMenu(node, today, todayHandlers),
         }
       : { key: "slot", build: () => el("span", "pslot") };
+  // 搜索开着：整条标题栏就是搜索框（用户 2026-12-02 选的 A 方案）。
+  // 只在「今天」—— 点放大镜时在别的 tab 会先切过来。
+  if (ui.searchOpen && view.search) {
+    return [{ key: "barsearch", build: () => barSearch(send), update: (n) => syncSearchBox(n) }];
+  }
   return [
-    { key: "logo", build: () => el("span", "plogo", "K") },
+    // 原来的「K」去掉了：Chrome 侧栏自己的标题栏已经写着 Kerno 和图标
+    { key: "mag", build: () => magButton(view, send) },
     { key: "nav", build: () => nav(view, send) },
+    { key: "fb", build: () => feedbackButton(), update: (n) => n.setAttribute("aria-pressed", String(ui.feedbackOpen)) },
     slot,
   ];
+}
+
+const MAG_SVG =
+  '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
+const FB_SVG =
+  '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".5" fill="currentColor"/></svg>';
+
+/** 放大镜：点开把标题栏换成搜索框。不在「今天」就先切过去（搜到的题是加到今天的） */
+function magButton(view: PanelView, send: Send): HTMLElement {
+  const b = el("button", "mag");
+  b.type = "button";
+  b.innerHTML = MAG_SVG;
+  b.setAttribute("aria-label", "搜题，加到今天");
+  b.title = "搜题，加到今天";
+  b.addEventListener("click", () => {
+    ui.searchOpen = true;
+    ui.feedbackOpen = false;
+    if (view.tab !== "today") send({ v: 1, type: "setTab", tab: "today" });
+    else repaintLatest();
+  });
+  return b;
+}
+
+function feedbackButton(): HTMLElement {
+  const b = el("button", "fb");
+  b.type = "button";
+  b.innerHTML = FB_SVG;
+  b.append(el("span", undefined, "反馈"));
+  b.setAttribute("aria-pressed", String(ui.feedbackOpen));
+  b.addEventListener("click", () => {
+    ui.feedbackOpen = !ui.feedbackOpen;
+    repaintLatest();
+  });
+  return b;
 }
 
 /**
@@ -745,7 +793,16 @@ const ui: {
   methodDraft: "interval" | "round" | null;
   /** 「今天」搜索框：框里的字和最近一次的结果。框空 = 显示队列 */
   search: { q: string; results: SearchResultsView | null };
-} = { ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null, search: { q: "", results: null } };
+  /** 放大镜点开了：标题栏换成搜索框 */
+  searchOpen: boolean;
+  /** 「反馈」卡开着，和打到一半的字 */
+  feedbackOpen: boolean;
+  feedback: { title: string; body: string };
+} = {
+  ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
+  search: { q: "", results: null }, searchOpen: false,
+  feedbackOpen: false, feedback: { title: "", body: "" },
+};
 
 export interface SearchResultsView {
   kind: "searchResults";
@@ -790,6 +847,9 @@ export function resetUiState(): void {
   ui.shareOpen = null;
   ui.methodDraft = null;
   ui.search = { q: "", results: null };
+  ui.searchOpen = false;
+  ui.feedbackOpen = false;
+  ui.feedback = { title: "", body: "" };
   dragging = null;
   openPicker = null;
 }
@@ -1389,11 +1449,11 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
     out.push({ key: `recap:${recap.problemId}`, build: () => recapCard(recap, send) });
   }
 
-  const searching = view.search === true && ui.search.q.trim() !== "";
-  if (view.search) {
-    // 有 update：重画时**节点不换**，输入框的焦点、光标、输入法组合都在
-    out.push({ key: "search", build: () => searchBox(send), update: (n) => syncSearchBox(n) });
+  if (ui.feedbackOpen) {
+    // 反馈开着：内容区只放这张卡。有 update：重画时节点不换，打到一半的字都在
+    return [{ key: "feedback", build: () => feedbackCard(), update: () => undefined }];
   }
+  const searching = view.search === true && ui.searchOpen && ui.search.q.trim() !== "";
   if (searching) {
     out.push({ key: `results:${ui.search.results?.q ?? ""}`, build: () => searchResults(send) });
   } else if (view.rows.length > 0) {
@@ -1427,8 +1487,9 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
  */
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
-function searchBox(send: Send): HTMLElement {
-  const box = el("label", "picker-search today-search");
+function barSearch(send: Send): HTMLElement {
+  const box = el("label", "barsearch");
+  box.innerHTML = MAG_SVG;
   const input = el("input");
   input.type = "search";
   input.placeholder = "搜题号或题名，加到今天";
@@ -1446,13 +1507,24 @@ function searchBox(send: Send): HTMLElement {
     // 第一个字：马上把队列换成「正在搜」，不等结果
     if (ui.search.results === null) repaintLatest();
   };
-  input.addEventListener("input", () => set(input.value));
-  input.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
+  const close = (): void => {
+    ui.searchOpen = false;
     input.value = "";
     set("");
+  };
+  input.addEventListener("input", () => set(input.value));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") close();
   });
-  box.append(input);
+  const cancel = el("button", "cancel", "取消");
+  cancel.type = "button";
+  cancel.addEventListener("click", (e) => {
+    e.preventDefault(); // 在 label 里：不让点击转去聚焦输入框
+    close();
+  });
+  box.append(input, cancel);
+  // 一打开就能打字
+  queueMicrotask(() => input.focus());
   return box;
 }
 
@@ -1505,6 +1577,7 @@ function searchResults(send: Send): HTMLElement {
       add.addEventListener("click", () => {
         // 加完回到队列：新加的那行在最前，一眼看得到
         ui.search = { q: "", results: null };
+        ui.searchOpen = false;
         send({ v: 1, type: "addToToday", problemId: r.id });
       });
       row.append(add);
@@ -1513,6 +1586,53 @@ function searchResults(send: Send): HTMLElement {
   });
   wrap.append(list_);
   return wrap;
+}
+
+/**
+ * 反馈卡（用户 2026-12-02 定）：写完跳到 GitHub 预填好的新建 issue 页，自己点 Submit。
+ * 零请求、零新权限 —— 只是开一个网页。
+ */
+function feedbackCard(): HTMLElement {
+  const c = el("div", "card feedback");
+  c.append(el("h3", undefined, "反馈"));
+  const title = el("input", "fb-title");
+  title.placeholder = "一句话说是什么（可不填）";
+  title.setAttribute("aria-label", "反馈标题");
+  title.maxLength = 200;
+  title.value = ui.feedback.title;
+  const text = el("textarea", "fb-body");
+  text.placeholder = "遇到了什么问题，或者想要什么功能";
+  text.setAttribute("aria-label", "反馈内容");
+  text.rows = 7;
+  text.value = ui.feedback.body;
+  const note = el("p", "note", `点「去 GitHub 发送」会打开 ${FEEDBACK_REPO} 的新建 issue 页，内容已经填好，在那里点 Submit 就发出去了。会以你的 GitHub 账号公开发布；只附带扩展和浏览器版本。`);
+  const actions = el("div", "fb-actions");
+  const go = el("button", "primary", "去 GitHub 发送");
+  go.type = "button";
+  const cancel = el("button", undefined, "取消");
+  cancel.type = "button";
+  const sync = (): void => {
+    ui.feedback = { title: title.value, body: text.value };
+    go.disabled = title.value.trim() === "" && text.value.trim() === "";
+  };
+  sync();
+  title.addEventListener("input", sync);
+  text.addEventListener("input", sync);
+  go.addEventListener("click", () => {
+    const version = typeof chrome !== "undefined" && chrome.runtime?.getManifest ? chrome.runtime.getManifest().version : "dev";
+    window.open(feedbackUrl({ ...ui.feedback, version, browser: browserLabel(navigator.userAgent) }), "_blank", "noopener,noreferrer");
+    // 跳过去了就收起、清空：没在 GitHub 点 Submit 的话，内容还在那个页面上
+    ui.feedbackOpen = false;
+    ui.feedback = { title: "", body: "" };
+    repaintLatest();
+  });
+  cancel.addEventListener("click", () => {
+    ui.feedbackOpen = false;
+    repaintLatest();
+  });
+  actions.append(go, cancel);
+  c.append(title, text, note, actions);
+  return c;
 }
 
 function body(view: PanelView, send: Send, repaint: () => void): HTMLElement {
