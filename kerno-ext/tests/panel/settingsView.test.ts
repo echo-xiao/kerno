@@ -374,8 +374,8 @@ describe("画出来的控件必须真的接着线", () => {
       .flatMap((r) => ("action" in r && r.action ? [r.action] : []))
       .filter((a) => !a.startsWith("openPicker:"))
       // 面板本地动作：攒草稿出预览，应用时发的是 applyPolicy
-      // 面板本地动作（不发给后台）：复习方式草稿、反馈卡、新建题单的 prompt
-      .filter((a) => a !== "pickMethod" && a !== "openFeedback" && a !== "toggleListPrompt")
+      // 面板本地动作（不发给后台）：复习方式草稿、反馈卡、新建题单的复制
+      .filter((a) => a !== "pickMethod" && a !== "openFeedback" && a !== "copyListPrompt")
       .filter((a) => !routerSrc.includes(`case "${a}":`));
     expect([...new Set(missing)]).toEqual([]);
   });
@@ -521,7 +521,7 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
     expect(c.title).toBe("去 GitHub 建好仓库");
     expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上插件", "导入历史笔记", "回到这里"]);
     expect(c.steps![0]!.more).toEqual({ kind: "repos" });
-    expect(c.steps![2]!.more).toEqual({ kind: "import", prompt: IMPORT_PROMPT });
+    expect(c.steps![2]!.more).toEqual({ kind: "prompt", text: IMPORT_PROMPT });
     expect(c.steps![2]!.link).toEqual({ label: "复制", copy: IMPORT_PROMPT });
     expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
     expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), null, null]);

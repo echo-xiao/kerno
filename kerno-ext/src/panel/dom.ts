@@ -6,7 +6,6 @@ import {
   importResultText,
   IMPORT_PROMPT,
   LIST_PROMPT,
-  LIST_WHERE,
   installUrl,
   minutesLeft,
   NEW_REPO_URL,
@@ -410,7 +409,9 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "link": {
       const b = el("button", "link", r.label);
       b.disabled = r.disabled;
-      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
+      // 「新建题单 · 复制」：面板里直接写剪贴板（剪贴板要用户手势，不能绕后台）
+      if (!r.disabled && r.action === "copyListPrompt") b.addEventListener("click", () => copyText(b, r.label, LIST_PROMPT));
+      else if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       return b;
     }
     case "file": {
@@ -602,16 +603,6 @@ export function renderPicker(
   return section;
 }
 
-function listPromptBox(): HTMLElement {
-  const box = el("div", "list-prompt slide-in");
-  box.append(el("p", "note", LIST_WHERE), el("pre", "prompt-text", LIST_PROMPT));
-  const copy = el("button", "link", "复制");
-  copy.type = "button";
-  copy.addEventListener("click", () => copyText(copy, "复制", LIST_PROMPT));
-  box.append(copy);
-  return box;
-}
-
 function card(rows: readonly SettingRow[], send: Send): HTMLElement {
   const c = el("div", "card");
   for (const r of rows) {
@@ -635,17 +626,6 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     // 「改了范围为什么今天没变」就没人知道答案在哪。
     if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
-    }
-    // 「新建题单」：点开在这行下面滑出 放哪 + prompt + 复制
-    if (r.kind === "link" && r.action === "toggleListPrompt") {
-      // 箭头：收着朝右，展开朝下；整行都能点
-      shell.classList.add("row-toggle");
-      if (ui.listPromptOpen) shell.classList.add("open");
-      shell.addEventListener("click", (e) => {
-        if ((e.target as HTMLElement).closest("button")) return;
-        send({ v: 1, type: "toggleListPrompt" });
-      });
-      if (ui.listPromptOpen) c.append(listPromptBox());
     }
     // LeetCode 关着：开关下面一句说明（稿子 .lc-off）
     if (r.kind === "switch" && r.note) c.append(el("p", "note backfill-progress", r.note));
@@ -946,22 +926,8 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
           const bar = actionsBar(c.actions, send, hint);
           if (bar) slot.append(bar);
         } else {
-          slot.append(el("pre", "prompt-text", more.prompt));
-          if (ui.importNote) slot.append(el("p", "conn-line conn-hint import-note", ui.importNote));
-          const input = el("input") as HTMLInputElement;
-          input.type = "file";
-          input.multiple = true;
-          input.accept = ".md";
-          input.hidden = true;
-          input.addEventListener("change", () => {
-            const all = [...(input.files ?? [])];
-            input.value = "";
-            void importFiles(all, send);
-          });
-          const pickBtn = el("button", "cta", "选文件导入");
-          pickBtn.type = "button";
-          pickBtn.addEventListener("click", () => input.click());
-          slot.append(pickBtn, input);
+          // 只放 prompt 全文（2026-12-02 用户：不要「选文件导入」，转好的笔记用户自己放进仓库）
+          slot.append(el("pre", "prompt-text", more.text));
         }
         ol.append(slot);
       }
@@ -1098,8 +1064,6 @@ const ui: {
   feedbackOpen: boolean;
   /** 等新仓库那几步里展开着哪一步（第 3 步的 prompt）。null = 都收着 */
   stepOpen: number | null;
-  /** 设置页「新建题单」那行的 prompt 展开着 */
-  listPromptOpen: boolean;
   feedback: { title: string; body: string };
   /**
    * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
@@ -1114,7 +1078,7 @@ const ui: {
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, stepOpen: null, listPromptOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  feedbackOpen: false, stepOpen: null, feedback: { title: "", body: FEEDBACK_TEMPLATE },
   repo: { ...REPO_LOCAL_DEFAULT },
 };
 
@@ -1852,10 +1816,6 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
     }
     if (type === "openFeedback") {
       ui.feedbackOpen = true;
-      return repaint();
-    }
-    if (type === "toggleListPrompt") {
-      ui.listPromptOpen = !ui.listPromptOpen;
       return repaint();
     }
     if (type === "repoPick") {

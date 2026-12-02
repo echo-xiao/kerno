@@ -1624,8 +1624,7 @@
       <!-- 2026-12-02 用户定：选仓库合成一屏四步，替代「笔记存在哪？→ 新建 / 用已有的 → 选一个仓库」三屏，
            也替代连上之后的「有以前的笔记吗？」。点一步在下面滑出来（再点收起）：
            ① 建仓库：右边「打开 ›」开建仓页并开始等（2 秒后补开安装页）；点开 = 已有仓库列表，点一行再点「用这个」。
-           ③ 导入历史笔记：右边「复制」；点开 = prompt 全文 +「选文件导入」。连上之前导入的先在本机排队，
-              连上、回溯补到那题再写，不多发请求。
+           ③ 导入历史笔记：右边「复制」；点一下滑出 prompt 全文。没有「选文件导入」：转好的笔记用户自己放进仓库。
            插件不能替用户建仓库（要账号级 Administration 权限，不要）。 -->
       <div class="unit">
         <div class="cap"><b>①</b> 选仓库</div>
@@ -1644,7 +1643,7 @@
                 <button class="text-button" type="button">没看到？去安装</button>
               </li>
               <li><i>2</i><span><b>装上插件</b><small>只选 kerno-data，点 Install</small></span><button class="text-button" type="button">打开 ›</button></li>
-              <li class="has-more" data-more="s3"><i>3</i><span><b>导入历史笔记</b><small>可选，点开看 prompt，让 AI 转好格式</small></span><button class="text-button" type="button">复制</button></li>
+              <li class="has-more" data-more="s3"><i>3</i><span><b>导入历史笔记</b><small>可选，点一下看 prompt，转好放进仓库</small></span><button class="text-button" type="button">复制</button></li>
               <li class="step-more slide-in" id="s3" hidden><pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
 1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
 2. 第一行写「题号. 题名」，例如「22. 括号生成」。
@@ -1655,7 +1654,7 @@
 7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
 
 笔记：
-&lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre><button class="cta" type="button">选文件导入</button></li>
+&lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre></li>
               <li><i>4</i><span><b>回到这里</b><small>会自己继续</small></span></li>
             </ol>
             <div class="meter wait"><i></i></div>
@@ -1796,21 +1795,8 @@
               <div class="lists">
                 <label class="row keep"><span class="ttl">题单</span><select id="main-list"><option>NeetCode 250</option><option>秋招冲刺</option></select></label>
                 <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
-                <!-- 2026-12-02 用户：新建题单也给 prompt + 放哪个目录。点这一行（右边箭头）在下面滑出：放 kerno-data/lists/xxx.md 的说明、prompt 全文、「复制」 -->
-                <div class="row row-toggle open" id="list-prompt-row"><span class="ttl ttl-sub"><span>新建题单</span><small>复制 prompt，让 AI 排成表格</small></span><button class="text-button arrow" type="button" id="list-prompt-open" aria-label="展开">›</button></div>
-                <div class="list-prompt slide-in" id="list-prompt">
-                  <p>转好的文件放进 kerno-data 的 lists/ 目录，例如 lists/秋招冲刺.md，推上去就能选</p>
-                  <pre>把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
-1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
-2. 下面只放一张表，不要别的说明文字、不要分小节。
-3. 表头固定是「| 题号 | 题目 | 难度 |」，第二行是「| --- | --- | --- |」。
-4. 每道题一行：题号写 LeetCode 题号，可以写成链接，例如 [22](https://leetcode.com/problems/generate-parentheses/)；题目写题名；难度写 Easy / Medium / Hard。
-5. 行的顺序就是做题顺序；同一道题只出现一次。
-
-题目：
-&lt;在这里粘贴题目列表，或者给一个题单链接&gt;</pre>
-                  <button class="text-button" type="button">复制</button>
-                </div>
+                <!-- 2026-12-02 用户：不展开，右边「复制」点一下就把题单 prompt 放进剪贴板（变「已复制」1.5 秒） -->
+                <div class="row"><span class="ttl ttl-sub"><span>新建题单</span><small>复制 prompt 给 AI 排成表格，放进 kerno-data/lists/</small></span><button class="text-button" type="button">复制</button></div>
               </div>
               <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
             </div>
@@ -2725,11 +2711,6 @@ document.querySelectorAll('#lc-group .kswitch').forEach(function (sw) {
     sp.addEventListener('click', function () {
       var m = document.getElementById(sp.parentElement.dataset.more); m.hidden = !m.hidden;
     });
-  });
-  var row = document.getElementById('list-prompt-row');
-  if (row) row.addEventListener('click', function () {
-    var box = document.getElementById('list-prompt'); box.hidden = !box.hidden;
-    row.classList.toggle('open', !box.hidden);
   });
 })();
 </script>

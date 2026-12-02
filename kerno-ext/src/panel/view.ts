@@ -210,7 +210,7 @@ export type PanelAction =
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
-export type FeedbackAction = "openFeedback" | "toggleListPrompt";
+export type FeedbackAction = "openFeedback" | "copyListPrompt";
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /**
@@ -480,9 +480,6 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
  * 「转换用的 prompt」：用户把 Notion 等处导出的题解交给**自己的** AI 转成导入格式（spec §9.3）。
  * Kerno 不调用 AI。格式照现在 kerno-data 里的 card.md（README 里有同一段，改一处要改两处）。
  */
-/** 新建题单那一行滑出来的说明：放哪 */
-export const LIST_WHERE = "转好的文件放进 kerno-data 的 lists/ 目录，例如 lists/秋招冲刺.md，推上去就能选";
-
 export const LIST_PROMPT = `把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
 1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
 2. 下面只放一张表，不要别的说明文字、不要分小节。
@@ -642,12 +639,12 @@ export interface ConnectionCardView {
   /**
    * 选仓库那一屏的四步。link：url = 打开网页；copy = 复制这段字。
    * more = 点这一步在下面滑出来的：repos（已有仓库列表 + 本卡的 lines / repos / actions 画在这里）、
-   * import（prompt 全文 + 选文件导入）
+   * prompt（全文，只看；复制在右边）
    */
   steps: Array<{
     text: string;
     sub?: string;
-    more?: { kind: "repos" } | { kind: "import"; prompt: string };
+    more?: { kind: "repos" } | { kind: "prompt"; text: string };
     link: { label: string; url: string } | { label: string; copy: string } | null;
   }> | null;
   actions: ConnectionAction[];
@@ -753,8 +750,8 @@ export function repoCard(
       { text: "建仓库", sub: "名字已填好 · 已经有了点这里选",
         link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
       { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
-      { text: "导入历史笔记", sub: "可选，点开看 prompt，让 AI 转好格式",
-        link: { label: "复制", copy: IMPORT_PROMPT }, more: { kind: "import", prompt: IMPORT_PROMPT } },
+      { text: "导入历史笔记", sub: "可选，点一下看 prompt，转好放进仓库",
+        link: { label: "复制", copy: IMPORT_PROMPT }, more: { kind: "prompt", text: IMPORT_PROMPT } },
       { text: "回到这里", sub: "会自己继续", link: null },
     ],
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
@@ -1224,9 +1221,9 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: "道", action: "setNewGoal" },
     // 2026-12-02 用户：新建题单也要 prompt，并说清放哪个目录。点开在下面滑出来（面板本地）
-    // 右边一个箭头，标题下一行小字说明（2026-12-02 用户）
-    { kind: "link", title: "新建题单", disabled: false, note: null, label: "›", action: "toggleListPrompt",
-      sub: "复制 prompt，让 AI 排成表格" },
+    // 2026-12-02 用户：不展开，右边「复制」点一下就把题单 prompt 放进剪贴板；小字说转好放哪
+    { kind: "link", title: "新建题单", disabled: false, note: null, label: "复制", action: "copyListPrompt",
+      sub: "复制 prompt 给 AI 排成表格，放进 kerno-data/lists/" },
   ];
 
   // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排

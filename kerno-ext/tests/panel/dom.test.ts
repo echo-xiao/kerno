@@ -1809,12 +1809,12 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
     expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" });
   });
 
-  it("第 3 步：点开 prompt + 选文件导入；右边「复制」", () => {
+  it("第 3 步：点一下滑出 prompt 全文，没有「选文件导入」；右边「复制」", () => {
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     step(root, 2).click();
     expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
-    expect(btn(root, "选文件导入")).toBeDefined();
+    expect(btn(root, "选文件导入")).toBeUndefined();
     expect(btn(root, "复制")).toBeDefined();
     step(root, 2).click();
     expect(root.querySelector(".step-more")).toBeNull();
