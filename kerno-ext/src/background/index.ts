@@ -32,7 +32,7 @@ import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
-import { putNotice } from "./notice.js";
+import { putNotice, remoteChangedWhileEditing, REMOTE_CHANGED_TEXT } from "./notice.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
@@ -194,6 +194,23 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       // ref 用刚轮到的那个 sha，不用 main（见 readOne 的注释）
       const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug), res.sha);
       recapChanged = after.recap !== before.recap;
+
+      // 你正在编辑这道题，而远端那份已经不是开编辑器时那一版了 —— 说一句。
+      // 编辑区和 baseText 都不动（见 remoteChangedWhileEditing）。
+      const draft = await getDraft(d, cur.problemId);
+      if (
+        draft &&
+        remoteChangedWhileEditing({
+          editing: (await getKv<{ problemId: number }>(d, "editing")) ?? null,
+          problemId: cur.problemId,
+          baseSha: draft.baseSha,
+          freshSha: after.recapSha,
+        })
+      ) {
+        await putNotice(d, REMOTE_CHANGED_TEXT, false, now());
+        await notifyPanel(chrome.runtime);
+        return { changed: true };
+      }
     }
     // **内容真变了才推一声** —— 推一声会让面板重算一遍全量状态。
     // 「内容」两样都算：这道题的题解，和题库索引（在 GitHub 上改了评级 / meta，
