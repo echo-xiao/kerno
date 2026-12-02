@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeManual,
   resolveProblem,
+  shownKey,
   shownProblem,
   slugFromUrl,
   tabFor,
@@ -163,5 +164,32 @@ describe("面板显示哪道题 —— 刷新和渲染必须用同一个答案",
 
   it("两个都没有就是没有", () => {
     expect(shownProblem(null, null)).toBeNull();
+  });
+});
+
+describe("shownKey：该不该推一声", () => {
+  it("显示哪道题 + 哪个 tab 都一样 → 同一个 key", () => {
+    expect(shownKey({ problemId: 33, slug: "a" }, "problem")).toBe(
+      shownKey({ problemId: 33, slug: "a" }, "problem"),
+    );
+  });
+
+  it("换了题，或者换了 tab → key 变", () => {
+    expect(shownKey({ problemId: 33, slug: "a" }, "problem")).not.toBe(
+      shownKey({ problemId: 34, slug: "b" }, "problem"),
+    );
+    expect(shownKey({ problemId: 33, slug: "a" }, "problem")).not.toBe(
+      shownKey({ problemId: 33, slug: "a" }, "today"),
+    );
+  });
+
+  it("不在任何题上也有一个稳定的 key —— 在两个非题目页之间切不该推", () => {
+    expect(shownKey(null, "today")).toBe(shownKey(null, "today"));
+  });
+
+  it("**slug 变而 problemId 没变不算变** —— 它不影响面板画什么", () => {
+    expect(shownKey({ problemId: 33, slug: "a" }, "problem")).toBe(
+      shownKey({ problemId: 33, slug: "a-renamed" }, "problem"),
+    );
   });
 });

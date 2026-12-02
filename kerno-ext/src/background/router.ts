@@ -207,7 +207,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "saveDraft":
       // 草稿**不进 outbox** —— 它不是要推给 GitHub 的东西，是「你还在写」。
       await deps.saveDraft(msg.problemId, msg.text, msg.images);
-      return deps.state();
+      // **不回全量状态。** 每打半秒字算一遍状态，而算一遍要读 414 条题库、
+      // 数一遍各维候选值。「草稿已保存 / N 字」本来就是面板本地改的
+      // （dom.ts 的 dirty），不依赖后台回话。
+      return { ok: true };
     case "saveRecap":
       // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
       await deps.saveRecap(msg.problemId);

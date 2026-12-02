@@ -2,7 +2,9 @@ import { CONFIG } from "../config.js";
 import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
 import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
 import {
+  normalizeManual,
   resolveProblem,
+  shownKey,
   shownProblem,
   slugFromUrl,
   tabFor,
@@ -81,18 +83,40 @@ self.addEventListener("online", () => {
   void tick("online");
 });
 
-// 切标签页 / 标签页地址变了 → 该显示哪个 tab 可能变了（打开题目页要自动切「本题」）。
-// 面板只在打开时和发完消息后拉状态，所以这里要推一声让它重拉。
-//
-// 这条路径原先有个兜底：main.ts 里那句「4 秒后再取一次」。做状态推送那一笔
-// （2553d19）把它删了，而推送只在 tick 结束时发 —— 切标签页不触发 tick，
-// 于是「打开题目页面板不跟着切」从那时起就没人管了。
+/**
+ * 上一次推给面板的「该显示什么」。
+ *
+ * worker 被杀之后这个变量就没了，于是重启后的第一次切页会多推一声。
+ * 那是一次，不值得为它落盘。
+ */
+let lastPushed: string | null = null;
+
+/**
+ * 切标签页 / 地址变了 → 该显示哪道题、哪个 tab 可能变了（打开题目页要自动切
+ * 「本题」）。但**只有真变了才推**：照 refreshShownRecap 那个做法。
+ *
+ * 这一段算的东西和 state.ts:106 是同一笔账（shownProblem + tabFor），
+ * 两处都走 activeProblem 里那两个纯函数，不各自推断。
+ */
+async function notifyIfShownChanged(d: KernoDb): Promise<void> {
+  const problem = await currentProblem(d);
+  const last = await getKv<ShownProblem>(d, "lastProblem");
+  const tab = tabFor(
+    { slug: problem?.slug ?? null, lastSlug: last?.slug ?? null },
+    normalizeManual(await getKv<unknown>(d, "manualTab")),
+  );
+  const key = shownKey(shownProblem(problem, last), tab);
+  if (key === lastPushed) return;
+  lastPushed = key;
+  await notifyPanel(chrome.runtime);
+}
+
 chrome.tabs.onActivated.addListener(() => {
-  void notifyPanel(chrome.runtime);
+  void db().then(notifyIfShownChanged);
 });
 chrome.tabs.onUpdated.addListener((_id, info) => {
   // 只认地址变化：标题、favicon、loading 状态都不影响「在哪道题上」
-  if (info.url !== undefined) void notifyPanel(chrome.runtime);
+  if (info.url !== undefined) void db().then(notifyIfShownChanged);
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {

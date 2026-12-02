@@ -53,6 +53,14 @@ function failed(err: unknown): void {
   );
 }
 
+/**
+ * 这几条消息的回应**既不是状态，也不该触发一次 getState**。
+ *
+ * 不列在这里的话，`send` 看回应里没有 `tab` 就退回去拉一次 —— 那比回全量
+ * 更糟（又一次全量 + 一次重画）。而轮询会把这件事乘上 12 次/分钟。
+ */
+const QUIET = new Set(["saveDraft"]);
+
 const send: Send = (msg) => {
   // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
   //
@@ -73,6 +81,7 @@ const send: Send = (msg) => {
         renderPanel(root, viewFor(res as PanelState), send);
         return;
       }
+      if (QUIET.has(String(msg.type))) return;
       return paint();
     })
     .catch(disconnected);

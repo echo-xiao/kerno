@@ -130,3 +130,15 @@ export function shownProblem(
 ): ShownProblem | null {
   return current ?? last ?? null;
 }
+
+/**
+ * 「面板该显示什么」的指纹：显示哪道题 + 哪个 tab。
+ *
+ * 切标签页是最频繁的动作，而其中绝大多数**不改变面板该画的东西** ——
+ * 推一声就是一次全量状态。拿这个 key 和上一次比，一样就不推（index.ts）。
+ *
+ * 只收 problemId 不收 slug：slug 变而题号没变（改名）不影响面板画什么。
+ */
+export function shownKey(shown: Pick<ShownProblem, "problemId" | "slug"> | null, tab: Tab): string {
+  return `${shown?.problemId ?? "none"}|${tab}`;
+}

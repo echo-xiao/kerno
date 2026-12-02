@@ -252,3 +252,13 @@ describe("外观", () => {
     expect(res).toEqual({ state: "ok" });
   });
 });
+
+describe("saveDraft 不回全量状态", () => {
+  it("回的是 { ok: true }，而且根本没调 state()", async () => {
+    const d = deps();
+    const res = await handleMessage({ v: 1, type: "saveDraft", problemId: 33, text: "x", images: [] }, d);
+    expect(res).toEqual({ ok: true });
+    expect(d.state).not.toHaveBeenCalled();
+    expect(d.saveDraft).toHaveBeenCalledWith(33, "x", []);
+  });
+});
