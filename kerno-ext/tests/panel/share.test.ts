@@ -294,7 +294,7 @@ describe("单题题解卡（spec 2026-12-02 share-recap）", () => {
   it("就是题解卡：chip、标题、正文；没有 1天/3天/7天", () => {
     const c = recapShareCard(recapCard, () => undefined);
     expect(c.classList.contains("share-recap")).toBe(true);
-    expect(c.querySelector(".recap .recap-head .chip")!.textContent).toBe("题解");
+    expect(c.querySelector(".recap .recap-head .chip")!.textContent).toBe("LeetCode");
     expect(c.querySelector(".recap > h1, .recap > h2, .recap > h3")!.textContent).toBe("22. 括号生成 · 复盘");
     expect(c.querySelector(".recap-body")!.textContent).toContain("难点在于");
     expect(c.querySelector(".nextup, .pill")).toBeNull();

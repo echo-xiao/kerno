@@ -388,12 +388,11 @@ body {
    2B-4 把已选筛选值从 .chip 换成 .selected-tag 时，连这一套也一起删了，
    直到 02 屏的比对把它找回来。 */
 .chip {
-  /* 圆角和内距跟稿子**面板作用域**那条覆盖（deck 第 1096 行：--r2 / --s1 --s2），
-     不是它顶上那条通用的 999px / 2.5px 9px —— 面板里是另一套。 */
-  display: inline-block; padding: var(--s1) var(--s2); border-radius: var(--r2);
-  background: var(--tag-bg); color: var(--tag-ink);
-  /* 中文只用 400 / 600（设计系统 §3.3、§10 ⑭）—— 2026-12-02 从 500 改 */
-  font-size: var(--t-body); font-weight: var(--w-semi);
+  /* 2026-12-02 照设计系统统一（§3 字号 / §3.5 字重 / §5 圆角 / §6 行内控件高）：
+     11 · 400 · --r1 · 高 --h-ctl；蓝 tag-bg/tag-ink。现在显示平台名（LeetCode），不再是「题解」。 */
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 var(--s2);
+  border-radius: var(--r1); background: var(--tag-bg); color: var(--tag-ink);
+  font-size: var(--t-meta); font-weight: var(--w-regular); vertical-align: middle;
 }
 
 .selected-tag {

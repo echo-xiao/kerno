@@ -239,7 +239,7 @@ export function recapFor(recap: RecapState): RecapView {
     })),
     // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
     // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
-    write: { label: "写题解", disabled: blocked !== null, note: blocked },
+    write: { label: "写笔记", disabled: blocked !== null, note: blocked },
     // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
       // 有正文才有卡可分享；没有时原因就是空态那句话
@@ -428,7 +428,7 @@ function unsupportedNote(blocks: Block[] | null): string | null {
   return `这份题解里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
 }
 
-const NOT_WRITTEN = "这道题还没写题解。";
+const NOT_WRITTEN = "这道题还没写笔记。";
 const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
 const NO_SUBMISSIONS = "今天还没有提交";
 

@@ -58,7 +58,7 @@ describe("renderPanel", () => {
     const root = document.createElement("div");
     renderPanel(root, view, () => {});
     const tabs = [...root.querySelectorAll(".pnav button")].map((b) => b.textContent);
-    expect(tabs).toEqual(["今天", "本题", "设置"]);
+    expect(tabs).toEqual(["今天", "笔记", "设置"]);
     expect(root.querySelector('[aria-current="true"]')!.textContent).toBe("今天");
   });
 
@@ -740,7 +740,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       { days: 7, label: "7天", current: true },
       { days: 14, label: "14天", current: false },
     ],
-    write: { label: "写题解", disabled: true, note: "写题解要等编辑那一片" },
+    write: { label: "写笔记", disabled: true, note: "写题解要等编辑那一片" },
     menu: [
       { label: "复制", action: "copyRecap" as const, disabled: false, note: null },
       { label: "分享", action: "shareRecap" as const, disabled: true, note: "等导出" },
@@ -786,10 +786,10 @@ describe("题解卡渲染（稿子 02 屏）", () => {
   });
 
   it("没题解：空态 + 禁用的「写题解」，没有正文", () => {
-    const host = mountRecap({ blocks: null, emptyText: "这道题还没写题解。" });
+    const host = mountRecap({ blocks: null, emptyText: "这道题还没写笔记。" });
     expect(host.querySelector(".recap-body")).toBeNull();
-    expect(host.textContent).toContain("还没写题解");
-    const write = [...host.querySelectorAll("button")].find((b) => b.textContent === "写题解")!;
+    expect(host.textContent).toContain("还没写笔记");
+    const write = [...host.querySelectorAll("button")].find((b) => b.textContent === "写笔记")!;
     expect(write.disabled).toBe(true);
     expect(write.title).toBeTruthy();
   });
@@ -828,7 +828,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       value: { writeText: async (t: string) => void written.push(t) },
       configurable: true,
     });
-    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写题解。" });
+    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写笔记。" });
     (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
     await Promise.resolve();
     expect(written).toEqual([]);
@@ -904,7 +904,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
         source: "正文",
         emptyText: null,
         nextup: [{ days: 7, label: "7天", current: true }],
-        write: { label: "写题解", disabled: true, note: "等编辑" },
+        write: { label: "写笔记", disabled: true, note: "等编辑" },
         menu: [{ label: "复制", action: "copyRecap", disabled: false, note: null }],
       },
     },
@@ -1256,7 +1256,7 @@ describe("keyed 复用：重画不换节点", () => {
     blocks: parseMarkdown("正文"),
     emptyText: null,
     nextup: [{ days: 3, label: "3天", current: true }],
-    write: { label: "写题解", disabled: false, note: null },
+    write: { label: "写笔记", disabled: false, note: null },
     menu: [
       { action: "copyRecap", label: "复制", disabled: false, note: null },
       { action: "editRecap", label: "编辑", disabled: false, note: null },
@@ -2001,7 +2001,7 @@ describe("引导是独立整屏：从没连上时只有 K 顶栏和一张卡", (
   it("已连接、没有首次采集 → 原样：三个 tab + 设置行，没有 K", () => {
     const root = document.createElement("div");
     renderPanel(root, viewFor(at({}), NOW), () => {});
-    expect([...root.querySelectorAll(".pnav button")].map((b) => b.textContent)).toEqual(["今天", "本题", "设置"]);
+    expect([...root.querySelectorAll(".pnav button")].map((b) => b.textContent)).toEqual(["今天", "笔记", "设置"]);
     expect(root.querySelector(".plogo")).toBeNull();
     expect(root.querySelector(".row")).not.toBeNull();
     expect(root.querySelector(".conn")).toBeNull();

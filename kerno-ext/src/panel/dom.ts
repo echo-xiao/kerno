@@ -39,7 +39,7 @@ export type Send = (msg: Record<string, unknown>) => void;
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "today", label: "今天" },
-  { id: "problem", label: "本题" },
+  { id: "problem", label: "笔记" },
   { id: "settings", label: "设置" },
 ];
 
@@ -1136,7 +1136,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   ta.spellcheck = false;
   ta.setAttribute("role", "textbox");
   ta.setAttribute("aria-multiline", "true");
-  ta.setAttribute("aria-label", "编辑题解");
+  ta.setAttribute("aria-label", "编辑笔记");
   ta.append(renderBlocks(parseMarkdown(view.text), view.images));
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
@@ -1148,7 +1148,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const stateEl = el("span", "draft-state", view.stateText);
   const countEl = el("span", "draft-count", `${view.count} 字`);
   const save = el("button", "save-dot");
-  save.setAttribute("aria-label", "保存题解");
+  save.setAttribute("aria-label", "保存笔记");
   save.title = "保存 ⌘Enter";
   save.append(icon("saveRecap"));
 
@@ -1341,7 +1341,7 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
 
   const head = el("div", "recap-head");
   // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
-  head.append(el("span", "chip", "题解"));
+  head.append(el("span", "chip", "LeetCode"));
   // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
   // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
   const nextup = el("span", "val pills nextup");
@@ -1995,7 +1995,7 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
         ? {
             key: "share:recap",
             card: () => recapShareCard(recap, openProblem),
-            label: "分享这道题的题解",
+            label: "分享这道题的笔记",
             fileName: recap.fileName,
           }
         : null;
