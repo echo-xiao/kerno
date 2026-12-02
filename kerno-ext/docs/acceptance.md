@@ -868,7 +868,8 @@ GitHub 没有 webhook 打得到本机，能做的是轮询；而轮询之外还�
 
 **先做这一步**：`npm run build` → **关掉侧栏** → 扩展页 ↻ → 重新打开侧栏。
 
-- [ ] **#46 GitHub → Chrome**：在 GitHub 网页上改一道题的 `review.md` 一句 →
+- [x] **#46 GitHub → Chrome**：在 GitHub 网页上改一道题的 `review.md` 一句 →
+      **2026-12-02 真机过了**：GitHub 上改，侧栏马上变。
       **不动侧栏** → 记下实际等了多久。期望 < 6 秒 + 传播延迟（量到之前先记原始数）。
       观测：
 
@@ -884,17 +885,20 @@ GitHub 没有 webhook 打得到本机，能做的是轮询；而轮询之外还�
       （「HEAD 变了刷一次整棵树」那条）。
       观测：
 
-- [ ] **#50 Chrome → GitHub**：面板里改一句保存 → 去看 commit，记时间。
+- [x] **#50 Chrome → GitHub**：面板里改一句保存 → 去看 commit，记时间。
+      **2026-12-02 真机过了**：Chrome 保存后 GitHub 上出现提交（17cb07f 带图）。
       观测：
 
 - [ ] **#51 Chrome A → Chrome B**：两个 profile 各开一个侧栏，一边改一边看。
       观测：
 
-- [ ] **#52 连打 30 秒字**：光标**一次都没跳**，⌘Z 撤得回去，中文输入法组合
+- [x] **#52 连打 30 秒字**：光标**一次都没跳**，⌘Z 撤得回去，中文输入法组合
+      **2026-12-02 真机过了**：连打 30 秒字光标不跳，中文输入法正常。
       中途没被打断（轮询每 5 秒一次，真变时会推一声重画 —— 编辑区必须不受它影响）。
       观测：
 
-- [ ] **#53 在 GitHub 上改完 → 切回侧栏 → 点 ···** → **一次点中「编辑」**，框出来了。
+- [x] **#53 在 GitHub 上改完 → 切回侧栏 → 点 ···** → **一次点中「编辑」**，框出来了。
+      **2026-12-02 真机过了**：能一次点中「编辑」（修完 429 那个自激环之后）。
       观测：
 
 - [ ] **#54 编辑器开着 → 点「设置」** → **切得过去**（「点了没反应」那条的真机版）。
@@ -928,10 +932,12 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
 **2026-12-02 修了**：同一个 revision、内容变了也覆盖；内容一字不差仍不写（重试不重复写），
 比远端小仍不写（只能前进那条不变）。
 
-- [ ] **#78 抵扣推得上去**：今天做掉一道队列里的题 → 等同步 →
+- [x] **#78 抵扣推得上去**：今天做掉一道队列里的题 → 等同步 →
+      **2026-12-02 真机过了**：22 做掉之后 plans/daily/2026-12-02.json 里是 done，revision 仍为 1。
       `git -C ~/Desktop/code/kerno-data pull && cat plans/daily/<今天>.json`，那一项是 `done`，
       `revision` 没变，`plans/versions/` 没有新文件。观测：
-- [ ] **#79 撤销也推得上去**：撤销它 → 同步 → 同一个文件里那一项回到 `pending`。观测：
+- [x] **#79 撤销也推得上去**：撤销它 → 同步 → 同一个文件里那一项回到 `pending`。观测：
+      **2026-12-02 真机过了**：撤销后同一项回到 pending（21367ea）。
 
 ### 撤销（`CompletionVoided`）
 
@@ -939,7 +945,8 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
       符号（· 或 !），进度里的完成数 -1。悬停按钮看得到「不是删除 —— 历史里会多一条撤销记录」。
       观测：
 
-- [ ] **#60 去仓库看那一个 commit**：message 是「kerno: 撤销 1 次完成 · 日期」；
+- [x] **#60 去仓库看那一个 commit**：message 是「kerno: 撤销 1 次完成 · 日期」；
+      **2026-12-02 真机过了**：仓库里出现「kerno: 撤销 1 次完成 · 2026-12-02」（21367ea）。
       改了两个文件 —— `reviews/YYYY-MM.jsonl` 末尾**多一行** `CompletionVoided`
       （`voidsEventId` 指向原事件），**原来那行完成事件还在**；`meta.json` 的
       `schedule` 回到这次完成之前的值（阶段、`dueAt`、`lastCompletedAt`）。
@@ -985,7 +992,8 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-sett
 有 `installations[].id`、`repositories[].permissions.push`。不对就先回 spec 改口，再往下验。
 观测：
 
-- [ ] **#77 我自己这份旧安装升级后**（先验这条 —— 它碰的是真仓库）：**直接是已连接**，
+- [x] **#77 我自己这份旧安装升级后**（先验这条 —— 它碰的是真仓库）：**直接是已连接**，
+      **2026-12-02 真机过了**：升级后直接已连接，零点击。
       设置页「GitHub 仓库」那行是 `echo-xiao / kerno-data`，什么都不用点。SW 控制台里有一行
       「旧安装：仓库补成 echo-xiao/kerno-data」（只在第一次唤醒时出现）。之后照常采集、推送。
       观测：
@@ -1024,6 +1032,4 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-sett
 
 ## 未决：推完题解，GitHub 页面自己刷新（2026-12-02，`6d806a8`）
 
-- [ ] **真机没生效**：「还是要刷新，算了，先这样吧」。原因没查。下次先看两样：
-      当时跑的是不是新包（build + ↻）；开着的 GitHub 页面地址是不是
-      `…/blob/main/problems/<目录>/review.md`（`/tree/` 和仓库首页不认）。
+- [x] ~~**真机没生效**~~ → **后来生效了**（「已经自动刷新了」）。先前那一次多半还是旧包。
