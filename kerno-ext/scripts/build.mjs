@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { cp, mkdir, readFile } from "node:fs/promises";
+import { cp, mkdir, readFile, realpath } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
 const outdir = "dist";
@@ -35,6 +35,7 @@ const shared = {
 
 await build({ ...shared, entryPoints: ["src/background/index.ts"], outfile: `${outdir}/background.js` });
 await build({ ...shared, entryPoints: ["src/panel/main.ts"], outfile: `${outdir}/panel.js` });
-await cp("public", outdir, { recursive: true });
+// dist 可以是指向别处的链接（Chrome 从固定路径加载，见 README）；fs.cp 不肯往链接里拷
+await cp("public", await realpath(outdir), { recursive: true });
 
 console.log(`[build] ok -> ${outdir}`);
