@@ -494,6 +494,10 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "text" && r.title === "轮次进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
+    // 回溯进度同理：「已补到哪天」要看得见（用户 2026-12-02：「进度对用户可见」）
+    if (r.kind === "seg" && r.action === "setBackfill" && r.note) {
+      c.append(el("p", "note backfill-progress", r.note));
+    }
   }
   return c;
 }

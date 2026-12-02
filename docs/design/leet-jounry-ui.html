@@ -1232,6 +1232,8 @@
   .picker-search input::placeholder { color:var(--ink-3); }
   /* 「今天」顶上的搜索框（2026-12-02）：同 picker 那一个控件，自带上下 12 */
   .today-search { margin:var(--s3) 0; }
+  /* 回溯进度（2026-12-02）：一句话，看得见，不藏在悬停里 */
+  .backfill-progress { margin:0; padding:0 10px 8px; font-size:var(--t-meta); color:var(--ink-3); line-height:var(--lh-snug); }
   .pbody:has(> .today-search) { padding-top:0; gap:0; }
   .picker-hint { font-size:var(--t-meta); color:var(--ink-3); margin:14px 0 8px; }
   .picker-options { height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
@@ -1699,6 +1701,10 @@
           <div class="lists">
             <div class="row"><span class="ttl">GitHub 仓库</span><span class="pg">echo-xiao / kerno-data</span></div>
             <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
+            <!-- 2026-12-02 回溯历史（spec history-backfill）：首次只采最近 3 天，这里往回补，
+                 每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
+            <div class="row"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
+            <p class="backfill-progress">已补到 2025-03-14 · 新归档 1,234 条 · 正在补</p>
           </div>
         </div>
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
@@ -2104,10 +2110,10 @@
   let currentReviewPolicy='interval';
   function renderReviewPolicy() {
     const rounds=currentReviewPolicy==='round';
-    $$('.schedule-control button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.reviewPolicy===currentReviewPolicy)));
+    $$('.schedule-control button[data-review-policy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.reviewPolicy===currentReviewPolicy)));
     $('#interval-settings').hidden=rounds;$('#round-settings').hidden=!rounds;
   }
-  $$('.schedule-control button').forEach(b=>b.addEventListener('click',()=>{currentReviewPolicy=b.dataset.reviewPolicy;renderReviewPolicy();}));renderReviewPolicy();
+  $$('.schedule-control button[data-review-policy]').forEach(b=>b.addEventListener('click',()=>{currentReviewPolicy=b.dataset.reviewPolicy;renderReviewPolicy();}));renderReviewPolicy();
   const themeMedia=window.matchMedia('(prefers-color-scheme: dark)');
   function setAppearance(choice) {
     document.documentElement.dataset.appearance=choice==='system'?(themeMedia.matches?'dark':'light'):choice;
