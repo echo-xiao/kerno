@@ -1189,6 +1189,85 @@ describe("keyed 复用：重画不换节点", () => {
     expect(root.querySelector(".recap-input")).not.toBe(ta);
   });
 
+  it("picker 开着 → 跑 renderPanel → 勾选照旧（验收 #7：不再靠已删的那条 return，靠 bodyBlocks 的空 update）", () => {
+    // techniques 给两个真实值、scope 里一个都没选中，这样「勾上」才是一次
+    // 真正的状态变化 —— 如果 picker 被重建，新的 checkbox 会按 scope 回到未勾选，
+    // 这条测试才测得出区别。
+    const scope: ScopeView = emptyScope({
+      options: {
+        companies: { values: [], counts: {}, reason: "仓库里还没有公司数据" },
+        techniques: {
+          values: ["二叉树", "贪心"],
+          counts: { 二叉树: 10, 贪心: 5 },
+          reason: null,
+        },
+        lists: { values: [], counts: {}, reason: "没有题单" },
+      },
+    });
+    const settingsView: PanelView = {
+      tab: "settings",
+      appearance: "system",
+      rows: [],
+      empty: null,
+      notes: [],
+      recap: null,
+      recapEditor: null,
+      settings: {
+        first: "rules",
+        scope,
+        connectionNote: null,
+        appearance: "system",
+        mode: modeRow,
+        fresh: null,
+        prefs: [],
+        review: {
+          rows: [
+            {
+              kind: "tags",
+              title: "标签",
+              disabled: false,
+              note: null,
+              tags: [],
+              label: "选择 ›",
+              action: "openPicker:techniques",
+            },
+          ],
+        },
+      },
+    };
+    const root = document.createElement("div");
+    renderPanel(root, settingsView, () => {});
+    // 「选择 ›」是本地动作（settingsSend 截的），不是后台消息 —— 点一下就开 picker
+    (root.querySelector(".picker-open") as HTMLButtonElement).click();
+    const picker = root.querySelector("#scope-picker");
+    expect(picker).not.toBeNull();
+
+    // 勾上一项**但不点完成** —— §7：草稿只存在 DOM 里，点完成才提交
+    const box = root.querySelector<HTMLInputElement>(
+      "#picker-options input[type=checkbox]",
+    )!;
+    expect(box.checked).toBe(false);
+    // 不用 .click()：jsdom 里 <label> 的激活行为会把点击转发给里面的
+    // checkbox，一次 click 变成两次切换，净结果是没勾上（picker 那组测试同样的理由）。
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(box.checked).toBe(true);
+
+    // 这一下走的是 reconcile 的 update 路径：bodyBlocks 在 picker 开着时只产出
+    // 一个 key 是 `picker:techniques` 的 block，且声明了空 update —— 没有它，
+    // 这个 block 没有 update 字段，reconcile 就会把这一块当成「重建」，picker
+    // 会被换成一个全新节点，刚勾的那一项也跟着没了。
+    renderPanel(root, settingsView, () => {});
+
+    // 两个断言都要过，才说明是「同一棵树在原地」，不是碰巧状态对上了：
+    // 1）节点本身没换
+    expect(root.querySelector("#scope-picker")).toBe(picker);
+    // 2）勾选这件只存在于 DOM 里的事，活过了这次 renderPanel
+    expect(
+      root.querySelector<HTMLInputElement>("#picker-options input[type=checkbox]")!.checked,
+    ).toBe(true);
+  });
+
   it("一条审计：dom.ts 里不许再出现全树清空", () => {
     // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
     // （同文件 389 行那条审计一样的理由）
