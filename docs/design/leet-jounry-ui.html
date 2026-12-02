@@ -2039,6 +2039,10 @@
   <section id="card-note">
     <style>
       #card-note .tag { white-space:nowrap; }
+      #card-note .plat-options { height:auto; }
+      #card-note .picker-matched { white-space:nowrap; font-size:var(--t-meta); color:var(--ink-3); }
+      #card-note .plat-options .pname { font-weight:400; color:var(--ink); border-bottom:1px dashed var(--ink-4); cursor:text; }
+      #card-note .plat-options em { display:block; font-style:normal; font-size:var(--t-meta); color:var(--ink-3); margin-top:2px; }
       #card-note .cmeta { font-size:var(--t-meta); color:var(--ink-2); }
       #card-note .clink { color:var(--tag-ink); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
       #card-note .clink.missing { color:var(--ink-3); }
@@ -2051,8 +2055,6 @@
       #card-note .suggest div[aria-selected="true"] { background:var(--accent-soft, rgba(46,204,113,.08)); }
       #card-note .suggest small { margin-left:6px; }
       #card-note .ntitle { display:block; text-decoration:none; margin:0 0 var(--s2); font-size:var(--t-title); font-weight:600; color:var(--ink); }
-      #card-note .pname { color:var(--ink); font-size:var(--t-body); padding:4px 10px; border:1px solid var(--rule); border-radius:var(--r2, 8px); }
-      #card-note .pname.edited { border-color:var(--accent); }
       #card-note .lists .row .ttl { color:var(--ink-2); }
       #card-note .empty { display:flex; flex-direction:column; align-items:center; gap:var(--s3); padding:var(--s6) 0; color:var(--ink-3); font-size:var(--t-body); }
     </style>
@@ -2134,20 +2136,20 @@
       <!-- 设置页「平台」行点开：每个平台一行，左边是内部键（不变），右边是显示名（点了就改，清空恢复默认）。
            改成同一个名字 = 显示上合并：「平台」行里同名只出一个选项，卡片标签也一样；数据不动，改回就分开。 -->
       <div class="unit">
-        <div class="cap"><b>E</b> 设置：点「平台 ›」改名</div>
+        <div class="cap"><b>E</b> 设置：点「平台 ›」——和选公司同一个页面，勾选 + 点名字改名</div>
         <div class="panel">
           <div class="pbar"><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div>
           <div class="pbody">
-            <div class="lists">
-              <div class="row"><span class="ttl">leetcode.com</span><span class="pname">LeetCode</span></div>
-              <div class="row"><span class="ttl">deep-ml.com</span><span class="pname edited">ML 题</span></div>
-              <div class="row"><span class="ttl">arxiv.org</span><span class="pname edited">论文</span></div>
-              <div class="row"><span class="ttl">openreview.net</span><span class="pname edited">论文</span></div>
+            <div class="picker-head"><button class="text-button" type="button">‹ 设置</button><h3>平台</h3></div>
+            <label class="picker-search"><input type="search" placeholder="搜索平台" aria-label="搜索平台"></label>
+            <p class="picker-hint">勾选 = 今天从这些平台出题 · 点名字改名 · 同名算一个</p>
+            <div class="picker-options plat-options">
+              <label class="picker-option"><input type="checkbox" checked><span><b class="pname">LeetCode</b><em>leetcode.com</em></span><small>449</small></label>
+              <label class="picker-option"><input type="checkbox" checked><span><b class="pname">ML 题</b><em>deep-ml.com · 已改名</em></span><small>12</small></label>
+              <label class="picker-option"><input type="checkbox"><span><b class="pname">论文</b><em>arxiv.org、openreview.net · 同名合并</em></span><small>7</small></label>
+              <label class="picker-option"><input type="checkbox"><span><b class="pname">笔记</b><em>没有网页的笔记</em></span><small>5</small></label>
             </div>
-            <p class="backlinks">同名的在「平台」里算一个</p>
-            <div class="lists">
-              <div class="row"><button class="ttl text-button plat-open" type="button">平台 ›</button><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">ML 题</button><button type="button" aria-pressed="false">论文</button><button type="button" aria-pressed="false">笔记</button></div></div>
-            </div>
+            <div class="picker-footer"><button class="text-button" type="button">清空</button><span class="picker-matched">当前匹配 461 题</span><button class="cta" type="button">完成（2）</button></div>
           </div>
         </div>
       </div>
