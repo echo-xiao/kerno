@@ -994,3 +994,13 @@ mark { background: var(--hl); color: inherit; }
 .kswitch[aria-checked="true"] { background: var(--accent); }
 .kswitch[aria-checked="true"] i { transform: translateX(16px); }
 .kswitch:disabled { opacity: .45; cursor: default; }
+
+/* 「滑出来」：笔记存在哪？里展开的仓库列表、等仓库第 3 步展开的 prompt（2026-12-02） */
+@keyframes kslide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.slide-in { animation: kslide .18s ease-out; }
+.conn-steps li.has-more .step-body { cursor: pointer; }
+.conn-steps .step-more {
+  margin: 0 0 0 34px; padding: var(--s3); border-radius: var(--r2); background: var(--inset);
+  font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 220px; overflow: auto;
+}

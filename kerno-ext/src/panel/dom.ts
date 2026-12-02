@@ -897,6 +897,16 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
       body.append(el("b", undefined, step.text));
       if (step.sub) body.append(el("small", undefined, step.sub));
       li.append(body);
+      const more = step.more;
+      if (more !== undefined) {
+        // 点这一步：全文在下面滑出来，再点收起（面板本地，不发消息）
+        li.classList.add("has-more");
+        li.setAttribute("aria-expanded", String(ui.stepOpen === i));
+        body.addEventListener("click", () => {
+          ui.stepOpen = ui.stepOpen === i ? null : i;
+          repaintLatest();
+        });
+      }
       const link = step.link;
       if (link) {
         const b = el("button", "link", link.label);
@@ -910,6 +920,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
         li.append(b);
       }
       ol.append(li);
+      if (more !== undefined && ui.stepOpen === i) ol.append(el("pre", "prompt-text step-more slide-in", more));
     });
     wrap.append(ol);
   }
@@ -924,8 +935,9 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   }
 
   if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {
-    // 新形状：点一行 = 本地选中，再点「开始迁移」才发 chooseRepo
-    const pick = el("div", "pick");
+    // 新形状：点一行 = 本地选中，再点「开始迁移」才发 chooseRepo。
+    // 「笔记存在哪？」里展开的那份从选项下面滑出来
+    const pick = el("div", c.options ? "pick slide-in" : "pick");
     for (const r of c.repos) {
       const b = el("button", undefined);
       b.type = "button";
@@ -1059,6 +1071,8 @@ const ui: {
   searchOpen: boolean;
   /** 「反馈」卡开着，和打到一半的字 */
   feedbackOpen: boolean;
+  /** 等新仓库那几步里展开着哪一步（第 3 步的 prompt）。null = 都收着 */
+  stepOpen: number | null;
   feedback: { title: string; body: string };
   /**
    * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
@@ -1073,7 +1087,7 @@ const ui: {
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  feedbackOpen: false, stepOpen: null, feedback: { title: "", body: FEEDBACK_TEMPLATE },
   repo: { ...REPO_LOCAL_DEFAULT },
 };
 

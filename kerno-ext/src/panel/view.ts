@@ -630,7 +630,7 @@ export interface ConnectionCardView {
   footnote: string | null;
   /** 一个仓库都没有时的两步引导 */
   /** link：url = 打开网页；copy = 复制这段字（第 3 步「复制 prompt」） */
-  steps: Array<{ text: string; sub?: string; link: { label: string; url: string } | { label: string; copy: string } | null }> | null;
+  steps: Array<{ text: string; sub?: string; /** 点这一步在下面滑出来的全文 */ more?: string; link: { label: string; url: string } | { label: string; copy: string } | null }> | null;
   actions: ConnectionAction[];
 }
 
@@ -726,7 +726,7 @@ export function repoCard(
     title: "", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
   };
   if (local.mode === "ask") {
-    return {
+    const ask: ConnectionCardView = {
       ...base,
       mode: "ask",
       title: "笔记存在哪？",
@@ -736,6 +736,9 @@ export function repoCard(
       ],
       actions: [{ kind: "local", label: "下一步", type: "repoNext", primary: true }],
     };
+    // 「用已有的」：仓库列表就在选项下面滑出来，不另跳一屏（2026-12-02 用户）
+    if (local.ask === "existing") return pickCard(c, local, ask);
+    return ask;
   }
   // 新建且后台还在等。不等了（10 分钟到了、新冒出来不止一个、worker 被杀）就退到
   // 「选一个仓库」—— 列表里有那个新仓库的话人自己点一下就行，不会卡在一屏没有出口的等待里
@@ -751,14 +754,23 @@ export function repoCard(
         { text: "建仓库", sub: "名字已填好，点 Create repository", link: { label: "打开 ›", url: NEW_REPO_URL } },
         { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
         // 2026-12-02 用户：四步 —— 等仓库的时候就能先让 AI 把旧笔记转好，回来直接选文件导入
-        { text: "导入历史笔记", sub: "可选，先让 AI 转好格式", link: { label: "复制 prompt", copy: IMPORT_PROMPT } },
+        // 点这一步，prompt 在下面滑出来；右边「复制」（2026-12-02 用户）
+        { text: "导入历史笔记", sub: "可选，点开看 prompt，让 AI 转好格式", link: { label: "复制", copy: IMPORT_PROMPT }, more: IMPORT_PROMPT },
         { text: "回到这里", sub: "会自己继续，再选文件导入", link: null },
       ],
       wait: true,
       actions: [],
     };
   }
-  const pick = { ...base, mode: "pick" as const, title: "选一个仓库" };
+  return pickCard(c, local, { ...base, mode: "pick" as const, title: "选一个仓库" });
+}
+
+/** 「选一个仓库」的列表 + 按钮。「笔记存在哪？」选了「用已有的」时也用它：列表就在选项下面展开 */
+function pickCard(
+  c: Extract<ConnectionStatus, { kind: "needsRepo" }>,
+  local: RepoLocal,
+  pick: ConnectionCardView,
+): ConnectionCardView {
   if (c.listError !== null) {
     return { ...pick, lines: [c.listError], bad: true, actions: [{ kind: "send", label: "重试", type: "listRepos", primary: true }] };
   }

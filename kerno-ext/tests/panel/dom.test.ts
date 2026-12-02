@@ -1789,23 +1789,24 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     expect(title(root)).toBe("笔记存在哪？");
-    const opts = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
+    const opts = [...root.querySelector(".conn .pick")!.querySelectorAll<HTMLButtonElement>("button")];
     expect(opts.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    expect(btn(root, "下一步").classList.contains("cta")).toBe(true);
     opts[1]!.click();
-    expect([...root.querySelectorAll(".conn .pick button")].map((b) => b.getAttribute("aria-pressed"))).toEqual([
+    expect([...root.querySelector(".conn .pick")!.querySelectorAll("button")].map((b) => b.getAttribute("aria-pressed"))).toEqual([
       "false",
       "true",
     ]);
-    expect(btn(root, "下一步").classList.contains("cta")).toBe(true);
   });
 
-  it("用已有的 → 下一步：换成「选一个仓库」，不发任何消息（列表 main.ts 早列过了）", () => {
+  it("用已有的：仓库列表就在选项下面滑出来，不跳屏、不发任何消息（列表 main.ts 早列过了）", () => {
     const root = document.createElement("div");
     const send = vi.fn();
     renderPanel(root, at(two), send);
     btn(root, "用已有的").click();
-    btn(root, "下一步").click();
-    expect(title(root)).toBe("选一个仓库");
+    expect(title(root)).toBe("笔记存在哪？");
+    expect(root.querySelector(".conn .pick.slide-in")).not.toBeNull();
+    expect(btn(root, "下一步")).toBeUndefined();
     expect(send).not.toHaveBeenCalled();
   });
 
@@ -1814,13 +1815,12 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     const send = vi.fn();
     renderPanel(root, at(two), send);
     btn(root, "用已有的").click();
-    btn(root, "下一步").click();
     expect(btn(root, "开始迁移").disabled).toBe(true);
-    const rows = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
+    const rows = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick.slide-in button")];
     expect(rows.map((b) => b.textContent)).toEqual(["kerno-data", "pub公开"]);
     rows[1]!.click();
     expect(send).not.toHaveBeenCalled(); // 点一行只是选中
-    expect(root.querySelectorAll('.conn .pick button[aria-pressed="true"]')).toHaveLength(1);
+    expect(root.querySelectorAll('.conn .pick.slide-in button[aria-pressed="true"]')).toHaveLength(1);
     btn(root, "开始迁移").click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" });
   });
@@ -1869,7 +1869,6 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     btn(root, "用已有的").click();
-    btn(root, "下一步").click();
     renderPanel(root, at(null, { title: "连不上仓库", lines: ["x"], bad: true, code: null, footnote: null, repos: null, steps: null, actions: [] }), () => {});
     renderPanel(root, at(two), () => {});
     expect(title(root)).toBe("笔记存在哪？");
@@ -1894,7 +1893,6 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     const send = vi.fn();
     renderPanel(root, at({ ...two, repos: [] }), send);
     btn(root, "用已有的").click();
-    btn(root, "下一步").click();
     btn(root, "刷新").click();
     expect(btn(root, "刷新").disabled).toBe(true);
     btn(root, "刷新").click();
@@ -1977,10 +1975,9 @@ describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡"
     expect(root.querySelector(".conn-title")!.textContent).toBe("笔记存在哪？");
     const btn = (t: string) => [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === t)!;
     btn("用已有的").click();
-    btn("下一步").click();
-    expect(root.querySelector(".conn-title")!.textContent).toBe("选一个仓库");
+    expect(root.querySelector(".conn-title")!.textContent).toBe("笔记存在哪？");
     standalone(root);
-    root.querySelector<HTMLButtonElement>(".conn .pick button")!.click();
+    root.querySelector<HTMLButtonElement>(".conn .pick.slide-in button")!.click();
     btn("开始迁移").click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "kerno-data", branch: "main" });
   });

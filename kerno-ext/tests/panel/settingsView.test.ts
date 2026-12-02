@@ -539,12 +539,12 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
     expect(viewFor(base).settings!.repoChoice).toBeNull();
   });
 
-  it("new + 后台在等 → waitNew：四步（建仓 / 装 Kerno / 导入笔记 / 回来），前两步「打开」、第三步「复制 prompt」", () => {
+  it("new + 后台在等 → waitNew：四步（建仓 / 装 Kerno / 导入笔记 / 回来），前两步「打开」、第三步「复制」+ 点开看全文", () => {
     const c = repoCard({ ...two, watching: true }, local({ mode: "new" }));
     expect(c.mode).toBe("waitNew");
     expect(c.title).toBe("去 GitHub 建好仓库");
     expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上插件", "导入历史笔记", "回到这里"]);
-    expect(c.steps![2]!.link).toEqual({ label: "复制 prompt", copy: IMPORT_PROMPT });
+    expect(c.steps![2]!.link).toEqual({ label: "复制", copy: IMPORT_PROMPT });
     expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
     expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), null, null]);
     expect(c.wait).toBe(true);
