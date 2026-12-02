@@ -475,6 +475,8 @@ export function renderPicker(
   head.append(back, el("h3", undefined, `选择${PICKER_NAME[dimension]}`));
 
   const search = el("label", "picker-search");
+  // 和标题栏搜索框同一个放大镜（2026-12-02 真机：原来那个小 ⌕ 几乎看不见）
+  search.innerHTML = MAG_SVG;
   const query = el("input");
   query.id = "picker-query";
   query.type = "search";

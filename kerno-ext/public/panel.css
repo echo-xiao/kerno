@@ -539,12 +539,17 @@ mark { background: var(--hl); color: inherit; }
 }
 
 /* 实测：inset 底、r3 圆角、padding 9px 12px、gap 8px、文字 ink-3 */
+/* 2026-12-02 真机：picker 底是 --ground，原来框用 --inset，两者只差一点点 —— 框几乎看不见。
+   改成白卡底 + 细边框，和设置页的卡一样站得出来。 */
 .picker-search {
   display: flex; align-items: center; gap: var(--s2);
-  border: 0; border-radius: var(--r3);
-  background: var(--inset); padding: 9px var(--s3);
+  border: 1px solid var(--rule); border-radius: var(--r3);
+  background: var(--card); padding: 9px var(--s3);
   color: var(--ink-3);
 }
+.picker-search svg { flex: none; }
+.picker-search input::-webkit-search-decoration,
+.picker-search input::-webkit-search-results-decoration { -webkit-appearance: none; }
 .picker-search input {
   width: 100%; min-width: 0;
   border: 0; outline: none; background: none;
