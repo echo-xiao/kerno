@@ -120,11 +120,10 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const companies = new Map<number, CompanyUpdate>();
   let unclassified = 0;
 
-  // 首轮「最近 3 天」进度屏要的数（纯本地 kv，不发请求）。首轮 = 还没有带
-  // lastCaptureAt 的 coverage。单位是题（屏上写「x / N 道」），不是提交：
+  // 首轮「最近 3 天」进度屏要的数（纯本地 kv，不发请求）。首轮 = deps.firstRun，
+  // 和决定回看 3 天的是同一个信号，卡片描述的正是那一轮。单位是题（屏上写「x / N 道」），不是提交：
   // 同一道题的几条提交处理完才算 +1，所以一道题只写一次。
-  const earlierCoverage = await getKv<Coverage>(deps.db, "coverage");
-  const trackFirst = !earlierCoverage?.lastCaptureAt;
+  const trackFirst = deps.firstRun;
   const remaining = new Map<string, number>();
   if (trackFirst) {
     for (const it of ordered) {
@@ -133,8 +132,10 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   }
   const firstTotal = remaining.size;
   let firstDone = 0;
-  if (trackFirst) {
-    await setKv(deps.db, "firstCapture", { total: firstTotal, done: 0, finished: firstTotal === 0 });
+  // 一道都没采到就不写（卡片没东西可显示，也就没东西要清）
+  const showFirst = trackFirst && firstTotal > 0;
+  if (showFirst) {
+    await setKv(deps.db, "firstCapture", { total: firstTotal, done: 0, finished: false });
   }
 
   for (const item of ordered) {
@@ -294,7 +295,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       };
     }
 
-    if (trackFirst) {
+    if (showFirst) {
       const left = (remaining.get(item.titleSlug) ?? 1) - 1;
       remaining.set(item.titleSlug, left);
       if (left === 0) {
@@ -305,7 +306,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   }
 
   const finishFirst = () =>
-    trackFirst ? setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: true }) : undefined;
+    showFirst ? setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: true }) : undefined;
 
   const prevCoverage = await getKv<Coverage>(deps.db, "coverage");
   // 账号来自登录态，不是某个从没被写过的配置项。
