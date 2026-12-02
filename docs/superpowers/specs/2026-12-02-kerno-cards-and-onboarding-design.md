@@ -31,7 +31,6 @@ cards/
   lc-0347-top-k-frequent-elements/   LeetCode 卡片
     meta.json
     card.md                          复盘正文（原 review.md）
-    prompt.md                        题面（已有的保留，新抓的不写，见 §8）
     solution_1.py                    解法一
     solution_2.py                    解法二
     solution_3_tle.py                解法三（超时）
@@ -131,7 +130,7 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 
 - **你的 `kerno-data` 已经有 414 题、336 篇复盘、题型、题面**（2026-11-28 迁移）。不重抓、不另写导入。
 - 插件做一次**仓库内搬家**（一个 commit）：`problems/<四位>-<slug>/` → `cards/lc-<四位>-<slug>/`，`review.md` → `card.md`，`meta.json` 升 `schemaVersion: 2`，按 §5 对已有 1153 份代码去重并改名 `solution_<n>`。浏览器本地的排期 / 计划 / 轮次按同一映射改键。
-- 题面：已有的 `prompt.md` 留着；新抓的题不写题面，面板给 LeetCode 链接。
+- 题面：不存。迁移带来的 414 份 `prompt.md` 已于 2026-12-02 删除（插件从不读它）；面板给 LeetCode 链接。
 - 本仓库 `leetcode-journey/Problems/` 不再更新。仓库是公开的，题面早已公开过；转不转私有是另一个决定，这里不定。
 
 ## 9. 自建卡片与笔记（格式先定，界面以后做）
