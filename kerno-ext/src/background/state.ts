@@ -13,7 +13,10 @@ import { getTokens } from "./connection.js";
 import { getRepo } from "./repo.js";
 import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
 import { LAST_PREFLIGHT_KEY, repoListing, type LastPreflight } from "./repos.js";
-import { scopeView } from "./scope.js";
+import { currentScope, listMembersFor, scopeView } from "./scope.js";
+import { activeRound } from "./round.js";
+import { roundProgress, startRound } from "../practice/round.js";
+import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, validEventsOn, type KernoDb } from "../store/db.js";
@@ -106,8 +109,10 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   // 分享图的清单：一题一行，标题和难度取本地题库。和 todayAc 不同，它收**所有**提交，
   // 不只 AC —— §12「当地日内有提交的题目」。
+  // 题库读一次：分享清单的标题、轮次进度、开轮预览都用这一份
+  const library = await allLibrary(d);
   const titles = new Map(
-    (await allLibrary(d)).map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
+    library.map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
   );
   const daily = dailyList({
     records: allRecords,
@@ -119,6 +124,22 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   const cap = await dailyCapOf(d);
 
+  // 轮次：进度、范围改过没有、现在开一轮会有几道。全是本地题库 + kv，不读网络。
+  const method = policy?.method ?? "interval";
+  const inLibrary = new Set(library.map((e) => e.problemId));
+  const scopeNow = await currentScope(d);
+  const current = method === "round" ? await activeRound(d) : null;
+  const round = current
+    ? {
+        ...roundProgress(current, inLibrary),
+        scopeChanged: canonicalJson(current.scope) !== canonicalJson(scopeNow),
+      }
+    : null;
+  const roundSize = startRound({
+    library, scope: scopeNow, listMembers: await listMembersFor(d, scopeNow),
+    number: 0, today, timezone: tz, policyVersion: "", createdAt: 0,
+  }).order.length;
+
   return {
     tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual, editing),
     currentProblem: problem,
@@ -128,20 +149,22 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     sync: syncStatus(outbox, lastSyncedAt, await getKv<Overwrote>(d, OVERWROTE_KEY), env.now()),
     capture,
     policy: {
-      method: "interval" as const,
+      method,
       // 复制一份：CONFIG.intervals 是 readonly 元组，而面板状态要的是普通数组。
       // 以前 state() 的返回类型是 unknown，这个差别被 unknown 吃掉了。
       intervals: [...(policy?.intervals ?? CONFIG.intervals)],
       dailyCap: cap,
       timezone: tz,
       policyVersion: policy?.policyVersion ?? "",
+      roundSize,
     },
+    round,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
     newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
     scope: await scopeView(d, today, tz),
-    queue: await todayQueue({ db: d, today, cap }),
+    queue: await todayQueue({ db: d, today, cap, method }),
     todayAc,
     daily,
     recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),

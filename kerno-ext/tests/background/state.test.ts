@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dailyCapOf, panelState, type StateEnv } from "../../src/background/state.js";
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { putDraft } from "../../src/background/draft.js";
 import { clearRepoListing, refreshRepoListing } from "../../src/background/repos.js";
 
@@ -392,5 +393,38 @@ describe("每日清单（spec 2026-12-02 share-daily）：全在本地算", () =
   it("从没采集过：没有账号，清单是空的", async () => {
     const s = await panelState(await fresh(), env);
     expect(s.daily).toMatchObject({ account: null, rows: [], done: 0 });
+  });
+});
+
+describe("轮次（轮次 spec 界面）", () => {
+  it("method 从策略读；有 active 轮 → 进度；范围改过 → scopeChanged；roundSize 按现在的范围", async () => {
+    const db = await fresh();
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1, 3], timezone: "UTC", method: "round" });
+    await putLibrary(db, [entry(1), entry(2)]);
+    await setKv(db, "round", {
+      schemaVersion: 1, roundId: "round-1-2026-12-02", number: 1, startedOn: "2026-12-02", timezone: "UTC",
+      createdAt: 1, policyVersion: "p", scope: { ...ANY_SCOPE, techniques: ["dp"] },
+      order: [1, 2, 3], status: "active", endedOn: null, done: [1],
+    });
+    const s = await panelState(db, env);
+    expect(s.policy.method).toBe("round");
+    expect(s.round).toEqual({ number: 1, done: 1, total: 3, missing: 1, scopeChanged: true });
+    expect(s.policy.roundSize).toBe(2);
+  });
+
+  it("阶梯方式 → round 是 null，method interval", async () => {
+    const s = await panelState(await fresh(), env);
+    expect(s.round).toBeNull();
+    expect(s.policy.method).toBe("interval");
+  });
+
+  it("轮次方式但这一轮已做完（等明天）→ round 是 null", async () => {
+    const db = await fresh();
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1, 3], timezone: "UTC", method: "round" });
+    await setKv(db, "round", {
+      schemaVersion: 1, roundId: "round-1-2026-12-02", number: 1, startedOn: "2026-12-02", timezone: "UTC",
+      createdAt: 1, policyVersion: "p", scope: ANY_SCOPE, order: [1], status: "finished", endedOn: "2026-12-02", done: [1],
+    });
+    expect((await panelState(db, env)).round).toBeNull();
   });
 });

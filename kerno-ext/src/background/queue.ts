@@ -13,6 +13,8 @@ export interface QueueDeps {
   today: CivilDate;
   /** 每日复习上限 */
   cap: number;
+  /** 缺省阶梯 */
+  method?: "interval" | "round";
 }
 
 /**
@@ -26,6 +28,7 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     events: await validEventsOn(deps.db, deps.today),
     today: deps.today,
     cap: deps.cap,
+    method: deps.method,
     newMeta: await newProblemMeta(deps.db),
   });
 }

@@ -360,3 +360,17 @@ describe("撤销要知道撤哪一条", () => {
     expect(r.items.map((i) => i.eventId)).toEqual([null, null]);
   });
 });
+
+describe("轮次方式", () => {
+  it("不显示下次日期、不算逾期 —— 复习行按计划顺序", () => {
+    const q = run({
+      method: "round",
+      plan: plan([item(2), item(1)]),
+      library: [entry(1, "2026-11-01"), entry(2, TODAY)],
+      events: [done(2)],
+    });
+    if (q.kind !== "ready") throw new Error("应当 ready");
+    expect(q.items.every((i) => i.nextDueAt === null && i.overdueDays === null)).toBe(true);
+    expect(q.items.map((i) => i.problemId)).toEqual([1, 2]); // 未完成在前，已完成在后；1 不因逾期跳组
+  });
+});

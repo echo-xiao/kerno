@@ -61,6 +61,8 @@ export interface QueueInput {
   cap: number;
   /** 题号 → 题单里写的那几列。没有就渲染成「只有题号的一行」 */
   newMeta: ReadonlyMap<number, NewProblemMeta>;
+  /** 轮次方式没有「下次日期」和「逾期」：什么时候再来由轮次决定。缺省阶梯 */
+  method?: "interval" | "round";
 }
 
 /** 组内序号。四组的顺序是硬的：! · + ✓（新题在已完成之前）。 */
@@ -120,7 +122,8 @@ export function queueView(input: QueueInput): QueueState {
     }
 
     placed.add(problemId);
-    const dueAt = entry.schedule.dueAt;
+    // 轮次方式下阶梯日期照样在走（切回去用），但不拿它排队、也不显示
+    const dueAt = input.method === "round" ? null : entry.schedule.dueAt;
     items.push({
       problemId,
       slug: entry.slug,

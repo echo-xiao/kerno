@@ -62,7 +62,11 @@ export interface PanelState {
     dailyCap: number;
     timezone: string;
     policyVersion: string;
+    /** 现在的范围开一轮会有几道 —— 切到轮次前的预览用（纯本地） */
+    roundSize: number;
   };
+  /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
+  round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
   /** 练习内容（§5.1）。没有主线题单时只能是 review */
   practiceMode: PracticeMode;
