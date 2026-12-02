@@ -140,6 +140,21 @@ export interface ScheduleRebased {
   writerId: string;
 }
 
+/**
+ * 撤销一次误记的完成（§6.3、§8）。**追加**的事实，原事件一个字不动 ——
+ * 重放时按 `voidsEventId` 把那条完成从有效历史里剔掉，再重算投影。
+ */
+export interface VoidedEvent {
+  eventId: string;
+  type: "CompletionVoided";
+  voidsEventId: string;
+  problemId: number;
+  occurredAt: UnixSeconds;
+  /** 撤销发生在哪个当地日。用来分月落盘，不用来分额度 —— 额度看的是原事件的 activityDay */
+  activityDay: CivilDate;
+  writerId: string;
+}
+
 /** 规则变更事件。放在 types 里是因为 commitPlan 和后台都要认它。 */
 export interface PolicyActivated {
   eventId: string;
