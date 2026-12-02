@@ -544,17 +544,6 @@ describe("removeFromToday", () => {
   });
 });
 
-describe("dismissFirstCapture", () => {
-  it("firstCapture 清成 null、切到今天、回状态", async () => {
-    const d = deps();
-    await setKv(db, "firstCapture", { total: 5, done: 5, finished: true });
-    await handleMessage({ v: 1, type: "dismissFirstCapture" }, d);
-    expect(await getKv(db, "firstCapture")).toBeNull();
-    expect(await getKv(db, "manualTab")).toMatchObject({ tab: "today" });
-    expect(d.state).toHaveBeenCalled();
-  });
-});
-
 describe("importRecaps", () => {
   it("把文件交给后台一次处理，回导入结果", async () => {
     const d = deps();

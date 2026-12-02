@@ -177,15 +177,23 @@ export interface ConnectResult {
  */
 const connectInFlight = new WeakMap<KernoDb, Promise<ConnectResult>>();
 
-export function connect(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
+export function connect(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  currentSlug: () => Promise<string | null> = async () => null,
+): Promise<ConnectResult> {
   const running = connectInFlight.get(db);
   if (running) return running;
-  const p = connectUnshared(db, now).finally(() => connectInFlight.delete(db));
+  const p = connectUnshared(db, now, currentSlug).finally(() => connectInFlight.delete(db));
   connectInFlight.set(db, p);
   return p;
 }
 
-async function connectUnshared(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
+async function connectUnshared(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  currentSlug: () => Promise<string | null>,
+): Promise<ConnectResult> {
   if (await getKv<Policy>(db, "policy")) {
     console.log("[kerno] connect 被拒：已经连着了");
     return { ok: false, problem: "alreadyConnected", detail: "已经连着了" };
@@ -200,6 +208,10 @@ async function connectUnshared(db: KernoDb, now: () => UnixSeconds): Promise<Con
       if (bf.target === null && bf.offset === null && bf.archived === 0) {
         await setBackfillTarget(db, "all", now());
       }
+      // 连上就到设置页（2026-12-02 新稿 first-migration ②）：首次采集和回溯的进度都写在
+      // 「回溯历史」下面那行。写法同 router 的 setTab（带当前题，切走就不算在编辑）
+      await setKv(db, "manualTab", { tab: "settings", slug: await currentSlug() });
+      await setKv(db, "editing", null);
     } else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
     return r;
   } catch (err) {

@@ -70,7 +70,7 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
-  /** 首轮采集「最近 3 天」的进度（pipeline 写）。null / 缺 = 没有或已点过「去今天」 */
+  /** 首轮采集「最近 3 天」的进度（pipeline 写）。设置页「回溯历史」下面那行小字用。null / 缺 = 没有 */
   firstCapture?: { total: number; done: number; finished: boolean } | null;
   /**
    * 连上过至少一次（kv 里有 policy —— 只有 connect 成功才写，之后不删）。
@@ -176,7 +176,6 @@ export type PanelAction =
   | "setNextDue"
   | "setAppearance"
   | "setBackfill"
-  | "dismissFirstCapture"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -541,11 +540,6 @@ export interface SettingsView {
   /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
   scope: ScopeView;
   connectionNote: string | null;
-  /**
-   * 设置页顶部那张「最近 3 天」大数字卡。连上 + 有进度 + 至少一道题才有；
-   * 一道都没采到（total 0）时不显示 —— 「0 道」配一个「去今天」没意义。
-   */
-  firstCapture?: { done: number; total: number; meter: number; action: "dismissFirstCapture"; actionLabel: string } | null;
   /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
   connection: ConnectionCardView | null;
   /**
@@ -633,11 +627,11 @@ export interface PanelView {
   /** 「今天」顶上的搜索框（今天的计划排出来了才有：加题要加进计划里） */
   search?: boolean;
   /**
-   * 引导整屏：没连上（连接卡那几态），或首次采集还没点「去今天」。非 null 时面板只画
+   * 引导整屏：从没连上过的新用户还没连上（连接卡那几态）。非 null 时面板只画
    * K 顶栏 + 这一张卡，tab / 设置行 / 队列都不出（设计稿 first-migration 每屏一张卡）。
    * 可选是为了老夹具不用改。
    */
-  onboarding?: Pick<SettingsView, "connection" | "repoChoice" | "firstCapture"> | null;
+  onboarding?: Pick<SettingsView, "connection" | "repoChoice"> | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -1204,7 +1198,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     // 回溯历史：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
     // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
     { kind: "seg", title: "回溯历史", disabled: !connected,
-      note: connected ? backfillNote(state.backfill) : null,
+      note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
       current: state.backfill?.target ?? "off", action: "setBackfill",
       options: [
         { value: "off", label: "3天", disabled: !connected },
@@ -1232,41 +1226,22 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     ] }],
     scope: sc,
     connectionNote: connectionNote(state.connection),
-    firstCapture: firstCaptureFor(state),
     connection: connectionCard(state.connection, now),
     repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,
   };
 }
 
-/** 「最近 3 天」那张卡。连上 + 有进度 + 至少一道题才有（见 SettingsView.firstCapture） */
-function firstCaptureFor(state: PanelState): SettingsView["firstCapture"] {
-  const f = state.firstCapture;
-  if (state.connection.kind !== "connected" || !f || f.total <= 0) return null;
-  return {
-    done: f.done,
-    total: f.total,
-    meter: Math.min(100, Math.round((f.done / f.total) * 100)),
-    action: "dismissFirstCapture",
-    actionLabel: "去今天",
-  };
-}
-
 /**
- * 引导整屏（设计稿 first-migration）：从没连上过的新用户还没连上，或首次采集还没点「去今天」。
+ * 引导整屏（设计稿 first-migration ①）：从没连上过的新用户还没连上。连上后直接到设置页（②），
+ * 首次采集的进度写在「回溯历史」下面，不再有「最近 3 天」大数字屏。
  * 这时面板只画 K 顶栏 + 这一张卡，不管当前 tab —— 别的设置都要等它。
- * 连接卡和「最近 3 天」不会同时有：后者要先连上。
  */
 function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
   // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
   const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
-  const firstCapture = firstCaptureFor(state);
-  if (!connection && !firstCapture) return null;
-  return {
-    connection,
-    repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
-    firstCapture: connection ? null : firstCapture,
-  };
+  if (!connection) return null;
+  return { connection, repoChoice: state.connection.kind === "needsRepo" ? state.connection : null };
 }
 
 /**
@@ -1275,7 +1250,9 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
  * 补完写「已补完」；选了 3天写「已停」；退避等待时带上后台那句「暂停到 …（原因）」——
  * 它是 backfillLabel 的最后一段。
  */
-function backfillNote(bf: PanelState["backfill"]): string {
+function backfillNote(bf: PanelState["backfill"], first: PanelState["firstCapture"] | null): string {
+  // 首次采集（最近 3 天）还在跑：先说它（连上就到设置页，看的就是这一行）
+  if (first && !first.finished && first.total > 0) return `正在迁移最近 3 天 · ${first.done} / ${first.total} 道`;
   const x = bf?.inRepo ?? 0;
   const total = bf?.solvedTotal ?? null;
   if (bf?.status === "done") return `已迁移 ${x} 道 · 已补完`;

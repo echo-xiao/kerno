@@ -338,7 +338,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return { changed: true };
   },
   connect: async () => {
-    const r = await connect(d, now);
+    const r = await connect(d, now, async () => (await currentProblem(d))?.slug ?? null);
     // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
     // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
     // 看起来像连接失败，其实只是在等一件不相干的事。

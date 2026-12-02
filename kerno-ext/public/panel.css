@@ -342,7 +342,7 @@ body {
    先预览、由人应用），所以设置页的默认形态和稿子一模一样。
    盒子沿用 .note：一句话 + 右边一组动作，和「同步失败 · 重试」同构。 */
 .policy-preview, .backfill-progress { padding: 0 10px 8px; }
-/* 进度条，抄设计稿 .meter（引导卡：最近 3 天、等新仓库） */
+/* 进度条，抄设计稿 .meter（引导卡：等新仓库） */
 .meter { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 /* 「应用」是这行里肯定的那个，借用按下态同一张脸（accent-soft + ink）——
@@ -459,9 +459,10 @@ body {
 }
 .conn-code .code { user-select: all; }
 .conn-code .auth-code { letter-spacing: .12em; cursor: copy; }
-/* 授权中：码和下面那句「等待确认…」都居中（稿子 .auth-code / .auth-code + .sub） */
+/* 授权中：码上面那句「在 GitHub 输入这串码」、码、下面那句「等待确认…」都居中
+   （稿子 .auth-code / 两行 .sub 居中） */
 .conn-code.solo { justify-content: center; }
-.conn-wait { text-align: center; }
+.conn-lead, .conn-wait { text-align: center; }
 .conn-left { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .conn-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s2); }
@@ -492,9 +493,6 @@ body {
 .pick small { color: var(--ink-3); font-size: var(--t-meta); margin-left: 8px; }
 .pick small.conn-tag { color: var(--overdue); margin-right: auto; }
 
-/* 稿子 .big：「最近 3 天」卡的大数字 */
-.big { font: var(--w-semi) 44px/1 var(--mono); color: var(--ink); }
-.big small { font-size: var(--t-body); color: var(--ink-3); font-weight: var(--w-regular); margin-left: 6px; }
 
 /* 稿子 .meter.wait：等新仓库时来回走的那一截。减少动效时停住、压淡 */
 .meter.wait i { width: 30%; animation: meter-wait 1.4s ease-in-out infinite; }

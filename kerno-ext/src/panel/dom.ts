@@ -702,44 +702,17 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
 }
 
 /**
- * 连接卡 / 「最近 3 天」卡。引导整屏（view.onboarding）只画这个；设置页（老夹具里
+ * 连接卡。引导整屏（view.onboarding）只画这个；设置页（老夹具里
  * settings 自己带着连接卡时）排在最前。
  * 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
  */
 function onboardingCards(
-  s: Pick<SettingsView, "connection" | "repoChoice" | "firstCapture">,
+  s: Pick<SettingsView, "connection" | "repoChoice">,
   send: Send,
 ): HTMLElement[] {
   const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
   const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
-  if (s.firstCapture) out.push(firstCaptureCard(s.firstCapture, send));
   return out;
-}
-
-/**
- * 首轮采集的「最近 3 天」卡，版面抄设计稿 first-migration ②：
- * 大数字 + 「/ N 道」→ 进度条 → 一整条主按钮。解释（为什么只有 3 天）不写在屏上。
- */
-function firstCaptureCard(f: NonNullable<SettingsView["firstCapture"]>, send: Send): HTMLElement {
-  const wrap = el("div", "card conn mig first-capture");
-  wrap.append(el("p", "conn-title", "最近 3 天"));
-  const big = el("div", "big", String(f.done));
-  big.append(el("small", undefined, `/ ${f.total} 道`));
-  wrap.append(big);
-  const meter = el("div", "meter");
-  meter.setAttribute("role", "progressbar");
-  meter.setAttribute("aria-valuenow", String(f.meter));
-  const bar = el("i");
-  bar.style.width = `${f.meter}%`;
-  meter.append(bar);
-  wrap.append(meter);
-  const actions = el("div", "conn-actions");
-  const b = el("button", "cta", f.actionLabel);
-  b.type = "button";
-  b.addEventListener("click", () => send({ v: 1, type: f.action }));
-  actions.append(b);
-  wrap.append(actions);
-  return wrap;
 }
 
 /**
@@ -780,7 +753,8 @@ function copyCode(text: string, status: HTMLElement, hint: HTMLElement): void {
 function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   // 版面照设计稿「迁移」一节的 .mig：标题、一句话、（选项 / 列表 / 码）、一个主按钮
   const wrap = el("div", `card conn mig${c.bad ? " bad" : ""}`);
-  wrap.append(el("p", "conn-title", c.title));
+  // 授权中（码 + 等待确认）：「在 GitHub 输入这串码」不当标题，是码上面一行居中小字，码才是主角
+  wrap.append(c.code?.label ? el("p", "conn-line conn-lead", c.title) : el("p", "conn-title", c.title));
   for (const line of c.lines) wrap.append(el("p", "conn-line", line));
 
   // 剪贴板失败时说一句的地方。平时是空的

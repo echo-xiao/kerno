@@ -667,20 +667,16 @@ describe("等待确认 / 连不上：一句话 + 一个主按钮（Task 7）", (
   });
 });
 
-describe("最近 3 天进度卡（Task 8）", () => {
-  const withFc = (fc: PanelState["firstCapture"], connection: PanelState["connection"] = base.connection) =>
-    viewFor({ ...base, firstCapture: fc, connection }).settings!.firstCapture;
-  it("连上 + 有进度：大数字 3、/ 5 道、进度条 60、去今天", () => {
-    expect(withFc({ total: 5, done: 3, finished: false })).toEqual({
-      done: 3, total: 5, meter: 60, action: "dismissFirstCapture", actionLabel: "去今天",
-    });
+describe("首次采集的进度写在「回溯历史」下面（没有「最近 3 天」大数字屏）", () => {
+  const at = (fc: PanelState["firstCapture"]): PanelState =>
+    ({ ...base, firstCapture: fc, backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 414, status: "running" } });
+  it("最近 3 天还在采：「正在迁移最近 3 天 · done / total 道」", () => {
+    expect(row(at({ total: 5, done: 3, finished: false }), "回溯历史").note).toBe("正在迁移最近 3 天 · 3 / 5 道");
   });
-  it("null / 缺 / total 为 0 → 不显示", () => {
-    expect(withFc(null)).toBeNull();
-    expect(withFc(undefined)).toBeNull();
-    expect(withFc({ total: 0, done: 0, finished: true })).toBeNull();
+  it("采完了 → 回到「已迁移 x / 总数 道 · 正在补」", () => {
+    expect(row(at({ total: 5, done: 5, finished: true }), "回溯历史").note).toBe("已迁移 312 / 414 道 · 正在补");
   });
-  it("没连上 → 不显示", () => {
-    expect(withFc({ total: 5, done: 3, finished: false }, { kind: "needsAuth", reason: "never" } as never)).toBeNull();
+  it("设置页里没有 firstCapture 那张卡了", () => {
+    expect("firstCapture" in viewFor(at({ total: 5, done: 3, finished: false })).settings!).toBe(false);
   });
 });

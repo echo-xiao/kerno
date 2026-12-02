@@ -1930,21 +1930,7 @@ const settingsBase = (): PanelState => ({
   todayAc: [], daily: emptyDaily(), recap: null, recapEditor: null,
 });
 
-describe("最近 3 天进度卡", () => {
-  it("画大数字 / 总数 / 进度条；点「去今天」发 dismissFirstCapture", () => {
-    const root = document.createElement("div");
-    const sent: unknown[] = [];
-    const v = viewFor({ ...settingsBase(), firstCapture: { total: 5, done: 3, finished: false } });
-    renderPanel(root, v, (m) => sent.push(m));
-    expect(root.querySelector(".first-capture .big")!.firstChild!.textContent).toBe("3");
-    expect(root.querySelector(".first-capture .big small")!.textContent).toBe("/ 5 道");
-    expect((root.querySelector(".first-capture .meter i") as HTMLElement).style.width).toBe("60%");
-    (root.querySelector(".first-capture .cta") as HTMLButtonElement).click();
-    expect(sent).toEqual([{ v: 1, type: "dismissFirstCapture" }]);
-  });
-});
-
-describe("引导是独立整屏：没连上 / 首次采集时只有 K 顶栏和一张卡", () => {
+describe("引导是独立整屏：从没连上时只有 K 顶栏和一张卡", () => {
   beforeEach(() => resetUiState());
   const NOW = 1_800_000_000;
   const at = (over: Partial<PanelState>): PanelState => ({ ...settingsBase(), ...over });
@@ -2022,20 +2008,13 @@ describe("引导是独立整屏：没连上 / 首次采集时只有 K 顶栏和�
     expect(root.classList.contains("onboarding")).toBe(false);
   });
 
-  it("首次采集没点「去今天」→ 独立整屏「最近 3 天」；点了、回来的状态没有它 → 回到正常界面", () => {
+  it("首次采集中 → 不是整屏：正常界面，设置页「回溯历史」下面写「正在迁移最近 3 天 · 3 / 5 道」", () => {
     const root = document.createElement("div");
-    const sent: unknown[] = [];
-    renderPanel(root, viewFor(at({ tab: "today", firstCapture: { total: 5, done: 5, finished: true } }), NOW), (m) => sent.push(m));
-    standalone(root);
-    expect(root.querySelector(".pbody > .first-capture")).not.toBeNull();
-    root.querySelector<HTMLButtonElement>(".first-capture .cta")!.click();
-    expect(sent).toEqual([{ v: 1, type: "dismissFirstCapture" }]);
-    // 后台清掉 firstCapture、切到今天
-    renderPanel(root, viewFor(at({ tab: "today", firstCapture: null }), NOW), () => {});
+    renderPanel(root, viewFor(at({ tab: "settings", firstCapture: { total: 5, done: 3, finished: false } }), NOW), () => {});
     expect(root.querySelector(".first-capture")).toBeNull();
     expect(root.querySelector(".plogo")).toBeNull();
     expect(root.querySelectorAll(".pnav button")).toHaveLength(3);
-    expect(root.classList.contains("onboarding")).toBe(false);
+    expect(root.querySelector(".backfill-progress")!.textContent).toBe("正在迁移最近 3 天 · 3 / 5 道");
   });
 });
 
@@ -2108,6 +2087,17 @@ describe("授权码：点码本身就复制（不开 GitHub），下面那行闪
       vi.useRealTimers();
     }
   });
+  it("「在 GitHub 输入这串码」不是标题：和下面「等待确认…」同一种居中小字（.conn-line，稿子 .sub），码才是主角", () => {
+    const root = document.createElement("div");
+    renderPanel(root, authorizing(), () => {});
+    expect(root.querySelector(".conn .conn-title")).toBeNull();
+    const lead = root.querySelector<HTMLElement>(".conn .conn-lead")!;
+    expect(lead.textContent).toBe("在 GitHub 输入这串码");
+    expect(lead.classList.contains("conn-line")).toBe(true);
+    expect(lead.nextElementSibling!.classList.contains("conn-code")).toBe(true);
+    expect(root.querySelector(".conn-wait")!.classList.contains("conn-line")).toBe(true);
+  });
+
   it("写不进去 → 说一句「没复制上」", async () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => { throw new Error("x"); }) }, configurable: true });
     const root = document.createElement("div");

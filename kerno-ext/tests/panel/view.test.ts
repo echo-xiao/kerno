@@ -720,12 +720,11 @@ describe("导入题解的文案", () => {
   });
 });
 
-describe("onboarding：没连上 / 首次采集没点「去今天」→ 独立整屏", () => {
+describe("onboarding：从没连上 → 独立整屏", () => {
   it("没连上：不管哪个 tab 都有 onboarding，里面是连接卡", () => {
     for (const tab of ["today", "problem", "settings"] as const) {
       const v = viewFor({ ...base, tab, connection: { kind: "needsAuth", reason: "never" } }, 1000);
       expect(v.onboarding?.connection?.title).toBe("连接 GitHub");
-      expect(v.onboarding?.firstCapture ?? null).toBeNull();
     }
   });
 
@@ -734,10 +733,8 @@ describe("onboarding：没连上 / 首次采集没点「去今天」→ 独立�
     expect(viewFor({ ...base, connection: c }, 1000).onboarding?.repoChoice).toEqual(c);
   });
 
-  it("已连接 + 首次采集有题 → onboarding 只有那张「最近 3 天」", () => {
-    const v = viewFor({ ...base, firstCapture: { total: 5, done: 3, finished: false } }, 1000);
-    expect(v.onboarding?.connection ?? null).toBeNull();
-    expect(v.onboarding?.firstCapture).toMatchObject({ done: 3, total: 5, meter: 60, actionLabel: "去今天" });
+  it("已连接 + 首次采集中 → 也没有 onboarding（进度在设置页「回溯历史」下面）", () => {
+    expect(viewFor({ ...base, firstCapture: { total: 5, done: 3, finished: false } }, 1000).onboarding ?? null).toBeNull();
   });
 
   it("已连接、没有首次采集（或 0 道）→ 没有 onboarding，原来的界面", () => {
