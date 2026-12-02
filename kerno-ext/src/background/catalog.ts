@@ -1,0 +1,113 @@
+import { fetchCatalog, type CatalogItem } from "../capture/lcCatalog.js";
+import { searchProblems } from "../practice/searchProblems.js";
+import type { DailyPlan } from "../practice/planToday.js";
+import type { StoredList } from "./library.js";
+import { allLibrary, getKv, setKv, type KernoDb } from "../store/db.js";
+import type { UnixSeconds } from "../domain/types.js";
+
+/**
+ * LeetCode 题目清单在**本机**（扩展的 IndexedDB），不进数据仓库。
+ *
+ * 闸（记忆 never-risk-rate-limits）：每 7 天最多拉一次；失败后 24 小时不再试；
+ * 同一时刻只有一个请求在飞。搜索本身零请求。
+ */
+export const CATALOG_KEY = "lcCatalog";
+export const CATALOG_FAILED_KEY = "lcCatalogFailedAt";
+const WEEK = 7 * 86_400;
+const DAY = 86_400;
+
+interface StoredCatalog {
+  fetchedAt: UnixSeconds;
+  items: CatalogItem[];
+}
+
+let inflight: Promise<CatalogItem[] | null> | null = null;
+
+/** 测试用：进程里连跑多个用例时清掉上一个留下的单飞 */
+export function _resetCatalogInflight(): void {
+  inflight = null;
+}
+
+export async function ensureCatalog(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  fetchImpl: () => Promise<CatalogItem[]> = () => fetchCatalog(),
+): Promise<CatalogItem[] | null> {
+  const stored = await getKv<StoredCatalog>(db, CATALOG_KEY);
+  if (stored && now() - stored.fetchedAt < WEEK) return stored.items;
+  const failedAt = await getKv<UnixSeconds>(db, CATALOG_FAILED_KEY);
+  if (failedAt !== null && now() - failedAt < DAY) return stored?.items ?? null;
+
+  inflight ??= (async () => {
+    try {
+      const items = await fetchImpl();
+      await setKv(db, CATALOG_KEY, { fetchedAt: now(), items } satisfies StoredCatalog);
+      await setKv(db, CATALOG_FAILED_KEY, null);
+      return items;
+    } catch (err) {
+      console.log("[kerno] 题目清单没拉到（24 小时内不再试）:", String(err));
+      await setKv(db, CATALOG_FAILED_KEY, now());
+      return stored?.items ?? null;
+    } finally {
+      inflight = null;
+    }
+  })();
+  return inflight;
+}
+
+/** 已经存在本机的那份（不触发拉取）。新题的标题 / 难度回退用 */
+export async function storedCatalog(db: KernoDb): Promise<CatalogItem[]> {
+  return (await getKv<StoredCatalog>(db, CATALOG_KEY))?.items ?? [];
+}
+
+export interface SearchResult extends CatalogItem {
+  /** 题库里有（做过）→ 加进来算复习；否则算新题 */
+  solved: boolean;
+  /** 已经在今天的队列里 */
+  inToday: boolean;
+}
+
+export interface SearchResults {
+  kind: "searchResults";
+  q: string;
+  results: SearchResult[];
+  source: "catalog" | "local";
+  note: string | null;
+}
+
+export async function searchFor(
+  db: KernoDb,
+  q: string,
+  now: () => UnixSeconds,
+  fetchImpl?: () => Promise<CatalogItem[]>,
+): Promise<SearchResults> {
+  const library = await allLibrary(db);
+  const solved = new Set(library.map((e) => e.problemId));
+  const plan = await getKv<DailyPlan>(db, "dailyPlan");
+  const today = new Set((plan?.items ?? []).map((i) => i.problemId));
+
+  const catalog = q.trim() === "" ? null : await ensureCatalog(db, now, fetchImpl);
+  // 没有清单：退回本机能找到的 —— 题库 + 题单。搜索框不能变成死的
+  const items: CatalogItem[] =
+    catalog ??
+    [
+      ...library.map((e) => ({
+        id: e.problemId, slug: e.slug, title: e.title,
+        difficulty: e.difficulty as CatalogItem["difficulty"], paidOnly: false,
+      })),
+      ...((await getKv<StoredList[]>(db, "lists")) ?? []).flatMap((l) =>
+        l.items.map((i) => ({
+          id: i.problemId, slug: i.slug ?? "", title: i.label ?? String(i.problemId),
+          difficulty: (i.difficulty ?? null) as CatalogItem["difficulty"], paidOnly: false,
+        })),
+      ),
+    ].filter((x, k, all) => all.findIndex((y) => y.id === x.id) === k);
+
+  return {
+    kind: "searchResults",
+    q,
+    results: searchProblems(items, q).map((i) => ({ ...i, solved: solved.has(i.id), inToday: today.has(i.id) })),
+    source: catalog ? "catalog" : "local",
+    note: catalog || q.trim() === "" ? null : "LeetCode 题目清单没拉到，只搜了本机题库和题单",
+  };
+}

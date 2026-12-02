@@ -1,0 +1,88 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { CATALOG_KEY, ensureCatalog, searchFor, _resetCatalogInflight } from "../../src/background/catalog.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import type { CatalogItem } from "../../src/capture/lcCatalog.js";
+import type { DailyPlan } from "../../src/practice/planToday.js";
+
+let db: KernoDb;
+let n = 0;
+beforeEach(async () => {
+  db = await openDb(`kerno-catalog-${n++}`);
+  _resetCatalogInflight();
+});
+
+const DAY = 86_400;
+const NOW = 1_800_000_000;
+const items: CatalogItem[] = [
+  { id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false },
+  { id: 1004, slug: "max-consecutive-ones-iii", title: "Max Consecutive Ones III", difficulty: "Medium", paidOnly: false },
+];
+const fetcher = () => vi.fn(async () => items);
+
+describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，单飞）", () => {
+  it("没有 → 拉一次存下", async () => {
+    const f = fetcher();
+    expect(await ensureCatalog(db, () => NOW, f)).toHaveLength(2);
+    expect(f).toHaveBeenCalledOnce();
+    expect(await getKv(db, CATALOG_KEY)).toEqual({ fetchedAt: NOW, items });
+  });
+
+  it("7 天内 → 不拉，用本机那份；超过 7 天 → 再拉", async () => {
+    await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 6 * DAY, items });
+    const f = fetcher();
+    await ensureCatalog(db, () => NOW, f);
+    expect(f).not.toHaveBeenCalled();
+    await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 8 * DAY, items });
+    await ensureCatalog(db, () => NOW, f);
+    expect(f).toHaveBeenCalledOnce();
+  });
+
+  it("失败 → 记下；24 小时内不再试，旧清单照用", async () => {
+    await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 8 * DAY, items });
+    const bad = vi.fn(async () => { throw new Error("429"); });
+    expect(await ensureCatalog(db, () => NOW, bad)).toEqual(items);
+    expect(await ensureCatalog(db, () => NOW + 3600, bad)).toEqual(items);
+    expect(bad).toHaveBeenCalledOnce();
+    await ensureCatalog(db, () => NOW + DAY + 1, bad);
+    expect(bad).toHaveBeenCalledTimes(2);
+  });
+
+  it("没有清单又拉失败 → null", async () => {
+    expect(await ensureCatalog(db, () => NOW, vi.fn(async () => { throw new Error("x"); }))).toBeNull();
+  });
+
+  it("同时来两次 → 只发一个请求", async () => {
+    const f = fetcher();
+    await Promise.all([ensureCatalog(db, () => NOW, f), ensureCatalog(db, () => NOW, f)]);
+    expect(f).toHaveBeenCalledOnce();
+  });
+});
+
+const lib = (problemId: number, slug: string, title: string): LibraryEntry => ({
+  problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug, title, difficulty: "Easy",
+  techniques: null, companies: null, lastAcceptedAt: 1,
+  schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
+    timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
+});
+
+describe("searchFor", () => {
+  it("有清单：从清单搜，带 solved / inToday", async () => {
+    await putLibrary(db, [lib(1, "two-sum", "1. 两数之和")]);
+    await setKv(db, "dailyPlan", {
+      schemaVersion: 1, planId: "plan-x", revision: 1, versionRef: "v", date: "2026-12-02", timezone: "UTC",
+      items: [{ itemId: "a", problemId: 1, kind: "review", status: "pending", creditedBy: null }],
+    } satisfies DailyPlan);
+    const r = await searchFor(db, "1", () => NOW, fetcher());
+    expect(r.source).toBe("catalog");
+    expect(r.results[0]).toMatchObject({ id: 1, solved: true, inToday: true });
+    expect(r.results[1]).toMatchObject({ id: 1004, solved: false, inToday: false });
+  });
+
+  it("没有清单 → 退回本机题库，note 说清楚", async () => {
+    await putLibrary(db, [lib(1, "two-sum", "1. 两数之和")]);
+    const r = await searchFor(db, "two", () => NOW, vi.fn(async () => { throw new Error("x"); }));
+    expect(r.source).toBe("local");
+    expect(r.note).toContain("只搜了本机");
+    expect(r.results.map((x) => x.id)).toEqual([1]);
+  });
+});

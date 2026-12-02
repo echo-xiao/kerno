@@ -1,6 +1,7 @@
 import { queueView, type NewProblemMeta, type QueueState } from "../practice/queueView.js";
 import type { StoredList } from "./library.js";
 import { rebuild } from "../practice/rebuild.js";
+import { storedCatalog } from "./catalog.js";
 import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, validEventsOn, type KernoDb } from "../store/db.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
@@ -47,6 +48,11 @@ async function newProblemMeta(db: KernoDb): Promise<Map<number, NewProblemMeta>>
       if (out.has(i.problemId)) continue;
       out.set(i.problemId, { label: i.label, slug: i.slug, difficulty: i.difficulty });
     }
+  }
+  // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）
+  for (const c of await storedCatalog(db)) {
+    if (out.has(c.id)) continue;
+    out.set(c.id, { label: `${c.id}. ${c.title}`, slug: c.slug, difficulty: c.difficulty ?? undefined });
   }
   return out;
 }
