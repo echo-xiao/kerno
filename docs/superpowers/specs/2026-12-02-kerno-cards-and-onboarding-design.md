@@ -173,6 +173,12 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 - 这一页还没有卡片：一句「这页还没有笔记」+「写一条」。
 - 界面稿：`docs/design/leet-jounry-ui.html` 的 `#card-note`。
 
+**代码挂在题解里，不单独成卡（2026-12-02 用户定）**
+- kerno-data 里一切都是卡片（笔记）；不同的卡片只是属性（`kind`、`source.platform`、`review`…）和链接关系不同。
+- LeetCode 卡片 = 这道题的题解：`card.md` 是正文，几份代码（AC / 超时，每份代表一种解法）留在卡片文件夹里，记在 `meta.json` 的 `solutions`。**代码不单独做成卡片**（1153 份会淹没今天列表和搜索）。
+- `solutions[]` 每份加 `method`（方法名，如「堆」「桶排序」「暴力」）。题解里显示一行「代码：堆 · 桶排序 · 暴力（超时）」，点开看那份代码；不再显示「解法一 / 二」。
+- 卡片之间的关联两种：**自动**——不同题有同一个 `method`，题解里出「同方法：215. … · 23. …」，点了跳那张卡片（只读 `meta.json`，不多发请求）；**手写**——正文 `[[cardId]]`。
+
 ### 9.2 笔记卡片怎么复习：按时间，不打分（2026-12-02 用户定）
 
 - 和 LeetCode 卡片同一套排期：`schedule` 的 `lastCompletedAt` + `stage` → `dueAt`，间隔随 `stage` 拉长。
