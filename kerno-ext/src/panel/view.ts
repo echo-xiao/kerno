@@ -199,7 +199,7 @@ export type PanelAction =
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
-export type FeedbackAction = "openFeedback" | "copyImportPrompt";
+export type FeedbackAction = "openFeedback";
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /**
@@ -482,15 +482,17 @@ export const IMPORT_PROMPT = `把下面的 LeetCode 题解整理成 Kerno 能导
 <在这里粘贴，或者上传 Notion 导出的文件>`;
 
 /** 导入题解那一行的说明（规则同 README） */
-export const IMPORT_NOTE = "一题一个 .md，文件名或标题以题号开头";
+export const IMPORT_NOTE = "一题一个 .md，以题号开头；格式不对先复制 prompt 给你的 AI 转";
 
 /**
  * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
  * 这里报不出来：说「已排队」，不夸大成「导入 N 篇」。
  */
 export function importResultText(imported: number, skipped: number): string {
-  if (imported === 0) return `导入 0 篇，跳过 ${skipped} 篇`;
-  return `已排队 ${imported} 篇，已有题解的不覆盖${skipped > 0 ? `，跳过 ${skipped} 篇` : ""}`;
+  // 跳过的多半是格式不对（对不上题号）：顺手指一下 prompt
+  const hint = skipped > 0 ? "。对不上题号的，先用「复制 prompt」转一遍" : "";
+  if (imported === 0) return `导入 0 篇，跳过 ${skipped} 篇${hint}`;
+  return `已排队 ${imported} 篇，已有题解的不覆盖${skipped > 0 ? `，跳过 ${skipped} 篇` : ""}${hint}`;
 }
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
@@ -527,7 +529,11 @@ export type SettingRow =
       label: string; action: PickerAction }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction }
   /** 「导入题解 · 选文件 ›」：藏着一个 <input type=file>，选完由面板读文件发 importRecaps */
-  | { kind: "file"; title: string; disabled: boolean; note: string | null; label: string }
+  | {
+      kind: "file"; title: string; disabled: boolean; note: string | null; label: string;
+      /** 旁边那个「复制 prompt」：格式不对的笔记先交给用户自己的 AI 转（导入那一刻就看得到） */
+      prompt?: { label: string };
+    }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null };
 
@@ -1237,11 +1243,9 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: [
+      // 「复制 prompt」就在这一行：要导入的那一刻才需要它（2026-12-02 用户定）。没连上也能复制，先拿去转
       { kind: "file", title: "导入题解", disabled: !connected, label: "选文件 ›",
-        note: connected ? IMPORT_NOTE : "先连上数据仓库" },
-      // 不用连上也能复制：先拿去转换，连上之后再导入
-      { kind: "link", title: "转换用的 prompt", disabled: false, label: "复制 ›",
-        note: "Notion 等导出的笔记交给你自己的 AI，转好的 .md 直接导入", action: "copyImportPrompt" },
+        note: connected ? IMPORT_NOTE : "先连上数据仓库", prompt: { label: "复制 prompt" } },
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,

@@ -391,11 +391,6 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "link": {
       const b = el("button", "link", r.label);
       b.disabled = r.disabled;
-      if (r.action === "copyImportPrompt") {
-        // 纯本地：写剪贴板，按钮上说一声，不发消息
-        b.addEventListener("click", () => copyPrompt(b, r.label));
-        return b;
-      }
       if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       return b;
     }
@@ -415,6 +410,14 @@ function control(r: SettingRow, send: Send): HTMLElement {
         void importFiles(all, send);
       });
       wrap.append(b, input);
+      if (r.prompt) {
+        // 纯本地：写剪贴板，按钮上说一声，不发消息；没连上也能点
+        const label = r.prompt.label;
+        const p = el("button", "link", label);
+        p.type = "button";
+        p.addEventListener("click", () => copyPrompt(p, label));
+        wrap.append(p);
+      }
       if (ui.importNote) wrap.append(el("span", "note import-note", ui.importNote));
       return wrap;
     }
@@ -728,7 +731,7 @@ function onboardingCards(
   return out;
 }
 
-/** 「转换用的 prompt · 复制 ›」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
+/** 导入题解那一行的「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
 function copyPrompt(b: HTMLButtonElement, label: string): void {
   const show = (text: string): void => {
     b.textContent = text;

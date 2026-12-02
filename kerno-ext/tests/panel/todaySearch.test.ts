@@ -235,8 +235,8 @@ describe("设置页的「反馈」", () => {
   });
 });
 
-describe("设置页的「转换用的 prompt」", () => {
-  it("点「复制 ›」把 prompt 写进剪贴板、按钮说「已复制」，不发消息", async () => {
+describe("导入题解那一行的「复制 prompt」", () => {
+  it("点它把 prompt 写进剪贴板、按钮说「已复制」，不发消息", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const base = view();
@@ -247,10 +247,10 @@ describe("设置页的「转换用的 prompt」", () => {
         first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
         mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
         fresh: null, review: null,
-        prefs: [{ rows: [{ kind: "link", title: "转换用的 prompt", disabled: false, note: null, label: "复制 ›", action: "copyImportPrompt" }] }],
+        prefs: [{ rows: [{ kind: "file", title: "导入题解", disabled: false, note: "规则", label: "选文件 ›", prompt: { label: "复制 prompt" } }] }],
       },
     } as unknown as PanelView);
-    const b = [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((x) => x.textContent === "复制 ›")!;
+    const b = [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((x) => x.textContent === "复制 prompt")!;
     b.click();
     await Promise.resolve();
     await Promise.resolve();

@@ -84,7 +84,6 @@ describe("设置页照着设计稿的形状", () => {
       "同步状态",
       "回溯历史",
       "导入题解",
-      "转换用的 prompt",
       "反馈",
     ]);
   });
@@ -372,7 +371,7 @@ describe("画出来的控件必须真的接着线", () => {
       .flatMap((r) => ("action" in r && r.action ? [r.action] : []))
       .filter((a) => !a.startsWith("openPicker:"))
       // 面板本地动作：攒草稿出预览，应用时发的是 applyPolicy
-      .filter((a) => a !== "pickMethod" && a !== "openFeedback" && a !== "copyImportPrompt")
+      .filter((a) => a !== "pickMethod" && a !== "openFeedback")
       .filter((a) => !routerSrc.includes(`case "${a}":`));
     expect([...new Set(missing)]).toEqual([]);
   });

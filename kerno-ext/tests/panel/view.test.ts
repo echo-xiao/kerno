@@ -716,8 +716,8 @@ describe("导入题解的文案", () => {
   });
   it("结果：已排队 N 篇，已有题解的不覆盖（有跳过才说跳过）", () => {
     expect(importResultText(3, 0)).toBe("已排队 3 篇，已有题解的不覆盖");
-    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇");
-    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇");
+    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇。对不上题号的，先用「复制 prompt」转一遍");
+    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇。对不上题号的，先用「复制 prompt」转一遍");
   });
 });
 
