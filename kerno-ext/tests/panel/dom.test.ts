@@ -627,6 +627,92 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
   });
 });
 
+describe("复习方式：点选项只出预览，应用才落盘（轮次 spec 流程 1）", () => {
+  beforeEach(resetUiState);
+
+  const methodRow = (current: "interval" | "round") => ({
+    kind: "seg" as const,
+    title: "复习方式",
+    disabled: false,
+    note: null,
+    current,
+    action: "pickMethod" as const,
+    apply: { intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", roundSize: 61, nextNumber: 1 },
+    options: [
+      { value: "interval", label: "阶梯复习", disabled: false },
+      { value: "round", label: "轮次复习", disabled: false },
+    ],
+  });
+
+  const mount = (rows: unknown[], send: Send) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        appearance: "system" as const,
+        rows: [],
+        settings: {
+          first: "rules", scope: emptyScope(), connectionNote: null, connection: null,
+          appearance: "system", mode: modeRow, fresh: null, prefs: [],
+          review: { rows: rows as never },
+        },
+      },
+      send,
+    );
+    return root;
+  };
+  const seg = (root: HTMLElement, label: string) =>
+    [...root.querySelectorAll(".seg button")].find((b) => b.textContent === label) as HTMLButtonElement;
+  const btn = (root: HTMLElement, label: string) =>
+    [...root.querySelectorAll(".policy-preview button")].find((b) => b.textContent === label) as HTMLButtonElement;
+
+  it("点「轮次复习」不发消息，出预览：几道、每天几道、几天过完", () => {
+    const sent: unknown[] = [];
+    const root = mount([methodRow("interval")], (m) => sent.push(m));
+    seg(root, "轮次复习").click();
+    expect(sent).toEqual([]);
+    expect(root.querySelector(".policy-preview")!.textContent).toContain("第 1 轮 61 道，每天 20 道，约 4 天过完");
+    expect(seg(root, "轮次复习").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("点应用发 applyPolicy：method round，梯子 / 额度 / 时区原样带上", () => {
+    const sent: unknown[] = [];
+    const root = mount([methodRow("interval")], (m) => sent.push(m));
+    seg(root, "轮次复习").click();
+    btn(root, "应用").click();
+    expect(sent).toEqual([
+      { v: 1, type: "applyPolicy", params: { method: "round", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC" } },
+    ]);
+  });
+
+  it("点取消：预览消失，按下态回到当前方式，不发消息", () => {
+    const sent: unknown[] = [];
+    const root = mount([methodRow("interval")], (m) => sent.push(m));
+    seg(root, "轮次复习").click();
+    btn(root, "取消").click();
+    expect(sent).toEqual([]);
+    expect(root.querySelector(".policy-preview")).toBeNull();
+    expect(seg(root, "阶梯复习").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("轮次进度的说明看得见；开新一轮发 restartRound", () => {
+    const sent: unknown[] = [];
+    const root = mount(
+      [
+        methodRow("round"),
+        { kind: "text", title: "轮次进度", disabled: false, note: "范围改过了，下一轮生效", value: "第 1 轮 · 18 / 61", dot: null },
+        { kind: "link", title: "开新一轮", disabled: false, note: null, label: "按现在的范围开始", action: "restartRound" },
+      ],
+      (m) => sent.push(m),
+    );
+    expect(root.textContent).toContain("范围改过了，下一轮生效");
+    ([...root.querySelectorAll("button.link")].find((b) => b.textContent === "按现在的范围开始") as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "restartRound" }]);
+  });
+});
+
 describe("题解卡渲染（稿子 02 屏）", () => {
   const recap: RecapView = { images: {},
     problemId: 33,

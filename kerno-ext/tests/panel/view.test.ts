@@ -319,6 +319,11 @@ describe("题解卡（稿子 02 屏）", () => {
     },
   });
 
+  it("轮次方式下没有 1天 / 3天 / 7天 —— 下次什么时候由轮次决定", () => {
+    const s = withRecap();
+    expect(viewFor({ ...s, policy: { ...s.policy, method: "round" } }).recap!.nextup).toEqual([]);
+  });
+
   it("有题解时给出块和三颗药丸", () => {
     const v = viewFor(withRecap()).recap!;
     expect(v.blocks).not.toBeNull();

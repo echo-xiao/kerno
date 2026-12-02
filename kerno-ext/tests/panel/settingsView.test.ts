@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { viewFor, type PanelState } from "../../src/panel/view.js";
+import { roundPreviewText, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 
 const base: PanelState = {
@@ -119,12 +119,18 @@ describe("做不了的行：画出来、禁用、给原因", () => {
     }
   });
 
-  it("复习方式本身能用，但里面的轮次那一档禁用", () => {
+  it("复习方式两档都能点（轮次 2026-12-02 点亮），没有说明", () => {
     const r = row(base, "复习方式");
     expect(r.kind).toBe("seg");
     if (r.kind !== "seg") return;
-    expect(r.options.find((o) => o.value === "round")!.disabled).toBe(true);
-    expect(r.options.find((o) => o.value === "interval")!.disabled).toBe(false);
+    expect(r.options.every((o) => !o.disabled)).toBe(true);
+    expect(r.note).toBeNull();
+  });
+
+  it("没连仓库 → 复习方式整行禁用，说明原因（切方式要推一条 PolicyActivated）", () => {
+    const r = row({ ...base, connection: { kind: "needsAuth" } } as PanelState, "复习方式");
+    expect(r.disabled).toBe(true);
+    expect(r.note).toBeTruthy();
   });
 });
 
@@ -279,16 +285,6 @@ describe("2B-3 的解禁判据", () => {
     expect(r.kind === "select" && r.value).toBe("7");
   });
 
-  it("复习方式的轮次档照旧禁用，note 要说清它是什么**而且**卡在哪", () => {
-    const r = row(withScope({}), "复习方式");
-    expect(r.kind === "seg" && r.options.find((o) => o.value === "round")!.disabled).toBe(true);
-    // 「要等 X 那一片」只说了在排队，没说卡在哪 —— 而它卡的是规则不是工期。
-    expect(r.note).not.toContain("那一片");
-    // 两件事缺一不可：只说「是什么」会被读成不做了，只说「在等」会被读成快了。
-    expect(r.note).toContain("过完一遍");
-    expect(r.note).toContain("规则还没定");
-  });
-
   it("「等范围筛选那一片」这句话从今天起不该再出现", () => {
     const notes = rows(withScope({})).map((r) => r.note ?? "").join("|");
     expect(notes).not.toContain("范围筛选那一片");
@@ -415,5 +411,40 @@ describe("两行互斥：间隔阶梯属于阶梯复习，轮次进度属于轮�
       const both = titles(s).filter((t) => t === "间隔阶梯" || t === "轮次进度");
       expect(both).toHaveLength(1);
     }
+  });
+});
+
+describe("轮次复习（轮次 spec 界面）", () => {
+  const progress = { number: 1, done: 18, total: 61, missing: 0, scopeChanged: false };
+  const inRound = (o: Partial<typeof progress> | null = {}): PanelState => ({
+    ...base,
+    policy: { ...base.policy, method: "round" },
+    round: o === null ? null : { ...progress, ...o },
+  });
+
+  it("进度行：第 N 轮 · 做了 / 总数；下面一行开新一轮", () => {
+    expect(row(inRound(), "轮次进度")).toMatchObject({ kind: "text", value: "第 1 轮 · 18 / 61", note: null });
+    expect(row(inRound(), "开新一轮")).toMatchObject({ kind: "link", action: "restartRound", label: "按现在的范围开始" });
+  });
+
+  it("说明的优先级：读不到 > 范围改过", () => {
+    expect(row(inRound({ missing: 2, scopeChanged: true }), "轮次进度").note).toBe("2 道读不到");
+    expect(row(inRound({ scopeChanged: true }), "轮次进度").note).toBe("范围改过了，下一轮生效");
+  });
+
+  it("这一轮做完了在等明天 → 进度行说清楚", () => {
+    expect(row(inRound(null), "轮次进度")).toMatchObject({ value: "这一轮做完了，明天开下一轮" });
+  });
+
+  it("复习方式行带着应用要送的完整参数 + 预览要的数", () => {
+    const r = row({ ...base, policy: { ...base.policy, roundSize: 61 } }, "复习方式");
+    expect(r.kind === "seg" && r.apply).toEqual({
+      intervals: base.policy.intervals, dailyCap: 20, timezone: "America/Los_Angeles", roundSize: 61, nextNumber: 1,
+    });
+  });
+
+  it("预览文案：天数向上取整；空范围单独说", () => {
+    expect(roundPreviewText(61, 20, 1)).toBe("第 1 轮 61 道，每天 20 道，约 4 天过完");
+    expect(roundPreviewText(0, 20, 1)).toBe("范围里还没有做过的题，这一轮会是空的");
   });
 });

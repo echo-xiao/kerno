@@ -1,5 +1,5 @@
 import { countChars, extForMime } from "./editor.js";
-import { minutesLeft } from "./view.js";
+import { minutesLeft, roundPreviewText } from "./view.js";
 import type {
   ConnectionAction,
   ConnectionCardView,
@@ -157,9 +157,11 @@ function control(r: SettingRow, send: Send): HTMLElement {
   switch (r.kind) {
     case "seg": {
       const seg = el("div", "seg");
+      // 「复习方式」点了还没应用时，按下态跟着草稿走（和梯子同一个规矩）
+      const shown = r.action === "pickMethod" ? (ui.methodDraft ?? r.current) : r.current;
       for (const o of r.options) {
         const b = el("button", undefined, o.label);
-        b.setAttribute("aria-pressed", String(o.value === r.current));
+        b.setAttribute("aria-pressed", String(o.value === shown));
         b.disabled = r.disabled || o.disabled;
         // 没有 action 的行（语言 / 外观）不绑 —— 它们禁用着，也没有消息可发
         const act = r.action;
@@ -420,8 +422,51 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
       const p = ladderPreview(r, send);
       if (p) c.append(p);
     }
+    if (r.kind === "seg" && r.action === "pickMethod" && !r.disabled) {
+      const p = methodPreview(r, send);
+      if (p) c.append(p);
+    }
+    // 轮次进度那句说明（读不到几道 / 范围改过了）要**看得见**：悬停才出来的话，
+    // 「改了范围为什么今天没变」就没人知道答案在哪。
+    if (r.kind === "text" && r.title === "轮次进度" && r.note) {
+      c.append(el("p", "note policy-preview", r.note));
+    }
   }
   return c;
+}
+
+/**
+ * 「复习方式」的预览行。和间隔阶梯同一套时序（§5.3 a）：点选项不落盘，
+ * 预览 → 应用 → 后台写 PolicyActivated、开 / 停轮次、重建今天。
+ */
+function methodPreview(r: Extract<SettingRow, { kind: "seg" }>, send: Send): HTMLElement | null {
+  const draft = ui.methodDraft;
+  if (!r.apply || draft === null || draft === r.current) return null;
+  const a = r.apply;
+  const p = el("p", "note policy-preview");
+  p.append(
+    el(
+      "span",
+      undefined,
+      draft === "round"
+        ? roundPreviewText(a.roundSize, a.dailyCap, a.nextNumber)
+        : "切回阶梯复习：这一轮停在这里，下次日期一直在走，不用重算",
+    ),
+  );
+  const cancel = el("button", "link", "取消");
+  cancel.addEventListener("click", () => send({ v: 1, type: "resetMethod" }));
+  const apply = el("button", "link apply", "应用");
+  apply.addEventListener("click", () => {
+    ui.methodDraft = null;
+    // 完整快照，不是 diff（§8.1）：梯子、额度、时区原样带上
+    send({
+      v: 1,
+      type: "applyPolicy",
+      params: { method: draft, intervals: a.intervals, dailyCap: a.dailyCap, timezone: a.timezone },
+    });
+  });
+  p.append(cancel, apply);
+  return p;
 }
 
 /**
@@ -629,7 +674,9 @@ const ui: {
   ladderScroll: number;
   /** 开着哪张分享卡的预览。面板本地的瞬时状态 —— 不进后台，关了侧栏就没了，正合适 */
   shareOpen: "daily" | "recap" | null;
-} = { ladderDraft: null, ladderScroll: 0, shareOpen: null };
+  /** 「复习方式」点了还没应用的那一档。应用 / 取消 / 切 tab 都清掉 */
+  methodDraft: "interval" | "round" | null;
+} = { ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null };
 
 /**
  * 最近一次 renderPanel 的重画。预览的「关闭」是在 build 那一刻闭包住的，
@@ -651,6 +698,7 @@ export function resetUiState(): void {
   ui.ladderDraft = null;
   ui.ladderScroll = 0;
   ui.shareOpen = null;
+  ui.methodDraft = null;
   openPicker = null;
 }
 
@@ -947,7 +995,8 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     );
     nextup.append(b);
   }
-  head.append(nextup);
+  // 轮次方式下没有这三颗：下次什么时候由轮次决定（视图给的是空数组）
+  if (recap.nextup.length > 0) head.append(nextup);
   card.append(head);
 
   // 文档标题在正文**外面**：留在里面会把收起的三行吃掉大半（§6.3 收的是正文）
@@ -1183,6 +1232,14 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
     }
     if (type === "resetLadder") {
       ui.ladderDraft = null;
+      return repaint();
+    }
+    if (type === "pickMethod") {
+      ui.methodDraft = msg.value === "round" ? "round" : "interval";
+      return repaint();
+    }
+    if (type === "resetMethod") {
+      ui.methodDraft = null;
       return repaint();
     }
     send(msg);

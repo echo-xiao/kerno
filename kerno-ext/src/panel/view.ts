@@ -182,6 +182,11 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
  * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
  * 分享要有正文才能点（没正文就没有卡），编辑遇到不支持的写法禁用，各带各的原因。
  */
+/** 轮次方式下「本题」不给 1天 / 3天 / 7天：下次什么时候由轮次决定（轮次 spec 界面）。 */
+function withNextup(v: RecapView, method: PanelState["policy"]["method"]): RecapView {
+  return method === "round" ? { ...v, nextup: [] } : v;
+}
+
 export function recapFor(recap: RecapState): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const emptyText =
@@ -444,7 +449,9 @@ export type SettingRow =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
       options: Array<{ value: string; label: string; disabled: boolean }>; current: string;
       /** 禁用的行可以没有 action —— 它不发消息。见「语言 / 外观」两行 */
-      action?: PanelAction | MethodAction }
+      action?: PanelAction | MethodAction;
+      /** 只有「复习方式」那一行有：应用时要送的完整参数（§8.1 完整快照）+ 预览要的数 */
+      apply?: { intervals: number[]; dailyCap: number; timezone: string; roundSize: number; nextNumber: number } }
   | { kind: "num"; title: string; disabled: boolean; note: string | null;
       value: number; unit: string; action: PanelAction }
   | { kind: "select"; title: string; disabled: boolean; note: string | null;
@@ -881,17 +888,14 @@ function notesFor(state: PanelState): NoteView[] {
 }
 
 /**
- * 轮次那一档的说明。
- *
- * 原先写的是「要等轮次那一片」—— 那只说了它在排队，没说它卡在哪。而它卡的
- * 不是工期是**规则**：一轮纳入哪些题、本轮中途改范围算下轮还是重建、一轮结束
- * 到下一轮之间怎么衔接 —— 这些定不下来，代码写出来也是猜的。
- *
- * 所以这句话要同时说清两件事：**它是什么**，以及**它卡在规则上**。
- * 只说前者会被读成「不做了」，只说后者会被读成「在排队，快了」。
+ * 切到轮次前的那一句（轮次 spec 流程 1）。天数向上取整：61 道每天 20 道是 4 天，不是 3.05。
+ * 空范围单独说 —— 「第 1 轮 0 道，约 0 天过完」读起来像出了错。
  */
-const NEEDS_ROUND =
-  "另一套调度方式：把选定范围过完一遍再进下一轮。规则还没定，定了就做。";
+export function roundPreviewText(size: number, cap: number, number: number): string {
+  if (size === 0) return "范围里还没有做过的题，这一轮会是空的";
+  return `第 ${number} 轮 ${size} 道，每天 ${cap} 道，约 ${Math.ceil(size / Math.max(cap, 1))} 天过完`;
+}
+
 const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
 const NOT_CONNECTED = "还没连上数据仓库 —— 改规则要产生一条推得上去的事件";
 
@@ -945,22 +949,32 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       action: "clearScope" },
     { kind: "num", title: "每日上限", disabled: false, note: null,
       value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
-    { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
+    // 切方式要产生一条推得上去的 PolicyActivated —— 没连仓库就和间隔阶梯一样整行禁用
+    { kind: "seg", title: "复习方式", disabled: !connected, note: connected ? null : NOT_CONNECTED,
       current: state.policy.method, action: "pickMethod",
+      apply: { intervals: state.policy.intervals, dailyCap: state.policy.dailyCap,
+               timezone: state.policy.timezone, roundSize: state.policy.roundSize,
+               nextNumber: (state.round?.number ?? 0) + 1 },
       options: [
         { value: "interval", label: "阶梯复习", disabled: false },
-        { value: "round", label: "轮次复习", disabled: true },
+        { value: "round", label: "轮次复习", disabled: false },
       ] },
     // 间隔阶梯属于阶梯复习，轮次进度属于轮次复习 —— 两行**互斥**，
     // 稿子第 2116 行：`$('#interval-settings').hidden=rounds`。
-    //
-    // 轮次那一行在轮次那一片之前是**藏着**不是灰着：「轮次复习」这个选项本身
-    // 还 disabled，人根本走不到那一行，而一行人走不到的灰行比没有这一行
-    // 更让人以为是坏了。
     ...(state.policy.method === "round"
-      ? [{ kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND,
-           // 稿子第 1653 行的长相是「第 1 轮 · 18 / 61」。数据等轮次那一片。
-           value: "—", dot: null } as SettingRow]
+      ? ([
+          { kind: "text", title: "轮次进度", disabled: false,
+            // 一句话只说一件事，挑最要紧的：读不到的题 > 范围改过（下轮生效）
+            note: !state.round ? null
+              : state.round.missing > 0 ? `${state.round.missing} 道读不到`
+              : state.round.scopeChanged ? "范围改过了，下一轮生效" : null,
+            value: state.round
+              ? `第 ${state.round.number} 轮 · ${state.round.done} / ${state.round.total}`
+              : "这一轮做完了，明天开下一轮",
+            dot: null },
+          { kind: "link", title: "开新一轮", disabled: !connected,
+            note: connected ? null : NOT_CONNECTED, label: "按现在的范围开始", action: "restartRound" },
+        ] as SettingRow[])
       : [{ kind: "pills", title: "间隔阶梯", disabled: !connected,
            note: connected ? null : NOT_CONNECTED,
            current: state.policy.intervals,
@@ -1066,7 +1080,10 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
         : null,
     notes: notesFor(state),
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
-    recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,
+    recap:
+      state.tab === "problem" && state.recap
+        ? withNextup(recapFor(state.recap), state.policy.method)
+        : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
     todayMenu: state.tab === "today" ? todayMenuFor(state.daily) : null,
