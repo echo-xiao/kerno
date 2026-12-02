@@ -1,6 +1,18 @@
 import { countChars, extForMime } from "./editor.js";
+import { pickImportFiles } from "../content/importRecaps.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
-import { difficultyOf, minutesLeft, roundPreviewText } from "./view.js";
+import {
+  difficultyOf,
+  importResultText,
+  IMPORT_PROMPT,
+  installUrl,
+  minutesLeft,
+  NEW_REPO_URL,
+  REPO_LOCAL_DEFAULT,
+  repoCard,
+  roundPreviewText,
+  type RepoLocal,
+} from "./view.js";
 import type {
   ConnectionAction,
   ConnectionCardView,
@@ -17,9 +29,21 @@ import type {
   SettingsView,
   Tab,
 } from "./view.js";
-import { renderBlocks, SAFE_HREF } from "./markdownDom.js";
+import { paintTags, renderBlocks, SAFE_HREF } from "./markdownDom.js";
 import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
+import {
+  blockAtCaret,
+  clearBlock,
+  codeButton,
+  enterInCode,
+  filterSlash,
+  parseFence,
+  parseSlash,
+  startHighlight,
+  toCodeBlock,
+  type SlashCommand,
+} from "./slashCommands.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { reconcile, type Block } from "./reconcile.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
@@ -28,7 +52,7 @@ export type Send = (msg: Record<string, unknown>) => void;
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "today", label: "今天" },
-  { id: "problem", label: "本题" },
+  { id: "problem", label: "笔记" },
   { id: "settings", label: "设置" },
 ];
 
@@ -70,6 +94,8 @@ function nav(view: PanelView, send: Send): HTMLElement {
  * key 变了，老那棵连同它开着的菜单一起被清掉，正是想要的。
  */
 function barBlocks(view: PanelView, send: Send): Block[] {
+  // 引导整屏：没有顶栏（2026-12-02 用户：K 和卡里的 logo 重复，删掉；CSS 把空的 .pbar 藏起来）
+  if (view.onboarding) return [];
   const recap = view.recap;
   const today = view.todayMenu ?? null;
   const slot: Block = recap
@@ -368,6 +394,33 @@ function control(r: SettingRow, send: Send): HTMLElement {
       if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       return b;
     }
+    case "file": {
+      const wrap = el("span", "val");
+      const input = el("input") as HTMLInputElement;
+      input.type = "file";
+      input.multiple = true;
+      input.accept = ".md";
+      input.hidden = true;
+      const b = el("button", "link", r.label);
+      b.disabled = r.disabled;
+      if (!r.disabled) b.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => {
+        const all = [...(input.files ?? [])];
+        input.value = "";
+        void importFiles(all, send);
+      });
+      wrap.append(b, input);
+      if (r.prompt) {
+        // 纯本地：写剪贴板，按钮上说一声，不发消息；没连上也能点
+        const label = r.prompt.label;
+        const p = el("button", "link", label);
+        p.type = "button";
+        p.addEventListener("click", () => copyPrompt(p, label));
+        wrap.append(p);
+      }
+      if (ui.importNote) wrap.append(el("span", "note import-note", ui.importNote));
+      return wrap;
+    }
     case "text": {
       const wrap = el("span", "val");
       if (r.dot) wrap.append(el("i", `dot ${r.dot}`));
@@ -424,6 +477,8 @@ export function renderPicker(
   head.append(back, el("h3", undefined, `选择${PICKER_NAME[dimension]}`));
 
   const search = el("label", "picker-search");
+  // 和标题栏搜索框同一个放大镜（2026-12-02 真机：原来那个小 ⌕ 几乎看不见）
+  search.innerHTML = MAG_SVG;
   const query = el("input");
   query.id = "picker-query";
   query.type = "search";
@@ -552,7 +607,7 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
-    // 回溯进度同理：「已补到哪天」要看得见（用户 2026-12-02：「进度对用户可见」）
+    // 回溯进度：「已迁移 x / 总数 道 · 正在补」写在分段下面（稿子 .backfill-progress）
     if (r.kind === "seg" && r.action === "setBackfill" && r.note) {
       c.append(el("p", "note backfill-progress", r.note));
     }
@@ -641,8 +696,9 @@ function ladderPreview(
  * 具体哪几道题。范围筛窄了的反馈由 picker 里每个选项后面的计数给。
  */
 function settings(s: SettingsView, send: Send): HTMLElement[] {
-  // 没连上时连接卡排最前（spec §五）：别的设置都要等它
-  const out: HTMLElement[] = s.connection ? [connectionCard(s.connection, send)] : [];
+  // 没连上时连接卡排最前（spec §五）：别的设置都要等它。
+  // 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
+  const out = onboardingCards(s, send);
   out.push(card([s.mode], send));
 
   if (s.review) out.push(card(s.review.rows, send));
@@ -662,6 +718,108 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
 }
 
 /**
+ * 连接卡。引导整屏（view.onboarding）只画这个；设置页（老夹具里
+ * settings 自己带着连接卡时）排在最前。
+ * 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
+ */
+function onboardingCards(
+  s: Pick<SettingsView, "connection" | "repoChoice"> & { importOffer?: { queued: number } | null },
+  send: Send,
+): HTMLElement[] {
+  const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
+  const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
+  // 连上之后那一步：整屏只有这张卡
+  if (!conn && s.importOffer) out.push(importOfferCard(s.importOffer.queued, send));
+  return out;
+}
+
+/**
+ * 连上之后那一步：「有以前的笔记吗？」—— 选文件导入 / 复制 prompt / 跳过（2026-12-02 用户定，
+ * 导入不放设置项里）。版面和连接卡同一套（.card.conn.mig）。
+ */
+function importOfferCard(queued: number, send: Send): HTMLElement {
+  const wrap = el("div", "card conn mig import-offer");
+  wrap.append(el("p", "conn-title", "有以前的笔记吗？"));
+  // prompt 直接摆在这里（2026-12-02 用户）：复制给自己的 AI 转好，再回来选文件导入
+  wrap.append(el("pre", "prompt-text", IMPORT_PROMPT));
+  if (ui.importNote) wrap.append(el("p", "conn-line conn-hint import-note", ui.importNote));
+  else if (queued > 0) wrap.append(el("p", "conn-line conn-hint", `${queued} 篇等回溯补到那题再写`));
+
+  const actions = el("div", "conn-actions");
+  const copy = el("button", "ghost", "复制 prompt 给 AI 转");
+  copy.type = "button";
+  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt 给 AI 转"));
+  const input = el("input") as HTMLInputElement;
+  input.type = "file";
+  input.multiple = true;
+  input.accept = ".md";
+  input.hidden = true;
+  input.addEventListener("change", () => {
+    const all = [...(input.files ?? [])];
+    input.value = "";
+    void importFiles(all, send);
+  });
+  const pick = el("button", "cta", "选文件导入");
+  pick.type = "button";
+  pick.addEventListener("click", () => input.click());
+  // 导完不自动进主界面：结果要让人看见。「完成」「跳过」都是记下这一步做完了
+  const done = el("button", "link", ui.importNote ? "完成" : "跳过");
+  done.type = "button";
+  done.addEventListener("click", () => {
+    ui.importNote = null;
+    send({ v: 1, type: "dismissImportOffer" });
+  });
+  actions.append(copy, pick, input, done);
+  wrap.append(actions);
+  return wrap;
+}
+
+/** 「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
+function copyPrompt(b: HTMLButtonElement, label: string): void {
+  const show = (text: string): void => {
+    b.textContent = text;
+    setTimeout(() => (b.textContent = label), 1500);
+  };
+  const clip = navigator.clipboard;
+  if (!clip) return show("没复制上");
+  void clip.writeText(IMPORT_PROMPT).then(
+    () => show("已复制"),
+    (err: unknown) => {
+      console.log("[kerno] 复制 prompt 失败:", String(err));
+      show("没复制上");
+    },
+  );
+}
+
+/**
+ * 点授权码复制。成功：状态行换成「已复制」1.5 秒再原样放回（倒计时那个节点不换，
+ * tickCountdowns 照样改得到它）。失败：和「复制」按钮同一句。
+ */
+function copyCode(text: string, status: HTMLElement, hint: HTMLElement): void {
+  const failed = (err: unknown): void => {
+    console.log("[kerno] 复制授权码失败:", String(err));
+    hint.textContent = "没复制上 —— 照着上面那串码手输。";
+  };
+  const ok = (): void => {
+    if (status.dataset.copied === "1") return;
+    status.dataset.copied = "1";
+    const kids = [...status.childNodes];
+    status.textContent = "已复制";
+    setTimeout(() => {
+      status.replaceChildren(...kids);
+      delete status.dataset.copied;
+    }, 1500);
+  };
+  try {
+    const clip = navigator.clipboard;
+    if (!clip) failed("navigator.clipboard 不可用");
+    else void clip.writeText(text).then(ok, failed);
+  } catch (err) {
+    failed(err);
+  }
+}
+
+/**
  * 设置页顶部那张「连接」卡（spec §五）。形状全由视图模型给，这里只画。
  *
  * 链接都走 `openUrl` 让后台开标签页，不用 `<a target=_blank>`：后台那边只放行
@@ -669,38 +827,96 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
  * 两种链接走同一条路更不容易漏。
  */
 function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
-  const wrap = el("div", `card conn${c.bad ? " bad" : ""}`);
-  wrap.append(el("p", "conn-title", c.title));
+  // 版面照设计稿「迁移」一节的 .mig：标题、一句话、（选项 / 列表 / 码）、一个主按钮
+  const wrap = el("div", `card conn mig${c.bad ? " bad" : ""}`);
+  // 授权中（码 + 等待确认）：「在 GitHub 输入这串码」不当标题，是码上面一行居中小字，码才是主角
+  wrap.append(c.code?.label ? el("p", "conn-line conn-lead", c.title) : el("p", "conn-title", c.title));
   for (const line of c.lines) wrap.append(el("p", "conn-line", line));
 
   // 剪贴板失败时说一句的地方。平时是空的
   const hint = el("p", "conn-line conn-hint");
 
   if (c.code) {
-    const box = el("div", "conn-code");
-    // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全
-    box.append(el("span", "code", c.code.text));
+    const box = el("div", c.code.label ? "conn-code solo" : "conn-code");
+    // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全；
+    // 点码本身也复制（只复制，不开 GitHub —— 稿子 .auth-code 的 cursor: copy）
+    const text = c.code.text;
+    const codeEl = el("span", "code auth-code", text);
+    codeEl.title = "点一下复制";
+    box.append(codeEl);
     const left = el("span", "conn-left", c.code.left);
     left.dataset.expiresAt = String(c.code.expiresAt);
-    box.append(left);
-    wrap.append(box);
+    if (c.code.label) {
+      // 「等待确认… 还剩 N 分钟」：剩余时间那一截由 tickCountdowns 原地改
+      wrap.append(box);
+      const wait = el("p", "conn-line conn-wait", `${c.code.label} `);
+      wait.append(left);
+      wrap.append(wait);
+      codeEl.addEventListener("click", () => copyCode(text, wait, hint));
+    } else {
+      codeEl.addEventListener("click", () => copyCode(text, hint, hint));
+      box.append(left);
+      wrap.append(box);
+    }
   }
+
+  if (c.options) {
+    const pick = el("div", "pick");
+    for (const o of c.options) {
+      const b = el("button", undefined, o.label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(o.pressed));
+      b.addEventListener("click", () => send({ v: 1, type: "repoAsk", value: o.value }));
+      pick.append(b);
+    }
+    wrap.append(pick);
+  }
+
 
   if (c.steps) {
     const ol = el("ol", "conn-steps");
-    for (const step of c.steps) {
+    c.steps.forEach((step, i) => {
       const li = el("li");
-      li.append(el("span", undefined, step.text));
-      const b = el("button", "link", step.link.label);
-      b.type = "button";
-      b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: step.link.url }));
-      li.append(b);
+      li.append(el("span", "step-no", String(i + 1)));
+      const body = el("span", "step-body");
+      body.append(el("b", undefined, step.text));
+      if (step.sub) body.append(el("small", undefined, step.sub));
+      li.append(body);
+      const link = step.link;
+      if (link) {
+        const b = el("button", "link", link.label);
+        b.type = "button";
+        b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: link.url }));
+        li.append(b);
+      }
       ol.append(li);
-    }
+    });
     wrap.append(ol);
   }
 
-  if (c.repos) {
+  // 进度条放在步骤下面：先看要做什么，再看「在等」
+  if (c.wait) {
+    const meter = el("div", "meter wait");
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-label", "等仓库出现");
+    meter.append(el("i"));
+    wrap.append(meter);
+  }
+
+  if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {
+    // 新形状：点一行 = 本地选中，再点「开始迁移」才发 chooseRepo
+    const pick = el("div", "pick");
+    for (const r of c.repos) {
+      const b = el("button", undefined);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(r.pressed === true));
+      b.append(el("span", undefined, r.label));
+      if (r.tag) b.append(el("small", "conn-tag", r.tag));
+      b.addEventListener("click", () => send({ v: 1, type: "repoPick", key: `${r.owner}/${r.repo}` }));
+      pick.append(b);
+    }
+    wrap.append(pick);
+  } else if (c.repos) {
     const list = el("div", "conn-repos");
     for (const r of c.repos) {
       const b = el("button", "row conn-repo");
@@ -718,20 +934,36 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   if (c.footnote) wrap.append(el("p", "conn-line conn-foot", c.footnote));
   wrap.append(hint);
   if (c.actions.length > 0) {
+    // 主按钮一整条（.cta），次要的是一排文字按钮跟在下面
     const bar = el("div", "conn-actions");
-    for (const a of c.actions) bar.append(connectionButton(a, send, hint));
+    const links = el("div", "conn-links");
+    for (const a of c.actions) {
+      const b = connectionButton(a, send, hint);
+      if (a.primary) bar.append(b);
+      else links.append(b);
+    }
+    if (links.childElementCount > 0) bar.append(links);
     wrap.append(bar);
   }
   return wrap;
 }
 
 function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): HTMLButtonElement {
-  const b = el("button", a.primary ? "conn-btn" : "link", a.label);
+  const b = el("button", a.primary ? "cta" : "link", a.label);
   b.type = "button";
+  if (a.kind === "choose" && a.repo === null) b.disabled = true;
   b.addEventListener("click", () => {
+    // 发给后台的（重试 / 刷新 / 连接 / 开始迁移…）点一下就禁用：回话一来整张卡重画，按钮自己回来。
+    // 连点不该变成连发 —— 每一下都是好几个 GitHub 请求（后台也有一道并发复用，这里是第一道）
+    if (a.kind === "send" || a.kind === "choose") b.disabled = true;
     switch (a.kind) {
       case "send":
         return send({ v: 1, type: a.type });
+      case "local":
+        return send({ v: 1, type: a.type });
+      case "choose":
+        if (!a.repo) return;
+        return send({ v: 1, type: "chooseRepo", ...a.repo });
       case "open":
         return send({ v: 1, type: "openUrl", url: a.url });
       case "copyOpen": {
@@ -808,11 +1040,34 @@ const ui: {
   /** 「反馈」卡开着，和打到一半的字 */
   feedbackOpen: boolean;
   feedback: { title: string; body: string };
+  /**
+   * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
+   * 面板本地：「我正在选」不是业务状态。离开 needsRepo 就回到默认（见 renderPanel）
+   */
+  repo: RepoLocal;
+  /** 导入题解后那一行短结果（面板本地） */
+  importNote: string | null;
+  importPendingSkipped: number;
 } = {
+  importPendingSkipped: 0,
+  importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
   feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  repo: { ...REPO_LOCAL_DEFAULT },
 };
+
+/**
+ * 「新建」之后 2 秒补开安装页的那一下。**只开一次**：建好仓库之后 GitHub 那一页上
+ * 有没有「装 App」的入口我们管不了，所以自己补开；开在后面，不抢人正在填的建仓页。
+ */
+let installTimer: ReturnType<typeof setTimeout> | null = null;
+const INSTALL_AFTER_MS = 2000;
+
+function clearInstallTimer(): void {
+  if (installTimer !== null) clearTimeout(installTimer);
+  installTimer = null;
+}
 
 export interface SearchResultsView {
   kind: "searchResults";
@@ -829,6 +1084,28 @@ export interface SearchResultsView {
  * 后台回来的搜索结果（main.ts 收到 `kind: "searchResults"` 时调）。
  * 不是框里现在那个词的就扔掉 —— 打字快时后发先至，旧结果会盖掉新结果。
  */
+/** 选完文件：按名字 / 大小筛，读内容，一条消息发给后台（匹配和入队在那边） */
+async function importFiles(all: File[], send: Send): Promise<void> {
+  const { accepted, skipped } = pickImportFiles(all);
+  const files: Array<{ fileName: string; text: string }> = [];
+  for (const i of accepted) files.push({ fileName: all[i]!.name, text: await all[i]!.text() });
+  ui.importNote = null;
+  if (files.length === 0) {
+    ui.importNote = importResultText(0, skipped);
+    repaintLatest();
+    return;
+  }
+  ui.importPendingSkipped = skipped;
+  send({ v: 1, type: "importRecaps", files });
+}
+
+export function acceptImportResult(res: { imported: number; skipped: number; queued?: number }): void {
+  const skipped = res.skipped + ui.importPendingSkipped;
+  ui.importPendingSkipped = 0;
+  ui.importNote = importResultText(res.imported, skipped, res.queued ?? 0);
+  repaintLatest();
+}
+
 export function acceptSearchResults(res: SearchResultsView): void {
   if (res.q !== ui.search.q) return;
   ui.search.results = res;
@@ -852,6 +1129,8 @@ const sameLadder = (a: number[], b: number[]): boolean =>
  * 没有「上一个用例留下的草稿」这种事；但在一个进程里连跑几十个用例就有。
  */
 export function resetUiState(): void {
+  ui.importNote = null;
+  ui.importPendingSkipped = 0;
   ui.ladderDraft = null;
   ui.ladderScroll = 0;
   ui.shareOpen = null;
@@ -860,6 +1139,8 @@ export function resetUiState(): void {
   ui.searchOpen = false;
   ui.feedbackOpen = false;
   ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
+  ui.repo = { ...REPO_LOCAL_DEFAULT };
+  clearInstallTimer();
   dragging = null;
   openPicker = null;
 }
@@ -940,8 +1221,8 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   ta.spellcheck = false;
   ta.setAttribute("role", "textbox");
   ta.setAttribute("aria-multiline", "true");
-  ta.setAttribute("aria-label", "编辑题解");
-  ta.append(renderBlocks(parseMarkdown(view.text), view.images));
+  ta.setAttribute("aria-label", "编辑笔记");
+  ta.append(renderBlocks(parseMarkdown(view.text), view.images, { tags: false }));
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
   const md = (): string => domToMarkdown(ta);
@@ -952,7 +1233,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const stateEl = el("span", "draft-state", view.stateText);
   const countEl = el("span", "draft-count", `${view.count} 字`);
   const save = el("button", "save-dot");
-  save.setAttribute("aria-label", "保存题解");
+  save.setAttribute("aria-label", "保存笔记");
   save.title = "保存 ⌘Enter";
   save.append(icon("saveRecap"));
 
@@ -1010,11 +1291,113 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
         wrapSelection("mark");
         break;
       case "code":
-        wrapSelection("code");
+        // 跨行 / 空行 → 代码块；选中一段字 → 行内代码（照旧）
+        if (!codeButton(ta)) wrapSelection("code");
         break;
     }
     dirty();
   };
+
+  /* ── 斜杠命令（spec §9.1）：行首打 / 弹菜单 ── */
+  const menu = el("div", "slash-menu");
+  menu.setAttribute("role", "listbox");
+  menu.setAttribute("aria-label", "插入");
+  menu.hidden = true;
+  let menuItems: Array<{ id: SlashCommand }> = [];
+  let active = 0;
+  let menuLang = "";
+  const closeMenu = (): void => {
+    menu.hidden = true;
+    menuItems = [];
+  };
+  const paintMenu = (): void => {
+    menu.replaceChildren();
+    menuItems.forEach((c, i) => {
+      const item = filterSlash("").find((x) => x.id === c.id)!;
+      const row = el("div", "slash-item");
+      row.setAttribute("role", "option");
+      row.setAttribute("aria-selected", String(i === active));
+      row.append(el("span", undefined, item.label), el("small", undefined, item.hint));
+      // mousedown 不抢焦点：点菜单时光标还留在编辑区那一行
+      row.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+        runSlash(c.id);
+      });
+      menu.append(row);
+    });
+  };
+  const refreshMenu = (): void => {
+    const block = ta.isConnected ? blockAtCaret(ta) : null;
+    const parsed = block && /^(P|DIV)$/.test(block.tagName) ? parseSlash(block.textContent ?? "") : null;
+    const found = parsed ? filterSlash(parsed.query) : [];
+    if (!parsed || found.length === 0) {
+      closeMenu();
+      return;
+    }
+    menuLang = parsed.lang;
+    menuItems = found.map((c) => ({ id: c.id }));
+    active = Math.min(active, menuItems.length - 1);
+    menu.hidden = false;
+    paintMenu();
+  };
+  const runSlash = (id: SlashCommand): void => {
+    const block = blockAtCaret(ta);
+    closeMenu();
+    active = 0;
+    if (!block) return;
+    if (id === "code") {
+      toCodeBlock(block, menuLang);
+      dirty();
+    } else if (id === "hl") {
+      startHighlight(block);
+      dirty();
+    } else {
+      clearBlock(block);
+      runTool(id);
+    }
+  };
+  ta.addEventListener("input", refreshMenu);
+  // #标签 实时上色（不改 DOM，见 paintTags）
+  ta.addEventListener("input", () => paintTags(ta));
+  queueMicrotask(() => paintTags(ta));
+  ta.addEventListener("keydown", (e) => {
+    if (!menu.hidden && menuItems.length > 0) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const n = menuItems.length;
+        active = (active + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        paintMenu();
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        runSlash(menuItems[active]!.id);
+        return;
+      }
+      if (e.key === "Escape") {
+        // 只关菜单，不关编辑器
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        closeMenu();
+        return;
+      }
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.isComposing) {
+      const block = blockAtCaret(ta);
+      const lang = block && block.tagName !== "PRE" ? parseFence(block.textContent ?? "") : null;
+      if (block && lang !== null) {
+        e.preventDefault();
+        toCodeBlock(block, lang);
+        dirty();
+        return;
+      }
+      if (enterInCode(ta)) {
+        e.preventDefault();
+        dirty();
+      }
+    }
+  });
 
   for (const t of view.tools) {
     const b = el("button", undefined, t.label);
@@ -1132,7 +1515,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   });
 
   foot.append(tools, stateEl, countEl, save);
-  wrapEl.append(ta, foot);
+  wrapEl.append(ta, menu, foot);
   card.append(wrapEl);
   return card;
 }
@@ -1145,7 +1528,7 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
 
   const head = el("div", "recap-head");
   // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
-  head.append(el("span", "chip", "题解"));
+  head.append(el("span", "chip", "LeetCode"));
   // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
   // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
   const nextup = el("span", "val pills nextup");
@@ -1157,7 +1540,6 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     );
     nextup.append(b);
   }
-  // 轮次方式下没有这三颗：下次什么时候由轮次决定（视图给的是空数组）
   if (recap.nextup.length > 0) head.append(nextup);
   card.append(head);
 
@@ -1169,8 +1551,10 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     body.append(renderBlocks(recap.blocks, recap.images));
     card.append(body);
   } else if (recap.emptyText) {
-    card.append(el("p", "empty", recap.emptyText));
-    const write = el("button", "link", recap.write.label);
+    // 稿子 B 屏：居中一句话 + 整宽主按钮（.empty.note-empty + .cta）
+    const empty = el("div", "empty note-empty");
+    empty.append(el("p", "", recap.emptyText));
+    const write = el("button", "cta", recap.write.label);
     write.disabled = recap.write.disabled;
     if (recap.write.note) write.title = recap.write.note;
     if (!recap.write.disabled) {
@@ -1178,7 +1562,8 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
         send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
       );
     }
-    card.append(write);
+    empty.append(write);
+    card.append(empty);
   }
 
   return card;
@@ -1408,11 +1793,55 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
       ui.feedbackOpen = true;
       return repaint();
     }
+    if (type === "repoAsk") {
+      ui.repo = { ...ui.repo, ask: msg.value === "existing" ? "existing" : "new" };
+      return repaint();
+    }
+    if (type === "repoPick") {
+      ui.repo = { ...ui.repo, picked: String(msg.key) };
+      return repaint();
+    }
+    if (type === "repoNext") {
+      if (ui.repo.ask === "existing") {
+        // 列表 main.ts 在进 needsRepo 时已经列过一次了（makeRepoLister），这里不再发
+        ui.repo = { ...ui.repo, mode: "existing" };
+        return repaint();
+      }
+      ui.repo = { ...ui.repo, mode: "new" };
+      send({ v: 1, type: "openUrl", url: NEW_REPO_URL });
+      // 回来的状态带 watching，那一次重画就是「去 GitHub 建好仓库」—— 这里不先画：
+      // 先画的话 watching 还没有，会闪一下「选一个仓库」
+      send({ v: 1, type: "watchNewRepo", on: true });
+      if (installTimer === null) {
+        installTimer = setTimeout(() => {
+          installTimer = null;
+          send({ v: 1, type: "openUrl", url: installUrl(), background: true });
+        }, INSTALL_AFTER_MS);
+      }
+      return;
+    }
     send(msg);
   };
 }
 
 function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
+  // 引导整屏：只有那一张卡（反馈从工具栏右键打开时照样能写）。
+  // 走 settingsSend：选仓库那几屏的本地动作（repoAsk / repoNext / repoPick）在那里接
+  const onboarding = view.onboarding;
+  if (onboarding) {
+    if (ui.feedbackOpen) return [{ key: "feedback", build: () => feedbackCard(), update: () => undefined }];
+    const out: Block[] = onboardingCards(onboarding, settingsSend(view, send, repaint)).map((node, i) => ({
+      key: `onboarding:${i}`,
+      build: () => node,
+    }));
+    // 只留「出错了」那种（main.ts 的后台出错、没带按钮的红字）—— 同步状态之类这时没意义
+    view.notes.forEach((n, i) => {
+      if (!n.bad || n.actions.length > 0) return;
+      const [node] = notes({ ...view, notes: [n] }, send);
+      out.push({ key: `notes:${i}`, build: () => node! });
+    });
+    return out;
+  }
   // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
   // 这一轮的 blocks 就只有它一个 —— 等价于今天那条提前 return，
   // 顺带让「settings 不被白建一遍」这件事也成立。
@@ -1723,6 +2152,16 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
 
+  // 离开了选仓库（选上了、连不上、授权丢了…）：本地那几屏的进度作废，下次从「笔记存在哪？」开始。
+  // 还在等新仓库的话发一声停 —— 后台认出来时自己已经停了，这一声是空操作；
+  // 别的原因离开的，靠它停，不白列到 10 分钟。只在设置页上判：别的 tab 上看不出连接走到哪了
+  const conn = view.onboarding ?? view.settings;
+  if (conn && !conn.repoChoice && ui.repo.mode !== "ask") {
+    if (ui.repo.mode === "new") send({ v: 1, type: "watchNewRepo", on: false });
+    ui.repo = { ...REPO_LOCAL_DEFAULT };
+    clearInstallTimer();
+  }
+
   // 清树之前把滚动位置拿下来（见 ui.ladderScroll）。settings 照旧整块重建,
   // 所以这一对「读回来 / 放回去」还得留着。
   const before = root.querySelector<HTMLElement>(".pills:not(.nextup)");
@@ -1737,14 +2176,15 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   const openProblem = (url: string): void => void window.open(url, "_blank", "noopener,noreferrer");
   const daily = view.shareDaily ?? null;
   const recap = view.shareRecap ?? null;
-  const share =
-    ui.shareOpen === "daily" && daily
+  const share = view.onboarding
+    ? null
+    : ui.shareOpen === "daily" && daily
       ? { key: "share:daily", card: () => dailyCard(daily), label: "分享今天的练习", fileName: daily.fileName }
       : ui.shareOpen === "recap" && recap
         ? {
             key: "share:recap",
             card: () => recapShareCard(recap, openProblem),
-            label: "分享这道题的题解",
+            label: "分享这道题的笔记",
             fileName: recap.fileName,
           }
         : null;
@@ -1753,6 +2193,8 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
     ui.shareOpen = null;
     repaintLatest();
   };
+  // 引导整屏：给 CSS 一个钩子（内容区撑满一屏）
+  root.classList.toggle("onboarding", !!view.onboarding);
   reconcile(root, [
     { key: "bar", build: () => bar(view, send), update: (n) => reconcile(n, barBlocks(view, send)) },
     {

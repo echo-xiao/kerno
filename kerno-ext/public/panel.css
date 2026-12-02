@@ -74,6 +74,8 @@
   /* 主按钮的按下态（设计系统 §2.1）。保存那个绿点要用它，面板里原先没有。 */
   --accent-press: #27B86A;
     --wordmark: url("data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1198 474%22 width=%221198%22 height=%22474%22 role=%22img%22 aria-labelledby=%22title desc%22> <title id=%22title%22>Kerno wordmark</title> <desc id=%22desc%22>Outlined lettering, custom blackletter-inspired K and classic serif erno, in Kerno green.</desc> <path id=%22letter-K%22 d=%22M 453 75 L 440 79 L 424 79 L 423 78 L 415 77 L 403 73 L 387 65 L 367 52 L 246 230 L 243 228 L 239 222 L 235 209 L 235 119 L 236 118 L 236 113 L 241 101 L 259 84 L 270 71 L 282 54 L 292 36 L 269 54 L 257 60 L 244 64 L 218 65 L 217 64 L 198 62 L 183 58 L 161 55 L 160 54 L 129 53 L 128 54 L 121 54 L 116 56 L 112 56 L 96 61 L 77 70 L 64 79 L 52 91 L 46 99 L 39 113 L 36 125 L 36 139 L 39 150 L 45 161 L 60 175 L 62 175 L 62 173 L 56 167 L 51 155 L 52 140 L 58 129 L 64 123 L 78 115 L 88 112 L 101 111 L 102 110 L 124 111 L 125 112 L 138 113 L 139 114 L 165 117 L 166 118 L 195 118 L 211 114 L 214 115 L 180 138 L 161 157 L 155 168 L 152 177 L 152 183 L 151 184 L 151 207 L 150 208 L 144 208 L 143 209 L 135 210 L 116 218 L 107 224 L 95 236 L 91 242 L 86 252 L 83 264 L 83 282 L 84 285 L 85 285 L 92 273 L 102 263 L 113 256 L 129 251 L 143 251 L 147 253 L 151 258 L 152 261 L 152 337 L 149 345 L 142 352 L 130 356 L 116 363 L 92 380 L 70 403 L 51 430 L 51 432 L 64 421 L 82 411 L 99 405 L 115 403 L 116 402 L 142 402 L 143 403 L 163 406 L 184 413 L 194 418 L 196 418 L 233 437 L 274 386 L 290 368 L 288 367 L 285 369 L 281 369 L 280 370 L 265 369 L 218 353 L 210 352 L 200 349 L 195 349 L 194 348 L 185 348 L 184 347 L 175 347 L 174 346 L 192 337 L 204 329 L 214 321 L 224 310 L 228 304 L 234 290 L 236 260 L 240 250 L 245 244 L 248 244 L 258 248 L 276 266 L 286 282 L 295 300 L 295 302 L 299 309 L 299 311 L 302 316 L 314 346 L 329 377 L 339 393 L 349 406 L 366 423 L 369 424 L 380 406 L 392 390 L 436 338 L 435 337 L 432 338 L 420 337 L 410 331 L 402 323 L 384 297 L 355 250 L 346 238 L 329 221 L 317 213 L 306 208 L 289 204 L 281 204 L 280 202 L 335 122 L 337 122 L 348 128 L 367 133 L 387 133 L 399 130 L 416 121 L 432 106 L 445 89 L 453 77 Z%22 fill=%22%2330CF79%22 fill-rule=%22evenodd%22/> <path id=%22letter-e%22 d=%22M 528 190 L 527 191 L 520 191 L 508 194 L 494 200 L 482 208 L 466 224 L 459 235 L 450 256 L 447 269 L 447 277 L 446 278 L 446 296 L 447 297 L 447 304 L 448 305 L 449 314 L 455 331 L 465 348 L 476 360 L 487 368 L 504 376 L 517 379 L 523 379 L 524 380 L 542 380 L 543 379 L 553 378 L 565 374 L 576 368 L 584 362 L 591 355 L 601 342 L 608 328 L 610 321 L 607 320 L 598 333 L 587 344 L 572 353 L 558 357 L 537 357 L 523 353 L 515 349 L 505 341 L 496 331 L 489 319 L 484 306 L 481 294 L 480 267 L 481 266 L 607 266 L 607 251 L 606 250 L 606 245 L 604 237 L 598 223 L 591 213 L 581 204 L 575 200 L 559 193 L 551 192 L 550 191 L 544 191 L 543 190 Z M 480 256 L 481 255 L 481 249 L 482 248 L 483 240 L 486 231 L 492 220 L 505 207 L 515 202 L 522 200 L 539 201 L 550 206 L 554 209 L 565 222 L 568 228 L 572 243 L 572 257 L 571 258 L 482 258 Z%22 fill=%22%2330CF79%22 fill-rule=%22evenodd%22/> <path id=%22letter-r%22 d=%22M 745 193 L 736 190 L 726 190 L 718 192 L 708 197 L 700 203 L 689 214 L 679 227 L 678 226 L 678 191 L 673 191 L 646 202 L 622 210 L 619 210 L 619 214 L 632 214 L 637 216 L 642 221 L 645 229 L 645 352 L 644 353 L 644 357 L 641 363 L 636 368 L 627 371 L 619 371 L 619 375 L 705 375 L 705 371 L 698 371 L 690 369 L 685 366 L 682 362 L 678 352 L 678 243 L 686 230 L 696 220 L 704 216 L 714 216 L 717 217 L 729 226 L 734 228 L 741 228 L 746 226 L 751 221 L 753 217 L 754 207 L 751 199 Z%22 fill=%22%2330CF79%22 fill-rule=%22evenodd%22/> <path id=%22letter-n%22 d=%22M 767 211 L 767 214 L 779 214 L 786 217 L 790 221 L 793 229 L 793 353 L 789 363 L 785 367 L 774 371 L 768 371 L 767 375 L 851 375 L 851 371 L 844 371 L 833 367 L 830 364 L 826 354 L 826 237 L 832 230 L 846 219 L 854 215 L 870 211 L 885 212 L 893 215 L 899 219 L 905 225 L 910 234 L 913 245 L 913 252 L 914 253 L 914 350 L 913 351 L 913 355 L 910 362 L 904 368 L 894 371 L 888 371 L 888 375 L 971 375 L 971 371 L 965 371 L 956 368 L 950 362 L 948 357 L 948 352 L 947 351 L 947 245 L 946 244 L 945 233 L 942 224 L 934 210 L 926 202 L 912 194 L 905 192 L 900 192 L 899 191 L 876 192 L 864 196 L 851 203 L 842 210 L 827 225 L 826 224 L 826 191 L 822 191 L 805 198 Z%22 fill=%22%2330CF79%22 fill-rule=%22evenodd%22/> <path id=%22letter-o%22 d=%22M 1049 191 L 1032 196 L 1015 205 L 1007 211 L 997 221 L 989 232 L 981 248 L 976 265 L 976 270 L 975 271 L 975 298 L 976 299 L 976 304 L 981 321 L 989 337 L 996 347 L 1007 358 L 1015 364 L 1032 373 L 1053 379 L 1075 380 L 1076 379 L 1091 378 L 1111 371 L 1123 364 L 1140 348 L 1148 336 L 1154 324 L 1161 298 L 1161 273 L 1160 272 L 1159 262 L 1154 246 L 1145 229 L 1131 213 L 1119 204 L 1101 195 L 1085 191 L 1079 191 L 1078 190 L 1056 190 L 1055 191 Z M 1058 199 L 1070 199 L 1078 201 L 1091 208 L 1102 219 L 1114 240 L 1119 255 L 1121 268 L 1122 269 L 1123 287 L 1124 288 L 1124 301 L 1123 302 L 1122 321 L 1118 336 L 1113 347 L 1102 361 L 1097 365 L 1082 371 L 1065 371 L 1058 369 L 1048 364 L 1038 355 L 1028 341 L 1024 333 L 1017 313 L 1015 305 L 1015 300 L 1014 299 L 1014 294 L 1013 293 L 1012 262 L 1013 261 L 1013 254 L 1014 253 L 1014 248 L 1016 240 L 1021 227 L 1027 217 L 1036 208 L 1046 202 Z%22 fill=%22%2330CF79%22 fill-rule=%22evenodd%22/> </svg>");
+    /* K 标（设计稿同一个 URI，纯 K 无底）：引导整屏的顶栏只放它 */
+    --kmark: url("data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1254 1254%22 width=%221024%22 height=%221024%22 role=%22img%22 aria-labelledby=%22title desc%22> <title id=%22title%22>Kerno K mark</title> <desc id=%22desc%22>Transparent-background K symbol in Kerno green.</desc> <path id=%22K%22 d=%22M 1004 344 L 991 346 L 990 347 L 983 347 L 982 348 L 958 348 L 957 347 L 945 346 L 933 342 L 930 342 L 927 340 L 919 338 L 908 332 L 906 332 L 892 324 L 873 311 L 856 297 L 846 287 L 844 287 L 816 327 L 737 447 L 600 639 L 599 638 L 599 429 L 600 428 L 600 424 L 605 412 L 610 405 L 625 392 L 656 361 L 677 335 L 698 302 L 707 283 L 708 278 L 711 272 L 711 269 L 709 269 L 688 286 L 666 298 L 649 304 L 632 308 L 625 308 L 624 309 L 588 309 L 587 308 L 573 307 L 553 302 L 549 302 L 536 298 L 532 298 L 523 295 L 503 292 L 502 291 L 497 291 L 496 290 L 491 290 L 490 289 L 482 289 L 481 288 L 439 287 L 438 288 L 430 288 L 429 289 L 417 290 L 393 296 L 367 306 L 343 319 L 317 338 L 294 361 L 280 380 L 269 401 L 261 425 L 261 429 L 259 435 L 259 444 L 258 445 L 259 469 L 265 493 L 274 511 L 275 511 L 274 493 L 275 492 L 276 481 L 281 467 L 288 455 L 305 437 L 313 431 L 332 421 L 337 420 L 343 417 L 360 413 L 376 412 L 377 411 L 406 411 L 407 412 L 430 413 L 431 414 L 450 415 L 451 416 L 479 418 L 480 419 L 491 419 L 492 420 L 508 420 L 509 421 L 548 420 L 549 421 L 527 434 L 494 456 L 463 481 L 447 498 L 438 511 L 430 531 L 429 544 L 428 545 L 428 813 L 402 821 L 375 834 L 353 849 L 327 873 L 311 892 L 294 918 L 281 946 L 276 963 L 274 978 L 275 979 L 291 964 L 307 953 L 333 941 L 351 936 L 367 934 L 368 933 L 406 932 L 407 933 L 418 933 L 419 934 L 427 934 L 434 936 L 446 937 L 482 946 L 512 956 L 539 968 L 541 968 L 574 984 L 587 992 L 589 992 L 685 872 L 684 870 L 668 868 L 650 862 L 647 862 L 612 848 L 572 835 L 529 824 L 519 823 L 507 820 L 508 818 L 510 818 L 536 804 L 558 789 L 577 771 L 586 759 L 593 745 L 598 726 L 598 719 L 599 718 L 599 672 L 600 671 L 609 674 L 627 684 L 640 695 L 654 711 L 667 730 L 678 749 L 705 801 L 738 859 L 758 891 L 761 894 L 764 900 L 796 943 L 819 968 L 840 986 L 854 995 L 861 998 L 869 984 L 904 935 L 956 871 L 997 823 L 1004 813 L 1002 812 L 992 816 L 971 821 L 943 822 L 942 821 L 931 820 L 911 813 L 897 804 L 880 788 L 869 774 L 851 746 L 825 699 L 804 664 L 793 648 L 774 626 L 757 612 L 743 603 L 726 595 L 706 589 L 695 588 L 694 586 L 795 451 L 798 451 L 816 457 L 831 459 L 832 460 L 866 461 L 867 460 L 873 460 L 874 459 L 887 457 L 899 453 L 917 444 L 942 426 L 970 397 L 995 362 L 1002 350 Z%22 fill=%22%2330CF79%22 fill-rule=%22evenodd%22/> </svg>");
 }
 
 /* 第二处指派。加一个 token 必须同时出现在两段里，缺一个会在另一套主题下露馅。 */
@@ -158,6 +160,14 @@ body {
   background: var(--inset);
   /* 不画底线：设计稿的标题栏只靠底色和内容区分开（用户 2026-12-02：「去掉中间这个灰色的线」） */
 }
+
+/* ---- 引导整屏（设计稿 first-migration）：没连上 / 首次采集没点「去今天」。
+       顶栏只有 K，下面只有一张卡，撑满一屏 —— 不出 tab、搜索、设置行。 ---- */
+#root.onboarding { min-height: 100%; display: flex; flex-direction: column; }
+#root.onboarding > .pbar { display: none; }
+/* 稿子里这一屏的 .pbody 本身就是白的、卡就是整块内容区：不再是地色上浮一张圆角卡 */
+#root.onboarding > .pbody { flex: 1; padding: 0; gap: 0; background: var(--card); }
+#root.onboarding > .pbody > .card { border-radius: 0; overflow: visible; }
 
 /* 左边放大镜（原来「K」的位置 —— Chrome 侧栏自己的标题栏已经写着 Kerno）。
    右边 ···。「反馈」在工具栏图标的右键菜单里，不在这里。 */
@@ -332,6 +342,9 @@ body {
    先预览、由人应用），所以设置页的默认形态和稿子一模一样。
    盒子沿用 .note：一句话 + 右边一组动作，和「同步失败 · 重试」同构。 */
 .policy-preview, .backfill-progress { padding: 0 10px 8px; }
+/* 进度条，抄设计稿 .meter（引导卡：等新仓库） */
+.meter { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 /* 「应用」是这行里肯定的那个，借用按下态同一张脸（accent-soft + ink）——
    不新发明一种强调色。 */
 .policy-preview .apply {
@@ -357,7 +370,8 @@ body {
 .link {
   height: var(--h-ctl); padding: 0;
   border: 0; background: none; color: var(--tag-ink);
-  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+  /* 2026-12-02 用户：「选择 ›」这类蓝字不要加粗 —— 颜色已经说明「能点」，再加粗就重了 */
+  font-size: var(--t-meta); font-weight: var(--w-regular); cursor: pointer;
 }
 
 /* 禁用的行整行压暗 —— 看得见它存在，看得出它现在不能用。 */
@@ -375,13 +389,17 @@ body {
    2B-4 把已选筛选值从 .chip 换成 .selected-tag 时，连这一套也一起删了，
    直到 02 屏的比对把它找回来。 */
 .chip {
-  /* 圆角和内距跟稿子**面板作用域**那条覆盖（deck 第 1096 行：--r2 / --s1 --s2），
-     不是它顶上那条通用的 999px / 2.5px 9px —— 面板里是另一套。 */
-  display: inline-block; padding: var(--s1) var(--s2); border-radius: var(--r2);
-  background: var(--tag-bg); color: var(--tag-ink);
-  /* 中文只用 400 / 600（设计系统 §3.3、§10 ⑭）—— 2026-12-02 从 500 改 */
-  font-size: var(--t-body); font-weight: var(--w-semi);
+  /* 2026-12-02 照设计系统统一（§3 字号 / §3.5 字重 / §5 圆角 / §6 行内控件高）：
+     11 · 400 · --r1 · 高 --h-ctl；蓝 tag-bg/tag-ink。现在显示平台名（LeetCode），不再是「题解」。 */
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
+  border-radius: var(--r1); background: var(--tag-bg); color: var(--tag-ink);
+  font-size: var(--t-meta); font-weight: var(--w-regular); vertical-align: middle;
 }
+
+/* 正文里的 #标签（span.tag，见 markdownDom）：tag-ink 色小字，不要底色方框（2026-12-02 用户定） */
+.tag { color: var(--tag-ink); font-size: var(--t-meta); }
+/* 编辑器里同一个颜色（highlight 只能改颜色，改不了字号） */
+::highlight(kerno-tag) { color: var(--tag-ink); }
 
 .selected-tag {
   display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
@@ -418,6 +436,13 @@ body {
 
 .empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--lh-body); }
 .empty .link { margin-left: var(--s2); }
+/* 「笔记」没写过（稿子 B 屏 #card-note .empty）：居中一句话，下面整宽主按钮 */
+.empty.note-empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s3);
+  padding: 24px 0; font-size: var(--t-body);
+}
+.empty.note-empty p { margin: 0; }
+.empty.note-empty .cta { flex: none; width: 100%; margin: 0; }
 
 .code {
   font-family: var(--mono);
@@ -429,28 +454,35 @@ body {
 }
 
 /* ---- 设置页顶部的「连接」卡（spec §五）。没连上时它排最前；连上了就不存在。
-       盒子沿用 .card，正文沿用 .note 的字阶 —— 不为它发明新的一套。 ---- */
-.conn { gap: var(--s2); padding: var(--s3); }
-.conn-title { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); line-height: var(--lh-snug); }
+       版面抄设计稿「迁移」一节的 .mig（first-migration 那段 <style>）：
+       标题 → 一句话 → 选项 / 列表 / 码 → 一整条主按钮 → 文字按钮。
+       稿子的 --s5 / --s6 不在面板的令牌表里，写成字面量 20 / 24。 ---- */
+.conn.mig { gap: var(--s4); padding: 24px 20px 20px; }
+.conn-title { margin: 0; font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); line-height: var(--lh-snug); }
+/* 稿子 .mig .sub */
 .conn-line { margin: 0; font-size: var(--t-meta); color: var(--ink-3); line-height: var(--lh-body); }
 .conn-line:empty { display: none; }
 .conn.bad .conn-line { color: var(--overdue); }
 .conn-hint { color: var(--overdue); }
 
-/* 码：等宽大字，整串一下选全（手选也是一下，不用拖） */
+/* 码：等宽大字，整串一下选全（手选也是一下，不用拖）。稿子 .auth-code：字距 .12em */
 .conn-code {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2);
-  padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--inset);
 }
 .conn-code .code { user-select: all; }
+.conn-code .auth-code { letter-spacing: .12em; cursor: copy; }
+/* 授权中：码上面那句「在 GitHub 输入这串码」、码、下面那句「等待确认…」都居中
+   （稿子 .auth-code / 两行 .sub 居中） */
+.conn-code.solo { justify-content: center; }
+.conn-lead, .conn-wait { text-align: center; }
 .conn-left { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .conn-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s2); }
 .conn-steps li { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-meta); color: var(--ink-2); line-height: var(--lh-body); }
 .conn-steps li .link { flex: none; margin-left: auto; }
 
-/* 仓库一行一个。是按钮不是链接：点了就是「选它」 */
-.conn-repos { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s3)); }
+/* 老形状的仓库列表（点一行就选）。新的选仓库那屏用 .pick */
+.conn-repos { display: flex; flex-direction: column; margin: 0 -20px; }
 .conn-repo {
   width: 100%; text-align: left; cursor: pointer;
   font-family: inherit; font-size: var(--t-body); color: var(--ink);
@@ -460,14 +492,32 @@ body {
   font-style: normal; font-size: var(--t-meta); color: var(--overdue);
 }
 
-.conn-actions { display: flex; align-items: center; gap: var(--s3); }
-/* 主动作借「应用」那张脸（accent-soft + ink），不新发明一种强调 */
-.conn-btn {
-  height: var(--h-ctl); padding: 0 var(--s2);
-  border: 0; border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
-  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+/* 稿子 .pick：一组可压下的大按钮。压下 = 绿框 + 右边一个 ✓ */
+.pick { display: flex; flex-direction: column; gap: var(--s2); }
+.pick button {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: var(--s3); border: 1px solid var(--rule); border-radius: var(--r3);
+  background: var(--card); color: var(--ink);
+  font-family: inherit; font-size: var(--t-body); text-align: left; cursor: pointer;
 }
-.conn-btn:hover { background: var(--accent); color: var(--accent-ink); }
+.pick button[aria-pressed="true"] { border-color: var(--accent); }
+.pick button[aria-pressed="true"]::after { content: "✓"; color: var(--accent-text); }
+.pick small { color: var(--ink-3); font-size: var(--t-meta); margin-left: 8px; }
+.pick small.conn-tag { color: var(--overdue); margin-right: auto; }
+
+
+/* 稿子 .meter.wait：等新仓库时来回走的那一截。减少动效时停住、压淡 */
+.meter.wait i { width: 30%; animation: meter-wait 1.4s ease-in-out infinite; }
+@keyframes meter-wait { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .meter.wait i { animation: none; width: 100%; opacity: .35; } }
+
+/* 主按钮一整条（.cta），次要的文字按钮排在它下面 */
+.conn-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); }
+.conn-actions .cta { flex: none; width: 100%; }
+.conn-actions .cta:disabled { opacity: .45; cursor: default; }
+/* 文字按钮居中，照稿子 .mig 里的 .text-button（重新打开 GitHub、没看到？去安装…） */
+.conn-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s4); }
+.conn-links .link { font-size: var(--t-body); font-weight: var(--w-regular); }
 
 mark { background: var(--hl); color: inherit; }
 
@@ -491,21 +541,27 @@ mark { background: var(--hl); color: inherit; }
 /* picker 要相对 pbody 定位 */
 .pbody { position: relative; }
 
-/* 实测：gap 15px、padding-bottom 18px；标题 600 16px */
-.picker-head { display: flex; align-items: center; gap: 15px; padding-bottom: 18px; }
+/* 2026-12-02 用户：标题和左边「‹ 复习范围」同一字号 11（--t-meta），只靠 600 和墨色区分
+   （设计系统 §3：一个层级最多动两样 —— 这里动字重和颜色）。间距跟着收。 */
+.picker-head { display: flex; align-items: center; gap: var(--s3); padding-bottom: var(--s3); }
 .picker-head h3 {
   margin: 0;
-  font-size: var(--t-title); font-weight: var(--w-semi); line-height: var(--lh-snug);
+  font-size: var(--t-meta); font-weight: var(--w-semi); line-height: var(--lh-snug);
   color: var(--ink);
 }
 
 /* 实测：inset 底、r3 圆角、padding 9px 12px、gap 8px、文字 ink-3 */
+/* 2026-12-02 真机：picker 底是 --ground，原来框用 --inset，两者只差一点点 —— 框几乎看不见。
+   改成白卡底 + 细边框，和设置页的卡一样站得出来。 */
 .picker-search {
   display: flex; align-items: center; gap: var(--s2);
-  border: 0; border-radius: var(--r3);
-  background: var(--inset); padding: 9px var(--s3);
+  border: 1px solid var(--rule); border-radius: var(--r3);
+  background: var(--card); padding: 9px var(--s3);
   color: var(--ink-3);
 }
+.picker-search svg { flex: none; }
+.picker-search input::-webkit-search-decoration,
+.picker-search input::-webkit-search-results-decoration { -webkit-appearance: none; }
 .picker-search input {
   width: 100%; min-width: 0;
   border: 0; outline: none; background: none;
@@ -724,6 +780,25 @@ mark { background: var(--hl); color: inherit; }
 .recap-input h1, .recap-input h2, .recap-input h3 {
   margin: 0 0 var(--s2); font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
 }
+/* 编辑区里的代码块和阅读态一样（所见即所得） */
+.recap-input code { font-family: var(--mono); font-size: var(--t-meta); }
+.recap-input pre {
+  margin: 0 0 var(--s2); padding: var(--s2);
+  overflow-x: auto; background: var(--inset); border-radius: var(--r1); white-space: pre;
+}
+/* 斜杠命令菜单（spec §9.1）。和 [[ 候选同一套：细边框、--r3、选中行淡绿底 */
+.slash-menu {
+  margin-top: var(--s2); border: 1px solid var(--rule); border-radius: var(--r3);
+  background: var(--card); overflow: hidden;
+}
+.slash-item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s2);
+  min-height: var(--h-ctl); padding: var(--s1) var(--s3);
+  font-size: var(--t-body); color: var(--ink); cursor: pointer;
+}
+.slash-item + .slash-item { border-top: 1px solid var(--rule); }
+.slash-item[aria-selected="true"] { background: var(--accent-soft); }
+.slash-item small { font-family: var(--mono); font-size: var(--t-meta); color: var(--ink-3); }
 .recap-input > :first-child { margin-top: 0; }
 .recap-input > :last-child { margin-bottom: 0; }
 
@@ -896,3 +971,30 @@ mark { background: var(--hl); color: inherit; }
 .q:hover .rm, .q .rm:focus-visible { display: grid; place-items: center; }
 .q:hover:has(> .rm) .qsub { visibility: hidden; }
 .q .rm:hover { background: var(--accent-soft); color: var(--ink); }
+
+
+
+/* 引导「有以前的笔记吗？」：prompt 全文摆在卡里，等宽、可选中，长了自己滚 */
+.import-offer .prompt-text {
+  margin: 0; padding: var(--s3); border-radius: var(--r2); background: var(--inset);
+  font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 240px; overflow: auto;
+}
+/* 次按钮：描边、同宽，和下面实心的「选文件导入」一对 */
+.import-offer .ghost {
+  width: 100%; padding: 10px 20px; border: 1px solid var(--rule); border-radius: var(--r3);
+  background: var(--card); color: var(--ink); font: inherit; font-size: var(--t-body); font-weight: var(--w-semi); cursor: pointer;
+}
+.import-offer .conn-actions { flex-direction: column; gap: var(--s2); }
+.import-offer .conn-actions .cta { flex: none; width: 100%; }
+
+/* 等新仓库那三步：圆圈序号 · 短标题 + 一行小字 · 右边「打开 ›」（2026-12-02 用户：长句折行太丑） */
+.conn-steps { gap: var(--s3); }
+.conn-steps li { align-items: center; gap: var(--s3); }
+.conn-steps .step-no {
+  flex: none; width: 22px; height: 22px; border-radius: var(--rp); display: inline-flex; align-items: center; justify-content: center;
+  background: var(--accent-soft); color: var(--accent-text); font-size: var(--t-meta); font-weight: var(--w-semi);
+}
+.conn-steps .step-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.conn-steps .step-body b { font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); }
+.conn-steps .step-body small { font-size: var(--t-meta); color: var(--ink-3); }

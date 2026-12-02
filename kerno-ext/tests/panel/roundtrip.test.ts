@@ -14,10 +14,10 @@ import { domToMarkdown } from "../../src/panel/domToMarkdown.js";
  *
  * 仓库不在就只剩第一条会红（它就是来说「这一跑什么都没验」的）。
  */
-const DATA = `${process.env.HOME}/Desktop/code/kerno-data/problems`;
+const DATA = `${process.env.HOME}/Desktop/code/kerno-data/cards`;
 const files = existsSync(DATA)
   ? readdirSync(DATA)
-      .map((d) => `${DATA}/${d}/review.md`)
+      .map((d) => `${DATA}/${d}/card.md`)
       .filter((f) => existsSync(f))
   : [];
 

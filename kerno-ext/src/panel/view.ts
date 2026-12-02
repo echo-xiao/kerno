@@ -70,8 +70,29 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
+  /**
+   * 连上之后那张「有以前的笔记吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
+   * 可选是为了老夹具不用改（缺 = 不显示）。
+   */
+  importOffer?: { show: boolean; queued: number };
+  /** 首轮采集「最近 3 天」的进度（pipeline 写）。设置页「回溯历史」下面那行小字用。null / 缺 = 没有 */
+  firstCapture?: { total: number; done: number; finished: boolean } | null;
+  /**
+   * 连上过至少一次（kv 里有 policy —— 只有 connect 成功才写，之后不删）。
+   * 整屏引导只给 false 的新用户；连上过的人授权失效 / 重连失败照旧走主界面的
+   * 「去重新授权」「去设置」。缺 = false（老夹具）
+   */
+  connectedBefore?: boolean;
   /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
-  backfill?: { target: "off" | "30" | "90" | "all"; label: string };
+  backfill?: {
+    target: "off" | "30" | "90" | "all";
+    label: string;
+    /** 已在仓库里的题数（本机 library 的条数） */
+    inRepo: number;
+    /** 账号做过的题数（目录响应的 num_solved）。还没拉到 = null */
+    solvedTotal: number | null;
+    status: "idle" | "running" | "done" | "paused";
+  };
   /** 练习内容（§5.1）。没有主线题单时只能是 review */
   practiceMode: PracticeMode;
   /** 每天新题目标。没有主线题单时是 0 */
@@ -171,6 +192,7 @@ export type PanelAction =
   | "listRepos"
   | "chooseRepo"
   | "changeRepo"
+  | "watchNewRepo"
   | "openUrl"
   | "openEditor"
   | "saveDraft"
@@ -191,11 +213,6 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
  * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
  * 分享要有正文才能点（没正文就没有卡），编辑遇到不支持的写法禁用，各带各的原因。
  */
-/** 轮次方式下「本题」不给 1天 / 3天 / 7天：下次什么时候由轮次决定（轮次 spec 界面）。 */
-function withNextup(v: RecapView, method: PanelState["policy"]["method"]): RecapView {
-  return method === "round" ? { ...v, nextup: [] } : v;
-}
-
 export function recapFor(recap: RecapState): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const emptyText =
@@ -222,7 +239,7 @@ export function recapFor(recap: RecapState): RecapView {
     })),
     // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
     // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
-    write: { label: "写题解", disabled: blocked !== null, note: blocked },
+    write: { label: "写一条", disabled: blocked !== null, note: blocked },
     // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
       // 有正文才有卡可分享；没有时原因就是空态那句话
@@ -274,7 +291,7 @@ export interface RecapState {
 export interface RecapEditorState {
   problemId: number;
   /**
-   * 这道题在仓库里的目录（`problems/0033-search-in-rotated-sorted-array`）。
+   * 这道题在仓库里的目录（`cards/lc-0033-search-in-rotated-sorted-array`）。
    * 粘图时要拼出 `<dir>/assets/<hash>.png` —— **路径由后台算**，面板不自己拼
    * （题号补零那套规则在 domain/paths.ts，复制一份迟早会对不上）。
    */
@@ -375,7 +392,7 @@ export interface RecapView {
   /**
    * 题解里的第一个 `# 标题`，**摘出来放在正文外面**。
    *
-   * 它是文档标题（每份 review.md 都以 `# 33. … · 复盘` 开头），不是章节标题。
+   * 它是文档标题（每份 card.md 都以 `# 33. …` 开头），不是章节标题。
    * 留在正文里的话，收起那三行会被它吃掉大半 —— 真机截图上就是「标题 + 一行半，
    * 第三行还被从中间裁开」。稿子的 .recap-body 里只有段落。
    */
@@ -391,7 +408,7 @@ export interface RecapView {
 }
 
 /**
- * 这份题解里有编辑器处理不了的写法吗？有就返回那句话，没有返回 null。
+ * 这条笔记里有编辑器处理不了的写法吗？有就返回那句话，没有返回 null。
  *
  * 判据用现成的 `raw` 兜底块 —— 凡是 `parseMarkdown` 认不出来的都落在那里
  * （表格、块级裸 HTML），不另立一套检测。
@@ -408,11 +425,11 @@ function unsupportedNote(blocks: Block[] | null): string | null {
   if (!raw || raw.kind !== "raw") return null;
   // 指出是哪一段：只说「有不支持的写法」等于让人自己去 414 个目录里找
   const first = raw.text.split("\n")[0] ?? "";
-  return `这份题解里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
+  return `这条笔记里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
 }
 
-const NOT_WRITTEN = "这道题还没写题解。";
-const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
+const NOT_WRITTEN = "这页还没有笔记";
+const READ_FAILED = "笔记读不回来 —— 断网的话之前读过的还在，这条没读过。";
 const NO_SUBMISSIONS = "今天还没有提交";
 
 export function shareDailyFor(d: DailyList): ShareDailyView {
@@ -453,6 +470,41 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
   return [{ label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null }];
 }
 
+/**
+ * 「转换用的 prompt」：用户把 Notion 等处导出的题解交给**自己的** AI 转成导入格式（spec §9.3）。
+ * Kerno 不调用 AI。格式照现在 kerno-data 里的 card.md（README 里有同一段，改一处要改两处）。
+ */
+export const IMPORT_PROMPT = `把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
+1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
+2. 第一行写「题号. 题名」，例如「22. 括号生成」。
+3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
+4. 重点句子用 <mark>**…**</mark> 标出（原文里加粗、高亮、标颜色的地方）。
+5. 代码放进代码块并标语言，例如 \`\`\`python，代码一个字都不要改。
+6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
+7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
+
+笔记：
+<在这里粘贴，或者上传 Notion 导出的文件>`;
+
+/** 导入题解那一行的说明（规则同 README） */
+export const IMPORT_NOTE = "一条笔记一个 .md，以题号开头；格式不对先复制 prompt 给你的 AI 转";
+
+/**
+ * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
+ * 这里报不出来：说「已排队」，不夸大成「导入 N 篇」。
+ */
+export function importResultText(imported: number, skipped: number, queued = 0): string {
+  const parts: string[] = [];
+  if (imported > 0) parts.push(`已排队 ${imported} 篇，已有笔记的不覆盖`);
+  // 新用户刚连上时题库是空的：看得出题号的先在本地等，回溯补到那题再写
+  if (queued > 0) parts.push(`${queued} 篇等回溯补到那题再写`);
+  if (imported === 0 && queued === 0) parts.push("导入 0 篇");
+  if (skipped > 0) parts.push(`跳过 ${skipped} 篇`);
+  // 跳过的多半是格式不对（看不出题号）：顺手指一下 prompt
+  const hint = skipped > 0 ? "。看不出题号的，先用「复制 prompt」转一遍" : "";
+  return parts.join("，") + hint;
+}
+
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
 export type SettingRow =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
@@ -486,6 +538,12 @@ export type SettingRow =
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: PickerAction }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction }
+  /** 「导入题解 · 选文件 ›」：藏着一个 <input type=file>，选完由面板读文件发 importRecaps */
+  | {
+      kind: "file"; title: string; disabled: boolean; note: string | null; label: string;
+      /** 旁边那个「复制 prompt」：格式不对的笔记先交给用户自己的 AI 转（导入那一刻就看得到） */
+      prompt?: { label: string };
+    }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null };
 
@@ -511,6 +569,14 @@ export interface SettingsView {
   connectionNote: string | null;
   /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
   connection: ConnectionCardView | null;
+  /**
+   * 选仓库那几屏的原始状态。不是 needsRepo 时是 null。
+   *
+   * 「题存在哪 → 新建 / 用已有的」走到哪一屏是**面板本地**的事（dom.ts 的 ui.repoMode），
+   * 视图模型不知道 —— 面板拿它和本地模式调 `repoCard` 自己换卡。`connection` 里放的是
+   * 默认（ask）那一张。可选是为了老夹具不用改。
+   */
+  repoChoice?: Extract<ConnectionStatus, { kind: "needsRepo" }> | null;
   appearance: PanelState["appearance"];
 }
 
@@ -522,24 +588,40 @@ export interface SettingsView {
  */
 export type ConnectionAction =
   | { kind: "send"; label: string; type: PanelAction; primary: boolean }
+  /** 面板本地动作：「下一步」（看压着的是新建还是用已有的，见 dom.ts） */
+  | { kind: "local"; label: string; type: "repoNext"; primary: boolean }
+  /** 「开始迁移」：发 chooseRepo。repo 为 null = 还没点哪一个，画成禁用 */
+  | { kind: "choose"; label: string; repo: { owner: string; repo: string; branch: string } | null; primary: boolean }
   | { kind: "copyOpen"; label: string; code: string; url: string; primary: boolean }
   | { kind: "open"; label: string; url: string; primary: boolean };
 
 /** spec §五 那张表，一行一种形状。面板照着画，不再判状态 */
 export interface ConnectionCardView {
+  /** 选仓库那几屏是哪一屏。别的状态没有 */
+  mode?: "ask" | "waitNew" | "pick";
   title: string;
   /** 正文，一段一行 */
   lines: string[];
   /** 失败 / 失效：字是橙的 */
   bad: boolean;
-  /** 授权中那串码。left 是渲染那一刻的剩余时间；面板计时器会按 expiresAt 原地改它 */
-  code: { text: string; expiresAt: number; left: string } | null;
-  /** 选仓库：一行一个，点一行 = 选它（发 chooseRepo 带这三样） */
-  repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null }> | null;
+  /**
+   * 授权中那串码。left 是渲染那一刻的剩余时间；面板计时器会按 expiresAt 原地改它。
+   * label 是码下面那句的前半（「等待确认…」），left 跟在它后面
+   */
+  code: { text: string; expiresAt: number; left: string; label?: string } | null;
+  /**
+   * 选仓库：一行一个。pressed = 本地点中了（再点「开始迁移」才发 chooseRepo）。
+   * 没有 pressed 字段的老形状：点一行就直接选它
+   */
+  repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null; pressed?: boolean }> | null;
+  /** 「笔记存在哪？」那两个选项 */
+  options?: Array<{ value: "new" | "existing"; label: string; pressed: boolean }> | null;
+  /** 等新仓库时那条来回走的进度条（稿子 .meter.wait） */
+  wait?: boolean;
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /** 一个仓库都没有时的两步引导 */
-  steps: Array<{ text: string; link: { label: string; url: string } }> | null;
+  steps: Array<{ text: string; sub?: string; link: { label: string; url: string } | null }> | null;
   actions: ConnectionAction[];
 }
 
@@ -571,6 +653,15 @@ export interface PanelView {
   shareRecap?: ShareRecapView | null;
   /** 「今天」顶上的搜索框（今天的计划排出来了才有：加题要加进计划里） */
   search?: boolean;
+  /**
+   * 引导整屏：从没连上过的新用户还没连上（连接卡那几态）。非 null 时面板只画
+   * K 顶栏 + 这一张卡，tab / 设置行 / 队列都不出（设计稿 first-migration 每屏一张卡）。
+   * 可选是为了老夹具不用改。
+   */
+  onboarding?: (Pick<SettingsView, "connection" | "repoChoice"> & {
+    /** 连上之后那一步「有以前的笔记吗？」（整屏，导完或跳过才进主界面）。缺 / null = 不是这一步 */
+    importOffer?: { queued: number } | null;
+  }) | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -587,14 +678,120 @@ export function minutesLeft(expiresAt: number, now: number): string {
  * App 的安装页。slug 从 .env.local 来（构建时注入）；没配就退回「你装过的 App」那一页 ——
  * 从那里找不到 Kerno 的安装入口，但至少不是一个 404。构建时会警告。
  */
-function installUrl(): string {
+export function installUrl(): string {
   return CONFIG.githubAppSlug
     ? `https://github.com/apps/${CONFIG.githubAppSlug}/installations/new`
     : "https://github.com/settings/installations";
 }
 
-const PUBLIC_READ =
-  "授权后 App 能读你所有公开仓库（GitHub 的规则，不是我们要的），写只限你选的那一个。";
+/**
+ * 「新建私有仓库」打开的那一页：名字预填 kerno-data、预选私有。
+ *
+ * 插件不替人建仓库 —— 那要账号级的 Administration 权限，不要。人在 GitHub 上点 Create，
+ * 再把 Kerno 装上去；面板这边等着（后台 repoWatch 每 5 秒列一次），认出来自动选中。
+ * README 不用人勾：空仓库连接时插件自己写一个（Task 6）。
+ */
+export const NEW_REPO_URL = "https://github.com/new?name=kerno-data&visibility=private";
+
+/** 选仓库那几屏的本地状态（dom.ts 的 ui 里那三样）。picked = "owner/repo" */
+export type RepoMode = "ask" | "new" | "existing";
+export interface RepoLocal {
+  mode: RepoMode;
+  /** 「笔记存在哪？」压着哪一个 */
+  ask: "new" | "existing";
+  picked: string | null;
+}
+export const REPO_LOCAL_DEFAULT: RepoLocal = { mode: "ask", ask: "new", picked: null };
+
+const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.repo}`;
+
+/**
+ * 选仓库那三屏：题存在哪 → 新建（等它出现）/ 用已有的（列表里挑）。
+ * 每屏一句话 + 一个主按钮；解释都在这里的注释里，不上界面。
+ */
+export function repoCard(
+  c: Extract<ConnectionStatus, { kind: "needsRepo" }>,
+  local: RepoLocal,
+): ConnectionCardView {
+  const base: ConnectionCardView = {
+    title: "", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
+  };
+  if (local.mode === "ask") {
+    return {
+      ...base,
+      mode: "ask",
+      title: "笔记存在哪？",
+      options: [
+        { value: "new", label: "新建私有仓库", pressed: local.ask === "new" },
+        { value: "existing", label: "用已有的", pressed: local.ask === "existing" },
+      ],
+      actions: [{ kind: "local", label: "下一步", type: "repoNext", primary: true }],
+    };
+  }
+  // 新建且后台还在等。不等了（10 分钟到了、新冒出来不止一个、worker 被杀）就退到
+  // 「选一个仓库」—— 列表里有那个新仓库的话人自己点一下就行，不会卡在一屏没有出口的等待里
+  if (local.mode === "new" && c.watching) {
+    return {
+      ...base,
+      mode: "waitNew",
+      title: "去 GitHub 建好仓库",
+      // 一句「建好、装上」新用户不知道要做两件事、安装时要选对仓库（2026-12-02 用户定）。
+      // 每步右边的链接就是重新打开那一页，所以不再另放「重新打开 GitHub」。
+      steps: [
+        // 标题短、细节一行（2026-12-02 用户：长句折行太丑）
+        { text: "建仓库", sub: "名字已填好，点 Create repository", link: { label: "打开 ›", url: NEW_REPO_URL } },
+        { text: "装上 Kerno", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
+        { text: "回到这里", sub: "会自己继续", link: null },
+      ],
+      wait: true,
+      actions: [],
+    };
+  }
+  const pick = { ...base, mode: "pick" as const, title: "选一个仓库" };
+  if (c.listError !== null) {
+    return { ...pick, lines: [c.listError], bad: true, actions: [{ kind: "send", label: "重试", type: "listRepos", primary: true }] };
+  }
+  if (c.repos === null) return { ...pick, lines: ["正在列装了 Kerno 的仓库…"] };
+  const refresh: ConnectionAction = { kind: "send", label: "刷新", type: "listRepos", primary: false };
+  if (c.repos.length === 0) {
+    // 只列装了 Kerno、你能写的仓库（spec §3.3）。一个都没有 = App 还没装到哪儿
+    return {
+      ...pick,
+      lines: ["还没有装了 Kerno 的仓库"],
+      actions: [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, refresh],
+    };
+  }
+  // **不替人预选**，恰好一个也不：选错的代价是往别人的仓库里写东西。点中一行，再点「开始迁移」。
+  // 例外是后台等新仓库时认出来、但不够格自动选的那一个（suggested：公开的 / 不叫 kerno-data）——
+  // 压着它省人找一眼，「开始迁移」仍要人点，公开的那个「公开」标也照样在。人自己点过的优先。
+  const want = local.picked ?? (c.suggested ? repoKey(c.suggested) : null);
+  const chosen = c.repos.find((r) => repoKey(r) === want) ?? null;
+  // 稿子只写仓库名；两行同名（不同 owner）时才写 owner / repo，不然分不清
+  const dupName = (name: string): boolean => c.repos!.filter((r) => r.repo === name).length > 1;
+  return {
+    ...pick,
+    repos: c.repos.map((r) => ({
+      owner: r.owner,
+      repo: r.repo,
+      branch: r.branch,
+      label: dupName(r.repo) ? `${r.owner} / ${r.repo}` : r.repo,
+      // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
+      tag: r.private ? null : "公开",
+      pressed: chosen !== null && repoKey(r) === repoKey(chosen),
+    })),
+    actions: [
+      {
+        kind: "choose",
+        label: "开始迁移",
+        repo: chosen ? { owner: chosen.owner, repo: chosen.repo, branch: chosen.branch } : null,
+        primary: true,
+      },
+      // 没看到 = Kerno 没装到那个仓库上：去安装页勾上，回来点「刷新」
+      { kind: "open", label: "没看到？去安装", url: installUrl(), primary: false },
+      refresh,
+    ],
+  };
+}
 
 /** spec §五 那张表。connected → null */
 function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | null {
@@ -613,7 +810,7 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
     case "needsAuth":
       if (c.reason === "never") {
         return shell({
-          lines: ["连上你的 GitHub 数据仓库，做过的题和题解存在那里。"],
+          lines: ["连上你的 GitHub 数据仓库，你的笔记都存在那里。"],
           actions: [send("连接 GitHub", "startAuth")],
         });
       }
@@ -640,57 +837,20 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
           actions: [send("换一串码", "startAuth"), cancel],
         });
       }
+      // 码只认这一串（旧授权页输旧码没反应）。「授权后 App 能读你所有公开仓库（GitHub 的规则，
+      // 不是我们要的），写只限你选的那一个」—— 这句原先挂在码下面，按「每屏一句话」挪进注释。
+      // 「复制」= 写剪贴板 + 开输码页（同一下点击里，见 dom.ts 的 copyOpen）
       return shell({
-        title: "授权",
-        lines: ["在 GitHub 上输入这串码"],
-        footnote: PUBLIC_READ,
-        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now) },
+        title: "在 GitHub 输入这串码",
+        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now), label: "等待确认…" },
         actions: [
-          { kind: "copyOpen", label: "复制并打开 GitHub", code: c.userCode, url: c.verificationUri, primary: true },
+          { kind: "copyOpen", label: "复制", code: c.userCode, url: c.verificationUri, primary: true },
           cancel,
         ],
       });
     case "needsRepo":
-      if (c.listError !== null) {
-        return shell({ title: "选一个仓库", lines: [c.listError], bad: true, actions: [send("重试", "listRepos")] });
-      }
-      if (c.repos === null) {
-        return shell({ title: "选一个仓库", lines: ["正在列你装了 Kerno 的仓库…"] });
-      }
-      if (c.repos.length === 0) {
-        return shell({
-          title: "选一个仓库",
-          lines: ["Kerno 还没装到任何一个你能写的仓库上。两步："],
-          steps: [
-            {
-              text: "① 在 GitHub 上建一个私有仓库（随便起名，勾上 Add a README —— 空仓库没有 HEAD，前置检查会挡）",
-              link: { label: "去建仓库", url: "https://github.com/new" },
-            },
-            {
-              text: "② 把 Kerno 的 App 装到这个仓库上，只选这一个",
-              link: { label: "去装 App", url: installUrl() },
-            },
-          ],
-          actions: [send("装好了，刷新", "listRepos")],
-        });
-      }
-      // 恰好一个也列出来让人点，**不自动选**：选错的代价是往别人的仓库里写东西
-      return shell({
-        title: "选一个仓库",
-        lines: ["只列装了 Kerno、你能写的仓库。点一个就连它。"],
-        repos: c.repos.map((r) => ({
-          owner: r.owner,
-          repo: r.repo,
-          branch: r.branch,
-          label: `${r.owner} / ${r.repo}`,
-          // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
-          tag: r.private ? null : "公开",
-        })),
-        actions: [
-          { kind: "open", label: "没看到？去装 App", url: installUrl(), primary: false },
-          send("刷新", "listRepos", false),
-        ],
-      });
+      // 默认那一屏（ask）。走到哪一屏由面板本地决定，面板用 settings.repoChoice 自己换
+      return repoCard(c, REPO_LOCAL_DEFAULT);
     case "needsConnect":
       // 「换一个仓库」在这里也有（spec §3.4）；「重新检查」是兜底 —— worker 在检查
       // 中途被杀的话，没有它这一态就永远停在「正在检查」
@@ -699,14 +859,50 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
         lines: [`正在检查 ${c.owner}/${c.repo}…`],
         actions: [send("重新检查", "connect", false), send("换一个仓库", "changeRepo", false)],
       });
-    case "failed":
+    case "failed": {
+      // 授权成功 ≠ 连上：这里不重走 Device Flow。「换一个仓库」一直在（spec §3.4）
+      const retry = send("重试", "connect", c.problem !== "repoUnreachable");
+      const change = send("换一个仓库", "changeRepo", false);
       return shell({
-        title: `连不上 ${c.owner}/${c.repo}`,
-        lines: [connectionNote(c) ?? ""],
+        title: "连不上仓库",
+        lines: [failedShort(c)],
         bad: true,
-        actions: [send("重试", "connect"), send("换一个仓库", "changeRepo", false)],
+        actions:
+          c.problem === "repoUnreachable"
+            ? [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, retry, change]
+            : [retry, change],
       });
+    }
   }
+}
+
+/**
+ * 连不上的一句话版本（卡上只放一句）。长解释在这里：
+ * - repoUnreachable：找不到仓库 —— App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）。
+ *   最常见是没装，所以主按钮是「去安装」。
+ * - signedCommitsRequired：分支开了强制签名，扩展写出的 commit 未签名，推不上去。
+ *   要在 GitHub 的分支保护里关掉，或者换一个仓库。
+ * - emptyRepo：仓库是空的，自动建 README 没成功。正文固定一句；GitHub 原话只进 note（截短）。
+ * - legacyLayout：仓库还是 problems/ 旧格式（没跑搬家脚本）。连上会在旁边另起一套 cards/。
+ * - unknown：检查本身没做完（断网、GitHub 5xx）。原话在 detail 里，console 里有。
+ */
+function failedShort(c: Extract<ConnectionStatus, { kind: "failed" }>): string {
+  switch (c.problem) {
+    case "repoUnreachable":
+      return "Kerno 还没装到这个仓库";
+    case "signedCommitsRequired":
+      return "分支要求签名提交";
+    case "emptyRepo":
+      return "仓库是空的，建 README 没成功";
+    case "legacyLayout":
+      return "仓库还是旧格式，先搬家";
+    case "unknown":
+      return "检查没做完";
+  }
+}
+
+function clip(text: string, max: number): string {
+  return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
 /** 连接失败的三种形状，逐条说清楚 —— GitHub 自己分不出前两种。 */
@@ -716,7 +912,10 @@ function connectionNote(c: ConnectionStatus): string | null {
     case "repoUnreachable":
       return "找不到仓库：App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）";
     case "emptyRepo":
-      return "仓库是空的：一个 commit 都没有的仓库没有 HEAD，先在 GitHub 上建个 README";
+      // 正文已经说了「仓库是空的」—— 这里只放 GitHub 的原话，截短
+      return clip(c.detail, 80);
+    case "legacyLayout":
+      return "仓库还是 problems/ 旧格式：先在本机跑 scripts/migrate-to-cards.mjs 搬家，或者换一个仓库";
     case "signedCommitsRequired":
       return "分支开了强制签名，而扩展写出的 commit 未签名，推不上去";
     case "unknown":
@@ -858,7 +1057,7 @@ function notesFor(state: PanelState): NoteView[] {
       // 必须说清两件事：覆盖发生了、旧的那版还找得回来 ——
       // 只说前者会让人以为东西没了。
       notes.push({
-        text: "这道题的题解在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
+        text: "这条笔记在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
         bad: false,
         actions: [],
       });
@@ -1033,9 +1232,10 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       dot: null },
     { kind: "text", title: "同步状态", disabled: false, note: null,
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
-    // 回溯历史：首次只采最近 3 天，这里往回补。慢慢补（每 5 分钟一页），所以下面写进度
+    // 回溯历史：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
+    // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
     { kind: "seg", title: "回溯历史", disabled: !connected,
-      note: connected ? (state.backfill?.label ?? "只采了最近 3 天") : null,
+      note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
       current: state.backfill?.target ?? "off", action: "setBackfill",
       options: [
         { value: "off", label: "3天", disabled: !connected },
@@ -1057,13 +1257,50 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: [
+      // 「导入题解」+「复制 prompt」不是设置项（2026-12-02 用户定）：连上之后最上面那张卡（importOffer）
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,
     connectionNote: connectionNote(state.connection),
     connection: connectionCard(state.connection, now),
+    repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,
   };
+}
+
+/**
+ * 引导整屏（设计稿 first-migration ①）：从没连上过的新用户还没连上。连上后直接到设置页（②），
+ * 首次采集的进度写在「回溯历史」下面，不再有「最近 3 天」大数字屏。
+ * 这时面板只画 K 顶栏 + 这一张卡，不管当前 tab —— 别的设置都要等它。
+ */
+function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
+  // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
+  const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
+  if (connection) return { connection, repoChoice: state.connection.kind === "needsRepo" ? state.connection : null };
+  // 连上之后的下一步：「有以前的笔记吗？」也是引导整屏（2026-12-02 用户：不放设置页）
+  if (state.connection.kind === "connected" && state.importOffer?.show) {
+    return { connection: null, repoChoice: null, importOffer: { queued: state.importOffer.queued } };
+  }
+  return null;
+}
+
+/**
+ * 「回溯历史」下面那行小字（稿子 .backfill-progress）：「已迁移 x / 总数 道 · 正在补」。
+ * x = 已在仓库里的题数（library 条数），总数 = 目录里的 num_solved（还没拉到就只写 x 道）。
+ * 补完写「已补完」；选了 3天写「已停」；退避等待时带上后台那句「暂停到 …（原因）」——
+ * 它是 backfillLabel 的最后一段。
+ */
+function backfillNote(bf: PanelState["backfill"], first: PanelState["firstCapture"] | null): string {
+  // 首次采集（最近 3 天）还在跑：先说它（连上就到设置页，看的就是这一行）
+  if (first && !first.finished && first.total > 0) return `正在迁移最近 3 天 · ${first.done} / ${first.total} 道`;
+  const x = bf?.inRepo ?? 0;
+  const total = bf?.solvedTotal ?? null;
+  if (bf?.status === "done") return `已迁移 ${x} 道 · 已补完`;
+  const head = total !== null ? `已迁移 ${x} / ${total} 道` : `已迁移 ${x} 道`;
+  if ((bf?.target ?? "off") === "off") return `${head} · 已停`;
+  const last = bf?.label.split(" · ").pop() ?? "";
+  if (bf?.status === "paused" && last.startsWith("暂停到")) return `${head} · ${last}`;
+  return `${head} · 正在补`;
 }
 
 function syncLabel(sync: PanelState["sync"]): string {
@@ -1103,7 +1340,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap:
       state.tab === "problem" && state.recap
-        ? withNextup(recapFor(state.recap), state.policy.method)
+        ? recapFor(state.recap)
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
@@ -1111,6 +1348,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
     search: state.tab === "today" && state.queue.kind === "ready",
+    onboarding: onboardingFor(state, now),
   };
 }
 
@@ -1119,7 +1357,7 @@ const TOOLS: Array<{ md: ToolMark; label: string; title: string }> = [
   { md: "ul", label: "☰", title: "无序列表" },
   { md: "ol", label: "1.", title: "有序列表" },
   { md: "hl", label: "A", title: "高亮 ⌘E" },
-  { md: "code", label: "</>", title: "行内代码" },
+  { md: "code", label: "</>", title: "代码（选中一段 → 行内；空行或多行 → 代码块）" },
 ];
 
 export function recapEditorFor(editor: RecapEditorState): RecapEditorView {

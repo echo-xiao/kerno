@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptSearchResults, openFeedback, renderPanel, resetUiState, type SearchResultsView, type Send } from "../../src/panel/dom.js";
-import type { PanelView, RowView } from "../../src/panel/view.js";
+import { IMPORT_PROMPT, type PanelView, type RowView } from "../../src/panel/view.js";
 
 const row = (id: number, over: Partial<RowView> = {}): RowView => ({
   id: String(id), flag: "·", cls: "", title: `${id}. 题${id}`, difficulty: { label: "Easy", cls: "easy" },
@@ -235,6 +235,25 @@ describe("设置页的「反馈」", () => {
   });
 });
 
+describe("引导：连上之后「有以前的笔记吗？」", () => {
+  it("整屏只有这张卡：prompt 全文 +「复制 prompt 给 AI 转」写剪贴板；「跳过」发 dismissImportOffer", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    mount({ ...view(), onboarding: { connection: null, repoChoice: null, importOffer: { queued: 0 } } } as unknown as PanelView);
+    expect(root.querySelector(".pnav")).toBeNull();
+    expect(root.querySelector(".import-offer .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
+    const copy = root.querySelector<HTMLButtonElement>(".import-offer .ghost")!;
+    copy.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(IMPORT_PROMPT);
+    expect(copy.textContent).toBe("已复制");
+    expect(sent).toEqual([]);
+    [...root.querySelectorAll<HTMLButtonElement>(".import-offer button.link")].find((b) => b.textContent === "跳过")!.click();
+    expect(sent).toEqual([{ v: 1, type: "dismissImportOffer" }]);
+  });
+});
+
 describe("从今天移出", () => {
   it("没做完的行有 ×，做完的没有；点 × 发 removeFromToday，不冒泡到行", () => {
     mount();
@@ -247,5 +266,34 @@ describe("从今天移出", () => {
     expect(ev.defaultPrevented).toBe(true);
     expect(sent.filter((m) => m.type === "removeFromToday")).toHaveLength(1);
     expect(sent.some((m) => m.type === "openedFromQueue")).toBe(false);
+  });
+});
+
+describe("设置页的「导入题解」", () => {
+  it("有隐藏的 .md 多选 input；选完把文件读出来发一条 importRecaps，非 .md 不发", async () => {
+    const base = view();
+    const settingsView = {
+      ...base,
+      tab: "settings",
+      settings: {
+        first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
+        mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
+        fresh: null, review: null,
+        prefs: [{ rows: [{ kind: "file", title: "导入题解", disabled: false, note: "规则", label: "选文件 ›" }] }],
+      },
+    } as unknown as PanelView;
+    mount(settingsView);
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.multiple).toBe(true);
+    expect(input.accept).toBe(".md");
+    expect(input.hidden).toBe(true);
+    // jsdom 的 File 没有 text()
+    const mk = (body: string, name: string) =>
+      Object.assign(new File([body], name), { text: async () => body });
+    const files = [mk("# 1. 两数之和", "1.md"), mk("x", "a.txt")];
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    input.dispatchEvent(new Event("change"));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(sent).toEqual([{ v: 1, type: "importRecaps", files: [{ fileName: "1.md", text: "# 1. 两数之和" }] }]);
   });
 });

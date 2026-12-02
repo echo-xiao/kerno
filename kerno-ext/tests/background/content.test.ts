@@ -13,7 +13,7 @@ beforeEach(async () => {
   db = await openDb(`kerno-content-${n++}`);
 });
 
-const PATH = "problems/0033-p33/review.md";
+const PATH = "cards/lc-0033-p33/card.md";
 const deps = (over: Partial<Parameters<typeof refreshRecap>[0]> = {}) => ({
   db,
   problemId: 33,
@@ -164,7 +164,7 @@ describe("题解里的图跟着题解一起读", () => {
   it("读题解时顺手把缺的图读下来，返回读到几张（调用方据此推一声）", async () => {
     const readBinary = vi.fn(async () => "B64");
     const got = await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary }), "c9");
-    expect(readBinary).toHaveBeenCalledWith("c9", "problems/0033-p33/assets/a.png");
+    expect(readBinary).toHaveBeenCalledWith("c9", "cards/lc-0033-p33/assets/a.png");
     expect(got.imagesFetched).toBe(1);
   });
 

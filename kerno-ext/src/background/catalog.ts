@@ -1,4 +1,4 @@
-import { fetchCatalog, type CatalogItem } from "../capture/lcCatalog.js";
+import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "../capture/lcCatalog.js";
 import { searchProblems } from "../practice/searchProblems.js";
 import type { DailyPlan } from "../practice/planToday.js";
 import type { StoredList } from "./library.js";
@@ -12,6 +12,7 @@ import type { UnixSeconds } from "../domain/types.js";
  * 同一时刻只有一个请求在飞。搜索本身零请求。
  */
 export const CATALOG_KEY = "lcCatalog";
+export const SOLVED_COUNT_KEY = "lcSolvedCount";
 export const CATALOG_FAILED_KEY = "lcCatalogFailedAt";
 const WEEK = 7 * 86_400;
 const DAY = 86_400;
@@ -31,7 +32,7 @@ export function _resetCatalogInflight(): void {
 export async function ensureCatalog(
   db: KernoDb,
   now: () => UnixSeconds,
-  fetchImpl: () => Promise<CatalogItem[]> = () => fetchCatalog(),
+  fetchImpl: () => Promise<ParsedCatalog> = () => fetchCatalog(),
 ): Promise<CatalogItem[] | null> {
   const stored = await getKv<StoredCatalog>(db, CATALOG_KEY);
   if (stored && now() - stored.fetchedAt < WEEK) return stored.items;
@@ -40,8 +41,11 @@ export async function ensureCatalog(
 
   inflight ??= (async () => {
     try {
-      const items = await fetchImpl();
+      const { items, solvedCount } = await fetchImpl();
       await setKv(db, CATALOG_KEY, { fetchedAt: now(), items } satisfies StoredCatalog);
+      // 同一个响应里的「已做题数」：设置页「回溯历史」下面「已迁移 x / 总数 道」的总数。不另发请求
+      // 这次没带回来（null）就留着上次那个数，不盖成 null
+      if (solvedCount !== null) await setKv(db, SOLVED_COUNT_KEY, solvedCount);
       await setKv(db, CATALOG_FAILED_KEY, null);
       return items;
     } catch (err) {
@@ -79,7 +83,7 @@ export async function searchFor(
   db: KernoDb,
   q: string,
   now: () => UnixSeconds,
-  fetchImpl?: () => Promise<CatalogItem[]>,
+  fetchImpl?: () => Promise<ParsedCatalog>,
 ): Promise<SearchResults> {
   const library = await allLibrary(db);
   const solved = new Set(library.map((e) => e.problemId));

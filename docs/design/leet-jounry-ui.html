@@ -474,9 +474,6 @@
   .recap-body { margin: 0; font-size: var(--t-body); line-height: 1.75; color: var(--ink-2);
      }
   .recap-body > p { margin: 0; }
-  .sols-row { display:flex; gap:6px; flex-wrap:wrap; margin-top:var(--s2); }
-  .sols-row span { padding:2px 8px; border-radius:6px; border:1px solid var(--rule); font-size:var(--t-meta); color:var(--ink-2); }
-  .sols-row span.tle { color:var(--overdue); }
   .recap-body > p + p { margin-top: var(--s2); }
   .recap > .text-button { align-self: flex-start; }
   /* 编辑态和阅读态在同一张卡里切换，不另开页面 —— 题解是这张卡的内容，
@@ -543,7 +540,8 @@
 
 
   /* 面板里的 device code：#auth-device 那套用的是 ios token，这里是面板档。 */
-  .auth-code{ font:var(--t-display)/1.2 var(--mono); letter-spacing:.12em; color:var(--ink); }
+  .auth-code{ font:var(--t-display)/1.2 var(--mono); letter-spacing:.12em; color:var(--ink); text-align:center; user-select:all; cursor:copy; }
+  .auth-code + .sub{ text-align:center; }
   .auth-why{ margin:0; font-size:var(--t-meta); line-height:1.7; color:var(--ink-3); }
   .auth-why b{ color:var(--ink-2); font-weight:600; }
 
@@ -1005,7 +1003,7 @@
      「已选的筛选值」是同一套视觉，读起来是一类东西：都是「这个被选中了」。 */
   .mode-control button[aria-pressed="true"] { background:var(--accent-soft); color:var(--ink); box-shadow:none; }
   .row-link { color:inherit; text-decoration:none; }
-  .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-body); white-space:nowrap; }
+  .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-meta); font-weight:400; white-space:nowrap; } /* 2026-12-02 用户：蓝字按钮 11 号、不加粗，和插件 .link 一致 */
   .phead .text-button { margin-left:auto; }
   input[type="checkbox"] { accent-color:var(--accent); }
   select, input.cap { max-width:190px; padding:2px 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font-size:var(--t-meta); }
@@ -1102,7 +1100,10 @@
   .leaf p.code { font-size:var(--t-meta); line-height:24px; }
   .link+.link { margin-top:var(--s4); }
   .link+.link::before { height:var(--s3); top:calc(-1 * var(--s3)); }
-  .chip { background:var(--tag-bg); color:var(--tag-ink); border-radius:var(--r2); padding:var(--s1) var(--s2); }
+  .plat-open { color:var(--ink); padding:0; }
+  /* 2026-12-02 标签统一，照设计系统 §2.3/§3.5/§5/§6：11（--t-meta）· 400 · 圆角 --r1 · 高 --h-ctl 24 · --tag-bg/--tag-ink。
+     平台标签、#标签、候选里的类型标签一套样式一个颜色；绿淡底只给「选中态」，标签不用。中文不用 500。 */
+  .chip { display:inline-flex; align-items:center; height:var(--h-ctl); padding:0 6px; font-family:var(--sans); font-size:var(--t-meta); font-weight:400; border-radius:var(--r1); background:var(--tag-bg); color:var(--tag-ink); vertical-align:middle; }
   .drawer { background:var(--ios-ground); box-shadow:var(--shadow); border-right:0; padding-top:var(--s1); }
   .dtop { padding:var(--s1) var(--s5) var(--s6); gap:var(--s3); }
   .dtop .me { font-size:var(--t-title); }
@@ -1136,7 +1137,7 @@
   /* 两张分享卡用面板的字阶，不用这页文档的（2026-12-02 用户定：分享和插件字号统一）。
      卡在稿子里放在 .panel 外面，会继承页面那档 16/12/20 —— 单题卡因此比「本题」
      里同一段题解大了 3px。这里把 .panel 的四档原样钉到卡上。 */
-  .share-recap, .share-daily { --t-display:20px; --t-title:16px; --t-body:13px; --t-meta:11px; --h-row:40px; }
+  .share-recap, .share-daily { --t-display:20px; --t-title:16px; --t-body:13px; --t-meta:11px; --h-row:40px; --h-ctl:24px; }
   /* ---- 两张分享卡按设计系统对齐（2026-12-02，docs/2026-11-17-kerno-design-system.md）----
      字号：§3.1 面板四档（上面已钉 20/16/13/11）。
      行高：§3.4 只有三档 —— 界面文字 1.4（snug），成段的话 1.7（body）。卡里原先
@@ -1228,8 +1229,10 @@
   .scope-unlimited { color:var(--ink-3); font-size:var(--t-meta); }
   #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
   .picker-head { display:flex; align-items:center; gap:15px; padding-bottom:18px; }
-  .picker-head h3 { font:600 var(--t-title) var(--sans); color:var(--ink); margin:0; }
-  .picker-search { display:flex; align-items:center; gap:8px; border:0; border-radius:var(--r3); background:var(--inset); padding:9px 12px; color:var(--ink-3); }
+  .picker-head h3 { font:600 var(--t-meta) var(--sans); color:var(--ink); margin:0; }
+  /* 2026-12-02 真机：picker 底和 --inset 几乎同色，框看不见 —— 白卡底 + 细边框，放大镜和标题栏同款 */
+  .picker-search { display:flex; align-items:center; gap:8px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); padding:9px 12px; color:var(--ink-3); }
+  .picker-search svg { flex:none; }
   .picker-search input { width:100%; border:0; outline:none; background:none; color:var(--ink); font-size:var(--t-body); min-width:0; }
   .picker-search input::placeholder { color:var(--ink-3); }
   /* 标题栏（2026-12-02）：「K」换成放大镜（Chrome 侧栏自己的标题栏已经写着 Kerno），右边 ···。「反馈」在设置最底下一行，以及工具栏 Kerno 图标的右键菜单里，不在标题栏 */
@@ -1522,7 +1525,7 @@
         <div class="unit">
         <div class="cap"><b>Chrome</b> 第一次打开 <em>· 同一句话，两个端</em></div>
         <div class="panel">
-          <div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+          
           <div class="pbody auth-pbody">
             <h3 class="auth-hi">Hi, <em>Fellow.</em></h3>
             <p class="auth-hi-line">把做过的题，<br>拆解透彻，<br>理解更深入。</p>
@@ -1537,11 +1540,11 @@
           <!-- 等待确认：码只认这一串（旧授权页输旧码没反应）；手机端是另一个只读 App。这些说明留给开发看，界面上不写。 -->
           <div class="unit">
             <div class="cap"><b>Chrome</b> 等待确认</div>
-            <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+            <div class="panel">
               <div class="pbody mig">
-                <h3>在 GitHub 输入这串码</h3>
-                <div class="auth-code">B93B-7856</div>
-                <p class="sub">等待确认… 15 秒</p>
+                <p class="sub" style="text-align:center">在 GitHub 输入这串码</p>
+                <div class="auth-code" title="点一下复制">B93B-7856</div>
+                <p class="sub" style="text-align:center">等待确认… 15 秒</p>
                 <button class="cta" type="button">复制</button>
               </div></div>
           </div>
@@ -1550,7 +1553,7 @@
                另两种同形：空仓库（没有 HEAD）、强制签名（扩展的 commit 未签名）。授权成功 ≠ 连上，不要重走 Device Flow。 -->
           <div class="unit">
             <div class="cap"><b>Chrome</b> 连不上</div>
-            <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+            <div class="panel">
               <div class="pbody mig">
                 <h3>连不上仓库</h3>
                 <p class="sub">Kerno 还没装到这个仓库</p>
@@ -1579,15 +1582,28 @@
       .pick button[aria-pressed="true"] { border-color:var(--accent); }
       .pick button[aria-pressed="true"]::after { content:"✓"; color:var(--accent-text); }
       .pick small { color:var(--ink-3); font-size:var(--t-meta); margin-left:8px; }
+      .mig .steps { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:var(--s2); }
+      .mig .steps li { display:flex; align-items:center; gap:var(--s3); }
+      .mig .steps li > i { flex:none; width:22px; height:22px; border-radius:999px; display:inline-flex; align-items:center; justify-content:center; background:var(--accent-soft); color:var(--accent-text); font-style:normal; font-size:var(--t-meta); font-weight:600; }
+      .mig .steps li > span { display:flex; flex-direction:column; gap:2px; }
+      .mig .steps li b { font-size:var(--t-body); color:var(--ink); }
+      .mig .steps li small { font-size:var(--t-meta); color:var(--ink-3); }
+      .mig .steps li .text-button { flex:none; margin-left:auto; padding:0; }
+      .mig .links { display:flex; justify-content:center; align-items:baseline; gap:var(--s2); font-size:var(--t-meta); color:var(--ink-3); }
+      .mig .sample { display:flex; flex-direction:column; gap:2px; padding:var(--s3); border-radius:var(--r2); background:var(--inset); }
+      .mig .sample small { font-size:var(--t-meta); color:var(--ink-3); margin-bottom:4px; }
+      .mig pre.sample { margin:0; white-space:pre-wrap; font-family:var(--mono); font-size:var(--t-meta); color:var(--ink-2); }
+      .mig .ghost { padding:10px 20px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); color:var(--ink); font-weight:600; }
+      .mig .sample code { font-family:var(--mono); font-size:var(--t-meta); color:var(--ink-2); background:none; padding:0; }
     </style>
     <div class="sec-head"><h2><span class="kicker">迁移</span>先迁 3 天，其余慢慢补完</h2></div>
     <div class="rail">
 
       <div class="unit">
         <div class="cap"><b>①</b> 仓库</div>
-        <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+        <div class="panel">
           <div class="pbody mig">
-            <h3>题存在哪？</h3>
+            <h3>笔记存在哪？</h3>
             <div class="pick">
               <button type="button" aria-pressed="true">新建私有仓库</button>
               <button type="button" aria-pressed="false">用已有的</button>
@@ -1601,12 +1617,16 @@
            这一屏等着，两步都完成后自动认出仓库、选中，进「开始迁移」。 -->
       <div class="unit">
         <div class="cap"><b>①</b> 新建</div>
-        <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+        <div class="panel">
           <div class="pbody mig">
             <h3>去 GitHub 建好仓库</h3>
-            <p class="sub">建好、装上 Kerno，这里会自己继续</p>
+            <!-- 2026-12-02 用户：长句折行太丑 → 圆圈序号 · 短标题 + 一行小字 · 右边「打开 ›」；进度条放最下面 -->
+            <ol class="steps">
+              <li><i>1</i><span><b>建仓库</b><small>名字已填好，点 Create repository</small></span><button class="text-button" type="button">打开 ›</button></li>
+              <li><i>2</i><span><b>装上 Kerno</b><small>只选 kerno-data，点 Install</small></span><button class="text-button" type="button">打开 ›</button></li>
+              <li><i>3</i><span><b>回到这里</b><small>会自己继续</small></span></li>
+            </ol>
             <div class="meter wait"><i></i></div>
-            <button class="text-button" type="button">重新打开 GitHub</button>
           </div></div>
       </div>
 
@@ -1614,7 +1634,7 @@
            选完检查：空仓库 / 强制签名 → 说原因；已有 cards/ → 接着用；别的文件一律不碰。 -->
       <div class="unit">
         <div class="cap"><b>①</b> 用已有的</div>
-        <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+        <div class="panel">
           <div class="pbody mig">
             <h3>选一个仓库</h3>
             <div class="pick">
@@ -1626,43 +1646,24 @@
           </div></div>
       </div>
 
+      <!-- 2026-12-02 用户定：导入不是设置项。连上之后设置页最上面这一张，导过或点「跳过」就不再出现。
+           题库还空（回溯没补到）时，看得出题号的先在本地排队，补到那题再写，不多发请求。
+           导完卡片留着显示结果，「跳过」变「完成」。prompt 交给用户自己的 AI，Kerno 不调用 AI。 -->
       <div class="unit">
-        <div class="cap"><b>②</b> 最近 3 天</div>
-        <div class="panel"><div class="pbar"><span class="plogo" aria-hidden="true"></span></div>
+        <div class="cap"><b>②</b> 以前的题解</div>
+        <div class="panel">
           <div class="pbody mig">
-            <div class="big">3<small>/ 5 道</small></div>
-            <div class="meter"><i style="width:60%"></i></div>
-            <p class="sub">好了的已经能复习</p>
-            <button class="cta" type="button">去今天</button>
+            <h3>有以前的笔记吗？</h3>
+            <!-- 2026-12-02 用户：prompt 直接摆在卡里（插件里是 IMPORT_PROMPT 全文，可滚动） -->
+            <pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
+1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」…
+…</pre>
+            <button class="ghost" type="button">复制 prompt 给 AI 转</button>
+            <button class="cta" type="button">选文件导入</button>
+            <button class="text-button" type="button">跳过</button>
           </div></div>
       </div>
 
-      <div class="unit">
-        <div class="cap"><b>③</b> 今天</div>
-        <div class="panel">
-          <div class="pbar"><span class="pnav"><b class="here">今天</b><b>本题</b><b>设置</b></span></div>
-          <div class="pbody">
-            <div class="today-reviews"><div class="qlist">
-              <a class="q" href="https://leetcode.com/problems/top-k-frequent-elements/" target="_blank" rel="noopener noreferrer"><span class="flag" aria-hidden="true">·</span><div class="qmain"><b>347. 前 K 个高频元素</b><span class="qsub">解法一 · 解法二</span></div></a>
-              <a class="q alt" href="https://leetcode.com/problems/valid-parentheses/" target="_blank" rel="noopener noreferrer"><span class="flag" aria-hidden="true">·</span><div class="qmain"><b>20. 有效的括号</b><span class="qsub">解法一 · 解法二（超时）</span></div></a>
-              <a class="q" href="https://leetcode.com/problems/kth-largest-element-in-an-array/" target="_blank" rel="noopener noreferrer"><span class="flag" aria-hidden="true">·</span><div class="qmain"><b>215. 数组中的第K个最大元素</b><span class="qsub">解法一</span></div></a>
-            </div></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="unit">
-        <div class="cap"><b>④</b> 后台补完</div>
-        <div class="panel">
-          <div class="pbar"><span class="pnav"><b>今天</b><b>本题</b><b class="here">设置</b></span></div>
-          <div class="pbody">
-            <div class="lists">
-              <div class="row"><span class="ttl">迁移历史 <span class="pg">312 / 500</span></span><button class="text-button" type="button">暂停</button></div>
-              <div style="padding:0 10px 10px"><div class="meter"><i style="width:62%"></i></div></div>
-            </div>
-          </div>
-        </div>
-      </div>
 
     </div>
   </section>
@@ -1685,7 +1686,7 @@
       <div class="unit">
         <div class="cap"><b>01</b> 打开浏览器时</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b class="here">今天</b><b>本题</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b class="here">今天</b><b>笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button></div></div></div>
           <div class="pbody">
             <!-- 2026-12-02：左上放大镜点开，整条标题栏变成搜索框（搜题号或题名，加到今天）。没做完的行可拖拽排序、悬停时右边出 × 从今天移出（盖住难度那一格），都只管今天。 -->
             <div class="today-reviews"><div class="qlist">
@@ -1722,15 +1723,14 @@
       <div class="unit">
         <div class="cap"><b>02</b> 做题中</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">本题</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" id="recap-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6"/></svg><span>复制</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" id="recap-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6"/></svg><span>复制</span></button></div></div></div>
           <div class="pbody">
             <div class="recap">
               <div class="recap-head">
-                <span class="chip">题解</span>
+                <span class="chip">LeetCode</span>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
-              <div class="sols-row"><span>解法一</span><span>解法二</span><span class="tle">解法三 · 超时</span></div>
                 <div class="recap-editor" id="recap-editor" hidden>
                 <div id="recap-draft" class="recap-input" contenteditable="true" spellcheck="false"
                      role="textbox" aria-multiline="true" aria-label="编辑题解"></div>
@@ -1741,6 +1741,7 @@
                     <button type="button" data-md="ol" title="有序列表">1.</button>
                     <button type="button" data-md="hl" class="is-hl" title="高亮 ⌘E">A</button>
                     <button type="button" data-md="code" title="行内代码">&lt;/&gt;</button>
+                    <button type="button" data-md="link" title="链接 ⌘K"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"/></svg></button>
                   </div>
                   <span class="draft-state" id="draft-state">草稿自动保存</span>
                   <span class="draft-count" id="draft-count">0 字</span>
@@ -1759,11 +1760,15 @@
 
       <div class="unit">
         <div class="cap"><b>03</b> 设置 <em>· 模式、节奏与复习范围</em></div>
-        <div class="panel"><div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b>本题</b><b class="here">设置</b></span></div><div class="pbody" id="scope-panel">
+        <div class="panel"><div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div><div class="pbody" id="scope-panel">
           <div id="scope-overview">
           <!-- 先说今天练什么，再说有多少。三档决定下面哪张卡出现 ——
                点哪一档，看到的就只有那一档用得上的设置。 -->
           <div class="lists">
+            <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
+                 选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。
+                 点左边「平台 ›」打开改名列表（和「选择公司」同一套 picker，勾选 + 点名字改名，不另出稿）；右边的按钮只管选中，不藏长按 / 双击改名。 -->
+            <div class="row"><button class="ttl text-button plat-open" type="button" title="改平台名称">平台 ›</button><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">deep-ml</button><button type="button" aria-pressed="false">笔记</button></div></div>
             <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
           </div>
           <!-- 复习框。框内顺序跟着 planToday 的管道走：范围（从 414 道里挑哪些）
@@ -1812,7 +1817,7 @@
             <!-- 2026-12-02 回溯历史（spec history-backfill）：首次只采最近 3 天，这里往回补，
                  每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
             <div class="row"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
-            <p class="backfill-progress">已补到 2025-03-14 · 新归档 1,234 条 · 正在补</p>
+            <p class="backfill-progress">已迁移 312 / 500 道 · 正在补</p>
           </div>
           <!-- 2026-12-02 反馈放设置最底下：点「写反馈 ›」内容区换成反馈卡，写完跳到 GitHub 预填好的 issue 页（工具栏图标右键「反馈…」也能进） -->
           <div class="lists">
@@ -1821,7 +1826,7 @@
         </div>
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
             <div class="picker-head"><button class="text-button" id="picker-back">‹ 复习范围</button><h3 id="picker-title">选择标签</h3></div>
-            <label class="picker-search"><span aria-hidden="true">⌕</span><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
             <p class="picker-hint">已选项置顶 · 支持多选</p>
             <div id="picker-options" class="picker-options"></div>
             <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
@@ -2065,91 +2070,6 @@
   <!-- 2026-12-02 讨论稿：分工 —— Chrome 检查作业（今天 / 本题 / 设置 不变），App 复习。
        App 里是 flomo 式卡片流：LeetCode 题、自建题、笔记都是卡片，正文里打 # 就是标签。
        有 --- 的卡片复习时先看题面。待定：App 现在只读，打分 / 写卡片需要写数据仓库；LeetCode 卡片在 App 里怎么算复习。 -->
-  <section id="app-cards">
-    <style>
-      #app-cards .ap { padding:0 var(--s4) var(--s4); display:flex; flex-direction:column; gap:var(--s3); }
-      #app-cards .ap-top { display:flex; align-items:center; gap:var(--s3); font-size:17px; font-weight:600; color:var(--ios-ink); padding:var(--s1) 0; }
-      #app-cards .ap-top span { color:var(--ios-ink-3); font-weight:400; }
-      #app-cards .ap-in { border-radius:var(--r3); background:var(--ios-card); padding:var(--s3); color:var(--ios-ink-3); font-size:15px; }
-      #app-cards .ap-in.on { color:var(--ios-ink); box-shadow:0 0 0 1px var(--accent) inset; }
-      #app-cards .ap-in .bar { display:flex; align-items:center; gap:var(--s3); margin-top:var(--s3); font-size:13px; color:var(--ios-ink-3); }
-      #app-cards .ap-in .bar .on { color:var(--accent-text); }
-      #app-cards .ap-in .bar .send { margin-left:auto; padding:3px 10px; border-radius:6px; background:var(--accent); color:#fff; }
-      #app-cards .sug { margin-top:var(--s2); display:flex; gap:6px; }
-      #app-cards .tags { display:flex; gap:6px; overflow:hidden; }
-      #app-cards .tags span, #app-cards .sug span { flex:none; padding:3px 10px; border-radius:999px; background:var(--tag-bg); color:var(--tag-ink); font-size:13px; }
-      #app-cards .tags span.on { background:var(--accent); color:#fff; }
-      #app-cards .c { background:var(--ios-card); border-radius:var(--r3); padding:var(--s3) var(--s4); display:flex; flex-direction:column; gap:6px; }
-      #app-cards .c .m { font-size:12px; color:var(--ios-ink-3); }
-      #app-cards .c .t { font-size:15px; font-weight:600; color:var(--ios-ink); }
-      #app-cards .c .x { font-size:15px; line-height:1.7; color:var(--ios-ink-2); }
-      #app-cards .c .x i { font-style:normal; color:var(--tag-ink); }
-      #app-cards .c hr { border:0; border-top:1px dashed var(--rule); margin:4px 0; }
-      #app-cards .c .rv { align-self:center; color:var(--tag-ink); font-size:15px; padding:6px 0; }
-      #app-cards .g { display:flex; gap:8px; }
-      #app-cards .g span { flex:1; text-align:center; padding:10px 0; border-radius:var(--r2); background:var(--ios-card); color:var(--ios-ink); font-size:14px; }
-      #app-cards .g span.ok { color:#fff; background:var(--accent); }
-    </style>
-    <div class="sec-head"><h2><span class="kicker">iOS</span>复习在手机上：都是卡片</h2><p>Chrome 检查作业，手机复习。题、自建题、笔记都是卡片，正文里打 <code>#</code> 就是标签。</p></div>
-    <div class="rail">
-
-      <div class="unit">
-        <div class="cap"><b>卡片</b> flomo 式时间流</div>
-        <div class="phone tall"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-          <div class="ap">
-            <div class="ap-top">☰ 全部卡片</div>
-            <div class="ap-in">写点什么…</div>
-            <div class="tags"><span class="on">全部</span><span>#堆</span><span>#OOD</span><span>#二叉树</span><span>#公司/字节</span></div>
-            <div class="c"><div class="m">LeetCode · Med. · 解法一 · 解法二</div><div class="t">347. 前 K 个高频元素</div><div class="x">桶的下标就是频率 <i>#堆</i></div></div>
-            <div class="c"><div class="m">自建题</div><div class="t">设计停车场系统</div><div class="x"><i>#OOD</i> <i>#公司/亚麻</i></div></div>
-            <div class="c"><div class="m">笔记</div><div class="x">小顶堆维护前 K 大：比堆顶大就替换。<i>#堆</i> <i>#模板/TopK</i></div></div>
-          </div></div>
-      </div>
-
-      <div class="unit">
-        <div class="cap"><b>今天</b> 要复习的卡片</div>
-        <div class="phone tall"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-          <div class="ap">
-            <div class="ap-top">☰ 今天 <span>3 张</span></div>
-            <div class="c"><div class="m">自建题 · <i style="font-style:normal;color:var(--tag-ink)">#OOD</i></div><div class="t">设计停车场系统</div></div>
-            <div class="c"><div class="m">笔记 · <i style="font-style:normal;color:var(--tag-ink)">#堆</i></div><div class="t">堆的模板</div></div>
-            <div class="c"><div class="m">LeetCode · Med.</div><div class="t">347. 前 K 个高频元素</div></div>
-          </div></div>
-      </div>
-
-      <div class="unit">
-        <div class="cap"><b>复习</b> 先看题面</div>
-        <div class="phone tall"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-          <div class="ap">
-            <div class="ap-top">‹ 今天 <span>1 / 3</span></div>
-            <div class="c"><div class="m">自建题 · #OOD</div><div class="t">设计停车场系统</div><div class="x">多层，支持小车 / 大车 / 摩托，按小时计费</div><div class="rv">看答案</div></div>
-          </div></div>
-      </div>
-
-      <div class="unit">
-        <div class="cap"><b>复习</b> 看完打分</div>
-        <div class="phone tall"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-          <div class="ap">
-            <div class="ap-top">‹ 今天 <span>1 / 3</span></div>
-            <div class="c"><div class="m">自建题 · #OOD</div><div class="t">设计停车场系统</div><div class="x">多层，支持小车 / 大车 / 摩托，按小时计费</div><hr><div class="x">ParkingLot / Level / Spot / Ticket；车位分配用策略模式</div></div>
-            <div class="g"><span>忘了</span><span>模糊</span><span class="ok">记得</span></div>
-          </div></div>
-      </div>
-
-      <div class="unit">
-        <div class="cap"><b>写一张</b> 打 # 就是标签</div>
-        <div class="phone tall"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-          <div class="ap">
-            <div class="ap-top">☰ 全部卡片</div>
-            <div class="ap-in on">设计停车场系统 #O
-              <div class="sug"><span>#OOD</span><span>#OS</span></div>
-              <div class="bar"><span>#</span><span class="on">● 加入复习</span><span class="send">发送</span></div>
-            </div>
-          </div></div>
-      </div>
-
-    </div>
-  </section>
 
   <section id="milestones">
     <div class="sec-head">
@@ -2161,7 +2081,7 @@
       <div class="unit"><div class="cap"><b>01</b> 单题分享 <em>· 就是「本题」那张题解卡</em></div>
         <a class="share-recap" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer" aria-label="单题题解分享卡 · 打开 1004 题">
           <div class="recap">
-            <div class="recap-head"><span class="chip">题解</span></div>
+            <div class="recap-head"><span class="chip">LeetCode</span></div>
             <h3>1004. 最大连续1的个数 III · 复盘</h3>
             <div class="recap-body">
               <p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。</p>

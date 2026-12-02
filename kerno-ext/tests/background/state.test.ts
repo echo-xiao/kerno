@@ -3,7 +3,7 @@ import { dailyCapOf, panelState, type StateEnv } from "../../src/background/stat
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { putDraft } from "../../src/background/draft.js";
-import { clearRepoListing, refreshRepoListing } from "../../src/background/repos.js";
+import { clearRepoListing, refreshRepoListing, setRepoSuggestion, setRepoWatching } from "../../src/background/repos.js";
 
 // 这个文件存在本身就是 Task 7 的产物：2B-2 时 state() 还在 index.ts 里，
 // 而 index.ts 模块级就调 chrome.runtime.onInstalled，import 它直接崩。
@@ -133,7 +133,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
 describe("本题那一屏的当前档（真机上「点了没反应」就出在这里）", () => {
   const withSchedule = (over: Partial<LibraryEntry["schedule"]>): LibraryEntry => ({
     problemId: 33,
-    path: "problems/0033-p33/meta.json",
+    path: "cards/lc-0033-p33/meta.json",
     blobSha: "a",
     slug: "p33",
     title: "33. 搜索旋转排序数组",
@@ -330,6 +330,24 @@ describe("连接状态六态 —— 判定顺序（spec §三）", () => {
     clearRepoListing(db);
   });
 
+  it("正在等新仓库 → needsRepo 带 watching: true（不等时不带这个字段）", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    setRepoWatching(db, true);
+    expect(await conn(db)).toMatchObject({ kind: "needsRepo", watching: true });
+    setRepoWatching(db, false);
+    expect(await conn(db)).toEqual({ kind: "needsRepo", repos: null, listError: null });
+  });
+
+  it("等的时候认出来但不够格自动选的那一个 → needsRepo 带 suggested", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    setRepoSuggestion(db, { owner: "me", repo: "notes", branch: "main" });
+    expect(await conn(db)).toMatchObject({ kind: "needsRepo", suggested: { owner: "me", repo: "notes" } });
+    setRepoSuggestion(db, null);
+    expect(await conn(db)).toEqual({ kind: "needsRepo", repos: null, listError: null });
+  });
+
   it("lastPreflight 失败 → failed，带仓库名", async () => {
     const db = await fresh();
     await setKv(db, "tokens", TOKENS);
@@ -357,6 +375,15 @@ describe("连接状态六态 —— 判定顺序（spec §三）", () => {
     await setKv(db, "repo", REPO);
     await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
     expect(await conn(db)).toEqual({ kind: "needsAuth", reason: "revoked" });
+  });
+
+  it("connectedBefore：有 policy（连上过一次才会写）→ true；新装 → false", async () => {
+    expect((await panelState(await fresh(), env)).connectedBefore).toBe(false);
+    const db = await fresh();
+    await setKv(db, "authLost", "expired");
+    await setKv(db, "repo", REPO);
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
+    expect((await panelState(db, env)).connectedBefore).toBe(true);
   });
 });
 

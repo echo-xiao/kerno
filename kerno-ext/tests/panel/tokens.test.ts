@@ -296,11 +296,17 @@ describe("连接卡的样式", () => {
   });
 
   it("主动作、仓库行、「公开」标都有自己的规则，颜色走 token", () => {
-    for (const sel of [".conn-btn", ".conn-repo", ".conn-tag"]) {
+    for (const sel of [".conn-actions .cta", ".conn-repo", ".conn-tag"]) {
       const rule = rules.match(new RegExp(`\\${sel}\\s*\\{[^}]*\\}`))?.[0] ?? "";
       expect(rule, sel).not.toBe("");
     }
     expect(rules).toMatch(/\.conn-tag\s*\{[^}]*color:\s*var\(--/);
+  });
+
+  it("引导那几屏抄稿子的 .pick / .meter.wait：压下是绿框，减少动效时不动", () => {
+    expect(rules).toMatch(/\.pick button\[aria-pressed="true"\]\s*\{[^}]*border-color:\s*var\(--accent\)/);
+    expect(rules).toMatch(/\.meter\.wait i\s*\{[^}]*animation:\s*meter-wait/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce\)\s*\{\s*\.meter\.wait i\s*\{[^}]*animation:\s*none/);
   });
 });
 
@@ -336,8 +342,11 @@ describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
     expect(rules).toMatch(/\.share-recap\s*\{[^}]*width:\s*var\(--panel-w\)/s);
   });
 
-  it(".chip 用 600 —— 中文只用 400 / 600（设计系统 §3.3）", () => {
-    expect(rules).toMatch(/\.chip\s*\{[^}]*font-weight:\s*var\(--w-semi\)/s);
+  it(".chip 照设计系统标签：11 · 400 · r1 · 高 h-ctl（§3 / §3.5 / §5 / §6）", () => {
+    expect(rules).toMatch(/\.chip\s*\{[^}]*font-weight:\s*var\(--w-regular\)/s);
+    expect(rules).toMatch(/\.chip\s*\{[^}]*font-size:\s*var\(--t-meta\)/s);
+    expect(rules).toMatch(/\.chip\s*\{[^}]*border-radius:\s*var\(--r1\)/s);
+    expect(rules).toMatch(/\.chip\s*\{[^}]*height:\s*var\(--h-ctl\)/s);
   });
 
   it("主动作是淡绿底墨字，和 .conn-btn 一个长相 —— 实心绿配白字已经禁了", () => {

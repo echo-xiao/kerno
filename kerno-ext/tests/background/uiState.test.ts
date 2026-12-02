@@ -46,6 +46,13 @@ describe("syncStatus", () => {
 });
 
 describe("reasonFor 把状态码翻成人话", () => {
+  it("旧格式仓库：一句话，叫人先搬家", () => {
+    expect(reasonFor("仓库还是旧格式（problems/），先运行搬家脚本")).toEqual({
+      reason: "仓库还是旧格式，先搬家",
+      action: "retry",
+    });
+  });
+
   it("422 不是快进式更新", () => {
     const r = reasonFor("422 notFastForward: Update is not a fast forward");
     expect(r.reason).toBe("仓库上有别的改动，正在重新合并");

@@ -92,14 +92,14 @@ export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResu
       const accepted = item.statusDisplay === "Accepted";
       let problemId = slugMap[item.titleSlug] ?? catalog.get(item.titleSlug)?.id ?? null;
       let slug = item.titleSlug;
-      let code: CapturedOp["code"] = null;
-      if (accepted) {
+      // 不存代码（2026-12-02 用户定）：只有题号不知道时才问详情，见过的题不发请求
+      const code: CapturedOp["code"] = null;
+      if (accepted && problemId === null) {
         await deps.sleep(gap);
         const detail = await deps.lc.submissionDetail(item.id);
         requests += 1;
         problemId = detail.problemId;
         slug = detail.slug;
-        code = { lang: detail.lang, content: detail.code };
       }
       const record: SubmissionRecord = {
         submissionId: item.id,

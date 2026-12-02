@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { tabsToReload } from "../../src/background/githubTabs.js";
 
 const repo = { owner: "echo-xiao", repo: "kerno-data", branch: "main" };
-const P = "problems/0022-generate-parentheses/review.md";
+const P = "cards/lc-0022-generate-parentheses/card.md";
 const tab = (id: number, url: string) => ({ id, url });
 
 describe("推完之后刷新哪几个 GitHub 标签页", () => {
@@ -35,7 +35,7 @@ describe("推完之后刷新哪几个 GitHub 标签页", () => {
     expect(
       tabsToReload(
         [
-          tab(1, "https://github.com/echo-xiao/kerno-data/blob/main/problems/0001-two-sum/review.md"),
+          tab(1, "https://github.com/echo-xiao/kerno-data/blob/main/cards/lc-0001-two-sum/card.md"),
           tab(2, `https://github.com/someone/kerno-data/blob/main/${P}`),
           tab(3, `https://github.com/echo-xiao/kerno-data/blob/dev/${P}`),
           tab(4, `https://github.com/echo-xiao/kerno-data/blob/17cb07f/${P}`),
@@ -48,7 +48,7 @@ describe("推完之后刷新哪几个 GitHub 标签页", () => {
   });
 
   it("URL 里路径被百分号编码了也认得出", () => {
-    const enc = "problems/0022-generate-parentheses/review%2Emd";
+    const enc = "cards/lc-0022-generate-parentheses/card%2Emd";
     expect(
       tabsToReload([tab(1, `https://github.com/echo-xiao/kerno-data/blob/main/${enc}`)], repo, [P]),
     ).toEqual([1]);

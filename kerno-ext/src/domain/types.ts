@@ -60,6 +60,9 @@ export interface SolutionEntry {
 /** 索引签名在：迁移写进去的 migratedFrom 等未知字段必须透传，不能被改写丢掉。 */
 export interface ProblemMeta {
   schemaVersion: number;
+  /** 卡片身份（spec 2026-12-02 §3）。旧 meta 没有，读的时候不依赖它 */
+  cardId?: string;
+  kind?: "leetcode" | "custom" | "note";
   domain: "leetcode";
   problemId: number;
   slug: string;
@@ -70,8 +73,10 @@ export interface ProblemMeta {
   firstAcceptedAt: UnixSeconds | null;
   lastAcceptedAt: UnixSeconds | null;
   schedule: Schedule;
-  promptOrigin: null | "leetcode-statement" | "migrated-draft" | "user";
-  solutions: SolutionEntry[];
+  /** 不存题面之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
+  promptOrigin?: null | "leetcode-statement" | "migrated-draft" | "user";
+  /** 不存代码之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
+  solutions?: SolutionEntry[];
   [extra: string]: unknown;
 }
 
@@ -216,7 +221,7 @@ export type OutboxOp =
       kind: "recap";
       problemId: number;
       slug: string;
-      /** 要写进 review.md 的源文本 */
+      /** 要写进 card.md 的源文本 */
       text: string;
       /**
        * 打开编辑器那一刻那份文件的原文；null = 当时没有这个文件。
@@ -224,6 +229,14 @@ export type OutboxOp =
        */
       baseText: string | null;
       images: Array<{ path: string; base64: string }>;
+    }
+  | {
+      /**
+       * 设置页「导入题解」：一次导入一条 outbox、一个 commit，几百篇也一样。
+       * 已有 card.md 的题**不覆盖** —— 是否已有在 planCommit 里按基础提交的树判定。
+       */
+      kind: "recapImport";
+      items: Array<{ problemId: number; slug: string; text: string }>;
     }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload)

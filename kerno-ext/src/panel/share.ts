@@ -83,7 +83,7 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
 export function recapShareCard(v: ShareRecapView, open: (url: string) => void): HTMLElement {
   const card = h("div", "share-recap");
   card.setAttribute("role", "link");
-  card.setAttribute("aria-label", "单题题解分享卡，打开题目");
+  card.setAttribute("aria-label", "单题笔记分享卡，打开题目");
   card.tabIndex = 0;
   card.addEventListener("click", () => open(v.url));
   card.addEventListener("keydown", (e) => {
@@ -92,7 +92,7 @@ export function recapShareCard(v: ShareRecapView, open: (url: string) => void): 
 
   const recap = h("section", "recap");
   const head = h("div", "recap-head");
-  head.append(h("span", "chip", "题解"));
+  head.append(h("span", "chip", "LeetCode"));
   recap.append(head);
   if (v.heading) recap.append(renderBlocks([v.heading], v.images));
   const body = h("div", "recap-body");

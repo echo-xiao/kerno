@@ -50,7 +50,7 @@ describe("草稿是耐久的（§6.3：离开不静默丢失未保存内容）",
   });
 
   it("图进草稿 —— 它们要跟着正文一起推，正文丢了就会引用一张不存在的图", async () => {
-    const images = [{ path: "problems/0033-p33/assets/abc.png", base64: "AAA" }];
+    const images = [{ path: "cards/lc-0033-p33/assets/abc.png", base64: "AAA" }];
     await putDraft(db, draft({ pendingImages: images }));
     expect((await getDraft(db, 33))!.pendingImages).toEqual(images);
   });

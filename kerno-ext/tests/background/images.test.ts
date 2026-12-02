@@ -8,7 +8,7 @@ beforeEach(async () => {
   db = await openDb(`kerno-images-${n++}`);
 });
 
-const DIR = "problems/0101-symmetric-tree";
+const DIR = "cards/lc-0101-symmetric-tree";
 const MD = "正文\n\n![](assets/a.png)\n\n![](assets/b.png)\n";
 
 describe("图片缓存", () => {

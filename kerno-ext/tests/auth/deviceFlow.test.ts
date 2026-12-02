@@ -160,9 +160,14 @@ describe("redact", () => {
 });
 
 describe("preflight", () => {
-  const gitWith = (head: () => Promise<string>) => ({
+  const gitWith = (
+    head: () => Promise<string>,
+    createFirstFile: (p: string, c: string, m: string) => Promise<string> = async () => "x",
+    tree: Array<{ path: string; sha: string }> = [],
+  ) => ({
     getHead: head,
-    treeEntries: async () => [],
+    createFirstFile,
+    treeEntries: vi.fn(async (_sha: string) => tree),
     readPaths: async () => ({}),
     readOne: async () => null,
     readBinary: async () => null,
@@ -188,6 +193,97 @@ describe("preflight", () => {
       async () => false,
     );
     expect(r).toMatchObject({ ok: false, problem: "emptyRepo" });
+  });
+
+  const emptyErr = () => new GitError("notFound", 404, "GitHub 404: Git Repository is empty.");
+
+  it("空仓库：写一次 README 作为第一个 commit，然后按非空仓库继续", async () => {
+    let created = false;
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
+      created = true;
+      return "c0";
+    });
+    const getHead = vi.fn(async () => {
+      if (!created) throw emptyErr();
+      return "c0";
+    });
+    const r = await preflight(gitWith(getHead, createFirstFile), async () => false);
+    expect(createFirstFile).toHaveBeenCalledTimes(1);
+    expect(createFirstFile.mock.calls[0]![0]).toBe("README.md");
+    expect(r).toEqual({ ok: true, headSha: "c0", signedCommitsKnown: true });
+  });
+
+  it("空仓库：GitHub 常回 409（kind other）也认", async () => {
+    let created = false;
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
+      created = true;
+      return "c0";
+    });
+    const r = await preflight(
+      gitWith(async () => {
+        if (!created) throw new GitError("other", 409, "GitHub 409: Git Repository is empty.");
+        return "c0";
+      }, createFirstFile),
+      async () => false,
+    );
+    expect(createFirstFile).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: true, headSha: "c0" });
+  });
+
+  it("空仓库：建完后的检查出错照常往上抛，不被吞成 emptyRepo", async () => {
+    let created = false;
+    await expect(
+      preflight(
+        gitWith(
+          async () => {
+            if (!created) throw emptyErr();
+            return "c0";
+          },
+          async () => {
+            created = true;
+            return "c0";
+          },
+        ),
+        async () => {
+          throw new GitError("network", 0, "boom");
+        },
+      ),
+    ).rejects.toMatchObject({ kind: "network" });
+  });
+
+  it("空仓库：写 README 失败 → 仍是 emptyRepo，只试了一次", async () => {
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
+      throw new GitError("forbidden", 403, "nope");
+    });
+    const r = await preflight(
+      gitWith(async () => {
+        throw emptyErr();
+      }, createFirstFile),
+      async () => false,
+    );
+    expect(createFirstFile).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: false, problem: "emptyRepo", detail: "写 README 失败：nope" });
+  });
+
+  it("旧格式仓库（problems/ 有题、cards/ 没有）→ legacyLayout，用的是 HEAD 那棵树", async () => {
+    const git = gitWith(async () => "base1", undefined, [{ path: "problems/0001-two-sum/meta.json", sha: "m" }]);
+    const r = await preflight(git, async () => false);
+    expect(r).toMatchObject({ ok: false, problem: "legacyLayout" });
+    expect(git.treeEntries).toHaveBeenCalledWith("base1");
+  });
+
+  it("搬过家的仓库照常通过", async () => {
+    const git = gitWith(async () => "base1", undefined, [
+      { path: "problems/0001-two-sum/meta.json", sha: "m" },
+      { path: "cards/lc-0001-two-sum/meta.json", sha: "m" },
+    ]);
+    expect(await preflight(git, async () => false)).toMatchObject({ ok: true });
+  });
+
+  it("非空仓库从不写文件", async () => {
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => "x");
+    await preflight(gitWith(async () => "base1", createFirstFile), async () => false);
+    expect(createFirstFile).not.toHaveBeenCalled();
   });
 
   it("没装 App 或仓库不存在：同样是 404，但要分开说", async () => {

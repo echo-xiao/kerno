@@ -122,8 +122,10 @@ export function queueView(input: QueueInput): QueueState {
     }
 
     placed.add(problemId);
-    // 轮次方式下阶梯日期照样在走（切回去用），但不拿它排队、也不显示
-    const dueAt = input.method === "round" ? null : entry.schedule.dueAt;
+    // 轮次方式下阶梯日期照样在走（切回去用），不拿它算逾期；
+    // 但做完的行照样写「下次 …」，和「笔记」页的药丸是同一个日期（2026-12-02 用户定）
+    const ladderDue = entry.schedule.dueAt;
+    const dueAt = input.method === "round" ? null : ladderDue;
     items.push({
       problemId,
       slug: entry.slug,
@@ -131,7 +133,7 @@ export function queueView(input: QueueInput): QueueState {
       difficulty: entry.difficulty,
       kind,
       done: isDone,
-      nextDueAt: isDone ? dueAt : null,
+      nextDueAt: isDone ? ladderDue : null,
       // 待开始池没有 dueAt —— 它今天被排进来，但它不逾期（§7.4）
       overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
       inPlan,

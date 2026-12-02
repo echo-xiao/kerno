@@ -50,6 +50,11 @@ export interface GitClient {
   createCommit(input: { baseSha: string; files: RepoFile[]; message: string }): Promise<string>;
   updateRef(commitSha: string): Promise<void>;
   findCommitByOpId(opId: string): Promise<string | null>;
+  /**
+   * 空仓库没有任何 commit，Git Data API 读不了。contents 接口的 PUT 能在空仓库上
+   * 建出第一个 commit。只在 preflight 判定空仓库时调一次。返回新 commit 的 sha。
+   */
+  createFirstFile(path: string, content: string, message: string): Promise<string>;
 }
 
 /** 连的是哪个仓库、写哪个分支。 */
@@ -261,21 +266,28 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     },
 
     async createCommit({ baseSha, files, message }) {
-      const blobs: { path: string; sha: string }[] = [];
+      // 文本直接内联进 tree（GitHub 会自己建 blob）：一个 commit 的请求数和文件数无关。
+      // 逐文件 POST /git/blobs 在导入几百篇题解时会撞内容创建的二级限流，重试还要再来一遍。
+      // 只有图（base64）才单独建 blob —— tree 的 content 字段只收文本。
+      const entries: Array<Record<string, string>> = [];
       for (const f of files) {
+        // 空内容不内联：content: "" 可能被 GitHub 422，而 422 会让 outbox 永远重试
+        if ((f.encoding ?? "utf-8") === "utf-8" && f.content !== "") {
+          entries.push({ path: f.path, mode: "100644", type: "blob", content: f.content });
+          continue;
+        }
         const blob = await api<{ sha: string }>("/git/blobs", {
           method: "POST",
-          // 图是 base64 —— 按 utf-8 推上去的二进制内容是坏的
           body: JSON.stringify({ content: f.content, encoding: f.encoding ?? "utf-8" }),
         });
-        blobs.push({ path: f.path, sha: blob.sha });
+        entries.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
       }
       const tree = await api<{ sha: string }>("/git/trees", {
         method: "POST",
         body: JSON.stringify({
           // 无关文件靠 base_tree 原样留着；我们只列自己改的路径。
           base_tree: await treeShaOf(baseSha),
-          tree: blobs.map((b) => ({ path: b.path, mode: "100644", type: "blob", sha: b.sha })),
+          tree: entries,
         }),
       });
       const commit = await api<{ sha: string }>("/git/commits", {
@@ -293,6 +305,14 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       });
     },
 
+    async createFirstFile(path, content, message) {
+      const res = await api<{ commit: { sha: string } }>(`/contents/${path}`, {
+        method: "PUT",
+        body: JSON.stringify({ message, content: encodeBase64(content), branch: await branch() }),
+      });
+      return res.commit.sha;
+    },
+
     async findCommitByOpId(opId) {
       const commits = await api<{ sha: string; commit: { message: string } }[]>(
         `/commits?sha=${await branch()}&per_page=30`,
@@ -306,4 +326,10 @@ function decodeBase64(b64: string): string {
   const bin = atob(b64.replace(/\n/g, ""));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
+}
+
+function encodeBase64(text: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
 }

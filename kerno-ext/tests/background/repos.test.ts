@@ -4,8 +4,12 @@ import {
   changeRepo,
   chooseRepo,
   listRepoChoices,
+  newRepos,
+  pickNewRepo,
   refreshRepoListing,
   repoListing,
+  repoSuggestion,
+  setRepoSuggestion,
 } from "../../src/background/repos.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 
@@ -211,10 +215,66 @@ describe("chooseRepo / changeRepo", () => {
     expect(await getKv(db, LAST_PREFLIGHT_KEY)).toBeNull();
   });
 
+  it("选了 / 换了仓库都清掉等新仓库时压着的那个（可能是公开的），不再替人压着", async () => {
+    const pub = { owner: "o", repo: "public-one", branch: "main" };
+    setRepoSuggestion(db, pub);
+    await chooseRepo(db, pick, async () => ({ ok: true }));
+    expect(repoSuggestion(db)).toBeNull();
+
+    setRepoSuggestion(db, pub);
+    await changeRepo(db);
+    expect(repoSuggestion(db)).toBeNull();
+  });
+
   it("changeRepo 在有 policy 时拒绝 —— 仓库一个字不动", async () => {
     await setKv(db, "repo", pick);
     await setKv(db, "policy", { policyVersion: "p" });
     expect((await changeRepo(db)).ok).toBe(false);
     expect(await getKv(db, "repo")).toEqual(pick);
+  });
+});
+
+describe("pickNewRepo —— 新建后自动认出那一个", () => {
+  const r = (repo: string, owner = "me") => ({ owner, repo, branch: "main", private: true });
+  it("新出现恰好一个仓库 → 选它", () => {
+    expect(pickNewRepo([r("a")], [r("a"), r("kerno-data")])?.repo).toBe("kerno-data");
+  });
+  it("没新增或新增不止一个 → 不自动选（选错就是往别人仓库写东西）", () => {
+    expect(pickNewRepo([r("a")], [r("a")])).toBeNull();
+    expect(pickNewRepo([], [r("x"), r("y")])).toBeNull();
+  });
+  it("按 owner+repo 比：同名不同 owner 是新的；分支 / 可见性变了不算新", () => {
+    expect(pickNewRepo([r("kerno-data")], [r("kerno-data"), r("kerno-data", "org")])).toEqual(r("kerno-data", "org"));
+    expect(pickNewRepo([r("kerno-data")], [{ ...r("kerno-data"), branch: "trunk", private: false }])).toBeNull();
+  });
+  it("只认私有的 kerno-data：新冒出来的公开仓库、别的名字都不自动选（可能是装 App 时勾上的老仓库）", () => {
+    expect(pickNewRepo([], [{ ...r("kerno-data"), private: false }])).toBeNull();
+    expect(pickNewRepo([], [r("my-notes")])).toBeNull();
+    expect(pickNewRepo([], [r("Kerno-Data")])?.repo).toBe("Kerno-Data");
+  });
+  it("newRepos 列出全部新增（给「新增不止一个就停」用）", () => {
+    expect(newRepos([r("a")], [r("a"), r("b"), r("c")]).map((x) => x.repo)).toEqual(["b", "c"]);
+  });
+});
+
+describe("refreshRepoListing 并发复用一次列表", () => {
+  it("两个同时的刷新 → 底下只列一次；列完再刷是新的一次", async () => {
+    const db = await openDb(`kerno-repos-inflight-${Math.random()}`);
+    let release!: () => void;
+    const list = vi.fn(
+      () => new Promise<Array<{ owner: string; repo: string; branch: string; private: boolean }>>((res) => {
+        release = () => res([]);
+      }),
+    );
+    const a = refreshRepoListing(db, list);
+    const b = refreshRepoListing(db, list);
+    expect(list).toHaveBeenCalledTimes(1);
+    release();
+    await Promise.all([a, b]);
+    expect(repoListing(db).repos).toEqual([]);
+    const c = refreshRepoListing(db, list);
+    release();
+    await c;
+    expect(list).toHaveBeenCalledTimes(2);
   });
 });

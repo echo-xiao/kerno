@@ -143,9 +143,52 @@ describe("readPaths", () => {
 });
 
 describe("createCommit", () => {
-  it("blob → tree（带 base_tree）→ commit 三步", async () => {
+  it("文本内联进 tree：N 个文件 0 次 blob POST、一次 tree POST", async () => {
+    const { impl, calls } = routed({
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    const files = Array.from({ length: 50 }, (_, i) => ({ path: `f${i}.md`, content: `内容${i}` }));
+    await makeGitClient(cfg(impl)).createCommit({ baseSha: "base1", files, message: "m" });
+    expect(calls.filter((c) => c.url.endsWith("/git/blobs")).length).toBe(0);
+    const trees = calls.filter((c) => c.url.endsWith("/git/trees") && c.init.method === "POST");
+    expect(trees.length).toBe(1);
+    const body = JSON.parse(trees[0]!.init.body as string);
+    expect(body.tree).toHaveLength(50);
+    expect(body.tree[3]).toEqual({ path: "f3.md", mode: "100644", type: "blob", content: "内容3" });
+  });
+
+  it("空文件不内联，走 blob", async () => {
+    const { impl, calls } = routed({
+      "git/blobs": { status: 201, body: { sha: "nbE" } },
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    await makeGitClient(cfg(impl)).createCommit({ baseSha: "base1", files: [{ path: "e.md", content: "" }], message: "m" });
+    expect(JSON.parse(calls.find((c) => c.url.endsWith("/git/blobs"))!.init.body as string)).toEqual({ content: "", encoding: "utf-8" });
+    const t = JSON.parse(calls.find((c) => c.url.endsWith("/git/trees"))!.init.body as string);
+    expect(t.tree[0]).toEqual({ path: "e.md", mode: "100644", type: "blob", sha: "nbE" });
+  });
+
+  it("图（base64）仍单独建 blob", async () => {
     const { impl, calls } = routed({
       "git/blobs": { status: 201, body: { sha: "nb1" } },
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    await makeGitClient(cfg(impl)).createCommit({
+      baseSha: "base1", files: [{ path: "a.png", content: "AAA", encoding: "base64" }], message: "m",
+    });
+    expect(calls.filter((c) => c.url.endsWith("/git/blobs")).length).toBe(1);
+    const t = JSON.parse(calls.find((c) => c.url.endsWith("/git/trees"))!.init.body as string);
+    expect(t.tree[0]).toMatchObject({ path: "a.png", sha: "nb1" });
+  });
+
+  it("单个文件：tree（带 base_tree）→ commit", async () => {
+    const { impl, calls } = routed({
       "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
       "git/trees": { status: 201, body: { sha: "nt1" } },
       "git/commits": [{ status: 201, body: { sha: "nc1" } }],
@@ -164,7 +207,7 @@ describe("createCommit", () => {
       path: "journey.json",
       mode: "100644",
       type: "blob",
-      sha: "nb1",
+      content: "{}",
     });
   });
 });
@@ -241,12 +284,12 @@ describe("findCommitByOpId", () => {
 describe("readOne", () => {
   it("一个请求拿齐 sha 和内容", async () => {
     const { impl, calls } = routed({
-      "contents/problems/0033-x/review.md": {
+      "contents/cards/lc-0033-x/card.md": {
         status: 200,
         body: { sha: "blob1", size: 7, encoding: "base64", content: btoa("# 33\n") },
       },
     });
-    const got = await makeGitClient(cfg(impl)).readOne("c1", "problems/0033-x/review.md");
+    const got = await makeGitClient(cfg(impl)).readOne("c1", "cards/lc-0033-x/card.md");
     expect(got).toEqual({ sha: "blob1", text: "# 33\n" });
     expect(calls).toHaveLength(1);
   });
@@ -255,19 +298,19 @@ describe("readOne", () => {
     const { impl, calls } = routed({
       contents: { status: 200, body: { sha: "b", size: 1, encoding: "base64", content: btoa("x") } },
     });
-    await makeGitClient(cfg(impl)).readOne("c0ffee", "a/review.md");
+    await makeGitClient(cfg(impl)).readOne("c0ffee", "a/card.md");
     expect(calls[0]!.url).toContain("?ref=c0ffee");
     expect(calls[0]!.url).not.toContain("ref=main");
   });
 
   it("文件不存在（404）→ null，不抛", async () => {
     const { impl } = routed({ contents: { status: 404, body: { message: "Not Found" } } });
-    expect(await makeGitClient(cfg(impl)).readOne("c1", "nope/review.md")).toBeNull();
+    expect(await makeGitClient(cfg(impl)).readOne("c1", "nope/card.md")).toBeNull();
   });
 
   it("别的错照样抛 —— 401 不能被当成「文件不存在」", async () => {
     const { impl } = routed({ contents: { status: 401, body: { message: "Bad credentials" } } });
-    await expect(makeGitClient(cfg(impl)).readOne("c1", "a/review.md")).rejects.toMatchObject({
+    await expect(makeGitClient(cfg(impl)).readOne("c1", "a/card.md")).rejects.toMatchObject({
       kind: "auth",
     });
   });
@@ -278,14 +321,14 @@ describe("readOne", () => {
       "git/commits/c1": { status: 200, body: { tree: { sha: "t1" } } },
       "git/trees/t1": {
         status: 200,
-        body: { truncated: false, tree: [{ path: "a/review.md", type: "blob", sha: "big1" }] },
+        body: { truncated: false, tree: [{ path: "a/card.md", type: "blob", sha: "big1" }] },
       },
       "git/blobs/big1": {
         status: 200,
         body: { encoding: "base64", content: btoa(String.fromCharCode(...new TextEncoder().encode("好大一份"))) },
       },
     });
-    expect(await makeGitClient(cfg(impl)).readOne("c1", "a/review.md")).toEqual({
+    expect(await makeGitClient(cfg(impl)).readOne("c1", "a/card.md")).toEqual({
       sha: "big1",
       text: "好大一份",
     });
@@ -297,13 +340,13 @@ describe("readOne", () => {
       "git/commits/c1": { status: 200, body: { tree: { sha: "t1" } } },
       "git/trees/t1": {
         status: 200,
-        body: { truncated: false, tree: [{ path: "a/review.md", type: "blob", sha: "same" }] },
+        body: { truncated: false, tree: [{ path: "a/card.md", type: "blob", sha: "same" }] },
       },
     });
     const git = makeGitClient(cfg(impl));
-    const one = await git.readOne("c1", "a/review.md");
+    const one = await git.readOne("c1", "a/card.md");
     const entries = await git.treeEntries("c1");
-    expect(one!.sha).toBe(entries.find((e) => e.path === "a/review.md")!.sha);
+    expect(one!.sha).toBe(entries.find((e) => e.path === "a/card.md")!.sha);
   });
 });
 
@@ -363,5 +406,23 @@ describe("readBinary —— 图要原样的 base64，不能先解成文字", () 
       "git/blobs/big": { status: 200, body: { encoding: "base64", content: "QUJD\n" } },
     });
     expect(await makeGitClient(cfg(impl)).readBinary("c1", "p/a.png")).toBe("QUJD");
+  });
+});
+
+describe("createFirstFile（空仓库的第一个 commit）", () => {
+  it("PUT contents/<path>，内容是 UTF-8 的 base64，返回 commit.sha", async () => {
+    const { impl, calls } = routed({
+      "contents/README.md": { status: 201, body: { commit: { sha: "c0" } } },
+    });
+    const git = makeGitClient(cfg(impl));
+    const sha = await git.createFirstFile("README.md", "# kerno\n\nKerno 的数据仓库。\n", "kerno: init");
+    expect(sha).toBe("c0");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://api.github.com/repos/echo-xiao/kerno-data/contents/README.md");
+    expect(calls[0]!.init.method).toBe("PUT");
+    const body = JSON.parse(String(calls[0]!.init.body));
+    expect(body.message).toBe("kerno: init");
+    expect(body.branch).toBe("main");
+    expect(Buffer.from(body.content, "base64").toString("utf8")).toBe("# kerno\n\nKerno 的数据仓库。\n");
   });
 });

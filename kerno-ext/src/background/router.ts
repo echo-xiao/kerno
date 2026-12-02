@@ -38,12 +38,15 @@ export type Msg =
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
-  /** 设置「回溯历史」。off = 只最近 3 天。纯本地，补的活在心跳里慢慢做 */
+  /** 设置「回溯历史」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
   | { v: 1; type: "openEditor"; problemId: number; slug: string }
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
   | { v: 1; type: "saveRecap"; problemId: number }
+  /** 设置页「导入题解」：面板读好的文件，后台按题库匹配、一次入队 */
+  | { v: 1; type: "importRecaps"; files: Array<{ fileName: string; text: string }> }
+  | { v: 1; type: "dismissImportOffer" }
   | { v: 1; type: "discardDraft"; problemId: number }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
@@ -54,8 +57,16 @@ export type Msg =
   | { v: 1; type: "pollAuth" }
   | { v: 1; type: "cancelAuth" }
   | { v: 1; type: "listRepos" }
-  /** 连接卡上那几个链接（输码页、建仓库、装 App）。后台开标签页 —— 不是网络请求 */
-  | { v: 1; type: "openUrl"; url: string }
+  /**
+   * 连接卡上那几个链接（输码页、建仓库、装 App）。后台开标签页 —— 不是网络请求。
+   * background = 开在后面、不抢前台（「新建」之后 2 秒补开的安装页：人正在建仓库那一页上填表）
+   */
+  | { v: 1; type: "openUrl"; url: string; background?: boolean }
+  /**
+   * 「新建私有仓库」之后等那个仓库出现（repoWatch.ts）。on:true 开始，on:false 停。
+   * 「之前的列表」由后台在开始那一刻自己列 —— 不从面板带：面板手里那份可能是旧的。
+   */
+  | { v: 1; type: "watchNewRepo"; on: boolean }
   | { v: 1; type: "chooseRepo"; owner: string; repo: string; branch: string }
   | { v: 1; type: "changeRepo" }
   /** 主界面那条「去重新授权」：切到设置 + 开始授权，一条消息做两件事 */
@@ -92,7 +103,9 @@ export interface RouterDeps {
   /** 列能选的仓库，结果放内存缓存（状态从那里读） */
   listRepos: () => Promise<void>;
   /** 开一个新标签页。只放行 github.com 的（见 isGithubUrl） */
-  openUrl: (url: string) => Promise<void>;
+  openUrl: (url: string, opts?: { background: boolean }) => Promise<void>;
+  /** 开 / 停等新仓库。同步：开始只是起一个循环，不等它 */
+  watchNewRepo: (on: boolean) => void;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
@@ -108,6 +121,11 @@ export interface RouterDeps {
   ) => Promise<void>;
   /** 保存：草稿 → outbox → 推 */
   saveRecap: (problemId: number) => Promise<void>;
+  importRecaps: (
+    files: Array<{ fileName: string; text: string }>,
+  ) => Promise<{ kind: "importResult"; imported: number; queued: number; skipped: number }>;
+  /** 引导里「有以前的笔记吗？」点了跳过 */
+  dismissImportOffer: () => Promise<void>;
   /** 放弃草稿 */
   discardDraft: (problemId: number) => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
@@ -135,20 +153,6 @@ export function isTrusted(
     return (sender.url ?? "").startsWith("https://leetcode.com/");
   }
   return sender.id === extensionId;
-}
-
-/**
- * 轮次方式下「下次什么时候」由轮次决定 —— 单题改期没有意义。
- *
- * 改范围**不**走这里：轮次方式下范围照常保存，但今天的复习项来自冻结的那一轮，
- * 所以是「下轮生效」（用户 2026-12-02 定）。方式从策略读，不从某个单独的 kv。
- */
-async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
-  const method = (await getKv<{ method?: string }>(d, "policy"))?.method ?? "interval";
-  if (method === "round") {
-    return { ok: false, reason: "轮次方式下下次什么时候由轮次决定" };
-  }
-  return null;
 }
 
 /** https 且主机正好是 github.com（不认 github.com.evil.example 这种） */
@@ -200,7 +204,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         console.log("[kerno] openUrl 被拒：", reason);
         return { ok: false, reason };
       }
-      await deps.openUrl(msg.url);
+      if (msg.background === true) await deps.openUrl(msg.url, { background: true });
+      else await deps.openUrl(msg.url);
       // **不回状态**：开个标签页，面板没什么可重画的
       return { ok: true };
     case "chooseRepo": {
@@ -214,6 +219,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       if (!r.ok) return r;
       return deps.state();
     }
+    case "watchNewRepo":
+      // **回状态**：开始之后 needsRepo 带 watching，面板据此画「去 GitHub 建好仓库」那一屏。
+      // on 不是 true 一律当停 —— 宁可少一轮请求
+      deps.watchNewRepo(msg.on === true);
+      return deps.state();
     case "changeRepo": {
       const r = await changeRepo(d);
       if (!r.ok) return r;
@@ -317,13 +327,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return putScope(ANY_SCOPE);
     }
     case "setNextDue": {
-      // 轮次方式下「下次什么时候」由轮次说了算，改单题的日期没有意义。
-      // 显式判一次，不依赖「轮次还没做」这个外部事实（2B-3 吃过这个亏）。
-      const refused = await refuseIfRound(d);
-      if (refused) {
-        console.log("[kerno] 改期被拒：", refused.reason);
-        return refused;
-      }
+      // 轮次方式下也能改（2026-12-02 用户定）：阶梯日期在轮次里本来就照常推进
+      // （轮次 spec D：切回阶梯不用重算），这里改的就是那个日期。
       await deps.setNextDue(msg.problemId, msg.days);
       return deps.state();
     }
@@ -340,6 +345,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "saveRecap":
       // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
       await deps.saveRecap(msg.problemId);
+      return deps.state();
+    case "importRecaps":
+      return deps.importRecaps(Array.isArray(msg.files) ? msg.files : []);
+    case "dismissImportOffer":
+      await deps.dismissImportOffer();
       return deps.state();
     case "discardDraft":
       await setKv(d, "editing", null);

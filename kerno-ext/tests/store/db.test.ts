@@ -160,7 +160,7 @@ it("v2 → v3 升级不丢数据（companies 是纯新增字段，不重建 stor
   await putLibrary(db2, [
     {
       problemId: 1,
-      path: "problems/0001-x/meta.json",
+      path: "cards/lc-0001-x/meta.json",
       blobSha: "a",
       slug: "x",
       title: "X",

@@ -28,6 +28,8 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   saveDraft: vi.fn(async () => {}),
   saveRecap: vi.fn(async () => {}),
   discardDraft: vi.fn(async () => {}),
+  importRecaps: vi.fn(async () => ({ kind: "importResult" as const, imported: 0, queued: 0, skipped: 0 })),
+  dismissImportOffer: vi.fn(async () => {}),
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   restartRound: vi.fn(async () => {}),
@@ -36,6 +38,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   reorderToday: vi.fn(async () => {}),
   removeFromToday: vi.fn(async () => {}),
   pollRemote: vi.fn(async () => ({ changed: false })),
+  watchNewRepo: vi.fn(),
   ...over,
 });
 
@@ -167,7 +170,7 @@ describe("tick 等不等", () => {
   });
 
   it("getState 会去刷一次 —— 「在 GitHub 上改完切回 Chrome」就是靠这一下", async () => {
-    // tick 里包含「按 tree SHA 增量重读当前这道题的 review.md + 推一声」。
+    // tick 里包含「按 tree SHA 增量重读当前这道题的 card.md + 推一声」。
     // 所以开侧栏、切标签页都会刷，不用等那 5 分钟的心跳。
     // GitHub 没有 webhook 打得到本机，**能做的就是「每次你看它的时候顺手刷一下」**，
     // 不是推送 —— 这条写进验收，免得把「几秒后才变」当成 bug。
@@ -232,12 +235,12 @@ describe("单题改期", () => {
     expect(r).toEqual({ state: "ok" });
   });
 
-  it("轮次方式下被显式拒绝，一个字都不改（§5.2）", async () => {
+  it("轮次方式下也能改（2026-12-02 用户定）：改的是轮次里照常推进的阶梯日期", async () => {
     await setKv(db, "policy", { method: "round" });
     const d = deps();
     const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
-    expect(r).toMatchObject({ ok: false });
-    expect(d.setNextDue).not.toHaveBeenCalled();
+    expect(d.setNextDue).toHaveBeenCalledWith(33, 14);
+    expect(r).toEqual({ state: "ok" });
   });
 });
 
@@ -468,6 +471,33 @@ describe("openUrl —— 只开 github.com", () => {
   });
 });
 
+describe("watchNewRepo —— 开 / 停等新仓库", () => {
+  it("on:true → 开始等，回状态（状态里 watching 为真，面板据此换屏）", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "watchNewRepo", on: true }, d);
+    expect(d.watchNewRepo).toHaveBeenCalledWith(true);
+    expect(r).toEqual({ state: "ok" });
+  });
+  it("on:false → 停", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "watchNewRepo", on: false }, d);
+    expect(d.watchNewRepo).toHaveBeenCalledWith(false);
+  });
+  it("on 不是 true 一律当停（宁可少一轮请求）", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "watchNewRepo", on: "yes" } as unknown as Msg, d);
+    expect(d.watchNewRepo).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("openUrl 的 background —— 后开的那页不抢前台", () => {
+  it("background:true 透传给 openUrl", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "openUrl", url: "https://github.com/apps/x/installations/new", background: true }, d);
+    expect(d.openUrl).toHaveBeenCalledWith("https://github.com/apps/x/installations/new", { background: true });
+  });
+});
+
 describe("「今天」搜索加题 + 拖拽", () => {
   it("searchProblems 回搜索结果，不回状态", async () => {
     const d = deps();
@@ -493,16 +523,16 @@ describe("「今天」搜索加题 + 拖拽", () => {
   });
 });
 
-describe("setBackfill", () => {
-  it("存目标、回状态；不认的值拒绝", async () => {
+describe("setBackfill（回溯历史 3天 / 30天 / 90天 / 全部）", () => {
+  it("off = 目标关掉（只最近 3 天）；30 / 90 / all 照存；别的值拒绝", async () => {
     const d = deps();
+    const { backfillState } = await import("../../src/background/backfill.js");
     await handleMessage({ v: 1, type: "setBackfill", value: "90" }, d);
     expect(d.state).toHaveBeenCalled();
-    const { backfillState } = await import("../../src/background/backfill.js");
     expect((await backfillState(db)).target).toBe("90");
     await handleMessage({ v: 1, type: "setBackfill", value: "off" }, d);
-    expect((await backfillState(db)).status).toBe("idle");
-    expect(await handleMessage({ v: 1, type: "setBackfill", value: "7" } as never, d)).toMatchObject({ ok: false });
+    expect((await backfillState(db)).target).toBeNull();
+    expect(await handleMessage({ v: 1, type: "setBackfill", value: "7" } as unknown as Msg, d)).toMatchObject({ ok: false });
   });
 });
 
@@ -512,5 +542,21 @@ describe("removeFromToday", () => {
     await handleMessage({ v: 1, type: "removeFromToday", problemId: 22 }, d);
     expect(d.removeFromToday).toHaveBeenCalledWith(22);
     expect(await handleMessage({ v: 1, type: "removeFromToday", problemId: -1 }, d)).toMatchObject({ ok: false });
+  });
+});
+
+describe("importRecaps", () => {
+  it("把文件交给后台一次处理，回导入结果", async () => {
+    const d = deps();
+    const files = [{ fileName: "1.md", text: "x" }];
+    const res = await handleMessage({ v: 1, type: "importRecaps", files }, d);
+    expect(d.importRecaps).toHaveBeenCalledWith(files);
+    expect(res).toEqual({ kind: "importResult", imported: 0, queued: 0, skipped: 0 });
+  });
+
+  it("dismissImportOffer：调后台记下「跳过」，回状态", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "dismissImportOffer" }, d);
+    expect(d.dismissImportOffer).toHaveBeenCalled();
   });
 });

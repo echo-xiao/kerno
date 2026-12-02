@@ -18,17 +18,44 @@ export function extForLang(lang: string): string {
   return EXT_BY_LANG[lang] ?? ".txt";
 }
 
+/** 卡片的身份（spec 2026-12-02 §3）。LeetCode 卡片由题号 + slug 直接算出，两台电脑结果一样。 */
+export function cardIdFor(problemId: number, slug: string): string {
+  return `lc-${String(problemId).padStart(4, "0")}-${slug}`;
+}
+
+const LEGACY_META = /^problems\/\d{4,}-[^/]+\/meta\.json$/;
+const CARD_META = /^cards\/[^/]+\/meta\.json$/;
+
+/**
+ * 还没搬家的仓库：有 `problems/<题号>-<slug>/meta.json`、却一张 `cards/*​/meta.json` 都没有。
+ * 新版本往这种仓库里写，会在 `problems/` 旁边另起一套 `cards/`、丢掉原来的间隔，
+ * 所以写之前先认出来、停下，叫人先跑 scripts/migrate-to-cards.mjs。
+ * 纯函数：吃的是调用方**已经拿到**的那棵树，不发请求。
+ */
+export function isLegacyLayout(paths: Iterable<string>): boolean {
+  let legacy = false;
+  for (const p of paths) {
+    if (CARD_META.test(p)) return false;
+    if (!legacy && LEGACY_META.test(p)) legacy = true;
+  }
+  return legacy;
+}
+
+export function cardDir(cardId: string): string {
+  return `cards/${cardId}`;
+}
+
 export function problemDir(problemId: number, slug: string): string {
-  return `problems/${String(problemId).padStart(4, "0")}-${slug}`;
+  return cardDir(cardIdFor(problemId, slug));
 }
 
 export function metaPath(problemId: number, slug: string): string {
   return `${problemDir(problemId, slug)}/meta.json`;
 }
 
-/** 题解正文。UI 上叫「题解」，文件名仍是 review.md —— §2：不增造 solution.md。 */
+/** 复盘正文。UI 上叫「题解」，文件名是 card.md（spec 2026-12-02 §3，原 review.md）。 */
 export function recapPath(problemId: number, slug: string): string {
-  return `${problemDir(problemId, slug)}/review.md`;
+  return `${problemDir(problemId, slug)}/card.md`;
 }
 
 /** 解法文件名，相对题目目录 —— meta.json 的 `solutions[].file` 存的就是这个。 */

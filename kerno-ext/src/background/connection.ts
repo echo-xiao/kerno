@@ -13,6 +13,7 @@ import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
 import type { Journey, Policy, UnixSeconds } from "../domain/types.js";
 import { requireRepo } from "./repo.js";
+import { backfillState, setBackfillTarget } from "./backfill.js";
 
 export async function getWriterId(db: KernoDb): Promise<string> {
   const existing = await getKv<string>(db, "writerId");
@@ -170,15 +171,48 @@ export interface ConnectResult {
  * 已经连着（有 policy）就不再连：再跑一遍会写新 policy、把 captureEpochStartedAt
  * 重置成现在 —— 等于把采集的起点挪了。
  */
-export async function connect(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
+/**
+ * 正在跑的那一次 connect。连点「重试」、等新仓库认出来那一下、面板的 connect 撞在一起时
+ * 都等同一个 —— 前置检查是好几个 GitHub 请求，不该跟着点击次数翻倍。
+ */
+const connectInFlight = new WeakMap<KernoDb, Promise<ConnectResult>>();
+
+export function connect(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  currentSlug: () => Promise<string | null> = async () => null,
+): Promise<ConnectResult> {
+  const running = connectInFlight.get(db);
+  if (running) return running;
+  const p = connectUnshared(db, now, currentSlug).finally(() => connectInFlight.delete(db));
+  connectInFlight.set(db, p);
+  return p;
+}
+
+async function connectUnshared(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  currentSlug: () => Promise<string | null>,
+): Promise<ConnectResult> {
   if (await getKv<Policy>(db, "policy")) {
     console.log("[kerno] connect 被拒：已经连着了");
     return { ok: false, problem: "alreadyConnected", detail: "已经连着了" };
   }
   try {
     const r = await connectOnce(db, now);
-    if (r.ok) await setKv(db, LAST_PREFLIGHT_KEY, null);
-    else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
+    if (r.ok) {
+      await setKv(db, LAST_PREFLIGHT_KEY, null);
+      const bf = await backfillState(db);
+      // 从没设过（初值且没进度）才自动开「全部」：先迁 3 天，其余后台慢慢补（spec §7）。
+      // 用户关过的（有进度）重连不再替他打开。
+      if (bf.target === null && bf.offset === null && bf.archived === 0) {
+        await setBackfillTarget(db, "all", now());
+      }
+      // 连上就到设置页（2026-12-02 新稿 first-migration ②）：首次采集和回溯的进度都写在
+      // 「回溯历史」下面那行。写法同 router 的 setTab（带当前题，切走就不算在编辑）
+      await setKv(db, "manualTab", { tab: "settings", slug: await currentSlug() });
+      await setKv(db, "editing", null);
+    } else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
     return r;
   } catch (err) {
     const detail = String(err);
@@ -208,7 +242,7 @@ async function connectOnce(db: KernoDb, now: () => UnixSeconds): Promise<Connect
   const journey: Journey = {
     schemaVersion: base.schemaVersion ?? 1,
     domain: "leetcode",
-    contentRoot: base.contentRoot ?? "problems",
+    contentRoot: base.contentRoot ?? "cards",
     createdAt: base.createdAt ?? new Date(epoch * 1000).toISOString(),
     activeWriterId: writerId,
     captureEpochStartedAt: epoch,

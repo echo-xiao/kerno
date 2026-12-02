@@ -1,3 +1,4 @@
+import { cardIdFor } from "../domain/paths.js";
 import {
   advance,
   buildCoverage,
@@ -119,6 +120,24 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const companies = new Map<number, CompanyUpdate>();
   let unclassified = 0;
 
+  // 首轮「最近 3 天」进度屏要的数（纯本地 kv，不发请求）。首轮 = deps.firstRun，
+  // 和决定回看 3 天的是同一个信号，卡片描述的正是那一轮。单位是题（屏上写「x / N 道」），不是提交：
+  // 同一道题的几条提交处理完才算 +1，所以一道题只写一次。
+  const trackFirst = deps.firstRun;
+  const remaining = new Map<string, number>();
+  if (trackFirst) {
+    for (const it of ordered) {
+      if (it.statusDisplay) remaining.set(it.titleSlug, (remaining.get(it.titleSlug) ?? 0) + 1);
+    }
+  }
+  const firstTotal = remaining.size;
+  let firstDone = 0;
+  // 一道都没采到就不写（卡片没东西可显示，也就没东西要清）
+  const showFirst = trackFirst && firstTotal > 0;
+  if (showFirst) {
+    await setKv(deps.db, "firstCapture", { total: firstTotal, done: 0, finished: false });
+  }
+
   for (const item of ordered) {
     // §6.1 要归档的是**终态**提交。判题还没出结果时 statusDisplay 是空的，
     // 这既不是 AC 也不是失败，是「还不知道」。把它归档会记下一个假的失败，
@@ -129,15 +148,13 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     const accepted = item.statusDisplay === "Accepted";
     let problemId = slugMap[item.titleSlug] ?? null;
     let slug = item.titleSlug;
-    let code: { lang: string; content: string } | null = null;
-
-    // 详情查询只为两件事：AC 的代码，以及还没见过的 slug 的题号。
-    // 非 AC 且 slug 没见过就留待分类，不为它花一次请求。
-    if (accepted) {
+    // 不存代码（2026-12-02 用户定）：详情查询只剩一件事 —— AC 了、slug 还没见过时问题号。
+    // 见过的 slug 一个请求都不发；非 AC 且没见过就留待分类。
+    const code: { lang: string; content: string } | null = null;
+    if (accepted && problemId === null) {
       const detail = await deps.lc.submissionDetail(item.id);
       problemId = detail.problemId;
       slug = detail.slug;
-      code = { lang: detail.lang, content: detail.code };
       slugMap[slug] = detail.problemId;
     }
 
@@ -275,7 +292,19 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
         dueAt: outcome.schedule.dueAt,
       };
     }
+
+    if (showFirst) {
+      const left = (remaining.get(item.titleSlug) ?? 1) - 1;
+      remaining.set(item.titleSlug, left);
+      if (left === 0) {
+        firstDone += 1;
+        await setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: false });
+      }
+    }
   }
+
+  const finishFirst = () =>
+    showFirst ? setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: true }) : undefined;
 
   const prevCoverage = await getKv<Coverage>(deps.db, "coverage");
   // 账号来自登录态，不是某个从没被写过的配置项。
@@ -302,6 +331,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     canonicalCoverage(prevCoverage) !== canonicalCoverage(coverage);
   if (records.length === 0 && !coverageChanged) {
     await setKv(deps.db, "coverage", coverage);
+    await finishFirst();
     return {
       kind: "ran",
       archived: 0,
@@ -338,6 +368,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   if (prevCredited && prevPlan) await setKv(deps.db, PREVIOUS_PLAN_KEY, prevPlan);
   if (openedConsumed) await setKv(deps.db, OPENED_FROM_KEY, null);
   if (roundChanged && round) await setKv(deps.db, "round", round);
+  await finishFirst();
 
   return {
     kind: "ran",
@@ -358,11 +389,13 @@ function pendingInPlan(plan: DailyPlan | null, problemId: number, at: UnixSecond
   return plan.items.some((i) => i.problemId === problemId && i.status === "pending");
 }
 
-/** 仓库里还没有这道题时的最小 meta。题意留空（promptOrigin: null），阅读链渲染空态。 */
+/** 仓库里还没有这道题时的最小 meta。不存代码、不存题面。 */
 export function seedMeta(problemId: number, slug: string, record: SubmissionRecord): ProblemMeta {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     domain: "leetcode",
+    cardId: cardIdFor(problemId, slug),
+    kind: "leetcode",
     problemId,
     slug,
     title: slug,
@@ -371,8 +404,6 @@ export function seedMeta(problemId: number, slug: string, record: SubmissionReco
     companies: null,
     firstAcceptedAt: record.submittedAt,
     lastAcceptedAt: record.submittedAt,
-    promptOrigin: null,
-    solutions: [],
     schedule: {
       method: null,
       state: "waitingForFirstReview",

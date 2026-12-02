@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/content/markdown.js";
-import { shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
+import { IMPORT_NOTE, importResultText, shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
@@ -319,9 +319,9 @@ describe("题解卡（稿子 02 屏）", () => {
     },
   });
 
-  it("轮次方式下没有 1天 / 3天 / 7天 —— 下次什么时候由轮次决定", () => {
+  it("轮次方式下照样有三颗药丸（2026-12-02 用户定）", () => {
     const s = withRecap();
-    expect(viewFor({ ...s, policy: { ...s.policy, method: "round" } }).recap!.nextup).toEqual([]);
+    expect(viewFor({ ...s, policy: { ...s.policy, method: "round" } }).recap!.nextup.map((p) => p.label)).toEqual(["3天", "7天", "14天"]);
   });
 
   it("有题解时给出块和三颗药丸", () => {
@@ -337,9 +337,10 @@ describe("题解卡（稿子 02 屏）", () => {
     expect(v.nextup.find((p) => p.current)!.days).toBe(7);
   });
 
-  it("没写过题解：空态文案 + **可用**的「写题解」（2C-2 解禁）", () => {
+  it("没写过：「这页还没有笔记」+ **可用**的「写一条」（稿子 B 屏）", () => {
     const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
-    expect(v.emptyText).toContain("还没写");
+    expect(v.emptyText).toBe("这页还没有笔记");
+    expect(v.write.label).toBe("写一条");
     expect(v.write.disabled).toBe(false);
     expect(v.write.note).toBeNull();
   });
@@ -462,13 +463,13 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(card({ kind: "needsAuth", reason: "revoked" })!.lines.join("")).toContain("撤销");
   });
 
-  it("authorizing → 码、剩余分钟、公开仓库那句；复制并打开 GitHub + 取消", () => {
+  it("authorizing → 码、剩余分钟；复制（写剪贴板 + 开输码页）+ 取消。公开仓库那句只在注释里", () => {
     const c = card(authorizing());
-    expect(c!.code).toEqual({ text: "WDJB-MJHT", expiresAt: NOW + 720, left: "还剩 12 分钟" });
-    expect(c!.lines.join("")).toContain("在 GitHub 上输入这串码");
-    expect(c!.footnote).toContain("能读你所有公开仓库");
+    expect(c!.code).toEqual({ text: "WDJB-MJHT", expiresAt: NOW + 720, left: "还剩 12 分钟", label: "等待确认…" });
+    expect(c!.title).toBe("在 GitHub 输入这串码");
+    expect(c!.footnote).toBeNull();
     expect(c!.actions).toEqual([
-      { kind: "copyOpen", label: "复制并打开 GitHub", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
+      { kind: "copyOpen", label: "复制", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
       { kind: "send", label: "取消", type: "cancelAuth", primary: false },
     ]);
   });
@@ -487,48 +488,16 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(labels(c)[0]).toBe("重新开始");
   });
 
-  it("needsRepo 列表 → 每行 owner / repo，公开的标「公开」；点一行带三元组", () => {
-    const c = card({
-      kind: "needsRepo",
-      repos: [
-        { owner: "o", repo: "notes", branch: "main", private: true },
-        { owner: "o", repo: "pub", branch: "trunk", private: false },
-      ],
-      listError: null,
-    });
-    expect(c!.repos).toEqual([
-      { owner: "o", repo: "notes", branch: "main", label: "o / notes", tag: null },
-      { owner: "o", repo: "pub", branch: "trunk", label: "o / pub", tag: "公开" },
-    ]);
-  });
-
-  it("needsRepo 恰好一个 → 照样列出来让人点，不自动选", () => {
-    const c = card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null });
-    expect(c!.repos).toHaveLength(1);
-    expect(sends(c)).not.toContain("chooseRepo");
-  });
-
-  it("needsRepo 空 → 两步引导：去建仓库 / 去装 App / 装好了，刷新", () => {
-    const c = card({ kind: "needsRepo", repos: [], listError: null });
-    expect(c!.steps).toHaveLength(2);
-    expect(c!.steps![0]!.text).toContain("私有");
-    expect(c!.steps![0]!.text).toContain("README");
-    expect(c!.steps![0]!.link.url).toBe("https://github.com/new");
-    expect(c!.steps![1]!.link.url).toMatch(/^https:\/\/github\.com\//);
-    expect(c!.actions).toContainEqual({ kind: "send", label: "装好了，刷新", type: "listRepos", primary: true });
-  });
-
-  it("needsRepo 还在列 → 一句「正在列」，没有动作", () => {
-    const c = card({ kind: "needsRepo", repos: null, listError: null });
-    expect(c!.lines.join("")).toContain("正在列");
-    expect(c!.actions).toEqual([]);
-  });
-
-  it("needsRepo 列失败 → 原因 + 重试", () => {
-    const c = card({ kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" });
-    expect(c!.lines.join("")).toContain("断网");
-    expect(c!.bad).toBe(true);
-    expect(c!.actions).toEqual([{ kind: "send", label: "重试", type: "listRepos", primary: true }]);
+  it("needsRepo → 不管列表列没列完，卡都是「笔记存在哪？」（列表那几屏见 settingsView.test 的 repoCard）", () => {
+    for (const c of [
+      card({ kind: "needsRepo", repos: null, listError: null }),
+      card({ kind: "needsRepo", repos: [], listError: null }),
+      card({ kind: "needsRepo", repos: null, listError: "断网" }),
+      card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null }),
+    ]) {
+      expect(c!.title).toBe("笔记存在哪？");
+      expect(sends(c)).not.toContain("chooseRepo");
+    }
   });
 
   it("needsConnect → 「正在检查 owner/repo…」", () => {
@@ -536,12 +505,29 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(c!.lines.join("")).toContain("正在检查 o/r");
   });
 
-  it("failed → connectionNote 的说法 + 重试 / 换一个仓库", () => {
-    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "x" });
-    expect(c!.lines.join("")).toContain("仓库是空的");
+  it("failed → 「连不上仓库」+ 一句原因 + 重试 / 换一个仓库", () => {
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "写 README 失败：GitHub 403: nope" });
+    expect(c!.title).toBe("连不上仓库");
+    // 正文是固定的一句；GitHub 的原话只进 note
+    expect(c!.lines).toEqual(["仓库是空的，建 README 没成功"]);
     expect(c!.bad).toBe(true);
     expect(sends(c)).toEqual(["connect", "changeRepo"]);
     expect(labels(c)).toEqual(["重试", "换一个仓库"]);
+  });
+
+  it("emptyRepo 的 note：只放 GitHub 原话（截到 80 字左右），不重复正文那句", () => {
+    const detail = "写 README 失败：" + "x".repeat(300);
+    const v = viewFor({ ...base, tab: "settings", connection: { kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail } });
+    const note = v.settings!.connectionNote!;
+    expect(note.length).toBeLessThanOrEqual(81);
+    expect(note.startsWith("写 README 失败：")).toBe(true);
+    expect(note).not.toContain("仓库是空的");
+  });
+
+  it("legacyLayout → 一句「仓库还是旧格式，先搬家」+ 换一个仓库", () => {
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "legacyLayout", detail: "仓库还是旧格式（problems/），先运行搬家脚本" });
+    expect(c!.lines).toEqual(["仓库还是旧格式，先搬家"]);
+    expect(labels(c)).toContain("换一个仓库");
   });
 
 });
@@ -556,7 +542,7 @@ describe("主界面只留入口（spec §五）", () => {
     expect(viewFor(base).emptyAction ?? null).toBeNull();
   });
 
-  it("主界面不出现任何连接 UI：授权中也只是空态 + 去设置", () => {
+  it("主界面那几块不出现连接 UI：授权中那串码只在引导整屏（onboarding）里", () => {
     const v = viewFor({
       ...base,
       connection: {
@@ -564,7 +550,9 @@ describe("主界面只留入口（spec §五）", () => {
         expiresAt: 9e9, interval: 5, error: null,
       },
     });
-    expect(JSON.stringify(v)).not.toContain("WDJB-MJHT");
+    // 码只在引导整屏那张卡里（面板这时只画它），主界面那几块不带
+    expect(JSON.stringify({ ...v, onboarding: null })).not.toContain("WDJB-MJHT");
+    expect(v.onboarding?.connection?.code?.text).toBe("WDJB-MJHT");
     expect(v.emptyAction?.type).toBe("setTab");
   });
 
@@ -718,5 +706,74 @@ describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
 
   it("没题解就没有卡", () => {
     expect(shareRecapFor({ ...recap(), blocks: null, empty: "notWritten" }, "echo-lc")).toBeNull();
+  });
+});
+
+describe("导入题解的文案", () => {
+  it("说明只有一行短的", () => {
+    expect(IMPORT_NOTE).not.toContain("\n");
+    expect(IMPORT_NOTE.length).toBeLessThanOrEqual(40);
+  });
+  it("结果：已排队 N 篇，已有笔记的不覆盖（有跳过才说跳过）", () => {
+    expect(importResultText(3, 0)).toBe("已排队 3 篇，已有笔记的不覆盖");
+    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有笔记的不覆盖，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
+    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
+    // 新用户题库还空：看得出题号的在本地等
+    expect(importResultText(0, 0, 4)).toBe("4 篇等回溯补到那题再写");
+    expect(importResultText(2, 1, 4)).toBe("已排队 2 篇，已有笔记的不覆盖，4 篇等回溯补到那题再写，跳过 1 篇。看不出题号的，先用「复制 prompt」转一遍");
+  });
+});
+
+describe("onboarding：连上之后「有以前的笔记吗？」", () => {
+  it("连上了且没跳过 → 整屏这一步；跳过 / 没连上 → 不是这一步", () => {
+    const connected = { ...base, connectedBefore: true, connection: { kind: "connected" as const, owner: "o", repo: "r" } };
+    expect(viewFor({ ...connected, importOffer: { show: true, queued: 2 } }).onboarding).toEqual({ connection: null, repoChoice: null, importOffer: { queued: 2 } });
+    expect(viewFor({ ...connected, importOffer: { show: false, queued: 0 } }).onboarding).toBeNull();
+  });
+});
+
+describe("onboarding：从没连上 → 独立整屏", () => {
+  it("没连上：不管哪个 tab 都有 onboarding，里面是连接卡", () => {
+    for (const tab of ["today", "problem", "settings"] as const) {
+      const v = viewFor({ ...base, tab, connection: { kind: "needsAuth", reason: "never" } }, 1000);
+      expect(v.onboarding?.connection?.title).toBe("连接 GitHub");
+    }
+  });
+
+  it("needsRepo 带 repoChoice（面板本地换屏要用）", () => {
+    const c = { kind: "needsRepo" as const, repos: [], listError: null };
+    expect(viewFor({ ...base, connection: c }, 1000).onboarding?.repoChoice).toEqual(c);
+  });
+
+  it("已连接 + 首次采集中 → 也没有 onboarding（进度在设置页「回溯历史」下面）", () => {
+    expect(viewFor({ ...base, firstCapture: { total: 5, done: 3, finished: false } }, 1000).onboarding ?? null).toBeNull();
+  });
+
+  it("已连接、没有首次采集（或 0 道）→ 没有 onboarding，原来的界面", () => {
+    expect(viewFor(base, 1000).onboarding ?? null).toBeNull();
+    expect(viewFor({ ...base, firstCapture: { total: 0, done: 0, finished: true } }, 1000).onboarding ?? null).toBeNull();
+  });
+});
+
+describe("整屏引导只给从没连上的新用户（connectedBefore）", () => {
+  const back = { ...base, connectedBefore: true };
+  it("连上过、授权失效 / 授权中 / 重连失败 → 没有 onboarding，照旧主界面 + 去重新授权", () => {
+    const expired = viewFor({ ...back, connection: { kind: "needsAuth", reason: "expired" } }, 1000);
+    expect(expired.onboarding ?? null).toBeNull();
+    expect(expired.notes.some((n) => n.actions.some((a) => a.type === "reauth"))).toBe(true);
+    const authorizing = viewFor({
+      ...back,
+      connection: { kind: "authorizing", userCode: "C", verificationUri: "https://github.com/login/device", expiresAt: 9e9, interval: 5, error: null },
+    }, 1000);
+    expect(authorizing.onboarding ?? null).toBeNull();
+    const failed = viewFor({ ...back, connection: { kind: "failed", owner: "o", repo: "r", problem: "unknown", detail: "x" } }, 1000);
+    expect(failed.onboarding ?? null).toBeNull();
+    // 设置页上那张连接卡还在（老路径）
+    expect(viewFor({ ...back, tab: "settings", connection: { kind: "needsAuth", reason: "revoked" } }, 1000).settings!.connection?.title)
+      .toBe("GitHub 授权失效了");
+  });
+  it("从没连上过：第一次连失败也是整屏", () => {
+    const v = viewFor({ ...base, connectedBefore: false, connection: { kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "" } }, 1000);
+    expect(v.onboarding?.connection?.title).toBe("连不上仓库");
   });
 });

@@ -2,8 +2,18 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
-import type { PanelView, RecapView, ScopeView } from "../../src/panel/view.js";
-import { emptyScope } from "./fixtures.js";
+import {
+  NEW_REPO_URL,
+  REPO_LOCAL_DEFAULT,
+  installUrl,
+  viewFor,
+  repoCard,
+  type PanelState,
+  type PanelView,
+  type RecapView,
+  type ScopeView,
+} from "../../src/panel/view.js";
+import { emptyDaily, emptyScope } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
 
 /** 每个设置页夹具都要有的那一行。它决定哪张卡出现。 */
@@ -48,7 +58,7 @@ describe("renderPanel", () => {
     const root = document.createElement("div");
     renderPanel(root, view, () => {});
     const tabs = [...root.querySelectorAll(".pnav button")].map((b) => b.textContent);
-    expect(tabs).toEqual(["今天", "本题", "设置"]);
+    expect(tabs).toEqual(["今天", "笔记", "设置"]);
     expect(root.querySelector('[aria-current="true"]')!.textContent).toBe("今天");
   });
 
@@ -730,7 +740,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       { days: 7, label: "7天", current: true },
       { days: 14, label: "14天", current: false },
     ],
-    write: { label: "写题解", disabled: true, note: "写题解要等编辑那一片" },
+    write: { label: "写一条", disabled: true, note: "写题解要等编辑那一片" },
     menu: [
       { label: "复制", action: "copyRecap" as const, disabled: false, note: null },
       { label: "分享", action: "shareRecap" as const, disabled: true, note: "等导出" },
@@ -775,11 +785,12 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(host.querySelector(".recap-body")).not.toBeNull();
   });
 
-  it("没题解：空态 + 禁用的「写题解」，没有正文", () => {
-    const host = mountRecap({ blocks: null, emptyText: "这道题还没写题解。" });
+  it("没题解：居中一句「这页还没有笔记」+ 整宽主按钮「写一条」，没有正文", () => {
+    const host = mountRecap({ blocks: null, emptyText: "这页还没有笔记" });
     expect(host.querySelector(".recap-body")).toBeNull();
-    expect(host.textContent).toContain("还没写题解");
-    const write = [...host.querySelectorAll("button")].find((b) => b.textContent === "写题解")!;
+    expect(host.querySelector(".note-empty p")!.textContent).toBe("这页还没有笔记");
+    const write = host.querySelector<HTMLButtonElement>(".note-empty button.cta")!;
+    expect(write.textContent).toBe("写一条");
     expect(write.disabled).toBe(true);
     expect(write.title).toBeTruthy();
   });
@@ -818,7 +829,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       value: { writeText: async (t: string) => void written.push(t) },
       configurable: true,
     });
-    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写题解。" });
+    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写笔记。" });
     (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
     await Promise.resolve();
     expect(written).toEqual([]);
@@ -894,7 +905,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
         source: "正文",
         emptyText: null,
         nextup: [{ days: 7, label: "7天", current: true }],
-        write: { label: "写题解", disabled: true, note: "等编辑" },
+        write: { label: "写笔记", disabled: true, note: "等编辑" },
         menu: [{ label: "复制", action: "copyRecap", disabled: false, note: null }],
       },
     },
@@ -950,7 +961,7 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
 describe("编辑态（稿子 #recap-editor）", () => {
   const editor = {
     problemId: 33,
-    dir: "problems/0033-p33",
+    dir: "cards/lc-0033-p33",
     text: "原来的正文",
     count: 5,
     stateText: "草稿已保存",
@@ -1246,7 +1257,7 @@ describe("keyed 复用：重画不换节点", () => {
     blocks: parseMarkdown("正文"),
     emptyText: null,
     nextup: [{ days: 3, label: "3天", current: true }],
-    write: { label: "写题解", disabled: false, note: null },
+    write: { label: "写笔记", disabled: false, note: null },
     menu: [
       { action: "copyRecap", label: "复制", disabled: false, note: null },
       { action: "editRecap", label: "编辑", disabled: false, note: null },
@@ -1320,7 +1331,7 @@ describe("keyed 复用：重画不换节点", () => {
     const root = document.createElement("div");
     const editing: PanelView = {
       ...problemView,
-      recapEditor: { images: {}, problemId: 33, dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
+      recapEditor: { images: {}, problemId: 33, dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
     };
     renderPanel(root, editing, () => {});
     const ta = root.querySelector(".recap-input")!;
@@ -1330,7 +1341,7 @@ describe("keyed 复用：重画不换节点", () => {
 
   it("编辑态下 footer 能更新，而编辑区节点不变", () => {
     const root = document.createElement("div");
-    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    const base = { problemId: 33, dir: "cards/lc-0033-x", text: "正文", tools: [] };
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } }, () => {});
     const ta = root.querySelector(".recap-input")!;
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 7, stateText: "保存中" } }, () => {});
@@ -1341,7 +1352,7 @@ describe("keyed 复用：重画不换节点", () => {
 
   it("**换一道题 → 编辑区节点被换掉**（复用不许跨题）", () => {
     const root = document.createElement("div");
-    const base = { dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
+    const base = { dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 33 } }, () => {});
     const ta = root.querySelector(".recap-input")!;
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 34 } }, () => {});
@@ -1492,7 +1503,7 @@ describe("keyed 复用：重画不换节点", () => {
   it("打字防抖那 500ms 里来了一份新 view → footer 先不动，debounce 完事才补上去（不能被吃掉，review finding 2）", () => {
     vi.useFakeTimers();
     const root = document.createElement("div");
-    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    const base = { problemId: 33, dir: "cards/lc-0033-x", text: "正文", tools: [] };
     renderPanel(
       root,
       { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } },
@@ -1738,5 +1749,362 @@ describe("主界面的入口", () => {
     const b = [...root.querySelectorAll("button")].find((x) => x.textContent === "去重新授权")!;
     b.click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "reauth" });
+  });
+});
+
+describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repoMode）", () => {
+  beforeEach(() => resetUiState());
+  type NeedsRepo = Extract<PanelState["connection"], { kind: "needsRepo" }>;
+  const two: NeedsRepo = {
+    kind: "needsRepo",
+    repos: [
+      { owner: "me", repo: "kerno-data", branch: "main", private: true },
+      { owner: "me", repo: "pub", branch: "trunk", private: false },
+    ],
+    listError: null,
+  };
+  const at = (c: NeedsRepo | null, connection = c ? repoCard(c, REPO_LOCAL_DEFAULT) : null): PanelView => ({
+    ...view,
+    tab: "settings",
+    rows: [],
+    notes: [],
+    settings: {
+      first: "connection",
+      scope: emptyScope(),
+      connectionNote: null,
+      connection,
+      repoChoice: c,
+      appearance: "system",
+      mode: modeRow,
+      fresh: null,
+      prefs: [],
+      review: null,
+    },
+  });
+  const btn = (root: HTMLElement, text: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === text)!;
+  const title = (root: HTMLElement) => root.querySelector(".conn-title")!.textContent;
+
+  it("ask：两个选项是 .pick 里的按钮，aria-pressed 跟着点的走；下一步是 .cta", () => {
+    const root = document.createElement("div");
+    renderPanel(root, at(two), () => {});
+    expect(title(root)).toBe("笔记存在哪？");
+    const opts = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
+    expect(opts.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    opts[1]!.click();
+    expect([...root.querySelectorAll(".conn .pick button")].map((b) => b.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "true",
+    ]);
+    expect(btn(root, "下一步").classList.contains("cta")).toBe(true);
+  });
+
+  it("用已有的 → 下一步：换成「选一个仓库」，不发任何消息（列表 main.ts 早列过了）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    expect(title(root)).toBe("选一个仓库");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("pick：点一行压住它，「开始迁移」从禁用变可点，点了发 chooseRepo", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    expect(btn(root, "开始迁移").disabled).toBe(true);
+    const rows = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
+    expect(rows.map((b) => b.textContent)).toEqual(["kerno-data", "pub公开"]);
+    rows[1]!.click();
+    expect(send).not.toHaveBeenCalled(); // 点一行只是选中
+    expect(root.querySelectorAll('.conn .pick button[aria-pressed="true"]')).toHaveLength(1);
+    btn(root, "开始迁移").click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" });
+  });
+
+  it("新建 → 下一步：开建仓页 + 开始等；2 秒后**只补开一次**安装页（开在后面）", () => {
+    vi.useFakeTimers();
+    try {
+      const root = document.createElement("div");
+      const send = vi.fn();
+      renderPanel(root, at(two), send);
+      btn(root, "下一步").click();
+      expect(send.mock.calls.map((c) => c[0])).toEqual([
+        { v: 1, type: "openUrl", url: NEW_REPO_URL },
+        { v: 1, type: "watchNewRepo", on: true },
+      ]);
+      // 后台回来的状态带 watching → 等待那一屏，带来回走的进度条
+      renderPanel(root, at({ ...two, watching: true }), send);
+      expect(title(root)).toBe("去 GitHub 建好仓库");
+      expect(root.querySelector(".conn .meter.wait")).not.toBeNull();
+      vi.advanceTimersByTime(1999);
+      expect(send).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1);
+      expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: installUrl(), background: true });
+      renderPanel(root, at({ ...two, watching: true }), send);
+      vi.advanceTimersByTime(10_000);
+      expect(send).toHaveBeenCalledTimes(3);
+      // 第 1 步右边的「打开」再开一次同一个建仓页
+      root.querySelector<HTMLButtonElement>(".conn-steps li button")!.click();
+      expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: NEW_REPO_URL });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("新建但后台不等了（watching 没了）→ 退到「选一个仓库」", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "下一步").click();
+    renderPanel(root, at({ ...two, watching: true }), send);
+    renderPanel(root, at(two), send);
+    expect(title(root)).toBe("选一个仓库");
+  });
+
+  it("离开选仓库（选上了 / 连不上）再回来 → 从「笔记存在哪？」重新开始", () => {
+    const root = document.createElement("div");
+    renderPanel(root, at(two), () => {});
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    renderPanel(root, at(null, { title: "连不上仓库", lines: ["x"], bad: true, code: null, footnote: null, repos: null, steps: null, actions: [] }), () => {});
+    renderPanel(root, at(two), () => {});
+    expect(title(root)).toBe("笔记存在哪？");
+  });
+
+  it("等着等着离开了选仓库（认出来了 / 授权丢了…）→ 发一次 watchNewRepo on:false 兜底", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "下一步").click();
+    renderPanel(root, at({ ...two, watching: true }), send);
+    send.mockClear();
+    renderPanel(root, at(null, { title: "正在连接", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [] }), send);
+    // 后台认出来时自己已经停了，这一声是空操作；授权丢了之类就靠它停 —— 不白列到 10 分钟
+    expect(send.mock.calls.map((c) => c[0])).toEqual([{ v: 1, type: "watchNewRepo", on: false }]);
+    renderPanel(root, at(null, { title: "正在连接", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [] }), send);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("发消息的按钮点一下就禁用，等回话重画（连点不翻倍打 GitHub）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at({ ...two, repos: [] }), send);
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    btn(root, "刷新").click();
+    expect(btn(root, "刷新").disabled).toBe(true);
+    btn(root, "刷新").click();
+    expect(send.mock.calls.filter((c) => c[0].type === "listRepos")).toHaveLength(1);
+    // 回话来了 → 整张卡重画，按钮回来
+    renderPanel(root, at({ ...two, repos: [] }), send);
+    expect(btn(root, "刷新").disabled).toBe(false);
+  });
+
+  it("等待确认：码在 .auth-code 里，下面一句「等待确认… 还剩 N 分钟」，主按钮是 .cta", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      at(null, {
+        title: "在 GitHub 输入这串码", lines: [], bad: false, footnote: null, repos: null, steps: null,
+        code: { text: "B93B-7856", expiresAt: 2000, left: "还剩 12 分钟", label: "等待确认…" },
+        actions: [{ kind: "copyOpen", label: "复制", code: "B93B-7856", url: "https://github.com/login/device", primary: true }],
+      }),
+      () => {},
+    );
+    expect(root.querySelector(".conn .auth-code")!.textContent).toBe("B93B-7856");
+    expect(root.querySelector(".conn")!.textContent).toContain("等待确认… 还剩 12 分钟");
+    expect(btn(root, "复制").classList.contains("cta")).toBe(true);
+  });
+});
+
+const settingsBase = (): PanelState => ({
+  tab: "settings", notice: null, currentProblem: null,
+  queue: { kind: "ready", date: "2026-11-29", items: [], progress: { completed: 0, due: 0, cap: 20 } },
+  connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
+  sync: { kind: "synced", at: 1795985489 }, capture: { kind: "ok" },
+  policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },
+  round: null, appearance: "system", practiceMode: "review", newGoal: 0, scope: emptyScope(),
+  todayAc: [], daily: emptyDaily(), recap: null, recapEditor: null,
+});
+
+describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡", () => {
+  beforeEach(() => resetUiState());
+  const NOW = 1_800_000_000;
+  const at = (over: Partial<PanelState>): PanelState => ({ ...settingsBase(), ...over });
+  const standalone = (root: HTMLElement) => {
+    // 没有顶栏内容：没有 K（和卡里 logo 重复）、没有 tab、没有放大镜、没有右槽菜单
+    expect(root.querySelector(".pbar")?.childElementCount ?? 0).toBe(0);
+    expect(root.querySelector(".plogo")).toBeNull();
+    expect(root.querySelector(".pnav")).toBeNull();
+    expect(root.querySelector(".mag")).toBeNull();
+    // 内容区只有一张卡：没有设置行、没有队列、没有 note
+    expect(root.querySelector(".row")).toBeNull();
+    expect(root.querySelector(".qlist")).toBeNull();
+    expect(root.querySelector(".note")).toBeNull();
+    expect(root.querySelector(".pbody")!.children).toHaveLength(1);
+    expect(root.classList.contains("onboarding")).toBe(true);
+  };
+
+  for (const tab of ["today", "problem", "settings"] as const) {
+    it(`没授权（tab=${tab}）→ 只有连接卡，不管当前 tab`, () => {
+      const root = document.createElement("div");
+      renderPanel(root, viewFor(at({ tab, connection: { kind: "needsAuth", reason: "never" } }), NOW), () => {});
+      standalone(root);
+      expect(root.querySelector(".pbody > .conn .conn-title")!.textContent).toBe("连接 GitHub");
+    });
+  }
+
+  it("needsRepo：题存在哪 → 用已有的 → 选一个仓库，照样走（还是独立整屏）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    const v = viewFor(
+      at({
+        tab: "today",
+        connection: {
+          kind: "needsRepo",
+          repos: [{ owner: "me", repo: "kerno-data", branch: "main", private: true }],
+          listError: null,
+        },
+      }),
+      NOW,
+    );
+    renderPanel(root, v, send);
+    standalone(root);
+    expect(root.querySelector(".conn-title")!.textContent).toBe("笔记存在哪？");
+    const btn = (t: string) => [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === t)!;
+    btn("用已有的").click();
+    btn("下一步").click();
+    expect(root.querySelector(".conn-title")!.textContent).toBe("选一个仓库");
+    standalone(root);
+    root.querySelector<HTMLButtonElement>(".conn .pick button")!.click();
+    btn("开始迁移").click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "kerno-data", branch: "main" });
+  });
+
+  it("连不上（旧格式仓库）是连接卡的一态 → 也是独立整屏，「重试」还在", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      viewFor(at({ connection: { kind: "failed", owner: "o", repo: "r", problem: "legacyLayout", detail: "" } }), NOW),
+      send,
+    );
+    standalone(root);
+    expect(root.querySelector(".conn")!.textContent).toContain("仓库还是旧格式，先搬家");
+    [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === "重试")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "connect" });
+  });
+
+  it("已连接、没有首次采集 → 原样：三个 tab + 设置行，没有 K", () => {
+    const root = document.createElement("div");
+    renderPanel(root, viewFor(at({}), NOW), () => {});
+    expect([...root.querySelectorAll(".pnav button")].map((b) => b.textContent)).toEqual(["今天", "笔记", "设置"]);
+    expect(root.querySelector(".plogo")).toBeNull();
+    expect(root.querySelector(".row")).not.toBeNull();
+    expect(root.querySelector(".conn")).toBeNull();
+    expect(root.classList.contains("onboarding")).toBe(false);
+  });
+
+  it("首次采集中 → 不是整屏：正常界面，设置页「回溯历史」下面写「正在迁移最近 3 天 · 3 / 5 道」", () => {
+    const root = document.createElement("div");
+    renderPanel(root, viewFor(at({ tab: "settings", firstCapture: { total: 5, done: 3, finished: false } }), NOW), () => {});
+    expect(root.querySelector(".first-capture")).toBeNull();
+    expect(root.querySelector(".plogo")).toBeNull();
+    expect(root.querySelectorAll(".pnav button")).toHaveLength(3);
+    expect(root.querySelector(".backfill-progress")!.textContent).toBe("正在迁移最近 3 天 · 3 / 5 道");
+  });
+});
+
+describe("连上过的用户授权失效：不出整屏，照旧主界面", () => {
+  beforeEach(() => resetUiState());
+  it("今天 tab：三个 tab + 「去重新授权」，没有 K", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      viewFor({ ...settingsBase(), tab: "today", connectedBefore: true, connection: { kind: "needsAuth", reason: "expired" } }, 1000),
+      send,
+    );
+    expect(root.querySelectorAll(".pnav button")).toHaveLength(3);
+    expect(root.querySelector(".plogo")).toBeNull();
+    [...root.querySelectorAll<HTMLButtonElement>(".note button")].find((b) => b.textContent === "去重新授权")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "reauth" });
+  });
+});
+
+describe("回溯历史：分段 + 底下一行进度", () => {
+  it("小字在分段下面；点 30天 发 setBackfill 30", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      viewFor({ ...settingsBase(), backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 500, status: "running" } }, 1000),
+      send,
+    );
+    expect(root.querySelector(".backfill-progress")!.textContent).toBe("已迁移 312 / 500 道 · 正在补");
+    expect(root.querySelector(".meter")).toBeNull();
+    const seg = [...root.querySelectorAll(".row")].find((r) => r.querySelector(".ttl")!.textContent === "回溯历史")!;
+    [...seg.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "30天")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "setBackfill", value: "30" });
+  });
+});
+
+describe("授权码：点码本身就复制（不开 GitHub），下面那行闪一下「已复制」", () => {
+  const authorizing = (): PanelView =>
+    viewFor(
+      {
+        ...settingsBase(),
+        connection: { kind: "authorizing", userCode: "B93B-7856", verificationUri: "https://github.com/login/device", expiresAt: 1000 + 720, interval: 5, error: null },
+      },
+      1000,
+    );
+  it("写剪贴板、不发消息；1.5 秒内是「已复制」，之后回到「等待确认… 还剩 N 分钟」", async () => {
+    vi.useFakeTimers();
+    try {
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      const root = document.createElement("div");
+      const send = vi.fn();
+      renderPanel(root, authorizing(), send);
+      const code = root.querySelector<HTMLElement>(".conn .auth-code")!;
+      expect(code.title).toBe("点一下复制");
+      const status = root.querySelector<HTMLElement>(".conn-wait")!;
+      expect(status.textContent).toBe("等待确认… 还剩 12 分钟");
+      code.click();
+      expect(writeText).toHaveBeenCalledWith("B93B-7856");
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(status.textContent).toBe("已复制");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(status.textContent).toBe("等待确认… 还剩 12 分钟");
+      // 倒计时那一截还是原来那个节点，tickCountdowns 照样改得到
+      tickCountdowns(root, 1000 + 90);
+      expect(status.textContent).toBe("等待确认… 还剩 11 分钟");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("「在 GitHub 输入这串码」不是标题：和下面「等待确认…」同一种居中小字（.conn-line，稿子 .sub），码才是主角", () => {
+    const root = document.createElement("div");
+    renderPanel(root, authorizing(), () => {});
+    expect(root.querySelector(".conn .conn-title")).toBeNull();
+    const lead = root.querySelector<HTMLElement>(".conn .conn-lead")!;
+    expect(lead.textContent).toBe("在 GitHub 输入这串码");
+    expect(lead.classList.contains("conn-line")).toBe(true);
+    expect(lead.nextElementSibling!.classList.contains("conn-code")).toBe(true);
+    expect(root.querySelector(".conn-wait")!.classList.contains("conn-line")).toBe(true);
+  });
+
+  it("写不进去 → 说一句「没复制上」", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => { throw new Error("x"); }) }, configurable: true });
+    const root = document.createElement("div");
+    renderPanel(root, authorizing(), () => {});
+    root.querySelector<HTMLElement>(".conn .auth-code")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(root.querySelector(".conn")!.textContent).toContain("没复制上");
   });
 });

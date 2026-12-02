@@ -14,14 +14,14 @@ import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { getRepo } from "./repo.js";
 import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
-import { LAST_PREFLIGHT_KEY, repoListing, type LastPreflight } from "./repos.js";
+import { LAST_PREFLIGHT_KEY, repoListing, repoSuggestion, repoWatching, type LastPreflight } from "./repos.js";
 import { currentScope, listMembersFor, scopeView } from "./scope.js";
 import { activeRound, ROUND_KEY } from "./round.js";
 import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
-import { allLibrary, getKv, validEventsOn, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
@@ -83,7 +83,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const last = await getKv<ShownProblem>(d, "lastProblem");
   // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
-  // review.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
+  // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
   const shown = shownProblem(problem, last);
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
   const editing = await getKv<{ problemId: number }>(d, "editing");
@@ -164,6 +164,13 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     },
     round,
     backfill: await backfillView(d, env.now(), tz),
+    // policy 只由 connect 成功写出、之后不删：有它就是连上过（整屏引导只给新用户）
+    connectedBefore: policy !== null,
+    importOffer: {
+      show: (await getKv<string>(d, "importOffer")) !== "done",
+      queued: ((await getKv<unknown[]>(d, "importPending")) ?? []).length,
+    },
+    firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
@@ -231,7 +238,16 @@ async function connectionOf(
     return { kind: "needsAuth", reason: (await getKv<AuthLost>(d, AUTH_LOST_KEY)) ?? "never" };
   }
   const repo = await getRepo(d);
-  if (!repo) return { kind: "needsRepo", ...repoListing(d) };
+  // watching 只在真在等时出现：不等的时候状态和原来一模一样
+  if (!repo) {
+    const suggested = repoSuggestion(d);
+    return {
+      kind: "needsRepo",
+      ...repoListing(d),
+      ...(repoWatching(d) ? { watching: true } : {}),
+      ...(suggested ? { suggested: { owner: suggested.owner, repo: suggested.repo } } : {}),
+    };
+  }
   const last = await getKv<LastPreflight>(d, LAST_PREFLIGHT_KEY);
   if (last && !last.ok) {
     return { kind: "failed", owner: repo.owner, repo: repo.repo, problem: last.problem, detail: last.detail };
@@ -302,8 +318,16 @@ async function recapState(
   };
 }
 
-/** 设置页「回溯历史」那一行：选了哪档 + 进度一句话。纯本地 */
-async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<{ target: "off" | "30" | "90" | "all"; label: string }> {
+/** 设置页「回溯历史」那一行的数据：目标、已迁题数、总数、状态（进度写在它下面那行小字里）。纯本地 */
+async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<NonNullable<PanelState["backfill"]>> {
   const s = await backfillState(d);
-  return { target: s.target ?? "off", label: backfillLabel(s, now, tz) };
+  return {
+    target: s.target ?? "off",
+    label: backfillLabel(s, now, tz),
+    // 分子是「已在仓库里的题数」（本机 library 的条数），不是 s.archived：
+    // archived 数的是提交，而总数 num_solved 数的是题
+    inRepo: await libraryCount(d),
+    solvedTotal: await getKv<number | null>(d, "lcSolvedCount"),
+    status: s.status,
+  };
 }

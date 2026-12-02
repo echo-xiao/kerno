@@ -17,7 +17,7 @@ const items: CatalogItem[] = [
   { id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false },
   { id: 1004, slug: "max-consecutive-ones-iii", title: "Max Consecutive Ones III", difficulty: "Medium", paidOnly: false },
 ];
-const fetcher = () => vi.fn(async () => items);
+const fetcher = () => vi.fn(async () => ({ items, solvedCount: 414 as number | null }));
 
 describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，单飞）", () => {
   it("没有 → 拉一次存下", async () => {
@@ -25,6 +25,14 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
     expect(await ensureCatalog(db, () => NOW, f)).toHaveLength(2);
     expect(f).toHaveBeenCalledOnce();
     expect(await getKv(db, CATALOG_KEY)).toEqual({ fetchedAt: NOW, items });
+    // 同一个请求带回来的「已做题数」存下，设置页「回溯历史」下面「已迁移 x / 总数 道」用
+    expect(await getKv(db, "lcSolvedCount")).toBe(414);
+  });
+
+  it("这次没带回已做题数（null）→ 不把上次那个数盖成 null", async () => {
+    await setKv(db, "lcSolvedCount", 400);
+    await ensureCatalog(db, () => NOW, vi.fn(async () => ({ items, solvedCount: null })));
+    expect(await getKv(db, "lcSolvedCount")).toBe(400);
   });
 
   it("7 天内 → 不拉，用本机那份；超过 7 天 → 再拉", async () => {

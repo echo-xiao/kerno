@@ -77,6 +77,11 @@ export interface CommitInput {
   opId: string;
   timezone: string;
   today: CivilDate;
+  /**
+   * 基础提交那棵树里所有文件的路径（只用 recapImport：判「已有 card.md」）。
+   * 来自 treeEntries，和 readPaths 共用同一次树请求，不逐个读 blob。
+   */
+  remotePaths?: ReadonlySet<string>;
 }
 
 export function planCommit(input: CommitInput): {
@@ -152,25 +157,14 @@ export function planCommit(input: CommitInput): {
     const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? op.metaSeed ?? null;
     if (!base) return; // 没有既有 meta 也没有种子：这条留给待分类，不凭空造一道题
 
-    const meta: ProblemMeta = { ...base, solutions: [...base.solutions] };
+    // 不存代码（2026-12-02 用户定）：不再追加 solutions、不写解法文件。
+    // 旧字段不在这里删（会让只归档的提交也改 meta）—— kerno-data 已一次性清过
+    const meta: ProblemMeta = { ...base };
     if (record.accepted) {
       meta.firstAcceptedAt = minOrNull(meta.firstAcceptedAt, record.submittedAt);
       meta.lastAcceptedAt = maxOrNull(meta.lastAcceptedAt, record.submittedAt);
     }
     if (op.schedule) meta.schedule = op.schedule;
-    if (op.code) {
-      const file = solutionName(record.submissionId, op.code.lang);
-      written.set(`${problemDir(record.problemId, record.slug)}/${file}`, op.code.content);
-      if (!meta.solutions.some((s) => s.submissionId === record.submissionId)) {
-        const entry: SolutionEntry = {
-          file,
-          lang: op.code.lang, // 原始 lang 串，不是扩展名反推
-          origin: "captured",
-          submissionId: record.submissionId,
-        };
-        meta.solutions.push(entry);
-      }
-    }
     metas.set(key, meta);
   };
 
@@ -236,6 +230,17 @@ export function planCommit(input: CommitInput): {
       // 图和正文进同一个 commit（§8）—— 半推上去的正文配不上图才是垃圾。
       for (const img of op.images) binary.set(img.path, img.base64);
       recapCount += 1;
+      continue;
+    }
+    if (op.kind === "recapImport") {
+      // 已有 card.md（树里有，或这一批里前面已经排了）→ 跳过，一个字不动。
+      // 判断用的是这个 commit 所基于的树，不是本地猜的，别的设备写过也算。
+      for (const it of op.items) {
+        const path = recapPath(it.problemId, it.slug);
+        if (input.remotePaths?.has(path) !== false || written.has(path)) continue;
+        written.set(path, it.text);
+        recapCount += 1;
+      }
       continue;
     }
     if (op.kind === "void") {

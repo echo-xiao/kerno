@@ -1,5 +1,6 @@
 import { GitError, type GitClient } from "../sync/gitClient.js";
 import type { UnixSeconds } from "../domain/types.js";
+import { isLegacyLayout } from "../domain/paths.js";
 
 const DEVICE_CODE_URL = "https://github.com/login/device/code";
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -131,7 +132,7 @@ export function redact(text: string): string {
     .replace(/\b(gho_|ghu_|ghr_|ghs_)[A-Za-z0-9_]+/g, "$1<redacted>");
 }
 
-export type PreflightProblem = "repoUnreachable" | "emptyRepo" | "signedCommitsRequired";
+export type PreflightProblem = "repoUnreachable" | "emptyRepo" | "signedCommitsRequired" | "legacyLayout";
 
 export async function preflight(
   git: GitClient,
@@ -144,15 +145,50 @@ export async function preflight(
   try {
     headSha = await git.getHead();
   } catch (err) {
-    if (err instanceof GitError && err.kind === "notFound") {
-      // 空仓库和「没装 App / 仓库不存在」都是 404。GitHub 连「它存在」都不告诉你，
-      // 唯一的线索是 message 里的 empty。两种原因在界面上要分开说。
-      const empty = /empty/i.test(err.message);
-      return { ok: false, problem: empty ? "emptyRepo" : "repoUnreachable", detail: err.message };
+    if (isEmptyRepoError(err)) {
+      // 新建的空仓库：写一个 README 当第一个 commit，再重读一次 HEAD。
+      // 只试一次、只重读一次，不循环。try 只包这两步；后面的检查在外面，
+      // 它们的错照常往上抛。
+      try {
+        await git.createFirstFile("README.md", FIRST_FILE, "kerno: init");
+        headSha = await git.getHead();
+      } catch (createErr) {
+        const why = createErr instanceof Error ? createErr.message : String(createErr);
+        return { ok: false, problem: "emptyRepo", detail: `写 README 失败：${why}` };
+      }
+    } else if (err instanceof GitError && err.kind === "notFound") {
+      // 没装 App / 仓库不存在：GitHub 对两种都回 404（空仓库已在上面分走）
+      return { ok: false, problem: "repoUnreachable", detail: err.message };
+    } else {
+      throw err;
     }
-    throw err;
   }
 
+  return afterHead(git, headSha, probeSignedCommits);
+}
+
+/**
+ * Git Data API 对空仓库回 409（常见）或 404，message 都是 "Git Repository is empty."。
+ * 靠 message 认，别的 404/409 不算。
+ */
+function isEmptyRepoError(err: unknown): boolean {
+  return (
+    err instanceof GitError &&
+    (err.status === 404 || err.status === 409) &&
+    /repository is empty/i.test(err.message)
+  );
+}
+
+const FIRST_FILE = "# kerno\n\nKerno 的数据仓库。\n";
+
+async function afterHead(
+  git: GitClient,
+  headSha: string,
+  probeSignedCommits: () => Promise<boolean | null>,
+): Promise<
+  | { ok: true; headSha: string; signedCommitsKnown: boolean }
+  | { ok: false; problem: PreflightProblem; detail: string }
+> {
   const signed = await probeSignedCommits();
   if (signed === true) {
     return {
@@ -160,6 +196,11 @@ export async function preflight(
       problem: "signedCommitsRequired",
       detail: "分支开了强制签名，而扩展写出的 commit 未签名，推不上去",
     };
+  }
+  // 还没搬家的仓库不连：连上会写 journey/policy、在 problems/ 旁边另起一套 cards/。
+  // 这棵树不是新请求 —— connect 紧接着读 journey.json 本来就要它（同一个 client 按 commit 缓存）。
+  if (isLegacyLayout((await git.treeEntries(headSha)).map((e) => e.path))) {
+    return { ok: false, problem: "legacyLayout", detail: "仓库还是旧格式（problems/），先运行搬家脚本" };
   }
   return { ok: true, headSha, signedCommitsKnown: signed !== null };
 }

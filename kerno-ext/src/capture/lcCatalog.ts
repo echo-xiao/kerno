@@ -18,8 +18,14 @@ export interface CatalogItem {
 
 const LEVEL: Record<number, CatalogItem["difficulty"]> = { 1: "Easy", 2: "Medium", 3: "Hard" };
 
+export interface ParsedCatalog {
+  items: CatalogItem[];
+  /** 账号做过的题数（同一个响应里的 num_solved）。没有 = null */
+  solvedCount: number | null;
+}
+
 /** 缺字段的行跳过；整体形状不对就抛 —— 写一份空清单会让搜索「什么都搜不到」而且一周不再拉。 */
-export function parseCatalog(json: unknown): CatalogItem[] {
+export function parseCatalog(json: unknown): ParsedCatalog {
   const pairs = (json as { stat_status_pairs?: unknown } | null)?.stat_status_pairs;
   if (!Array.isArray(pairs)) throw new Error("题目清单的形状不对：没有 stat_status_pairs");
   const out: CatalogItem[] = [];
@@ -38,10 +44,11 @@ export function parseCatalog(json: unknown): CatalogItem[] {
       paidOnly: (p as { paid_only?: unknown }).paid_only === true,
     });
   }
-  return out.sort((a, b) => a.id - b.id);
+  const solved = (json as { num_solved?: unknown }).num_solved;
+  return { items: out.sort((a, b) => a.id - b.id), solvedCount: typeof solved === "number" ? solved : null };
 }
 
-export async function fetchCatalog(fetchImpl: typeof fetch = fetch): Promise<CatalogItem[]> {
+export async function fetchCatalog(fetchImpl: typeof fetch = fetch): Promise<ParsedCatalog> {
   const res = await fetchImpl(CATALOG_URL, { credentials: "include" });
   if (!res.ok) throw new Error(`题目清单 HTTP ${res.status}`);
   return parseCatalog(await res.json());

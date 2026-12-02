@@ -22,21 +22,45 @@ function textOf(nodes: Inline[]): string {
     .join("");
 }
 
-function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
+/**
+ * 正文里的 `#标签`（spec §3：`#` 后跟非空白，`/` 分层）显示成小标签，只是 tag-ink 色的小字，不带底色方框（2026-12-02 用户定）。
+ * 只改显示：span 里的字原样是 `#组合`，domToMarkdown 认不出 span 就取里面的字，写回去不变。
+ * `#` 前面不能是字母数字、`&`、`/` —— `C#`、`a#b`、`&#39;`、`x.com/#a` 不算（`+1。#组合` 算，真题解里就这么写）；标点结束标签。
+ * 代码（行内 / 块）不走这里，所以代码里的 `#` 不会变标签。
+ */
+export const TAG = /(?<![\w&/])(#[^\s#.,;:!?()\[\]，。；：！？、（）【】「」“”"'`]+)/g;
+
+function appendWithTags(parent: Node, text: string): void {
+  let last = 0;
+  for (const m of text.matchAll(TAG)) {
+    const start = m.index ?? 0;
+    const name = m[1] ?? "";
+    if (start > last) parent.appendChild(document.createTextNode(text.slice(last, start)));
+    const tag = document.createElement("span");
+    tag.className = "tag";
+    tag.textContent = name;
+    parent.appendChild(tag);
+    last = start + name.length;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
+function inlineInto(parent: Node, nodes: Inline[], images: Images, tags: boolean): void {
   for (const n of nodes) {
     switch (n.kind) {
       case "text":
-        parent.appendChild(document.createTextNode(n.text));
+        if (tags) appendWithTags(parent, n.text);
+        else parent.appendChild(document.createTextNode(n.text));
         break;
       case "strong": {
         const el = document.createElement("strong");
-        inlineInto(el, n.children, images);
+        inlineInto(el, n.children, images, tags);
         parent.appendChild(el);
         break;
       }
       case "mark": {
         const el = document.createElement("mark");
-        inlineInto(el, n.children, images);
+        inlineInto(el, n.children, images, tags);
         parent.appendChild(el);
         break;
       }
@@ -56,7 +80,7 @@ function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
         el.href = n.href;
         el.target = "_blank";
         el.rel = "noopener noreferrer";
-        inlineInto(el, n.children, images);
+        inlineInto(el, n.children, images, tags);
         parent.appendChild(el);
         break;
       }
@@ -87,7 +111,39 @@ function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
 /** 相对路径 → data URL（后台读好的，见 background/images.ts） */
 export type Images = Readonly<Record<string, string>>;
 
-export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFragment {
+/**
+ * `tags: false` 给编辑器用：contenteditable 里回车会把光标所在 span 的样式抄到新行，
+ * 标签 span 会变成一个个空壳（2026-12-02 真机）。编辑时 `#组合` 就是普通文字。
+ */
+/**
+ * 编辑器里的标签上色：不插 span（回车会抄出空壳），用 CSS Custom Highlight API
+ * 只给那几段文字上色（`::highlight(kerno-tag)`），DOM 一点不动。代码里的 `#` 不算。
+ * 没有这个 API（jsdom、老浏览器）就什么都不做 —— 只是不上色。
+ */
+export function paintTags(root: HTMLElement): void {
+  const reg = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+  const Hl = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+  if (!reg || !Hl) return;
+  const ranges: Range[] = [];
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.parentElement?.closest("code, pre")) continue;
+    const text = n.textContent ?? "";
+    for (const m of text.matchAll(TAG)) {
+      const r = root.ownerDocument.createRange();
+      r.setStart(n, m.index ?? 0);
+      r.setEnd(n, (m.index ?? 0) + (m[1] ?? "").length);
+      ranges.push(r);
+    }
+  }
+  reg.set("kerno-tag", new Hl(...ranges));
+}
+
+export function renderBlocks(
+  blocks: Block[],
+  images: Images = {},
+  { tags = true }: { tags?: boolean } = {},
+): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const b of blocks) {
     switch (b.kind) {
@@ -97,13 +153,13 @@ export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFrag
         // 要靠标签名把 `# / ## / ###` 还原回去，丢了就往返不相等。
         // 「面板里只有一档标题字阶」是个**样式**决定，不该由标记来承担。
         const el = document.createElement(`h${b.level}`);
-        inlineInto(el, b.inline, images);
+        inlineInto(el, b.inline, images, tags);
         frag.appendChild(el);
         break;
       }
       case "paragraph": {
         const el = document.createElement("p");
-        inlineInto(el, b.inline, images);
+        inlineInto(el, b.inline, images, tags);
         frag.appendChild(el);
         break;
       }
@@ -111,7 +167,7 @@ export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFrag
         const el = document.createElement(b.ordered ? "ol" : "ul");
         for (const item of b.items) {
           const li = document.createElement("li");
-          inlineInto(li, item, images);
+          inlineInto(li, item, images, tags);
           el.appendChild(li);
         }
         frag.appendChild(el);

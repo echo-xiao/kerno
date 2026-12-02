@@ -3,7 +3,7 @@ export interface TreeEntry {
   sha: string;
 }
 
-const META = /^problems\/[^/]+\/meta\.json$/;
+const META = /^cards\/[^/]+\/meta\.json$/;
 
 export function metaPathsOf(entries: readonly TreeEntry[]): TreeEntry[] {
   return entries.filter((e) => META.test(e.path));

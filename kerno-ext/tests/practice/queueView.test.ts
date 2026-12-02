@@ -362,7 +362,7 @@ describe("撤销要知道撤哪一条", () => {
 });
 
 describe("轮次方式", () => {
-  it("不显示下次日期、不算逾期 —— 复习行按计划顺序", () => {
+  it("不算逾期、复习行按计划顺序；做完的行照样写阶梯的下次日期（2026-12-02 用户定）", () => {
     const q = run({
       method: "round",
       plan: plan([item(2), item(1)]),
@@ -370,7 +370,8 @@ describe("轮次方式", () => {
       events: [done(2)],
     });
     if (q.kind !== "ready") throw new Error("应当 ready");
-    expect(q.items.every((i) => i.nextDueAt === null && i.overdueDays === null)).toBe(true);
+    expect(q.items.every((i) => i.overdueDays === null)).toBe(true);
+    expect(q.items.map((i) => i.nextDueAt)).toEqual([null, TODAY]); // 1 没做完 → 无；2 做完 → 它的阶梯日期
     expect(q.items.map((i) => i.problemId)).toEqual([1, 2]); // 未完成在前，已完成在后；1 不因逾期跳组
   });
 });

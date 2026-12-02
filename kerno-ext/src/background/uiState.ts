@@ -38,8 +38,18 @@ export type ConnectionStatus =
       /** 上一次轮询的结果是错误时说一句（码过期、你点了拒绝、别的） */
       error: AuthError | null;
     }
-  /** repos: null = 还在列 / 列失败（listError 说是哪个） */
-  | { kind: "needsRepo"; repos: RepoChoice[] | null; listError: string | null }
+  /**
+   * repos: null = 还在列 / 列失败（listError 说是哪个）。
+   * watching = 正在等「新建私有仓库」的那个出现（每 5 秒列一次，最长 10 分钟）。
+   * suggested = 等的时候新冒出来、但不够格自动选的那一个（公开的 / 不叫 kerno-data）：列表里压着它
+   */
+  | {
+      kind: "needsRepo";
+      repos: RepoChoice[] | null;
+      listError: string | null;
+      watching?: boolean;
+      suggested?: { owner: string; repo: string };
+    }
   /** 选了仓库，前置检查还没过（正在检查） */
   | { kind: "needsConnect"; owner: string; repo: string }
   | { kind: "failed"; owner: string; repo: string; problem: ConnectProblem; detail: string }
@@ -59,6 +69,10 @@ export type CaptureStatus =
 const OVERWROTE_FRESH = 120;
 
 export function reasonFor(lastError: string): { reason: string; action: "retry" | "reauth" } {
+  // 旧格式仓库（outbox 的 LEGACY_LAYOUT_ERROR）。「重试」= 跑一轮心跳：搬完家 HEAD 变了就放开
+  if (lastError.includes("旧格式")) {
+    return { reason: "仓库还是旧格式，先搬家", action: "retry" };
+  }
   if (lastError.includes("notFastForward")) {
     return { reason: "仓库上有别的改动，正在重新合并", action: "retry" };
   }

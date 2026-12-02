@@ -73,8 +73,9 @@ policies/<policyVersion>.json             不可变的规则快照（内容寻�
 activity/submissions/<YYYY-MM>.jsonl      按 submissionId 去重的终态提交
 activity/coverage.json                    采集窗口、游标、是否不完整
 reviews/<YYYY-MM>.jsonl                   完成事件（只追加）
-problems/<零填充题号>-<slug>/meta.json      schedule + solutions[] + AC 时间
-problems/<零填充题号>-<slug>/solution_<submissionId>.<ext>
+cards/lc-<四位题号>-<slug>/meta.json        schedule + solutions[] + AC 时间
+cards/lc-<四位题号>-<slug>/card.md          题解（原 problems/*/review.md）
+cards/lc-<四位题号>-<slug>/solution_<submissionId>.<ext>
 ```
 
 `meta.json` 只做加法：`migratedFrom`、`promptOrigin`、`techniques`、`companies`、
@@ -84,3 +85,37 @@ problems/<零填充题号>-<slug>/solution_<submissionId>.<ext>
 
 `docs/acceptance.md`。里面有一节「未测的」，别把它删掉 —— 真实并发、离线叠加、
 跨日归属这几条本片没测，不声称测过。
+
+## 导入题解（Notion 导出的 Markdown）
+
+设置页「导入题解 · 选文件 ›」可以一次选多个 `.md`，每个文件对应一道题，写成该题的 `cards/lc-<题号>-<slug>/card.md`。
+
+- 一题一个 `.md`。文件名或第一行标题以题号开头即可：`347.md`、`347 前K个高频元素.md`、`# 347. 前 K 个高频元素`。Notion 数据库「导出 → Markdown」出来的页面文件名就是标题，标题带题号就能直接用。
+- 只导入已经在题库里的题；对不上题号的文件跳过，不会新建卡片。
+- 仓库里已经有 `card.md` 的题不会被覆盖。
+- 一次最多 500 个文件、每个不超过 200 KB，非 `.md` 忽略。正文原样写入（UTF-8）。
+- 不管选多少文件，只推一个 commit。
+- 只认已经在题库里的题：新用户先连上、等「回溯历史」把做过的题补进来，再导入。
+
+### 格式不对的笔记：交给你自己的 AI 转一遍
+
+Kerno 不调用 AI，也不要 key。设置页「转换用的 prompt · 复制 ›」复制下面这段，连同笔记一起交给 ChatGPT / Claude 等，
+转出来的 `.md` 直接用「导入题解」导入。
+
+- **Notion**：页面或数据库右上 `···` →「导出」→ 格式选「Markdown & CSV」，解压后把 `.md` 交给 AI（标题带题号的页面可以直接导入，不用转）。
+- **Obsidian / 普通 Markdown 文件夹**：直接把文件交给 AI。
+- **备忘录 / 其他**：复制文字粘到 prompt 末尾。
+
+```text
+把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
+1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
+2. 第一行写「# 题号. 题名 · 复盘」，例如「# 22. 括号生成 · 复盘」。
+3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
+4. 重点句子用 <mark>**…**</mark> 标出（原文里加粗、高亮、标颜色的地方）。
+5. 代码放进代码块并标语言，例如 ```python，代码一个字都不要改。
+6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
+7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
+
+笔记：
+<在这里粘贴，或者上传 Notion 导出的文件>
+```

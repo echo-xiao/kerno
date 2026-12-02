@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { runCapture, type PipelineDeps } from "../../src/background/pipeline.js";
+import { runCapture, seedMeta, type PipelineDeps } from "../../src/background/pipeline.js";
 import { getKv, knownSubmissionIds, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { Round } from "../../src/practice/round.js";
@@ -110,7 +110,7 @@ describe("登录三态", () => {
 });
 
 describe("一次完整的采集", () => {
-  it("一条新 AC → 归档 + 完成事件 + 代码 + 一条 outbox", async () => {
+  it("一条新 AC → 归档 + 完成事件 + 一条 outbox；不取代码", async () => {
     const lc = fakeLc([[raw("9001")], []]);
     const r = await runCapture(deps(lc));
     expect(r).toMatchObject({ kind: "ran", archived: 1, completions: 1 });
@@ -120,7 +120,8 @@ describe("一次完整的采集", () => {
     const ops = entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[];
     expect(ops).toHaveLength(1);
     expect(ops[0]!.event?.type).toBe("ReviewCompleted");
-    expect(ops[0]!.code?.content).toBe("# 9001\n");
+    // 不存代码（2026-12-02）
+    expect(ops[0]!.code).toBeNull();
     expect(entry!.ops.some((o) => o.kind === "coverage")).toBe(true);
   });
 
@@ -224,8 +225,17 @@ describe("题号解析", () => {
   });
 });
 
+describe("题号见过就不问详情（不存代码之后详情只用来拿题号）", () => {
+  it("slugMap 里有 → 一个详情请求都不发", async () => {
+    await db.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+    const lc = fakeLc([[raw("9001")], []]);
+    await runCapture(deps(lc));
+    expect(lc.submissionDetail).not.toHaveBeenCalled();
+  });
+});
+
 describe("仓库里没有这道题", () => {
-  it("NewProblemSolved 带 metaSeed，promptOrigin 为 null", async () => {
+  it("题号不知道：问一次详情拿题号；NewProblemSolved 带 metaSeed，不带代码 / 题面字段", async () => {
     const lc = fakeLc([[raw("9001", { titleSlug: "brand-new" })], []], {
       submissionDetail: vi.fn(async (_id: string) => ({
         problemId: 3684,
@@ -238,7 +248,9 @@ describe("仓库里没有这道题", () => {
     const [entry] = await db.getAll("outbox");
     const op = (entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[])[0]!;
     expect(op.event?.type).toBe("NewProblemSolved");
-    expect(op.metaSeed?.promptOrigin).toBeNull();
+    expect(op.code).toBeNull();
+    expect("promptOrigin" in op.metaSeed!).toBe(false);
+    expect("solutions" in op.metaSeed!).toBe(false);
     expect(op.metaSeed?.problemId).toBe(3684);
     expect(op.schedule?.stage).toBe(0);
   });
@@ -661,5 +673,49 @@ describe("「加入今天」的题：没到期也算完成（spec 今天搜索�
     await setKv(db, "dailyPlan", plan("2026-11-28"));
     const r = await runCapture(deps(fakeLc([[raw("s1")], []]), { readMeta: async () => notDue() }));
     expect(r).toMatchObject({ kind: "ran", completions: 0 });
+  });
+});
+
+describe("seedMeta", () => {
+  it("新题的 meta 种子带 cardId、kind，schemaVersion 2", () => {
+    const m = seedMeta(347, "top-k-frequent-elements", {
+      submissionId: "1", problemId: 347, slug: "top-k-frequent-elements", lang: "python3",
+      status: "Accepted", accepted: true, submittedAt: 100, capturedAt: 101,
+    } as never);
+    expect(m.cardId).toBe("lc-0347-top-k-frequent-elements");
+    expect(m.kind).toBe("leetcode");
+    expect(m.schemaVersion).toBe(2);
+  });
+});
+
+describe("首次采集进度（firstCapture）", () => {
+  const pageOf = () => [
+    raw("9001", { titleSlug: "two-sum", timestamp: String(DAY) }),
+    raw("9002", { titleSlug: "two-sum", timestamp: String(DAY + 1) }),
+    raw("9003", { titleSlug: "add-two-numbers", timestamp: String(DAY + 2) }),
+  ];
+
+  it("首轮（firstRun）：total = 去重后的题数，结束时 done = total、finished", async () => {
+    const lc = fakeLc([pageOf(), []]);
+    const seen: unknown[] = [];
+    const origGet = lc.submissionDetail;
+    lc.submissionDetail = vi.fn(async (id: string) => {
+      seen.push(await getKv(db, "firstCapture"));
+      return origGet(id);
+    });
+    await runCapture(deps(lc, { firstRun: true }));
+    // 第一条详情查询时：已写 total，done 还是 0
+    expect(seen[0]).toEqual({ total: 2, done: 0, finished: false });
+    expect(await getKv(db, "firstCapture")).toEqual({ total: 2, done: 2, finished: true });
+  });
+
+  it("什么都没采到 → 不写（保持 null）", async () => {
+    await runCapture(deps(fakeLc([[]]), { firstRun: true }));
+    expect(await getKv(db, "firstCapture")).toBeNull();
+  });
+
+  it("不是首轮（firstRun false）→ 不写", async () => {
+    await runCapture(deps(fakeLc([pageOf(), []]), { firstRun: false }));
+    expect(await getKv(db, "firstCapture")).toBeNull();
   });
 });

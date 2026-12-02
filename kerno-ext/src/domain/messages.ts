@@ -15,3 +15,9 @@ export const STATE_CHANGED = "stateChanged";
  */
 export const OPEN_FEEDBACK = "openFeedback";
 export const FEEDBACK_REQUEST = "feedbackRequestedAt";
+
+/**
+ * 面板 → 后台的长连接名。只在「新建私有仓库」之后等新仓库时才连（repoWatch.ts）：
+ * 侧栏一关，这条连接就断，后台据此停掉轮询 —— 「面板不在了还在列仓库」是白花 GitHub 配额。
+ */
+export const PANEL_PORT = "kerno-panel";

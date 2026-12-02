@@ -23,7 +23,7 @@ import {
   setKv,
   type KernoDb,
 } from "../store/db.js";
-import { flush } from "../sync/outbox.js";
+import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
@@ -31,6 +31,7 @@ import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { backfillTick } from "./backfill.js";
+import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
@@ -48,7 +49,17 @@ import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
 import { getRepo, migrateRepo, requireRepo } from "./repo.js";
-import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
+import {
+  chooseRepo,
+  clearRepoListing,
+  listRepoChoices,
+  refreshRepoListing,
+  repoListing,
+  setRepoSuggestion,
+  setRepoWatching,
+} from "./repos.js";
+import { makeRepoWatcher, type RepoWatcher } from "./repoWatch.js";
+import { PANEL_PORT } from "../domain/messages.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { installFeedbackMenu, onFeedbackMenuClick } from "./feedbackMenu.js";
 import { notifyPanel } from "./notify.js";
@@ -156,6 +167,54 @@ chrome.tabs.onActivated.addListener(() => {
 chrome.tabs.onUpdated.addListener((_id, info) => {
   // 只认地址变化：标题、favicon、loading 状态都不影响「在哪道题上」
   if (info.url !== undefined) void db().then(notifyIfShownChanged);
+});
+
+/**
+ * 等新仓库的那个循环（repoWatch.ts）。全扩展只有一个 —— 同一时刻只该有一轮在列仓库。
+ * 在 worker 内存里：worker 被杀，循环和「之前的列表」一起没了，watching 回到 false，
+ * 面板退到「选一个仓库」。
+ */
+let repoWatcher: RepoWatcher | null = null;
+function watcherFor(d: KernoDb): RepoWatcher {
+  return (repoWatcher ??= makeRepoWatcher({
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    list: async () => {
+      await routerDeps(d).listRepos();
+      return repoListing(d).repos;
+    },
+    choose: async (r) => {
+      // 已经选了一个（人在这期间自己点了「开始迁移」，或别的窗口选的）→ 不动它
+      if (await getRepo(d)) {
+        console.log(`[kerno] 等新仓库：已经选了仓库，不再自动选 ${r.owner}/${r.repo}`);
+        return;
+      }
+      const res = await chooseRepo(d, r, () => routerDeps(d).connect());
+      if (!res.ok) console.log("[kerno] 等新仓库：认出来了但没选上：", res.reason);
+    },
+    stopped: (why, suggested) => {
+      setRepoWatching(d, false);
+      // 认出来但不够格自动选的那一个：列表里替人压着（「开始迁移」仍要人点）
+      if (why === "ambiguous") {
+        setRepoSuggestion(d, suggested ? { owner: suggested.owner, repo: suggested.repo, branch: suggested.branch } : null);
+      }
+      void notifyPanel(chrome.runtime);
+    },
+  }));
+}
+
+/**
+ * 面板只在开始等新仓库时连这条（PANEL_PORT）。断了 = 侧栏关了（或重载了），
+ * 还开着的连接一条都不剩就停：没人在看，列下去是白花 GitHub 配额。
+ */
+let panelPorts = 0;
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== PANEL_PORT || port.sender?.id !== chrome.runtime.id) return;
+  panelPorts++;
+  port.onDisconnect.addListener(() => {
+    panelPorts = Math.max(0, panelPorts - 1);
+    if (panelPorts === 0 && repoWatcher?.watching()) repoWatcher.stop("panelClosed");
+  });
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -279,7 +338,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return { changed: true };
   },
   connect: async () => {
-    const r = await connect(d, now);
+    const r = await connect(d, now, async () => (await currentProblem(d))?.slug ?? null);
     // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
     // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
     // 看起来像连接失败，其实只是在等一件不相干的事。
@@ -305,9 +364,19 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   cancelAuth: () => cancelAuth(d),
-  openUrl: async (url: string) => {
+  openUrl: async (url, opts) => {
     // chrome.tabs.create 不需要 tabs 权限（不读标签页内容）
-    await chrome.tabs.create({ url });
+    await chrome.tabs.create({ url, active: !opts?.background });
+  },
+  watchNewRepo: (on) => {
+    const w = watcherFor(d);
+    if (on) {
+      setRepoSuggestion(d, null);
+      w.start();
+      setRepoWatching(d, w.watching());
+    } else {
+      w.stop("off");
+    }
   },
   listRepos: () =>
     refreshRepoListing(d, () =>
@@ -331,7 +400,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
     if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
       // 这个项目在静默失败上栽过四次，这是第五处。出声。
-      await putNotice(d, "这份题解里有处理不了的写法，先在 GitHub 上改一下", true, now());
+      await putNotice(d, "这条笔记里有处理不了的写法，先在 GitHub 上改一下", true, now());
       await notifyPanel(chrome.runtime);
       return;
     }
@@ -419,6 +488,28 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     });
     await setKv(d, "editing", null);
     void flushNow(d).then(() => notifyPanel(chrome.runtime));
+  },
+
+  // 匹配放在后台：面板没有题库，而题库就在这里的 IndexedDB。
+  // 一次导入 = 一条 outbox = 一个 commit；已有 card.md 的题在 planCommit 里按远端树判，
+  // 所以这里不发任何 GitHub 请求（推送走原来的 flush）。
+  importRecaps: async (files) => {
+    const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
+    const { items, pending, skipped } = buildImport(files, known);
+    if (items.length > 0) await queueRecapImport(d, items);
+    // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
+    const merged = mergePending((await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [], pending);
+    await setKv(d, PENDING_KEY, merged.pending);
+    return {
+      kind: "importResult" as const,
+      imported: items.length,
+      queued: pending.length - merged.dropped,
+      skipped: skipped + merged.dropped,
+    };
+  },
+
+  dismissImportOffer: async () => {
+    await setKv(d, IMPORT_OFFER_KEY, "done");
   },
 
   discardDraft: async (problemId: number) => {
@@ -629,6 +720,46 @@ async function doFlush(d: KernoDb): Promise<void> {
  * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
  * 索引和题单会落在两个不同的提交上。
  */
+/** 导入：题库里有的这几篇入 outbox（一个 commit），推送走原来的 flush */
+async function queueRecapImport(
+  d: KernoDb,
+  items: Array<{ problemId: number; slug: string; text: string }>,
+): Promise<void> {
+  await commitCapture(d, {
+    records: [],
+    events: [],
+    advances: [],
+    entry: {
+      opId: `op-${crypto.randomUUID()}`,
+      writerId: await getWriterId(d),
+      ops: [{ kind: "recapImport", items }],
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      createdAt: now(),
+    },
+  });
+  void flushNow(d).then(() => notifyPanel(chrome.runtime));
+}
+
+/** 等题库补到再写的导入（新用户刚连上时题库是空的） */
+const PENDING_KEY = "importPending";
+/** 引导里「有以前的笔记吗？」：done = 导过或点了跳过 */
+const IMPORT_OFFER_KEY = "importOffer";
+
+/** 题库刚更新：等待队列里对得上的写进去。纯本地 + 一条 outbox，不为它多发请求 */
+async function drainImportQueue(d: KernoDb): Promise<void> {
+  const pending = (await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [];
+  if (pending.length === 0) return;
+  const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
+  const { items, rest } = drainPending(pending, known);
+  if (items.length === 0) return;
+  await setKv(d, PENDING_KEY, rest);
+  console.log(`[kerno] 导入队列 -> 写 ${items.length} 篇，还等 ${rest.length} 篇`);
+  await queueRecapImport(d, items);
+}
+
 async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boolean }> {
   const git = gitFor(d, now);
   const lib = makeLibraryClient({
@@ -649,6 +780,7 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   // 记早了会把一次半成品当成「这个提交已经读过了」。
   await setKv(d, "syncedHead", head);
   console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
+  if (r.read > 0) await drainImportQueue(d);
   // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画
   return { changed: r.read > 0 || l.read > 0 };
 }
@@ -686,10 +818,14 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   }
 
   const git = gitFor(d, now);
+  // 仓库还是旧格式（flush 认出来、记了旗子）：推不上去，就别为它打 LeetCode。
+  // 面板那句「仓库还是旧格式，先搬家」来自被挡住的那条 outbox（reasonFor）。
+  const legacy = await legacyBlocked(d);
+  if (legacy) console.log("[kerno] 仓库还是旧格式：这一轮不采集、不回填");
   if (reason !== "startup" && !capture) {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
-  if (reason !== "startup" && capture) {
+  if (reason !== "startup" && capture && !legacy) {
     const r = await runCapture({
       db: d,
       lc: makeLcClient(),
@@ -735,6 +871,9 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   } catch (err) {
     console.log("[kerno] 读 HEAD 失败:", String(err));
   }
+  // 旧格式旗子：HEAD 变了（多半是搬完家推上来了）就放开，下面的 flush 按新树再判。
+  // 用的是上面这一个 getHead，不多发请求。
+  if (head !== null) await resumeIfHeadMoved(d, head);
   if (head !== null && (!haveLibrary || head !== syncedHead)) {
     try {
       await syncLibraryAt(d, head);
@@ -749,7 +888,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
   let companiesAsked = 0;
-  if (capture && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+  if (capture && !legacy && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
     try {
       const r = await backfillCompanies({
         db: d,
@@ -773,6 +912,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   if (
     reason === "alarm" &&
     capture &&
+    !legacy &&
     companiesAsked === 0 &&
     (await getKv<string>(d, "lastLoginState")) === "ok"
   ) {
@@ -815,7 +955,7 @@ async function applySettings(
   const journey: Journey = {
     schemaVersion: existing?.schemaVersion ?? 1,
     domain: "leetcode",
-    contentRoot: existing?.contentRoot ?? "problems",
+    contentRoot: existing?.contentRoot ?? "cards",
     createdAt: existing?.createdAt ?? new Date(now() * 1000).toISOString(),
     activeWriterId: writerId,
     captureEpochStartedAt: (await getKv<UnixSeconds>(d, "captureEpochStartedAt")) ?? now(),
