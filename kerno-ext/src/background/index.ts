@@ -95,8 +95,13 @@ chrome.contextMenus.onClicked.addListener((info, tab) =>
   }),
 );
 
+// 顶层而不是只挂 onInstalled（同上面 openPanelOnIconClick 的道理）：每次唤醒先清再建，
+// 不依赖「这次启动恰好是安装 / 更新」。建失败要看得见，不然右键菜单里静悄悄地没有。
+installFeedbackMenu({
+  contextMenus: { removeAll: () => chrome.contextMenus.removeAll(), create: (p) => chrome.contextMenus.create(p) },
+}).catch((err) => console.log("[kerno] 右键菜单「反馈…」没建上:", String(err)));
+
 chrome.runtime.onInstalled.addListener(() => {
-  void installFeedbackMenu({ contextMenus: { removeAll: () => chrome.contextMenus.removeAll(), create: (p) => chrome.contextMenus.create(p) } });
   chrome.alarms.create(ALARM, { periodInMinutes: CONFIG.alarmPeriodMinutes });
   // 重载扩展会重建 alarm，等于把那 5 分钟重新计时。只建不推的话，
   // 一个在开发期反复重载的扩展永远等不到第一次心跳。
