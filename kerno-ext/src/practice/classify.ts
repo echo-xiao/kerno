@@ -57,8 +57,8 @@ export function classify(input: ClassifyInput): Classification {
 }
 
 /**
- * 一次有效完成之后的阶段。**推进规则只有这一份** —— 采集（classify）和撤销后的
- * 重算（voidCompletion 的 replay）都走它，两份迟早对不上。
+ * 一次有效完成之后的阶段。**推进规则只有这一份** —— 以后任何「拿完成历史重算阶段」
+ * 的地方都必须走它，不另写一份（撤销入口 2026-12-02 去掉之前，它的重算就走这里）。
  *
  * - 仓库里还没有这道题（prev 为 null）→ 阶段 0
  * - 待开始池 → 阶段 1（§7.4：首次有效复习才产生 ReviewCompleted，其后按阶段 1 的间隔安排）

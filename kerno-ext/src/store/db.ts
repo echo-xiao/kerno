@@ -195,49 +195,6 @@ export async function validEventsOn(db: KernoDb, day: CivilDate): Promise<Comple
   return (await db.getAllFromIndex("events", "byDay", day)).filter((e) => !voided.has(e.eventId));
 }
 
-/**
- * 撤销落盘：一个事务。撤销名单、推进记账、本地索引、渲染缓存、排队要么一起落，
- * 要么一条都不落 —— 「本地记成撤过了而 outbox 里没有它」就是一次永远推不上去的撤销。
- */
-export async function commitVoid(
-  db: KernoDb,
-  batch: {
-    voidsEventId: string;
-    problemId: number;
-    /** 剩下的有效完成里最后一次推进的当地日；null = 一次都不剩 */
-    advanceDay: CivilDate | null;
-    library: LibraryEntry;
-    /** 一并写的 kv（计划、渲染缓存）。键 → 新值 */
-    kv: Record<string, unknown>;
-    entry: Omit<OutboxEntry, "seq">;
-  },
-): Promise<void> {
-  const tx = db.transaction(["advances", "outbox", "kv", "library"], "readwrite");
-  try {
-    const kv = tx.objectStore("kv");
-    const seq = (((await kv.get("outboxSeq"))?.value as number | undefined) ?? 0) + 1;
-    await kv.put({ key: "outboxSeq", value: seq });
-    const voided = ((await kv.get(VOIDED_KEY))?.value as string[] | undefined) ?? [];
-    await kv.put({ key: VOIDED_KEY, value: [...voided, batch.voidsEventId] });
-    for (const [key, value] of Object.entries(batch.kv)) await kv.put({ key, value });
-
-    const advances = tx.objectStore("advances");
-    if (batch.advanceDay === null) await advances.delete(batch.problemId);
-    else await advances.put({ problemId: batch.problemId, day: batch.advanceDay });
-
-    await tx.objectStore("library").put(batch.library);
-    await tx.objectStore("outbox").put({ ...batch.entry, seq });
-    await tx.done;
-  } catch (err) {
-    tx.done.catch(() => {});
-    try {
-      tx.abort();
-    } catch {
-      // 已经 abort 过了
-    }
-    throw err;
-  }
-}
 
 export async function knownSubmissionIds(db: KernoDb): Promise<Set<string>> {
   return new Set(await db.getAllKeys("submissions"));

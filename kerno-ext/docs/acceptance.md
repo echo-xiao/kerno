@@ -941,6 +941,8 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
 
 ### 撤销（`CompletionVoided`）
 
+> **2026-12-02 用户：「感觉可以不用撤销」** —— 撤销入口和写撤销记录的那条路都删了。读取保留：已经写进仓库 / 本机的 `CompletionVoided` 照样生效（`store/db.ts` 的 `voidedIds` / `validEventsOn`），排着队没推的 `void` 也照样推。
+
 - [x] **#59 点撤销**：「今天」那屏一行已完成的题 → 右边「撤销」→ 那一行的 ✓ 变回原来的
       符号（· 或 !），进度里的完成数 -1。悬停按钮看得到「不是删除 —— 历史里会多一条撤销记录」。
       观测：

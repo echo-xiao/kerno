@@ -260,40 +260,17 @@ describe("今天 tab 渲染真实队列", () => {
     expect(rows.map((r) => r.alt)).toEqual([false, true, false]);
   });
 
-  it("已完成的行上有撤销入口，未完成的没有", () => {
+  it("已完成的行上没有撤销入口（2026-12-02 用户：不要撤销）", () => {
     const rows = onToday(
       ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, nextDueAt: "2026-12-02", eventId: "evt-40" })]),
     ).rows;
-    expect(rows[0]!.undo ?? null).toBeNull();
-    expect(rows[1]!.undo).toMatchObject({ problemId: 40, eventId: "evt-40", label: "撤销" });
-  });
-
-  it("已完成但今天没有可撤的事件（计划里标的）→ 不给入口，不画一个点了没反应的按钮", () => {
-    const rows = onToday(ready([qi({ problemId: 40, done: true, eventId: null })])).rows;
-    expect(rows[0]!.undo ?? null).toBeNull();
-  });
-
-  it("文案说清它不是删除 —— 历史里会多一条记录", () => {
-    const [row] = onToday(ready([qi({ problemId: 40, done: true, eventId: "evt-40" })])).rows;
-    expect(row!.undo!.hint).toContain("不是删除");
-    expect(row!.undo!.hint).toContain("历史里");
-    expect(row!.undo!.hint).toContain("✓");
+    for (const r of rows) expect("undo" in r).toBe(false);
   });
 
   it("今天的未完成行带上「从哪天的队列点开」—— 跨午夜抵扣要它（§7.2）", () => {
     const rows = onToday(ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, eventId: "e" })])).rows;
     expect(rows[0]!.opened).toEqual({ problemId: 10, date: "2026-11-29" });
     expect(rows[1]!.opened ?? null).toBeNull(); // 做完了的不是「点开去做」
-  });
-
-  it("「本题」那一屏的行不给撤销入口（入口只在「今天」）", () => {
-    const v = viewFor({
-      ...base,
-      tab: "problem",
-      currentProblem: null,
-      todayAc: [{ problemId: 1, slug: "two-sum", title: "两数之和", difficulty: null, completed: true, dueAt: null }],
-    });
-    expect(v.rows[0]!.undo ?? null).toBeNull();
   });
 
   it("「今日计划尚未同步」和「今天没有到期题」是两句话（§7）", () => {

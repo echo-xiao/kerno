@@ -74,16 +74,8 @@ describe("队列行的样式", () => {
     }
   });
 
-  it("撤销按钮有自己的规则，颜色和字号走 token（不是字面量）", () => {
-    const rule = rules.match(/\.q \.undo\s*\{[^}]*\}/)?.[0] ?? "";
-    expect(rule).not.toBe("");
-    expect(rule).toMatch(/color:\s*var\(--/);
-    expect(rule).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgb|hsl/);
-    expect(rule).toMatch(/font-size:\s*var\(--t-/);
-  });
-
-  it("有撤销按钮的行多一列给它，标题不被挤到按钮底下", () => {
-    expect(rules).toMatch(/\.q:has\(> \.undo\)\s*\{[^}]*grid-template-columns/);
+  it("撤销按钮的样式一起删了", () => {
+    expect(rules).not.toMatch(/\.undo\b/);
   });
 
   it("到期数字等宽 —— 一列日期不等宽会抖", () => {

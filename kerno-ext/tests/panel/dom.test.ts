@@ -211,31 +211,6 @@ describe("队列行的结构照设计稿", () => {
     expect(one().querySelector(".qmain > b")!.textContent).toBe("20. 有效的括号");
   });
 
-  const undoRow = { flag: "✓" as const, cls: "done", due: "下次 12-02",
-    undo: { problemId: 20, eventId: "evt-20", label: "撤销", hint: "不是删除 —— 历史里会多一条撤销记录" } };
-
-  it("点撤销发 undoCompletion，带 problemId 和 eventId", () => {
-    const sent: Array<Record<string, unknown>> = [];
-    const root = document.createElement("div");
-    renderPanel(root, { ...view, rows: [{ ...view.rows[0]!, ...undoRow }] }, (m) => sent.push(m));
-    root.querySelector<HTMLButtonElement>(".q button.undo")!.click();
-    expect(sent).toEqual([{ v: 1, type: "undoCompletion", problemId: 20, eventId: "evt-20" }]);
-  });
-
-  it("点撤销不顺带打开题目（按钮在行的链接里，点击不能冒到链接上）", () => {
-    const root = one(undoRow);
-    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
-    root.querySelector<HTMLButtonElement>(".q button.undo")!.dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(true);
-  });
-
-  it("撤销按钮上挂着说明（不是删除），文字只写「撤销」", () => {
-    const b = one(undoRow).querySelector<HTMLButtonElement>(".q button.undo")!;
-    expect(b.textContent).toBe("撤销");
-    expect(b.title).toContain("不是删除");
-    expect(b.getAttribute("aria-label")).toContain("不是删除");
-  });
-
   it("点开今天队列里的一行：发 openedFromQueue，题目照常在新标签页打开", () => {
     const sent: Array<Record<string, unknown>> = [];
     const root = document.createElement("div");
@@ -251,20 +226,8 @@ describe("队列行的结构照设计稿", () => {
     expect(ev.defaultPrevented).toBe(false);
   });
 
-  it("点撤销不算「点开」", () => {
-    const sent: Array<Record<string, unknown>> = [];
-    const root = document.createElement("div");
-    renderPanel(
-      root,
-      { ...view, rows: [{ ...view.rows[0]!, ...undoRow, opened: { problemId: 20, date: "2026-11-16" } }] },
-      (m) => sent.push(m),
-    );
-    root.querySelector<HTMLButtonElement>(".q button.undo")!.click();
-    expect(sent.map((m) => m.type)).toEqual(["undoCompletion"]);
-  });
-
-  it("没有 undo 的行不画按钮", () => {
-    expect(one().querySelector(".q button.undo")).toBeNull();
+  it("已完成的行上没有撤销按钮", () => {
+    expect(one({ flag: "✓", cls: "done", due: "下次 12-02" }).querySelector(".q button")).toBeNull();
   });
 
   it("旗标的类名落在 .q 上，颜色才分得开", () => {

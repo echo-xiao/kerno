@@ -51,7 +51,6 @@ export type Msg =
   | { v: 1; type: "reauth" }
   | { v: 1; type: "lcSubmissionObserved"; reason: string }
   | { v: 1; type: "pollRemote" }
-  | { v: 1; type: "undoCompletion"; problemId: number; eventId: string }
   | { v: 1; type: "openedFromQueue"; problemId: number; date: string };
 
 /**
@@ -105,11 +104,6 @@ export interface RouterDeps {
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
-  /** 撤销一次误记的完成：CompletionVoided + 重算的投影 + 计划项，同一条 outbox */
-  undoCompletion: (
-    problemId: number,
-    eventId: string,
-  ) => Promise<{ ok: true } | { ok: false; reason: string }>;
 }
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
@@ -197,7 +191,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         { owner: msg.owner, repo: msg.repo, branch: msg.branch },
         deps.connect,
       );
-      // 被拒要回 { ok:false, reason }（同 undoCompletion）：回状态的话「点了没变」
+      // 被拒要回 { ok:false, reason }：回状态的话「点了没变」
       // 和「选成了」长得一样。chooseRepo 自己已经 console 了。
       if (!r.ok) return r;
       return deps.state();
@@ -319,13 +313,6 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // **不回状态。** 这条每 5 秒来一次，回全量状态就是每分钟 12 次
       // 「读 414 条题库 + 数各维候选」。真变了后台会 notifyPanel。
       return deps.pollRemote();
-    case "undoCompletion": {
-      // 失败要回 { ok: false, reason } —— 回全量状态的话，「点了撤销什么都没变」
-      // 和「撤成了」在面板上长得一样。undo 自己已经 console + 留了一句 notice。
-      const r = await deps.undoCompletion(msg.problemId, msg.eventId);
-      if (!r.ok) return r;
-      return deps.state();
-    }
     case "openedFromQueue": {
       // 跨午夜抵扣的 origin（§7.2）：记下「从哪天的计划点进去的」。pipeline 采到
       // 这道题的 AC 时读它、用完就清。**不回状态**：点一下是去新标签页做题，
