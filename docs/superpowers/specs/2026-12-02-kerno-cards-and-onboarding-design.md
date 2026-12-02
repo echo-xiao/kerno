@@ -86,6 +86,9 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 
 ## 4. 插件身份重构（problemId → cardId）
 
+> **2026-12-02 调整：本轮（阶段 1）只换仓库格式和 meta 字段，插件内部仍以 `problemId` 为键。**
+> 原因：`reviews/`、`plans/daily/`、`activity/submissions/` 是只追加历史，每条都带 `problemId`；本轮没有非 LeetCode 卡片，换内部键没有可验收的收益。阶段 5 引入自建卡片时，再做内部键 → `cardId` 和旧记录的映射读取。
+
 - 所有以题为键的地方（排期、今日计划、轮次、草稿、outbox op、IndexedDB 的键）改用 `cardId: string`。`problemId` 留作 LeetCode 卡片的字段。
 - 改法机械：先改 `domain/types.ts` 里的类型，让 `tsc` 报出每一处。
 - 只在三处还需要从题号找卡片：采集（提交只带 slug / 题号）、LeetCode 页面上的「本题」、题单（`lists/` 里是题号）。用一个 `cardIdFor(problemId, slug)` 解决。
