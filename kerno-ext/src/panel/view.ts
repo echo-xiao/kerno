@@ -669,6 +669,10 @@ function rowsFor(state: PanelState): RowView[] {
     return state.queue.kind === "ready" ? queueRows(state.queue.items, state.queue.date) : [];
   }
 
+  // 有题解卡时不列：这一行是 2A「本题最小版」的占位（三 tab spec 第 6 条），
+  // 题解卡出来之后它只是重复上面那张卡，还显示成 slug + 「未知」（2026-12-02 真机）。
+  if (state.recap) return [];
+
   const source = state.currentProblem
     ? state.todayAc.filter((a) => a.problemId === state.currentProblem!.problemId)
     : state.todayAc;

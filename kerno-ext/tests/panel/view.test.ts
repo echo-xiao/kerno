@@ -60,6 +60,22 @@ describe("本题 tab 的行来自今天的提交", () => {
   });
 });
 
+describe("本题 tab 有题解卡时不再列提交记录（2026-12-02 真机：「为啥这个出现在本题这里了？」）", () => {
+  it("那一行是 2A「本题最小版」的占位 —— 题解卡出来之后它只是重复，还显示成 slug + 未知", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 22, slug: "generate-parentheses", title: "22. 括号生成" },
+      todayAc: [ac({ problemId: 22, slug: "generate-parentheses", title: "generate-parentheses", completed: false })],
+      recap: {
+        problemId: 22, slug: "generate-parentheses", title: "22. 括号生成", blocks: [], empty: null,
+        source: "", images: {}, dueAt: null, nextupDays: [1, 3, 7], nextupCurrent: 3,
+      },
+    });
+    expect(v.rows).toEqual([]);
+  });
+});
+
 describe("今天 tab 的空态有优先级", () => {
   it("LC 没登录是另一回事，不能说成「今天还没做题」", () => {
     const v = viewFor({ ...base, capture: { kind: "signedOut" } });
