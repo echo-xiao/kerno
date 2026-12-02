@@ -536,6 +536,19 @@ describe("setBackfill（回溯历史 3天 / 30天 / 90天 / 全部）", () => {
   });
 });
 
+describe("setLeetcode（设置页 LeetCode 开关）", () => {
+  it("没写过 = 开着；关掉 / 打开照存；不是布尔就拒绝", async () => {
+    const d = deps();
+    const { lcEnabled } = await import("../../src/background/leetcodeSwitch.js");
+    expect(await lcEnabled(db)).toBe(true);
+    await handleMessage({ v: 1, type: "setLeetcode", value: false }, d);
+    expect(await lcEnabled(db)).toBe(false);
+    await handleMessage({ v: 1, type: "setLeetcode", value: true }, d);
+    expect(await lcEnabled(db)).toBe(true);
+    expect(await handleMessage({ v: 1, type: "setLeetcode", value: "no" } as unknown as Msg, d)).toMatchObject({ ok: false });
+  });
+});
+
 describe("removeFromToday", () => {
   it("调后台回状态；题号不对拒绝", async () => {
     const d = deps();

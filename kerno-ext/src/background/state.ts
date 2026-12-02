@@ -1,5 +1,6 @@
 import { CONFIG } from "../config.js";
 import { backfillState } from "./backfill.js";
+import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
 import { backfillLabel } from "../capture/backfill.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
@@ -164,6 +165,11 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     },
     round,
     backfill: await backfillView(d, env.now(), tz),
+    leetcode: {
+      on: await lcEnabled(d),
+      account: coverage?.account ?? null,
+      lastRunAt: (await getKv<UnixSeconds>(d, LC_LAST_RUN_KEY)) ?? null,
+    },
     // policy 只由 connect 成功写出、之后不删：有它就是连上过（整屏引导只给新用户）
     connectedBefore: policy !== null,
     importOffer: {

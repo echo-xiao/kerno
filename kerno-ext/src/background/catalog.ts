@@ -33,8 +33,11 @@ export async function ensureCatalog(
   db: KernoDb,
   now: () => UnixSeconds,
   fetchImpl: () => Promise<ParsedCatalog> = () => fetchCatalog(),
+  /** LeetCode 开关关着：只用已存的，不发请求 */
+  offline = false,
 ): Promise<CatalogItem[] | null> {
   const stored = await getKv<StoredCatalog>(db, CATALOG_KEY);
+  if (offline) return stored?.items ?? null;
   if (stored && now() - stored.fetchedAt < WEEK) return stored.items;
   const failedAt = await getKv<UnixSeconds>(db, CATALOG_FAILED_KEY);
   if (failedAt !== null && now() - failedAt < DAY) return stored?.items ?? null;
@@ -84,13 +87,14 @@ export async function searchFor(
   q: string,
   now: () => UnixSeconds,
   fetchImpl?: () => Promise<ParsedCatalog>,
+  offline = false,
 ): Promise<SearchResults> {
   const library = await allLibrary(db);
   const solved = new Set(library.map((e) => e.problemId));
   const plan = await getKv<DailyPlan>(db, "dailyPlan");
   const today = new Set((plan?.items ?? []).map((i) => i.problemId));
 
-  const catalog = q.trim() === "" ? null : await ensureCatalog(db, now, fetchImpl);
+  const catalog = q.trim() === "" ? null : await ensureCatalog(db, now, fetchImpl, offline);
   // 没有清单：退回本机能找到的 —— 题库 + 题单。搜索框不能变成死的
   const items: CatalogItem[] =
     catalog ??

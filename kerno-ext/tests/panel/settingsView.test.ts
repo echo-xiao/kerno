@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   installUrl,
+  IMPORT_PROMPT,
+  LEETCODE_OFF_NOTE,
   NEW_REPO_URL,
   REPO_LOCAL_DEFAULT,
   repoCard,
@@ -59,7 +61,7 @@ describe("设置页照着设计稿的形状", () => {
     // base 是只复习：新题卡不存在，不是空数组
     expect(v.review!.rows[0]!.title).toBe("公司");
     expect(v.fresh).toBe(null);
-    expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "反馈"]);
+    expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "LeetCode", "反馈"]);
   });
 
   it("复习卡的行顺序 = 范围 → 额度 → 节奏", () => {
@@ -82,6 +84,8 @@ describe("设置页照着设计稿的形状", () => {
       "外观",
       "GitHub 仓库",
       "同步状态",
+      "LeetCode",
+      "账号",
       "回溯历史",
       "反馈",
     ]);
@@ -535,13 +539,14 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
     expect(viewFor(base).settings!.repoChoice).toBeNull();
   });
 
-  it("new + 后台在等 → waitNew：三步（建仓 / 装 Kerno 选对仓库 / 回来），前两步各带「打开」", () => {
+  it("new + 后台在等 → waitNew：四步（建仓 / 装 Kerno / 导入笔记 / 回来），前两步「打开」、第三步「复制 prompt」", () => {
     const c = repoCard({ ...two, watching: true }, local({ mode: "new" }));
     expect(c.mode).toBe("waitNew");
     expect(c.title).toBe("去 GitHub 建好仓库");
-    expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上 Kerno", "回到这里"]);
+    expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上 Kerno", "导入以前的笔记", "回到这里"]);
+    expect(c.steps![2]!.link).toEqual({ label: "复制 prompt", copy: IMPORT_PROMPT });
     expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
-    expect(c.steps!.map((s) => s.link?.url ?? null)).toEqual([NEW_REPO_URL, installUrl(), null]);
+    expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), null, null]);
     expect(c.wait).toBe(true);
     expect(c.actions).toEqual([]);
   });
@@ -680,5 +685,22 @@ describe("首次采集的进度写在「回溯历史」下面（没有「最近 
   });
   it("设置页里没有 firstCapture 那张卡了", () => {
     expect("firstCapture" in viewFor(at({ total: 5, done: 3, finished: false })).settings!).toBe(false);
+  });
+});
+
+describe("LeetCode 一组（2026-12-02）", () => {
+  const lcGroup = (st: PanelState, now: number) =>
+    viewFor(st, now).settings!.prefs.find((g) => g.rows[0]!.title === "LeetCode")!.rows;
+  it("开着：开关 + 账号「echo · 3 分钟前同步」+ 回溯历史", () => {
+    const now = 10_000;
+    const rows = lcGroup({ ...base, leetcode: { on: true, account: "echo", lastRunAt: now - 180 } }, now);
+    expect(rows.map((r) => r.title)).toEqual(["LeetCode", "账号", "回溯历史"]);
+    expect(rows[0]).toMatchObject({ kind: "switch", on: true, action: "setLeetcode", note: null });
+    expect(rows[1]).toMatchObject({ value: "echo · 3 分钟前同步" });
+  });
+  it("关着：只剩开关和一句说明", () => {
+    const rows = lcGroup({ ...base, leetcode: { on: false, account: "echo", lastRunAt: null } }, 0);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ kind: "switch", on: false, note: LEETCODE_OFF_NOTE });
   });
 });

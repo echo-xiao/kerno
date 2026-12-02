@@ -83,6 +83,11 @@ export interface PanelState {
    * 「去重新授权」「去设置」。缺 = false（老夹具）
    */
   connectedBefore?: boolean;
+  /**
+   * LeetCode 这一层（2026-12-02）：笔记之上的「平台更新器」，设置页单独一组、一个开关。
+   * 缺 = 开着（老夹具不用改）。account = 采集时认出的 LeetCode 用户名；lastRunAt = 最近一次采集跑完的时刻
+   */
+  leetcode?: { on: boolean; account: string | null; lastRunAt: number | null };
   /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
   backfill?: {
     target: "off" | "30" | "90" | "all";
@@ -181,6 +186,7 @@ export type PanelAction =
   | "setNextDue"
   | "setAppearance"
   | "setBackfill"
+  | "setLeetcode"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -545,7 +551,9 @@ export type SettingRow =
       prompt?: { label: string };
     }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
-      value: string; dot: "ok" | "bad" | null };
+      value: string; dot: "ok" | "bad" | null }
+  /** 拨杆（LeetCode 开关）。点一下送 { type: action, value: !on } */
+  | { kind: "switch"; title: string; disabled: boolean; note: string | null; on: boolean; action: PanelAction };
 
 /**
  * 设置页。版面按「一份计划怎么生出来」排：一条队列一张卡，卡内从上到下是
@@ -621,7 +629,8 @@ export interface ConnectionCardView {
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /** 一个仓库都没有时的两步引导 */
-  steps: Array<{ text: string; sub?: string; link: { label: string; url: string } | null }> | null;
+  /** link：url = 打开网页；copy = 复制这段字（第 3 步「复制 prompt」） */
+  steps: Array<{ text: string; sub?: string; link: { label: string; url: string } | { label: string; copy: string } | null }> | null;
   actions: ConnectionAction[];
 }
 
@@ -741,7 +750,9 @@ export function repoCard(
         // 标题短、细节一行（2026-12-02 用户：长句折行太丑）
         { text: "建仓库", sub: "名字已填好，点 Create repository", link: { label: "打开 ›", url: NEW_REPO_URL } },
         { text: "装上 Kerno", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
-        { text: "回到这里", sub: "会自己继续", link: null },
+        // 2026-12-02 用户：四步 —— 等仓库的时候就能先让 AI 把旧笔记转好，回来直接选文件导入
+        { text: "导入以前的笔记", sub: "可选，先让 AI 转好格式", link: { label: "复制 prompt", copy: IMPORT_PROMPT } },
+        { text: "回到这里", sub: "会自己继续，再选文件导入", link: null },
       ],
       wait: true,
       actions: [],
@@ -1232,18 +1243,33 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       dot: null },
     { kind: "text", title: "同步状态", disabled: false, note: null,
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
-    // 回溯历史：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
-    // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
-    { kind: "seg", title: "回溯历史", disabled: !connected,
-      note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
-      current: state.backfill?.target ?? "off", action: "setBackfill",
-      options: [
-        { value: "off", label: "3天", disabled: !connected },
-        { value: "30", label: "30天", disabled: !connected },
-        { value: "90", label: "90天", disabled: !connected },
-        { value: "all", label: "全部", disabled: !connected },
-      ] },
   ];
+
+  // LeetCode 单独一组（2026-12-02 用户定）：开关 + 账号 + 回溯历史。关掉只剩一句说明
+  const lc = state.leetcode ?? { on: true, account: null, lastRunAt: null };
+  const leetcode: SettingRow[] = [
+    { kind: "switch", title: "LeetCode", disabled: false, on: lc.on, action: "setLeetcode",
+      note: lc.on ? null : LEETCODE_OFF_NOTE },
+  ];
+  if (lc.on) {
+    const signedOut = state.capture.kind === "signedOut";
+    leetcode.push(
+      { kind: "text", title: "账号", disabled: false, note: null,
+        value: signedOut ? "没登录 LeetCode" : lcAccountLabel(lc.account, lc.lastRunAt, now),
+        dot: signedOut || state.capture.kind === "failure" ? "bad" : null },
+      // 回溯历史：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
+      // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
+      { kind: "seg", title: "回溯历史", disabled: !connected,
+        note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
+        current: state.backfill?.target ?? "off", action: "setBackfill",
+        options: [
+          { value: "off", label: "3天", disabled: !connected },
+          { value: "30", label: "30天", disabled: !connected },
+          { value: "90", label: "90天", disabled: !connected },
+          { value: "all", label: "全部", disabled: !connected },
+        ] },
+    );
+  }
 
   // 用不上的那张卡**不存在**，不是压暗：压暗的意思是「能改但今天不生效」，
   // 而这里的意思是「这一档根本没有这组设置」。
@@ -1256,7 +1282,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         ? null
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
-    prefs: [{ rows: prefs }, { rows: repo }, { rows: [
+    prefs: [{ rows: prefs }, { rows: repo }, { rows: leetcode }, { rows: [
       // 「导入题解」+「复制 prompt」不是设置项（2026-12-02 用户定）：连上之后最上面那张卡（importOffer）
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
@@ -1301,6 +1327,23 @@ function backfillNote(bf: PanelState["backfill"], first: PanelState["firstCaptur
   const last = bf?.label.split(" · ").pop() ?? "";
   if (bf?.status === "paused" && last.startsWith("暂停到")) return `${head} · ${last}`;
   return `${head} · 正在补`;
+}
+
+export const LEETCODE_OFF_NOTE = "关着不发 LeetCode 请求，已有的题照常复习";
+
+/** 「echo · 3 分钟前同步」。没采到过就只写名字；名字也没有写「还没同步过」 */
+export function lcAccountLabel(account: string | null, lastRunAt: number | null, now: number): string {
+  const when = lastRunAt === null ? null : agoLabel(now - lastRunAt);
+  if (account && when) return `${account} · ${when}同步`;
+  if (account) return account;
+  return when ? `${when}同步` : "还没同步过";
+}
+
+function agoLabel(sec: number): string {
+  if (sec < 60) return "刚刚";
+  if (sec < 3600) return `${Math.floor(sec / 60)} 分钟前`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)} 小时前`;
+  return `${Math.floor(sec / 86400)} 天前`;
 }
 
 function syncLabel(sync: PanelState["sync"]): string {

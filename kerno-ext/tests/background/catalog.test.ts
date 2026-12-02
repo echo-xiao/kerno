@@ -94,3 +94,11 @@ describe("searchFor", () => {
     expect(r.results.map((x) => x.id)).toEqual([1]);
   });
 });
+
+describe("LeetCode 关着（offline）", () => {
+  it("不发请求：有存的就用存的，没有就 null", async () => {
+    const f = vi.fn(async () => ({ items: [], solvedCount: null }));
+    expect(await ensureCatalog(db, () => NOW, f, true)).toBeNull();
+    expect(f).not.toHaveBeenCalled();
+  });
+});

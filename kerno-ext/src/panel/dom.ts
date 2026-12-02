@@ -299,6 +299,17 @@ function rowShell(r: { title: string; disabled: boolean; note: string | null }):
 
 function control(r: SettingRow, send: Send): HTMLElement {
   switch (r.kind) {
+    case "switch": {
+      const b = el("button", "kswitch");
+      b.type = "button";
+      b.setAttribute("role", "switch");
+      b.setAttribute("aria-checked", String(r.on));
+      b.setAttribute("aria-label", r.title);
+      b.append(el("i"));
+      b.disabled = r.disabled;
+      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action, value: !r.on }));
+      return b;
+    }
     case "seg": {
       const seg = el("div", "seg");
       // 「复习方式」点了还没应用时，按下态跟着草稿走（和梯子同一个规矩）
@@ -607,6 +618,8 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
+    // LeetCode 关着：开关下面一句说明（稿子 .lc-off）
+    if (r.kind === "switch" && r.note) c.append(el("p", "note backfill-progress", r.note));
     // 回溯进度：「已迁移 x / 总数 道 · 正在补」写在分段下面（稿子 .backfill-progress）
     if (r.kind === "seg" && r.action === "setBackfill" && r.note) {
       c.append(el("p", "note backfill-progress", r.note));
@@ -776,13 +789,18 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
 
 /** 「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
 function copyPrompt(b: HTMLButtonElement, label: string): void {
+  copyText(b, label, IMPORT_PROMPT);
+}
+
+/** 点了把字放进剪贴板，按钮上「已复制」/「没复制上」1.5 秒再换回 label */
+function copyText(b: HTMLButtonElement, label: string, value: string): void {
   const show = (text: string): void => {
     b.textContent = text;
     setTimeout(() => (b.textContent = label), 1500);
   };
   const clip = navigator.clipboard;
   if (!clip) return show("没复制上");
-  void clip.writeText(IMPORT_PROMPT).then(
+  void clip.writeText(value).then(
     () => show("已复制"),
     (err: unknown) => {
       console.log("[kerno] 复制 prompt 失败:", String(err));
@@ -886,7 +904,12 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
       if (link) {
         const b = el("button", "link", link.label);
         b.type = "button";
-        b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: link.url }));
+        if ("copy" in link) {
+          const text = link.copy;
+          b.addEventListener("click", () => copyText(b, link.label, text));
+        } else {
+          b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: link.url }));
+        }
         li.append(b);
       }
       ol.append(li);

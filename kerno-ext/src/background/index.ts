@@ -67,6 +67,7 @@ import { makeTickGate } from "./tickGate.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
 import { runCapture } from "./pipeline.js";
+import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
@@ -235,7 +236,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await restartRound(await roundDepsFor(d));
     await applyAndRebuild(d);
   },
-  searchProblems: (q) => searchFor(d, q, now),
+  // LeetCode 关着：只用本机已存的题目清单，不去拉新的
+  searchProblems: async (q) => searchFor(d, q, now, undefined, !(await lcEnabled(d))),
   addToToday: async (problemId) => {
     const r = await addToToday(await todayDepsFor(d), problemId);
     if (r.ok) void flushNow(d);
@@ -822,10 +824,13 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 面板那句「仓库还是旧格式，先搬家」来自被挡住的那条 outbox（reasonFor）。
   const legacy = await legacyBlocked(d);
   if (legacy) console.log("[kerno] 仓库还是旧格式：这一轮不采集、不回填");
+  // 设置页 LeetCode 开关关着：采集、公司回填、回溯一个都不跑 —— 不发任何 LeetCode 请求
+  const lcOn = await lcEnabled(d);
+  if (!lcOn) console.log("[kerno] LeetCode 关着：这一轮不打 LeetCode");
   if (reason !== "startup" && !capture) {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
-  if (reason !== "startup" && capture && !legacy) {
+  if (reason !== "startup" && capture && !legacy && lcOn) {
     const r = await runCapture({
       db: d,
       lc: makeLcClient(),
@@ -852,6 +857,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     if (r.kind === "ran") {
       await chrome.storage.local.set({ lastRun: { ...r, at: now(), reason } });
       await setKv(d, "firstRunDone", true);
+      await setKv(d, LC_LAST_RUN_KEY, now());
     }
   }
 
@@ -888,7 +894,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
   let companiesAsked = 0;
-  if (capture && !legacy && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+  if (capture && !legacy && lcOn && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
     try {
       const r = await backfillCompanies({
         db: d,
@@ -913,6 +919,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     reason === "alarm" &&
     capture &&
     !legacy &&
+    lcOn &&
     companiesAsked === 0 &&
     (await getKv<string>(d, "lastLoginState")) === "ok"
   ) {

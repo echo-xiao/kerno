@@ -1,5 +1,6 @@
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { setBackfillTarget } from "./backfill.js";
+import { setLcEnabled } from "./leetcodeSwitch.js";
 import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
 import { currentScope } from "./scope.js";
 import { changeRepo, chooseRepo } from "./repos.js";
@@ -40,6 +41,8 @@ export type Msg =
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
   /** 设置「回溯历史」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
+  /** 设置页 LeetCode 开关。关 = 不发任何 LeetCode 请求（leetcodeSwitch.ts） */
+  | { v: 1; type: "setLeetcode"; value: boolean }
   | { v: 1; type: "openEditor"; problemId: number; slug: string }
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
@@ -267,6 +270,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await setBackfillTarget(d, v === "off" ? null : v, Math.floor(Date.now() / 1000));
       return deps.state();
     }
+    case "setLeetcode":
+      if (typeof msg.value !== "boolean") return { ok: false, reason: "开关值不对" };
+      await setLcEnabled(d, msg.value);
+      return deps.state();
     case "restartRound":
       await deps.restartRound();
       return deps.state();
