@@ -10,38 +10,13 @@ docs/*
 !docs/design/
 !docs/brand/
 !docs/*.md
-# docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md is kept for
-# a different reason than when it was first un-ignored. It used to be cited by
-# code comments ("§2.3"/"§2.6"/"§2.8" in migrate/meta.py, prompts.py,
-# report.py), so a clone without it had dangling references; that code has
-# since been deleted, the migration having been carried out. What remains is
-# the design record for a one-way change whose output lives in another repo
-# (github.com/echo-xiao/kerno-data) -- the only written account of why the
-# layout there is what it is. docs/superpowers/* stays ignored (plans/ and the
-# other specs in specs/ are not meant to ship); only this one file is
-# re-included, which needs its own parent directories un-ignored first (a
-# negation cannot see inside a directory that is itself excluded) and then
-# re-excluded one level down so nothing else in specs/ comes along for free.
-#
-# The kerno-ext specs are un-ignored for the same reason: the code they design
-# lives in another repo, so this is the only place the argument for each slice
-# is written down. Every file in the list below is a spec for work that happens
-# outside this repo; add a line per new one, and nothing else in specs/ ships.
+# docs/superpowers/：specs/ 全部进版本库，plans/ 不进。
+# 以前 specs/ 是逐个白名单 —— 理由是「它们设计的代码在别的仓库」；2026-12-02
+# kerno-ext 合进本仓库后这个前提没了，白名单还漏掉过一份（connect-in-settings）。
+# 否定规则看不进被整体排除的目录，所以先放出父目录、再排除兄弟、再放出 specs/。
 !docs/superpowers/
 docs/superpowers/*
 !docs/superpowers/specs/
-docs/superpowers/specs/*
-!docs/superpowers/specs/2026-11-28-kerno-data-migration-design.md
-!docs/superpowers/specs/2026-11-29-kerno-extension-capture-to-commit-design.md
-!docs/superpowers/specs/2026-11-29-kerno-panel-three-tabs-design.md
-!docs/superpowers/specs/2026-11-29-kerno-today-queue-design.md
-!docs/superpowers/specs/2026-11-29-kerno-queue-ui-design.md
-!docs/superpowers/specs/2026-11-30-kerno-scope-filter-design.md
-!docs/superpowers/specs/2026-11-30-kerno-unlocked-placeholders-design.md
-!docs/superpowers/specs/2026-11-30-kerno-panel-layout-design.md
-!docs/superpowers/specs/2026-12-01-kerno-2b-loose-ends-design.md
-!docs/superpowers/specs/2026-12-01-kerno-recap-card-design.md
-!docs/superpowers/specs/2026-12-01-kerno-recap-editor-design.md
 .DS_Store
 /data/
 logs/
@@ -65,8 +40,3 @@ app/ios/DerivedData/
 
 # spike 是一次性验证代码，不进版本库
 spike/
-!docs/superpowers/specs/2026-12-01-kerno-policy-slice-design.md
-!docs/superpowers/specs/2026-12-01-kerno-wysiwyg-recap-design.md
-!docs/superpowers/specs/2026-12-01-kerno-chrome-tail-design.md
-!docs/superpowers/specs/2026-12-01-kerno-live-sync-and-panel-response-design.md
-!docs/superpowers/specs/2026-12-02-kerno-share-daily-design.md
