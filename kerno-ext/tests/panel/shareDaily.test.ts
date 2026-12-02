@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { renderPanel, resetUiState } from "../../src/panel/dom.js";
 import { browserShareDeps, dailyCard, sharePreview, updateSharePreview, type ShareDeps } from "../../src/panel/shareDaily.js";
-import type { ShareDailyView } from "../../src/panel/view.js";
+import type { PanelView, ShareDailyView } from "../../src/panel/view.js";
 
 const card: ShareDailyView = {
   name: "echo-lc",
@@ -168,5 +169,82 @@ describe("预览层的生命周期与 CSS 读取", () => {
     vi.stubGlobal("chrome", { runtime: { getURL: (p: string) => p } });
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404, text: async () => "css" })));
     await expect(browserShareDeps(() => undefined).loadCss()).rejects.toThrow();
+  });
+});
+
+describe("dom 接线：「今天」的 ··· → 分享 → 预览", () => {
+  beforeEach(() => resetUiState());
+
+  const todayView = (over: Partial<PanelView> = {}): PanelView => ({
+    tab: "today",
+    appearance: "system",
+    rows: [],
+    empty: null,
+    notes: [],
+    settings: null,
+    recap: null,
+    recapEditor: null,
+    todayMenu: [{ label: "分享", action: "shareDaily", disabled: false, note: null }],
+    shareDaily: card,
+    ...over,
+  });
+
+  const mount = (v: PanelView) => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderPanel(root, v, () => undefined);
+    return root;
+  };
+  const openMenuAndShare = (root: HTMLElement) => {
+    (root.querySelector(".pbar .recap-menu") as HTMLButtonElement).click();
+    (root.querySelector('.recap-actions button[data-action="shareDaily"]') as HTMLButtonElement).click();
+  };
+
+  it("「今天」标题栏右边是 ···，里面一项「分享」", () => {
+    const root = mount(todayView());
+    const items = [...root.querySelectorAll(".pbar .recap-actions button")];
+    expect(items.map((b) => b.textContent)).toEqual(["分享"]);
+    root.remove();
+  });
+
+  it("禁用时带原因，点了不开预览", () => {
+    const root = mount(
+      todayView({ todayMenu: [{ label: "分享", action: "shareDaily", disabled: true, note: "今天还没有提交" }], shareDaily: null }),
+    );
+    const b = root.querySelector('.recap-actions button[data-action="shareDaily"]') as HTMLButtonElement;
+    expect(b.disabled).toBe(true);
+    expect(b.title).toBe("今天还没有提交");
+    b.click();
+    expect(root.querySelector(".share-overlay")).toBeNull();
+    root.remove();
+  });
+
+  it("点「分享」开预览；关闭后预览消失", () => {
+    const root = mount(todayView());
+    openMenuAndShare(root);
+    expect(root.querySelector(".share-overlay .share-daily")).not.toBeNull();
+    (root.querySelector(".share-actions button:last-of-type") as HTMLButtonElement).click();
+    expect(root.querySelector(".share-overlay")).toBeNull();
+    root.remove();
+  });
+
+  it("预览开着时新状态进来：卡跟着变，预览不关", () => {
+    const root = mount(todayView());
+    openMenuAndShare(root);
+    const overlay = root.querySelector(".share-overlay");
+    renderPanel(root, todayView({ shareDaily: { ...card, rows: card.rows.slice(0, 1) } }), () => undefined);
+    expect(root.querySelector(".share-overlay")).toBe(overlay);
+    expect(root.querySelectorAll(".share-overlay tbody tr")).toHaveLength(1);
+    root.remove();
+  });
+
+  it("切到别的 tab（shareDaily 变 null）预览就关，回来不会自己再开", () => {
+    const root = mount(todayView());
+    openMenuAndShare(root);
+    renderPanel(root, todayView({ tab: "settings", todayMenu: null, shareDaily: null }), () => undefined);
+    expect(root.querySelector(".share-overlay")).toBeNull();
+    renderPanel(root, todayView(), () => undefined);
+    expect(root.querySelector(".share-overlay")).toBeNull();
+    root.remove();
   });
 });

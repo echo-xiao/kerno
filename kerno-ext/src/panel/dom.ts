@@ -4,8 +4,8 @@ import type {
   ConnectionAction,
   ConnectionCardView,
   MenuAction,
+  MenuItemView,
   PanelView,
-  RecapAction,
   RecapEditorView,
   ToolMark,
   RecapView,
@@ -20,6 +20,7 @@ import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { reconcile, type Block } from "./reconcile.js";
+import { browserShareDeps, sharePreview, updateSharePreview } from "./shareDaily.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -54,7 +55,7 @@ function nav(view: PanelView, send: Send): HTMLElement {
 
 /**
  * 标题栏的三个槽。右槽按 tab 变：「本题」那一屏放 ··· 菜单（稿子 02 屏就在这个
- * 位置），其余 tab 留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
+ * 位置），「今天」放它自己的 `···`（只有「分享」一项），「设置」留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
  *
  * **右槽是这一层唯一有瞬时状态的块**：菜单开没开是 `menu.hidden`，只在 DOM 里。
  * `menu:<problemId>` 和 `slot` 是两个不同的 key，这是故意的 —— 从题目页切走时
@@ -62,13 +63,21 @@ function nav(view: PanelView, send: Send): HTMLElement {
  */
 function barBlocks(view: PanelView, send: Send): Block[] {
   const recap = view.recap;
+  const today = view.todayMenu ?? null;
   const slot: Block = recap
     ? {
         key: `menu:${recap.problemId}`,
-        build: () => recapMenu(recap, send),
-        update: (node) => updateRecapMenu(node, recap, send),
+        build: () => actionMenu(recap.menu, recapHandlers(recap, send)),
+        update: (node) => updateActionMenu(node, recap.menu, recapHandlers(recap, send)),
       }
-    : { key: "slot", build: () => el("span", "pslot") };
+    : today
+      ? {
+          // 和题解菜单不同的 key：从「今天」切到「本题」时老那棵连同开着的菜单一起清掉
+          key: "menu:today",
+          build: () => actionMenu(today, todayHandlers),
+          update: (node) => updateActionMenu(node, today, todayHandlers),
+        }
+      : { key: "slot", build: () => el("span", "pslot") };
   return [
     { key: "logo", build: () => el("span", "plogo", "K") },
     { key: "nav", build: () => nav(view, send) },
@@ -87,24 +96,6 @@ function bar(view: PanelView, send: Send): HTMLElement {
   const pbar = el("div", "pbar");
   reconcile(pbar, barBlocks(view, send));
   return pbar;
-}
-
-/**
- * 菜单的 `update`：重新走一遍 `attachMenuListeners`，**不枚举哪个字段变了**。
- *
- * 之前这里只拷 disabled / title 两样，漏了监听本身 —— `source`、`problemId`
- * 都可能在两次重画之间换掉，而「复制」「编辑」的点击处理器闭包住的是
- * build 那一刻的值。只拷字段治不好这个病：`source` 从一段文字变成另一段
- * 文字，null 性没变，没有任何字段表示「这个闭包该报废了」。
- *
- * 所以不枚举：把 build 用的同一条路径（`attachMenuListeners`）原样跑一遍，
- * 旧监听随旧的 `signal` 一起摘掉，新的监听闭包住这一轮的 `recap`。
- *
- * 不碰 `menu.hidden`：`attachMenuListeners` 本身就不碰它，这正是「开着就还
- * 开着」的全部理由——不需要这里再单独保一下。
- */
-function updateRecapMenu(wrap: HTMLElement, recap: RecapView, send: Send): void {
-  attachMenuListeners(wrap, recap, send);
 }
 
 function list(view: PanelView, send: Send): HTMLElement {
@@ -650,7 +641,16 @@ const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
 const ui: {
   ladderDraft: { base: number[]; steps: number[] } | null;
   ladderScroll: number;
-} = { ladderDraft: null, ladderScroll: 0 };
+  /** 分享预览开着没有。面板本地的瞬时状态 —— 不进后台，关了侧栏就没了，正合适 */
+  shareOpen: boolean;
+} = { ladderDraft: null, ladderScroll: 0, shareOpen: false };
+
+/**
+ * 最近一次 renderPanel 的重画。预览的「关闭」是在 build 那一刻闭包住的，
+ * 而 build 之后状态可能已经推过好几轮 —— 闭包住当时那份 view 去重画，会把屏幕
+ * 退回旧状态。所以关闭走这里，永远用最新那份。
+ */
+let repaintLatest: () => void = () => undefined;
 
 const LADDER_ACTION = /^toggleLadder:(\d+)$/;
 
@@ -664,6 +664,7 @@ const sameLadder = (a: number[], b: number[]): boolean =>
 export function resetUiState(): void {
   ui.ladderDraft = null;
   ui.ladderScroll = 0;
+  ui.shareOpen = false;
   openPicker = null;
 }
 
@@ -1038,11 +1039,13 @@ let menuListeners: AbortController | null = null;
  * 不枚举「这次到底哪个字段变了」，整组重新来一遍，旧监听在调用前已经被
  * `signal` 的那个 controller 摘掉了（见 `attachMenuListeners`）。
  */
+/** 每个动作点下去做什么。没有处理器的项（或禁用的项）点了什么都不发生 */
+type MenuHandlers = Partial<Record<MenuAction, () => void>>;
+
 function paintMenuItem(
   b: HTMLButtonElement,
-  item: RecapView["menu"][number],
-  recap: RecapView,
-  send: Send,
+  item: MenuItemView,
+  handlers: MenuHandlers,
   signal: AbortSignal,
 ): void {
   b.replaceChildren(icon(item.action), el("span", undefined, item.label));
@@ -1050,20 +1053,8 @@ function paintMenuItem(
   if (item.note) b.title = item.note;
   else b.removeAttribute("title");
   b.dataset.action = item.action;
-  // 「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里根本没有，
-  // 所以它不发消息。原先它发了一条 `copyRecap` —— 而路由里没有这个分支，
-  // 点了什么都不会发生。那正是这一片在修的那个毛病（画了但没接线），
-  // 只是「每个可用行的 action 都有路由分支」那条审计只扫设置页的行，没扫这里。
-  if (!item.disabled && item.action === "copyRecap" && recap.source !== null) {
-    b.addEventListener("click", () => void navigator.clipboard.writeText(recap.source!), { signal });
-  }
-  if (!item.disabled && item.action === "editRecap") {
-    b.addEventListener(
-      "click",
-      () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
-      { signal },
-    );
-  }
+  const run = item.disabled ? undefined : handlers[item.action];
+  if (run) b.addEventListener("click", run, { signal });
 }
 
 function setMenuOpen(wrap: HTMLElement, open: boolean): void {
@@ -1075,25 +1066,25 @@ function setMenuOpen(wrap: HTMLElement, open: boolean): void {
 
 /**
  * 给 wrap 里的菜单挂这一轮该有的监听。build 和 update 都调它 ——
- * `recap` 不管在两次调用之间怎么变，监听永远是**当下**这份 recap 的，
+ * 菜单项和处理器不管在两次调用之间怎么变，监听永远是**当下**这一份的，
  * 不会有「挂的时候是旧数据」这件事（见上面 `menuListeners` 的注释）。
  *
  * 不碰 `menu.hidden`：开没开不是这个函数的事，是 `setMenuOpen` 的事 ——
  * 这正是「菜单在 update 里原地不动」的全部含义：这里没有任何一行会把
  * 已经开着的菜单关掉。
  */
-function attachMenuListeners(wrap: HTMLElement, recap: RecapView, send: Send): void {
+function attachMenuListeners(wrap: HTMLElement, items: MenuItemView[], handlers: MenuHandlers): void {
   const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
-  // 按钮数量跟着 recap.menu 的长度走；通常不会变，但不假设它不会变。
-  while (menu.children.length < recap.menu.length) menu.append(el("button", undefined));
-  while (menu.children.length > recap.menu.length) menu.lastElementChild?.remove();
+  // 按钮数量跟着 items 的长度走；通常不会变，但不假设它不会变。
+  while (menu.children.length < items.length) menu.append(el("button", undefined));
+  while (menu.children.length > items.length) menu.lastElementChild?.remove();
 
   menuListeners?.abort();
   menuListeners = new AbortController();
   const { signal } = menuListeners;
 
-  recap.menu.forEach((item, i) => {
-    paintMenuItem(menu.children[i] as HTMLButtonElement, item, recap, send, signal);
+  items.forEach((item, i) => {
+    paintMenuItem(menu.children[i] as HTMLButtonElement, item, handlers, signal);
   });
 
   // **点别处要关。** 不做这件事的后果不是「菜单一直开着」这么轻 —— 它绝对定位在
@@ -1115,7 +1106,7 @@ function attachMenuListeners(wrap: HTMLElement, recap: RecapView, send: Send): v
   );
 }
 
-function recapMenu(recap: RecapView, send: Send): HTMLElement {
+function actionMenu(items: MenuItemView[], handlers: MenuHandlers): HTMLElement {
   const wrap = el("div", "recap-menu-wrap");
   const toggle = el("button", "recap-menu", "···");
   toggle.setAttribute("aria-haspopup", "menu");
@@ -1123,7 +1114,7 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
   menu.hidden = true;
   wrap.append(toggle, menu);
 
-  // 开关这两个监听不认 recap，挂一次就够 —— 不走 attachMenuListeners 那条
+  // 开关这两个监听不认菜单项，挂一次就够 —— 不走 attachMenuListeners 那条
   // 「每轮都摘了重挂」的路，否则 update 几次之后同一个 toggle 上会叠好几份。
   toggle.addEventListener("click", (e) => {
     e.stopPropagation(); // 否则下面那个 document 监听会立刻把它关掉
@@ -1132,9 +1123,45 @@ function recapMenu(recap: RecapView, send: Send): HTMLElement {
   // 选了一项也关：留着它盖住正文没有任何意义
   menu.addEventListener("click", () => setMenuOpen(wrap, false));
 
-  attachMenuListeners(wrap, recap, send);
+  attachMenuListeners(wrap, items, handlers);
   return wrap;
 }
+
+/**
+ * 菜单的 `update`：重新走一遍 `attachMenuListeners`，**不枚举哪个字段变了**。
+ *
+ * 之前这里只拷 disabled / title 两样，漏了监听本身 —— `source`、`problemId`
+ * 都可能在两次重画之间换掉，而「复制」「编辑」的点击处理器闭包住的是
+ * build 那一刻的值。只拷字段治不好这个病：`source` 从一段文字变成另一段
+ * 文字，null 性没变，没有任何字段表示「这个闭包该报废了」。
+ *
+ * 所以不枚举：把 build 用的同一条路径（`attachMenuListeners`）原样跑一遍，
+ * 旧监听随旧的 `signal` 一起摘掉，新的监听闭包住这一轮的处理器。
+ *
+ * 不碰 `menu.hidden`：`attachMenuListeners` 本身就不碰它，这正是「开着就还
+ * 开着」的全部理由——不需要这里再单独保一下。
+ */
+function updateActionMenu(wrap: HTMLElement, items: MenuItemView[], handlers: MenuHandlers): void {
+  attachMenuListeners(wrap, items, handlers);
+}
+
+/**
+ * 题解菜单的处理器。「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里没有，
+ * 所以它不发消息（原先发了一条路由里没有分支的 `copyRecap`，点了什么都不发生）。
+ */
+function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
+  return {
+    copyRecap: recap.source !== null ? () => void navigator.clipboard.writeText(recap.source!) : undefined,
+    editRecap: () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
+  };
+}
+
+const todayHandlers: MenuHandlers = {
+  shareDaily: () => {
+    ui.shareOpen = true;
+    repaintLatest();
+  },
+};
 
 /** 当前规则那条梯子在哪一行上。没有那一行（轮次复习）时是 null。 */
 function ladderIn(view: PanelView): number[] | null {
@@ -1326,6 +1353,16 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   if (before) ui.ladderScroll = before.scrollLeft;
 
   const repaint = (): void => renderPanel(root, view, send);
+  repaintLatest = repaint;
+
+  // 预览只在「今天」有卡时存在。卡没了（切 tab、或今天的提交被撤空）就当它关了，
+  // 免得回到「今天」时它自己又冒出来。
+  const share = ui.shareOpen ? (view.shareDaily ?? null) : null;
+  if (!share) ui.shareOpen = false;
+  const closeShare = (): void => {
+    ui.shareOpen = false;
+    repaintLatest();
+  };
   reconcile(root, [
     { key: "bar", build: () => bar(view, send), update: (n) => reconcile(n, barBlocks(view, send)) },
     {
@@ -1333,6 +1370,15 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
       build: () => body(view, send, repaint),
       update: (n) => reconcile(n, bodyBlocks(view, send, repaint)),
     },
+    ...(share
+      ? [
+          {
+            key: "share",
+            build: () => sharePreview(share, browserShareDeps(closeShare)),
+            update: (n: HTMLElement) => updateSharePreview(n, share),
+          },
+        ]
+      : []),
   ]);
 
   // 滚动位置要在**进了文档之后**才放得回去：对一个还没布局的节点写
