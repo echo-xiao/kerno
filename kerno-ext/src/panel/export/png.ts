@@ -51,7 +51,7 @@ export async function nodeToPng(
     );
     const height = Math.ceil(clone.getBoundingClientRect().height);
     const markup =
-      `<body xmlns="http://www.w3.org/1999/xhtml" style="margin:0">` +
+      `<body xmlns="http://www.w3.org/1999/xhtml" style="margin:0;background:transparent">` +
       new XMLSerializer().serializeToString(clone) +
       `</body>`;
     const svg = svgFor(markup, { css: o.css, theme: o.theme, width, height });

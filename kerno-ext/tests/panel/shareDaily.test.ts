@@ -50,7 +50,7 @@ describe("每日清单卡", () => {
   it("✓ 只在最近一次是 AC 的行上；难度带颜色 class", () => {
     const rows = [...dailyCard(card).querySelectorAll("tbody tr")];
     expect(rows[0]!.querySelector(".daily-check")!.getAttribute("aria-label")).toBe("已通过");
-    expect(rows[1]!.querySelector(".daily-check")!.getAttribute("aria-label")).toBe("未通过");
+    expect(rows[1]!.querySelector(".daily-check")!.getAttribute("aria-hidden")).toBe("true");
     expect(rows[1]!.querySelector(".difficulty")!.className).toBe("difficulty medium");
   });
 
@@ -96,6 +96,26 @@ describe("预览层", () => {
     await flush();
     expect(save!.disabled || copy!.disabled).toBe(false);
     expect(save!.textContent).toBe("保存图片");
+  });
+
+  it("复制把 Promise 交给 deps.copy（保住点击的用户手势）", async () => {
+    const copy = vi.fn(async (_p: Promise<Blob>) => undefined);
+    const o = sharePreview(card, deps({ copy }));
+    (o.querySelectorAll<HTMLButtonElement>(".share-actions button")[1]!).click();
+    expect(copy).toHaveBeenCalledTimes(1);
+    expect(copy.mock.calls[0]![0]).toBeInstanceOf(Promise);
+    await flush();
+    await flush();
+    expect(o.querySelector(".share-msg")!.textContent).toBe("已复制");
+  });
+
+  it("预览缩放按去掉 padding 的可用宽度算", () => {
+    const o = sharePreview(card, deps());
+    const stage = o.querySelector<HTMLElement>(".share-stage")!;
+    Object.defineProperty(stage, "clientWidth", { value: 374, configurable: true });
+    stage.style.padding = "12px";
+    updateSharePreview(o, card);
+    expect((stage.firstElementChild as HTMLElement).style.zoom).toBe(String(350 / 700));
   });
 
   it("复制失败：说一句，不弹窗", async () => {

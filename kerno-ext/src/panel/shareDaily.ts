@@ -17,7 +17,7 @@ export interface ShareDeps {
   toPng: (node: HTMLElement, o: { css: string; theme: ExportTheme }) => Promise<Blob>;
   download: (blob: Blob, fileName: string) => void;
   /** null = 浏览器没有 ClipboardItem，复制按钮不出现（§12「能力不足时只留保存图片」） */
-  copy: ((blob: Blob) => Promise<void>) | null;
+  copy: ((png: Promise<Blob>) => Promise<void>) | null;
   close: () => void;
 }
 
@@ -63,7 +63,8 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
     tr.dataset.id = r.id;
     const cell = h("td", "daily-problem-cell");
     const check = h("span", "daily-check", r.accepted ? "✓" : "");
-    check.setAttribute("aria-label", r.accepted ? "已通过" : "未通过");
+    if (r.accepted) check.setAttribute("aria-label", "已通过");
+    else check.setAttribute("aria-hidden", "true");
     const q = h("div", "daily-question");
     q.append(h("b", undefined, r.title), h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
     cell.append(check, q);
@@ -86,7 +87,10 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
 function fitPreview(stage: HTMLElement): void {
   const c = stage.firstElementChild as HTMLElement | null;
   if (!c) return;
-  const w = stage.clientWidth;
+  // clientWidth 含 .share-stage 的 padding；卡只能用去掉 padding 的内容宽
+  const cs = getComputedStyle(stage);
+  const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const w = stage.clientWidth - pad;
   c.style.zoom = w > 0 && w < EXPORT_WIDTH ? String(w / EXPORT_WIDTH) : "";
 }
 
@@ -140,7 +144,9 @@ export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
     busy(true, copy, "复制图片");
     msg.textContent = "";
     try {
-      await deps.copy!(await render());
+      // 把 Promise 直接交出去、不先 await：图渲染期间点击的用户手势（transient activation）
+      // 才不会过期，clipboard.write 能在拿到 Blob 之前就登记写入
+      await deps.copy!(render());
       msg.textContent = "已复制";
     } catch (err) {
       // 常见原因：面板没有焦点时剪贴板拒写。不弹窗 —— 说一句，给出能走通的那条路
@@ -152,7 +158,11 @@ export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
   });
 
   const listeners = new AbortController();
+  // 侧栏被拖宽 / 拖窄时重新缩放（jsdom 没有 ResizeObserver）
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fitPreview(stage)) : null;
+  ro?.observe(stage);
   const shut = (): void => {
+    ro?.disconnect();
     listeners.abort();
     deps.close();
   };
@@ -163,6 +173,7 @@ export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
     "keydown",
     (e) => {
       if (!overlay.isConnected) {
+        ro?.disconnect();
         listeners.abort();
         return;
       }
@@ -217,7 +228,7 @@ export function browserShareDeps(close: () => void): ShareDeps {
     copy:
       typeof ClipboardItem === "undefined"
         ? null
-        : (blob) => navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]),
+        : (png) => navigator.clipboard.write([new ClipboardItem({ "image/png": png })]),
     close,
   };
 }

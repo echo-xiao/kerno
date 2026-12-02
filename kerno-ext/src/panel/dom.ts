@@ -1019,8 +1019,8 @@ function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
  * 挂在 wrap 上这一轮（build 或某次 update）该用的 AbortController。
  *
  * **两份活都归它管**：
- * 1. 每个菜单项按钮的点击监听 —— 这些监听闭包住 `recap`（`source` 的内容、
- *    `problemId`），菜单节点现在会被 `update` 原地复用，不摘旧的就会在同一个
+ * 1. 每个菜单项按钮的点击监听 —— 这些监听闭包住这一轮的菜单项和处理器（题解菜单或「今天」菜单，
+ *    如 recap 的 `source` 内容、`problemId`），菜单节点现在会被 `update` 原地复用，不摘旧的就会在同一个
  *    按钮上叠出一层又一层旧监听，点一下同时触发好几个版本的 recap（复制复制出
  *    编辑前的原文，就是这条路径没摘干净）。
  * 2. 挂在 `document` 上的「点别处 / 按 Esc 关掉」—— 这是原来就有的理由：
@@ -1032,6 +1032,9 @@ function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
  */
 let menuListeners: AbortController | null = null;
 
+/** 每个动作点下去做什么。没有处理器的项（或禁用的项）点了什么都不发生 */
+type MenuHandlers = Partial<Record<MenuAction, () => void>>;
+
 /**
  * 给一个菜单项按钮刷一遍该有的样子：图标、文案、disabled、title，和它的点击
  * 监听。**build 和 update 共用这一份**，不管这个按钮是刚建出来的空壳（build）
@@ -1039,9 +1042,6 @@ let menuListeners: AbortController | null = null;
  * 不枚举「这次到底哪个字段变了」，整组重新来一遍，旧监听在调用前已经被
  * `signal` 的那个 controller 摘掉了（见 `attachMenuListeners`）。
  */
-/** 每个动作点下去做什么。没有处理器的项（或禁用的项）点了什么都不发生 */
-type MenuHandlers = Partial<Record<MenuAction, () => void>>;
-
 function paintMenuItem(
   b: HTMLButtonElement,
   item: MenuItemView,
