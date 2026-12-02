@@ -329,7 +329,7 @@
     border-bottom: 1px solid var(--rule);
   }
   .pbar .pnav { position:absolute; left:50%; transform:translateX(-50%); }
-  .pbar .pcheck, .pbar .recap-menu-wrap { margin-left:auto; }
+  .pbar .recap-menu-wrap { margin-left:auto; }
   .pbar .mark { width: 17px; height: 17px; border-radius: 5px; background: var(--accent); flex: none; }
   .pbar .nm { font-size: var(--t-body); font-weight: 600; color: var(--ink); }
   .state {
@@ -366,15 +366,13 @@
   .pnav b.here { color:var(--ink); font-weight:600; }
   /* ··· 放标题栏：它不滚，入口永远可达。队列有 13 行，挂在队列上的话，
      「做完想打卡」那一刻入口正好滚出了视野。
-     右槽跟着 tab 变：「今天」只有打卡一件事，就直接给按钮 —— 一个菜单项
-     藏在 ··· 后面等于白加一次点击；「本题」有三件（分享/编辑/复制），才配
-     得上菜单；「设置」留空。
+     右槽跟着 tab 变：「今天」和「本题」都是 ···，各管各的分享 ——「今天」里
+     是「分享」（每日清单卡），「本题」里是分享 / 编辑 / 复制（单题题解卡）；
+     「设置」留空。（2026-12-02 改：原先「今天」是一个直接的打卡按钮，统一成 ···
+     是为了两个 tab 的分享在同一个位置找。）
      「立即同步」整个去掉：AC 后自动同步是这个产品的前提，常驻一个手动按钮
      等于不相信自己的前提。同步失败时该做的是把失败显示出来（设置里的
      同步状态有 .bad 态），重试按钮应该长在那条失败信息旁边，不是藏在全局菜单里。 */
-  .pcheck { display:inline-flex; border:0; background:none; padding:2px; color:var(--ink-3); cursor:pointer; }
-  .pcheck:hover { color:var(--ink); }
-  .pcheck svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
 
 
   /* 内距存成 --pbody-pad：.qlist 要靠负边距出血到面板边缘，出血量必须
@@ -1064,7 +1062,7 @@
      ② 右端按钮要固定高 —— 否则 36 是下限不是定值，打卡按钮 19px、··· 21px，
         后者会把栏顶到 37px。 */
   .pbar { min-height:36px; padding:var(--s2) var(--s4); background:var(--chrome); border-bottom:0; }
-  .pbar .pcheck, .pbar .recap-menu, .pbar .recap-menu-wrap { height:20px; }
+  .pbar .recap-menu, .pbar .recap-menu-wrap { height:20px; }
   .pbar .mark { width:14px; height:14px; }
   .pbar .mark { background:var(--accent); }
   /* 块间距 s4(16) → s2(8)：.ruleline 的横线已经把组分开了，再叠 16px
@@ -1144,6 +1142,11 @@
   .daily-submissions .daily-accepted { color:var(--ink-3); font-size:var(--t-meta); }.daily-submissions .daily-attempts { color:var(--ink-3); white-space:nowrap; font-size:var(--t-meta); }
   .daily-attempts svg { width:11px; height:11px; margin-left:12px; vertical-align:middle; fill:none; stroke:var(--ink-2); stroke-width:1.2; }
   .daily-card-foot { display:flex; justify-content:space-between; gap:12px; padding:17px; color:var(--ink-3); font-size:var(--t-meta); border-top:1px solid var(--rule); }
+  /* 预览下面那排导出按钮（2026-12-02）。不进图片 —— 导出的是上面那张 article。 */
+  .share-actions { display:flex; gap:var(--s2); margin-top:var(--s3); }
+  .share-actions button { border:1px solid var(--rule); background:var(--card); color:var(--ink); border-radius:var(--r2);
+    padding:6px 12px; font:inherit; font-size:var(--t-meta); cursor:pointer; }
+  .share-actions button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   @media(max-width:480px) { .share-daily { width:100%; padding:0; }.daily-card-head { padding:17px; flex-wrap:wrap; }.daily-card-head>div { flex-wrap:wrap; gap:5px 10px; }.daily-card-foot { flex-wrap:wrap; } }
 
 
@@ -1564,7 +1567,7 @@
       <div class="unit">
         <div class="cap"><b>01</b> 打开浏览器时</div>
         <div class="panel">
-          <div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b class="here">今天</b><b>本题</b><b>设置</b></span><button class="pcheck" aria-label="今天打卡" title="今天打卡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg></button></div>
+          <div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b class="here">今天</b><b>本题</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button></div></div></div>
           <div class="pbody">
             <div class="today-reviews"><div class="qlist">
               <a class="q late" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="1004. 最大连续1的个数 III">1004. 最大连续1的个数 III</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">3 天</span></span></div></a>
@@ -1984,28 +1987,29 @@
       </div>
       <div class="unit"><div class="cap"><b>02</b> 每日打卡 · 今天做了哪些题</div>
         <article class="share-daily" aria-label="每日做题清单分享卡">
-          <div class="daily-card-head"><div><b>Echo</b><span>2026.11.16 · 今天的练习</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
+          <div class="daily-card-head"><div><b>echo-lc</b><span>2026.12.02 · 今天的练习</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
           
           <div class="daily-table-scroll" tabindex="0" role="region" aria-label="每日做题记录表，可横向滚动">
             <table class="daily-submissions">
               <colgroup><col class="daily-col-time"><col><col class="daily-col-result"><col class="daily-col-attempts"></colgroup>
               <thead><tr><th scope="col">最近提交</th><th scope="col">题目</th><th scope="col">最近结果</th><th scope="col">提交次数</th></tr></thead>
-              <tbody><tr><td class="daily-time">刚刚</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="689. Maximum Sum of 3 Non-Overlapping Subarrays">689. Maximum Sum of 3 Non-Overlapping Subarrays</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">21<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">2 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1031. Maximum Sum of Two Non-Overlapping Subarrays">1031. Maximum Sum of Two Non-Overlapping Subarrays</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">16<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">3 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="123. Best Time to Buy and Sell Stock III">123. Best Time to Buy and Sell Stock III</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">29<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">4 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="2100. Find Good Days to Rob the Bank">2100. Find Good Days to Rob the Bank</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">7<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">4 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="845. Longest Mountain in Array">845. Longest Mountain in Array</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">6<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">4 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="2909. Minimum Sum of Mountain Triplets II">2909. Minimum Sum of Mountain Triplets II</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">9<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">5 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="42. Trapping Rain Water">42. Trapping Rain Water</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">26<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">5 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="238. Product of Array Except Self">238. Product of Array Except Self</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">26<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">5 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1653. Minimum Deletions to Make String Balanced">1653. Minimum Deletions to Make String Balanced</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">13<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">6 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="926. Flip String to Monotone Increasing">926. Flip String to Monotone Increasing</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">7<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">6 小时前</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1422. Maximum Score After Splitting a String">1422. Maximum Score After Splitting a String</b><em class="difficulty easy">Easy</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">11<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr></tbody>
+              <tbody><tr><td class="daily-time">21:43</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="689. Maximum Sum of 3 Non-Overlapping Subarrays">689. Maximum Sum of 3 Non-Overlapping Subarrays</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">21<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">20:15</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1031. Maximum Sum of Two Non-Overlapping Subarrays">1031. Maximum Sum of Two Non-Overlapping Subarrays</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">16<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">19:02</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="123. Best Time to Buy and Sell Stock III">123. Best Time to Buy and Sell Stock III</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">29<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">18:40</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="2100. Find Good Days to Rob the Bank">2100. Find Good Days to Rob the Bank</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">7<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">18:11</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="845. Longest Mountain in Array">845. Longest Mountain in Array</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">6<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">17:55</td><td class="daily-problem-cell"><span class="daily-check" aria-label="未通过"></span><div class="daily-question"><b title="2909. Minimum Sum of Mountain Triplets II">2909. Minimum Sum of Mountain Triplets II</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Wrong Answer</td><td class="daily-attempts">9<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">16:30</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="42. Trapping Rain Water">42. Trapping Rain Water</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">26<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">16:02</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="238. Product of Array Except Self">238. Product of Array Except Self</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">26<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">15:47</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1653. Minimum Deletions to Make String Balanced">1653. Minimum Deletions to Make String Balanced</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">13<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">14:20</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="926. Flip String to Monotone Increasing">926. Flip String to Monotone Increasing</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">7<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
+<tr><td class="daily-time">13:58</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1422. Maximum Score After Splitting a String">1422. Maximum Score After Splitting a String</b><em class="difficulty easy">Easy</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">11<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr></tbody>
             </table>
           </div>
-          <div class="daily-card-foot"><span>今天完成 11 道题</span><span>Easy 1 · Medium 7 · Hard 3</span></div>
+          <div class="daily-card-foot"><span>今天完成 10 道题</span><span>Easy 1 · Medium 6 · Hard 3</span></div>
         </article>
-        <div class="size">四列提交记录 · 同题一行 · flomo 字体与间距</div>
+        <div class="share-actions" aria-label="导出"><button class="primary">保存图片</button><button>复制图片</button><button>关闭</button></div>
+        <div class="size">四列提交记录 · 同题一行 · flomo 字体与间距 · 点「分享」弹出预览：可滚动，导出时展开全部行。保存 = 下载 PNG；复制 = 写进剪贴板（浏览器不支持时不显示）。</div>
       </div>
     </div>
     <div class="grid">
