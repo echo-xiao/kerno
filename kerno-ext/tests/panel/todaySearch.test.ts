@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptSearchResults, openFeedback, renderPanel, resetUiState, type SearchResultsView, type Send } from "../../src/panel/dom.js";
-import type { PanelView, RowView } from "../../src/panel/view.js";
+import { IMPORT_PROMPT, type PanelView, type RowView } from "../../src/panel/view.js";
 
 const row = (id: number, over: Partial<RowView> = {}): RowView => ({
   id: String(id), flag: "·", cls: "", title: `${id}. 题${id}`, difficulty: { label: "Easy", cls: "easy" },
@@ -232,6 +232,31 @@ describe("设置页的「反馈」", () => {
     expect(sent).toEqual([]);
     root.querySelector<HTMLButtonElement>(".fb-actions button:not(.primary)")!.click();
     expect(root.querySelector(".feedback")).toBeNull();
+  });
+});
+
+describe("设置页的「转换用的 prompt」", () => {
+  it("点「复制 ›」把 prompt 写进剪贴板、按钮说「已复制」，不发消息", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const base = view();
+    mount({
+      ...base,
+      tab: "settings",
+      settings: {
+        first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
+        mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
+        fresh: null, review: null,
+        prefs: [{ rows: [{ kind: "link", title: "转换用的 prompt", disabled: false, note: null, label: "复制 ›", action: "copyImportPrompt" }] }],
+      },
+    } as unknown as PanelView);
+    const b = [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((x) => x.textContent === "复制 ›")!;
+    b.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(IMPORT_PROMPT);
+    expect(b.textContent).toBe("已复制");
+    expect(sent).toEqual([]);
   });
 });
 

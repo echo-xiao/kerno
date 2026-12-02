@@ -4,6 +4,7 @@ import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEM
 import {
   difficultyOf,
   importResultText,
+  IMPORT_PROMPT,
   installUrl,
   minutesLeft,
   NEW_REPO_URL,
@@ -390,6 +391,11 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "link": {
       const b = el("button", "link", r.label);
       b.disabled = r.disabled;
+      if (r.action === "copyImportPrompt") {
+        // 纯本地：写剪贴板，按钮上说一声，不发消息
+        b.addEventListener("click", () => copyPrompt(b, r.label));
+        return b;
+      }
       if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       return b;
     }
@@ -720,6 +726,23 @@ function onboardingCards(
   const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
   const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
   return out;
+}
+
+/** 「转换用的 prompt · 复制 ›」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
+function copyPrompt(b: HTMLButtonElement, label: string): void {
+  const show = (text: string): void => {
+    b.textContent = text;
+    setTimeout(() => (b.textContent = label), 1500);
+  };
+  const clip = navigator.clipboard;
+  if (!clip) return show("没复制上");
+  void clip.writeText(IMPORT_PROMPT).then(
+    () => show("已复制"),
+    (err: unknown) => {
+      console.log("[kerno] 复制 prompt 失败:", String(err));
+      show("没复制上");
+    },
+  );
 }
 
 /**

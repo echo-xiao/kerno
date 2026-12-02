@@ -199,7 +199,7 @@ export type PanelAction =
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
-export type FeedbackAction = "openFeedback";
+export type FeedbackAction = "openFeedback" | "copyImportPrompt";
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /**
@@ -464,6 +464,22 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
   const none = d.rows.length === 0;
   return [{ label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null }];
 }
+
+/**
+ * 「转换用的 prompt」：用户把 Notion 等处导出的题解交给**自己的** AI 转成导入格式（spec §9.3）。
+ * Kerno 不调用 AI。格式照现在 kerno-data 里的 card.md（README 里有同一段，改一处要改两处）。
+ */
+export const IMPORT_PROMPT = `把下面的 LeetCode 题解整理成 Kerno 能导入的 Markdown 文件。规则：
+1. 一道题一个文件，文件名是「题号.md」，例如 22.md。一次给多道题就分别输出多个文件。
+2. 第一行写「# 题号. 题名 · 复盘」，例如「# 22. 括号生成 · 复盘」。
+3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
+4. 重点句子用 <mark>**…**</mark> 标出（原文里加粗、高亮、标颜色的地方）。
+5. 代码放进代码块并标语言，例如 \`\`\`python，代码一个字都不要改。
+6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
+7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
+
+题解：
+<在这里粘贴，或者上传 Notion 导出的文件>`;
 
 /** 导入题解那一行的说明（规则同 README） */
 export const IMPORT_NOTE = "一题一个 .md，文件名或标题以题号开头";
@@ -1223,6 +1239,9 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     prefs: [{ rows: prefs }, { rows: repo }, { rows: [
       { kind: "file", title: "导入题解", disabled: !connected, label: "选文件 ›",
         note: connected ? IMPORT_NOTE : "先连上数据仓库" },
+      // 不用连上也能复制：先拿去转换，连上之后再导入
+      { kind: "link", title: "转换用的 prompt", disabled: false, label: "复制 ›",
+        note: "Notion 等导出的笔记交给你自己的 AI，转好的 .md 直接导入", action: "copyImportPrompt" },
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,
