@@ -1014,3 +1014,11 @@ mark { background: var(--hl); color: inherit; }
   white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 220px; overflow: auto;
 }
 .list-prompt .link { align-self: flex-end; }
+
+/* 行标题下面一行小字（「新建题单」） */
+.row .ttl-sub { display: flex; flex-direction: column; gap: 2px; }
+.row .ttl-sub small { font-size: var(--t-meta); color: var(--ink-3); }
+/* 能展开的行：右边箭头，展开时转朝下 */
+.row-toggle { cursor: pointer; }
+.row-toggle .link { font-size: var(--t-title); color: var(--ink-3); transition: transform .15s; }
+.row-toggle.open .link { transform: rotate(90deg); }

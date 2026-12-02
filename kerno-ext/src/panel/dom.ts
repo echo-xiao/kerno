@@ -291,9 +291,15 @@ function notes(view: PanelView, send: Send): HTMLElement[] {
   });
 }
 
-function rowShell(r: { title: string; disabled: boolean; note: string | null }): HTMLElement {
+function rowShell(r: { title: string; disabled: boolean; note: string | null; sub?: string }): HTMLElement {
   const el_ = el("div", `row${r.disabled ? " off" : ""}`);
-  el_.append(el("span", "ttl", r.title));
+  if (r.sub) {
+    const t = el("span", "ttl ttl-sub");
+    t.append(el("span", undefined, r.title), el("small", undefined, r.sub));
+    el_.append(t);
+  } else {
+    el_.append(el("span", "ttl", r.title));
+  }
   // 禁用的行必须说得出原因。悬停能看到，不占那 330px 的宽。
   if (r.note) el_.title = r.note;
   return el_;
@@ -631,7 +637,16 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
       c.append(el("p", "note policy-preview", r.note));
     }
     // 「新建题单」：点开在这行下面滑出 放哪 + prompt + 复制
-    if (r.kind === "link" && r.action === "toggleListPrompt" && ui.listPromptOpen) c.append(listPromptBox());
+    if (r.kind === "link" && r.action === "toggleListPrompt") {
+      // 箭头：收着朝右，展开朝下；整行都能点
+      shell.classList.add("row-toggle");
+      if (ui.listPromptOpen) shell.classList.add("open");
+      shell.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest("button")) return;
+        send({ v: 1, type: "toggleListPrompt" });
+      });
+      if (ui.listPromptOpen) c.append(listPromptBox());
+    }
     // LeetCode 关着：开关下面一句说明（稿子 .lc-off）
     if (r.kind === "switch" && r.note) c.append(el("p", "note backfill-progress", r.note));
     // 回溯进度：「已迁移 x / 总数 道 · 正在补」写在分段下面（稿子 .backfill-progress）

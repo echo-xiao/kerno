@@ -556,7 +556,9 @@ export type SettingRow =
       apply: { dailyCap: number; timezone: string } }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: PickerAction }
-  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction }
+  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction;
+      /** 标题下面一行小字（「新建题单」：复制 prompt，让 AI 排成表格） */
+      sub?: string }
   /** 「导入题解 · 选文件 ›」：藏着一个 <input type=file>，选完由面板读文件发 importRecaps */
   | {
       kind: "file"; title: string; disabled: boolean; note: string | null; label: string;
@@ -1240,7 +1242,9 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: "道", action: "setNewGoal" },
     // 2026-12-02 用户：新建题单也要 prompt，并说清放哪个目录。点开在下面滑出来（面板本地）
-    { kind: "link", title: "新建题单", disabled: false, note: null, label: "看 prompt ›", action: "toggleListPrompt" },
+    // 右边一个箭头，标题下一行小字说明（2026-12-02 用户）
+    { kind: "link", title: "新建题单", disabled: false, note: null, label: "›", action: "toggleListPrompt",
+      sub: "复制 prompt，让 AI 排成表格" },
   ];
 
   // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
