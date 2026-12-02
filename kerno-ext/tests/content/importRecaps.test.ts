@@ -110,3 +110,10 @@ describe("等题库补到再写（新用户刚连上，题库是空的）", () =
     expect(r.rest).toEqual([{ ids: [1], text: "c" }]);
   });
 });
+
+describe("第一行不带 #（2026-12-02 prompt 改成「22. 括号生成」）", () => {
+  it("「22. 括号生成」认出 22；日期行不当题号", () => {
+    expect(recapIds("note.md", "22. 括号生成\n正文")).toEqual([22]);
+    expect(recapIds("note.md", "2024-11-02 复习\n正文")).toEqual([]);
+  });
+});

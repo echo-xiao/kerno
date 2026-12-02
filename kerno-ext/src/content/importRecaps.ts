@@ -15,7 +15,9 @@ export const IMPORT_MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 // 题号后面不能再接数字 / 字母（347abc、34712345 不算），其余都行：空白、. 、 : ： 中文、行尾
 const NAME_NUMBER = /^\s*(\d{1,5})(?![\dA-Za-z_])/;
 /** 只看第一个非空行（调用方切好）；不带 m 标志，# 后的空白不跨行 */
-const TITLE_NUMBER = /^#[^\S\n]*(\d{1,5})(?![\dA-Za-z_])/;
+// 第一行「22. 括号生成」或「# 22. 括号生成」都认（2026-12-02：prompt 不再要求 #）
+// 不带 # 时题号后面必须紧跟 . 、 : —— 免得「2024-11-02」这种日期行被当成题号
+const TITLE_NUMBER = /^(?:#[^\S\n]*(\d{1,5})(?![\dA-Za-z_])|(\d{1,5})[.．、:：])/;
 /** 日期型文件名（2024-05-01 …、20240501 …）开头的数字不是题号 */
 const DATE_NAME = /^(\d{4}-\d{2}|\d{8}(?!\d))/;
 
@@ -25,7 +27,7 @@ export function recapIds(fileName: string, text: string): number[] {
   const firstLine = text.replace(/^\uFEFF/, "").split("\n").find((l) => l.trim() !== "") ?? "";
   const ids = [
     DATE_NAME.test(base) ? undefined : NAME_NUMBER.exec(base)?.[1],
-    TITLE_NUMBER.exec(firstLine.trimEnd())?.[1],
+    ((m) => m?.[1] ?? m?.[2])(TITLE_NUMBER.exec(firstLine.trimEnd())),
   ];
   return [...new Set(ids.filter((x): x is string => x !== undefined).map(Number))];
 }
