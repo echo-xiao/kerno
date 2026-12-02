@@ -119,10 +119,28 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
   return "retryWait";
 }
 
-export async function flush(
-  deps: FlushDeps,
-): Promise<{ synced: number; retryWait: number; authRequired: number; conflict: number }> {
-  const tally = { synced: 0, retryWait: 0, authRequired: 0, conflict: 0 };
+export async function flush(deps: FlushDeps): Promise<{
+  synced: number;
+  retryWait: number;
+  authRequired: number;
+  conflict: number;
+  /**
+   * **这一次真推上去的那几份题解。** 调用方据此清草稿、把内容写回缓存。
+   *
+   * 为什么要报出来：原先「清草稿」是每次心跳扫一遍整个 outbox 找 synced 条目，
+   * 而 synced 条目**从来不清** —— 于是一道题只要存过一次，那条就永远躺在里面：
+   * 你一开编辑器建了草稿，下一次心跳就把它删掉。真机上的表现是
+   * 「点编辑，框框马上跑了」。扫历史答不了「这一次推了什么」，只有这里知道。
+   */
+  pushedRecaps: Array<{ problemId: number; slug: string; text: string }>;
+}> {
+  const tally = {
+    synced: 0,
+    retryWait: 0,
+    authRequired: 0,
+    conflict: 0,
+    pushedRecaps: [] as Array<{ problemId: number; slug: string; text: string }>,
+  };
 
   // **旧的 conflict 条目自己解开。**
   //
@@ -143,8 +161,14 @@ export async function flush(
   // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
   for (const entry of await dueOutbox(deps.db, deps.now())) {
     const status = await flushOne(deps, entry);
-    if (status === "synced") tally.synced += 1;
-    else if (status === "authRequired") tally.authRequired += 1;
+    if (status === "synced") {
+      tally.synced += 1;
+      for (const op of entry.ops) {
+        if (op.kind === "recap") {
+          tally.pushedRecaps.push({ problemId: op.problemId, slug: op.slug, text: op.text });
+        }
+      }
+    } else if (status === "authRequired") tally.authRequired += 1;
     else if (status === "conflict") tally.conflict += 1;
     else tally.retryWait += 1;
   }

@@ -362,36 +362,6 @@ function flushNow(d: KernoDb): Promise<void> {
   return flushing;
 }
 
-/**
- * 推成功的题解，草稿就该清掉了 —— 它已经在仓库里，留着会让下次打开编辑器
- * 看到一份「和正文一样的草稿」，而且 `baseText` 还是旧的。
- *
- * 清在**推成功之后**，不是「点保存之后」：推成功之前草稿是唯一一份。
- */
-async function clearSyncedDrafts(d: KernoDb): Promise<void> {
-  for (const e of await d.getAll("outbox")) {
-    if (e.status !== "synced") continue;
-    for (const op of e.ops) {
-      if (op.kind === "recap" && (await getDraft(d, op.problemId))) {
-        // **缓存当场写回**，不等下一次网络刷新。
-        //
-        // 不写回的后果真机上见过：草稿一清，面板就回头读缓存，而缓存里还是
-        // 改之前那一份 —— 于是「存成功了，但 Chrome 上显示的还是旧内容」，
-        // 要等下一次 refreshRecap 才正。而我们明明知道刚推上去的是什么。
-        // `recapSha` 留 null：下一次刷新照样会重读一遍，自己兜底。
-        await setKv(d, recapKey(op.problemId), {
-          problemId: op.problemId,
-          slug: op.slug,
-          recap: op.text,
-          recapSha: null,
-          readAt: now(),
-        });
-        await clearDraft(d, op.problemId);
-        console.log(`[kerno] 题解已同步，草稿清掉 -> ${op.problemId}`);
-      }
-    }
-  }
-}
 
 /** 只把 outbox 推出去，不采集。连接之后要立刻让仓库里看得见变化，就走这条。 */
 async function doFlush(d: KernoDb): Promise<void> {
@@ -408,7 +378,28 @@ async function doFlush(d: KernoDb): Promise<void> {
   // 队列清空过一次才算「同步过」。没推成任何东西时不动这个时刻 ——
   // 否则面板会在一次失败之后显示「已同步 · 刚刚」。
   if (tally.synced > 0) await setKv(d, "lastSyncedAt", now());
-  await clearSyncedDrafts(d);
+
+  // 刚推上去的那几份题解：**缓存当场写回 + 草稿清掉**。
+  //
+  // 「当场写回」不写的话，草稿一清面板就回头读缓存，而缓存里还是改之前那份 ——
+  // 真机上见过：「存成功了，但 Chrome 上显示的还是旧内容」。刚推上去的是什么
+  // 我们明明知道。`recapSha` 留 null：下一次刷新照样重读一遍兜底。
+  //
+  // 为什么是「这一次推的」而不是「扫一遍 outbox 找 synced」：synced 条目
+  // **从来不清**，扫历史会把一道题存过一次之后的**每一个新草稿**都当成
+  // 「已经推上去了」删掉 —— 真机上的表现是「点编辑，框框马上跑了」，
+  // 而且会拿那条老 op 的文本把缓存退回旧版。
+  for (const r of tally.pushedRecaps) {
+    await setKv(d, recapKey(r.problemId), {
+      problemId: r.problemId,
+      slug: r.slug,
+      recap: r.text,
+      recapSha: null,
+      readAt: now(),
+    });
+    await clearDraft(d, r.problemId);
+    console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.problemId}`);
+  }
   for (const e of await d.getAll("outbox")) {
     if (e.lastError) console.log("[kerno] outbox", e.opId, e.status, e.lastError);
   }

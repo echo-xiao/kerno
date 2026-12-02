@@ -287,6 +287,26 @@ describe("写题解撞上「别人改过了」", () => {
     expect(await getKv<Overwrote>(db, OVERWROTE_KEY)).toMatchObject({ problemId: 1 });
   });
 
+  it("推成功要报出**这一次推了哪几份题解** —— 调用方据此清草稿、写缓存", async () => {
+    // 原先「清草稿」是每次心跳扫一遍整个 outbox 找 synced 条目。而 synced 条目
+    // **从来不清**，于是这道题只要存过一次，那条就永远躺在里面：你一开编辑器
+    // 建了草稿，下一次心跳就把它删掉 —— 真机上的表现是「点编辑，框框马上跑了」。
+    // 改成「谁刚推成功就报谁」，不扫历史。
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    const r = await flush(depsWith({ [REVIEW]: "我打开时的样子" }));
+    expect(r.pushedRecaps).toEqual([{ problemId: 1, slug: "two-sum", text: "我写的" }]);
+  });
+
+  it("没推成功就不报 —— 没推上去的草稿是唯一一份，动不得", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    const deps = depsWith({ [REVIEW]: "我打开时的样子" });
+    deps.git.createCommit = vi.fn(async () => {
+      throw new GitError("rateLimited", 429, "x");
+    });
+    const r = await flush(deps);
+    expect(r.pushedRecaps).toEqual([]);
+  });
+
   it("没撞上就不记 —— 别把每次保存都说成「覆盖了别人」", async () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
     await flushOne(depsWith({ [REVIEW]: "我打开时的样子" }), recapEntry());
