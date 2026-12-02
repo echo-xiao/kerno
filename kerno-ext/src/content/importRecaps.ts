@@ -2,7 +2,8 @@
  * 导入题解：Notion 导出的 Markdown → 某道题的 card.md。
  *
  * 纯函数。文件怎么读（File.text()）在面板，写进仓库在 commitPlan。
- * 只认「题库里已经有的题」：对不上的一律跳过，**绝不新建卡片**。
+ * 只写「题库里已经有的题」，**绝不新建卡片**。看得出题号、但题库里还没有的
+ * （新用户刚连上，回溯还没补到）进本地等待队列，回溯补到那题时再写（drainPending）。
  */
 
 /** 一次导入的上限。防的是误选一整个文件夹 / 一个几十 MB 的东西。 */
@@ -18,24 +19,75 @@ const TITLE_NUMBER = /^#[^\S\n]*(\d{1,5})(?![\dA-Za-z_])/;
 /** 日期型文件名（2024-05-01 …、20240501 …）开头的数字不是题号 */
 const DATE_NAME = /^(\d{4}-\d{2}|\d{8}(?!\d))/;
 
-/** 先看文件名（对不上题库再看第一行标题）；题号必须在题库里（known），否则 null。 */
-export function matchRecap(
-  fileName: string,
-  text: string,
-  known: ReadonlyMap<number, string>,
-): { problemId: number; slug: string } | null {
+/** 看得出来的题号候选，按优先级：文件名，其次第一行标题。不查题库。 */
+export function recapIds(fileName: string, text: string): number[] {
   const base = fileName.replace(/^.*[\\/]/, "");
   const firstLine = text.replace(/^\uFEFF/, "").split("\n").find((l) => l.trim() !== "") ?? "";
   const ids = [
     DATE_NAME.test(base) ? undefined : NAME_NUMBER.exec(base)?.[1],
     TITLE_NUMBER.exec(firstLine.trimEnd())?.[1],
   ];
-  for (const id of ids) {
-    if (id === undefined) continue;
-    const slug = known.get(Number(id));
-    if (slug !== undefined) return { problemId: Number(id), slug };
+  return [...new Set(ids.filter((x): x is string => x !== undefined).map(Number))];
+}
+
+/** 先看文件名（对不上题库再看第一行标题）；题号必须在题库里（known），否则 null。 */
+export function matchRecap(
+  fileName: string,
+  text: string,
+  known: ReadonlyMap<number, string>,
+): { problemId: number; slug: string } | null {
+  for (const id of recapIds(fileName, text)) {
+    const slug = known.get(id);
+    if (slug !== undefined) return { problemId: id, slug };
   }
   return null;
+}
+
+/** 等题库补到再写的一篇：题号候选 + 原文 */
+export interface PendingRecap {
+  ids: number[];
+  text: string;
+}
+
+/** 等待队列的上限：和一次导入同一个总量，防止本地越攒越大 */
+export const PENDING_MAX = IMPORT_MAX_FILES;
+
+/** 把新排队的并进旧队列：同一题号只留先来的；超出上限的丢掉（返回丢了几篇） */
+export function mergePending(
+  old: ReadonlyArray<PendingRecap>,
+  add: ReadonlyArray<PendingRecap>,
+): { pending: PendingRecap[]; dropped: number } {
+  const out = [...old];
+  const taken = new Set(old.flatMap((p) => p.ids));
+  let bytes = old.reduce((n, p) => n + new TextEncoder().encode(p.text).length, 0);
+  let dropped = 0;
+  for (const p of add) {
+    if (p.ids.some((id) => taken.has(id))) continue;
+    const b = new TextEncoder().encode(p.text).length;
+    if (out.length >= PENDING_MAX || bytes + b > IMPORT_MAX_TOTAL_BYTES) {
+      dropped++;
+      continue;
+    }
+    out.push(p);
+    p.ids.forEach((id) => taken.add(id));
+    bytes += b;
+  }
+  return { pending: out, dropped };
+}
+
+/** 题库变了：队列里对得上的拿出来写，其余留着。纯函数，不发请求。 */
+export function drainPending(
+  pending: ReadonlyArray<PendingRecap>,
+  known: ReadonlyMap<number, string>,
+): { items: Array<{ problemId: number; slug: string; text: string }>; rest: PendingRecap[] } {
+  const items: Array<{ problemId: number; slug: string; text: string }> = [];
+  const rest: PendingRecap[] = [];
+  for (const p of pending) {
+    const id = p.ids.find((i) => known.has(i));
+    if (id === undefined) rest.push(p);
+    else items.push({ problemId: id, slug: known.get(id)!, text: p.text });
+  }
+  return { items, rest };
 }
 
 /** 选文件那一刻按名字 / 大小筛一遍（还没读内容）。返回通过的下标和被挡掉的数量。 */
@@ -63,8 +115,14 @@ export function pickImportFiles(files: ReadonlyArray<{ name: string; size: numbe
 export function buildImport(
   files: ReadonlyArray<{ fileName: string; text: string }>,
   known: ReadonlyMap<number, string>,
-): { items: Array<{ problemId: number; slug: string; text: string }>; skipped: number } {
+): {
+  items: Array<{ problemId: number; slug: string; text: string }>;
+  /** 看得出题号、题库里还没有：等回溯补到再写 */
+  pending: PendingRecap[];
+  skipped: number;
+} {
   const items: Array<{ problemId: number; slug: string; text: string }> = [];
+  const pending: PendingRecap[] = [];
   const seen = new Set<number>();
   let total = 0;
   for (const f of files.slice(0, IMPORT_MAX_FILES)) {
@@ -73,10 +131,19 @@ export function buildImport(
     const bytes = new TextEncoder().encode(f.text).length;
     if (bytes > IMPORT_MAX_BYTES || total + bytes > IMPORT_MAX_TOTAL_BYTES) continue;
     const m = matchRecap(String(f.fileName), f.text, known);
-    if (!m || seen.has(m.problemId)) continue;
+    if (!m) {
+      const ids = recapIds(String(f.fileName), f.text);
+      if (ids.length > 0 && !ids.some((id) => seen.has(id))) {
+        ids.forEach((id) => seen.add(id));
+        total += bytes;
+        pending.push({ ids, text: f.text });
+      }
+      continue;
+    }
+    if (seen.has(m.problemId)) continue;
     seen.add(m.problemId);
     total += bytes;
     items.push({ ...m, text: f.text });
   }
-  return { items, skipped: files.length - items.length };
+  return { items, pending, skipped: files.length - items.length - pending.length };
 }

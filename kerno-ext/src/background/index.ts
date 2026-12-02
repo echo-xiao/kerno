@@ -31,7 +31,7 @@ import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { backfillTick } from "./backfill.js";
-import { buildImport } from "../content/importRecaps.js";
+import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
@@ -495,26 +495,23 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   // 所以这里不发任何 GitHub 请求（推送走原来的 flush）。
   importRecaps: async (files) => {
     const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
-    const { items, skipped } = buildImport(files, known);
-    if (items.length > 0) {
-      await commitCapture(d, {
-        records: [],
-        events: [],
-        advances: [],
-        entry: {
-          opId: `op-${crypto.randomUUID()}`,
-          writerId: await getWriterId(d),
-          ops: [{ kind: "recapImport", items }],
-          status: "pending",
-          attempts: 0,
-          nextAttemptAt: null,
-          lastError: null,
-          createdAt: now(),
-        },
-      });
-      void flushNow(d).then(() => notifyPanel(chrome.runtime));
-    }
-    return { kind: "importResult" as const, imported: items.length, skipped };
+    const { items, pending, skipped } = buildImport(files, known);
+    if (items.length > 0) await queueRecapImport(d, items);
+    // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
+    const merged = mergePending((await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [], pending);
+    await setKv(d, PENDING_KEY, merged.pending);
+    // 导过一次，引导里那张「有以前的题解吗？」就收起
+    await setKv(d, IMPORT_OFFER_KEY, "done");
+    return {
+      kind: "importResult" as const,
+      imported: items.length,
+      queued: pending.length - merged.dropped,
+      skipped: skipped + merged.dropped,
+    };
+  },
+
+  dismissImportOffer: async () => {
+    await setKv(d, IMPORT_OFFER_KEY, "done");
   },
 
   discardDraft: async (problemId: number) => {
@@ -725,6 +722,46 @@ async function doFlush(d: KernoDb): Promise<void> {
  * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
  * 索引和题单会落在两个不同的提交上。
  */
+/** 导入：题库里有的这几篇入 outbox（一个 commit），推送走原来的 flush */
+async function queueRecapImport(
+  d: KernoDb,
+  items: Array<{ problemId: number; slug: string; text: string }>,
+): Promise<void> {
+  await commitCapture(d, {
+    records: [],
+    events: [],
+    advances: [],
+    entry: {
+      opId: `op-${crypto.randomUUID()}`,
+      writerId: await getWriterId(d),
+      ops: [{ kind: "recapImport", items }],
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      createdAt: now(),
+    },
+  });
+  void flushNow(d).then(() => notifyPanel(chrome.runtime));
+}
+
+/** 等题库补到再写的导入（新用户刚连上时题库是空的） */
+const PENDING_KEY = "importPending";
+/** 引导里「有以前的题解吗？」：done = 导过或点了跳过 */
+const IMPORT_OFFER_KEY = "importOffer";
+
+/** 题库刚更新：等待队列里对得上的写进去。纯本地 + 一条 outbox，不为它多发请求 */
+async function drainImportQueue(d: KernoDb): Promise<void> {
+  const pending = (await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [];
+  if (pending.length === 0) return;
+  const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
+  const { items, rest } = drainPending(pending, known);
+  if (items.length === 0) return;
+  await setKv(d, PENDING_KEY, rest);
+  console.log(`[kerno] 导入队列 -> 写 ${items.length} 篇，还等 ${rest.length} 篇`);
+  await queueRecapImport(d, items);
+}
+
 async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boolean }> {
   const git = gitFor(d, now);
   const lib = makeLibraryClient({
@@ -745,6 +782,7 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   // 记早了会把一次半成品当成「这个提交已经读过了」。
   await setKv(d, "syncedHead", head);
   console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
+  if (r.read > 0) await drainImportQueue(d);
   // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画
   return { changed: r.read > 0 || l.read > 0 };
 }

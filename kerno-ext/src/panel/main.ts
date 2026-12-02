@@ -131,7 +131,7 @@ const send: Send = (msg) => {
         return;
       }
       if (res && typeof res === "object" && (res as { kind?: unknown }).kind === "importResult") {
-        acceptImportResult(res as { imported: number; skipped: number });
+        acceptImportResult(res as { imported: number; skipped: number; queued?: number });
         return;
       }
       if (QUIET.has(String(msg.type))) return;

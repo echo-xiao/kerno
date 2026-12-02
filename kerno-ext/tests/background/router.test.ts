@@ -28,7 +28,8 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   saveDraft: vi.fn(async () => {}),
   saveRecap: vi.fn(async () => {}),
   discardDraft: vi.fn(async () => {}),
-  importRecaps: vi.fn(async () => ({ kind: "importResult" as const, imported: 0, skipped: 0 })),
+  importRecaps: vi.fn(async () => ({ kind: "importResult" as const, imported: 0, queued: 0, skipped: 0 })),
+  dismissImportOffer: vi.fn(async () => {}),
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   restartRound: vi.fn(async () => {}),
@@ -550,6 +551,12 @@ describe("importRecaps", () => {
     const files = [{ fileName: "1.md", text: "x" }];
     const res = await handleMessage({ v: 1, type: "importRecaps", files }, d);
     expect(d.importRecaps).toHaveBeenCalledWith(files);
-    expect(res).toEqual({ kind: "importResult", imported: 0, skipped: 0 });
+    expect(res).toEqual({ kind: "importResult", imported: 0, queued: 0, skipped: 0 });
+  });
+
+  it("dismissImportOffer：调后台记下「跳过」，回状态", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "dismissImportOffer" }, d);
+    expect(d.dismissImportOffer).toHaveBeenCalled();
   });
 });

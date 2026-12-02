@@ -716,8 +716,11 @@ describe("导入题解的文案", () => {
   });
   it("结果：已排队 N 篇，已有题解的不覆盖（有跳过才说跳过）", () => {
     expect(importResultText(3, 0)).toBe("已排队 3 篇，已有题解的不覆盖");
-    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇。对不上题号的，先用「复制 prompt」转一遍");
-    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇。对不上题号的，先用「复制 prompt」转一遍");
+    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
+    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
+    // 新用户题库还空：看得出题号的在本地等
+    expect(importResultText(0, 0, 4)).toBe("4 篇等回溯补到那题再写");
+    expect(importResultText(2, 1, 4)).toBe("已排队 2 篇，已有题解的不覆盖，4 篇等回溯补到那题再写，跳过 1 篇。看不出题号的，先用「复制 prompt」转一遍");
   });
 });
 

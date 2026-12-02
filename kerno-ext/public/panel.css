@@ -971,3 +971,6 @@ mark { background: var(--hl); color: inherit; }
 .q:hover .rm, .q .rm:focus-visible { display: grid; place-items: center; }
 .q:hover:has(> .rm) .qsub { visibility: hidden; }
 .q .rm:hover { background: var(--accent-soft); color: var(--ink); }
+
+/* 连上之后那张「有以前的题解吗？」：主按钮下面一排两个文字按钮（复制 prompt · 跳过） */
+.import-offer .import-links { display: flex; justify-content: center; gap: var(--s4); }

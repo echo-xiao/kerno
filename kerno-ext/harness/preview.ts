@@ -110,6 +110,8 @@ const state: PanelState = {
   round: null,
   appearance: "system",
   firstCapture: new URLSearchParams(location.search).has("fc") ? { total: 5, done: 3, finished: false } : null,
+  // ?import=1：连上之后那张「有以前的题解吗？」
+  importOffer: { show: new URLSearchParams(location.search).has("import"), queued: 0 },
   backfill: { target: "all", label: "已补到 2025-03-14 · 新归档 1,234 条 · 正在补", inRepo: 312, solvedTotal: 414, status: "running" },
   practiceMode: "learn",
   newGoal: 3,

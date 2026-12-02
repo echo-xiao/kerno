@@ -166,6 +166,10 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     backfill: await backfillView(d, env.now(), tz),
     // policy 只由 connect 成功写出、之后不删：有它就是连上过（整屏引导只给新用户）
     connectedBefore: policy !== null,
+    importOffer: {
+      show: (await getKv<string>(d, "importOffer")) !== "done",
+      queued: ((await getKv<unknown[]>(d, "importPending")) ?? []).length,
+    },
     firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",

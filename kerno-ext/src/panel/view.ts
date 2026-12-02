@@ -70,6 +70,11 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
+  /**
+   * 连上之后那张「有以前的题解吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
+   * 可选是为了老夹具不用改（缺 = 不显示）。
+   */
+  importOffer?: { show: boolean; queued: number };
   /** 首轮采集「最近 3 天」的进度（pipeline 写）。设置页「回溯历史」下面那行小字用。null / 缺 = 没有 */
   firstCapture?: { total: number; done: number; finished: boolean } | null;
   /**
@@ -488,11 +493,16 @@ export const IMPORT_NOTE = "一题一个 .md，以题号开头；格式不对先
  * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
  * 这里报不出来：说「已排队」，不夸大成「导入 N 篇」。
  */
-export function importResultText(imported: number, skipped: number): string {
-  // 跳过的多半是格式不对（对不上题号）：顺手指一下 prompt
-  const hint = skipped > 0 ? "。对不上题号的，先用「复制 prompt」转一遍" : "";
-  if (imported === 0) return `导入 0 篇，跳过 ${skipped} 篇${hint}`;
-  return `已排队 ${imported} 篇，已有题解的不覆盖${skipped > 0 ? `，跳过 ${skipped} 篇` : ""}${hint}`;
+export function importResultText(imported: number, skipped: number, queued = 0): string {
+  const parts: string[] = [];
+  if (imported > 0) parts.push(`已排队 ${imported} 篇，已有题解的不覆盖`);
+  // 新用户刚连上时题库是空的：看得出题号的先在本地等，回溯补到那题再写
+  if (queued > 0) parts.push(`${queued} 篇等回溯补到那题再写`);
+  if (imported === 0 && queued === 0) parts.push("导入 0 篇");
+  if (skipped > 0) parts.push(`跳过 ${skipped} 篇`);
+  // 跳过的多半是格式不对（看不出题号）：顺手指一下 prompt
+  const hint = skipped > 0 ? "。看不出题号的，先用「复制 prompt」转一遍" : "";
+  return parts.join("，") + hint;
 }
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
@@ -568,6 +578,8 @@ export interface SettingsView {
    */
   repoChoice?: Extract<ConnectionStatus, { kind: "needsRepo" }> | null;
   appearance: PanelState["appearance"];
+  /** 连上之后、设置页最上面那张「有以前的题解吗？」。不该出现时是 null（可选：老夹具不用改） */
+  importOffer?: { queued: number } | null;
 }
 
 /**
@@ -1243,7 +1255,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: [
-      // 「导入题解」+「复制 prompt」不放设置页（2026-12-02 用户定）：搬进引导流程，连上之后那一步
+      // 「导入题解」+「复制 prompt」不是设置项（2026-12-02 用户定）：连上之后最上面那张卡（importOffer）
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,
@@ -1251,6 +1263,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     connection: connectionCard(state.connection, now),
     repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,
+    importOffer: connected && state.importOffer?.show ? { queued: state.importOffer.queued } : null,
   };
 }
 

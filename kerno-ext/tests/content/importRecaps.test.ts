@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IMPORT_MAX_BYTES, IMPORT_MAX_TOTAL_BYTES, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
+import { drainPending, mergePending, recapIds } from "../../src/content/importRecaps.js";
 
 const known = new Map([[347, "top-k-frequent-elements"], [1, "two-sum"]]);
 
@@ -82,5 +83,30 @@ describe("buildImport 兜底", () => {
     const files = Array.from({ length: 50 }, (_, i) => ({ fileName: `${i + 1}.md`, text: big }));
     const r = buildImport(files, k);
     expect(r.items.length).toBe(Math.floor(IMPORT_MAX_TOTAL_BYTES / big.length));
+  });
+});
+
+describe("等题库补到再写（新用户刚连上，题库是空的）", () => {
+  it("看得出题号、题库里没有 → pending，不算跳过", () => {
+    const r = buildImport([{ fileName: "22.md", text: "# 22. 括号生成" }, { fileName: "笔记.md", text: "随便写写" }], new Map());
+    expect(r.items).toEqual([]);
+    expect(r.pending).toEqual([{ ids: [22], text: "# 22. 括号生成" }]);
+    expect(r.skipped).toBe(1);
+  });
+
+  it("recapIds：文件名优先，标题其次，去重", () => {
+    expect(recapIds("347 前K个.md", "# 22. x")).toEqual([347, 22]);
+    expect(recapIds("2024-05-01 记.md", "# 22. x")).toEqual([22]);
+  });
+
+  it("mergePending：同一题号只留先来的", () => {
+    const a = { ids: [22], text: "a" };
+    expect(mergePending([a], [{ ids: [22], text: "b" }, { ids: [1], text: "c" }]).pending).toEqual([a, { ids: [1], text: "c" }]);
+  });
+
+  it("drainPending：题库补到的拿出来写，其余留着", () => {
+    const r = drainPending([{ ids: [22], text: "a" }, { ids: [1], text: "c" }], new Map([[22, "generate-parentheses"]]));
+    expect(r.items).toEqual([{ problemId: 22, slug: "generate-parentheses", text: "a" }]);
+    expect(r.rest).toEqual([{ ids: [1], text: "c" }]);
   });
 });

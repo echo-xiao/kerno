@@ -699,6 +699,8 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   // 没连上时连接卡排最前（spec §五）：别的设置都要等它。
   // 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
   const out = onboardingCards(s, send);
+  // 连上之后最上面那张「有以前的题解吗？」。导完它照样留着显示结果，直到点「完成」
+  if (s.importOffer || ui.importNote) out.push(importOfferCard(s.importOffer?.queued ?? 0, send));
   out.push(card([s.mode], send));
 
   if (s.review) out.push(card(s.review.rows, send));
@@ -729,6 +731,51 @@ function onboardingCards(
   const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
   const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
   return out;
+}
+
+/**
+ * 连上之后那一步：「有以前的题解吗？」—— 选文件导入 / 复制 prompt / 跳过（2026-12-02 用户定，
+ * 导入不放设置项里）。版面和连接卡同一套（.card.conn.mig）。
+ */
+function importOfferCard(queued: number, send: Send): HTMLElement {
+  const wrap = el("div", "card conn mig import-offer");
+  wrap.append(el("p", "conn-title", "有以前的题解吗？"));
+  wrap.append(el("p", "conn-line", "一题一个 .md，文件名或第一行以题号开头，如 22.md、# 22. 括号生成"));
+  wrap.append(el("p", "conn-line", "Notion 等格式不对的：复制 prompt 交给你自己的 AI，转好再导入"));
+  if (ui.importNote) wrap.append(el("p", "conn-line conn-hint import-note", ui.importNote));
+  else if (queued > 0) wrap.append(el("p", "conn-line conn-hint", `${queued} 篇等回溯补到那题再写`));
+
+  const actions = el("div", "conn-actions");
+  const input = el("input") as HTMLInputElement;
+  input.type = "file";
+  input.multiple = true;
+  input.accept = ".md";
+  input.hidden = true;
+  input.addEventListener("change", () => {
+    const all = [...(input.files ?? [])];
+    input.value = "";
+    void importFiles(all, send);
+  });
+  const pick = el("button", "cta", "选文件导入");
+  pick.type = "button";
+  pick.addEventListener("click", () => input.click());
+  const copy = el("button", "link", "复制 prompt");
+  copy.type = "button";
+  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt"));
+  // 导过之后这个钮是「完成」：收起卡片；没导过是「跳过」：以后不再问
+  const done = el("button", "link", ui.importNote ? "完成" : "跳过");
+  done.type = "button";
+  done.addEventListener("click", () => {
+    const had = ui.importNote !== null;
+    ui.importNote = null;
+    if (had) repaintLatest();
+    else send({ v: 1, type: "dismissImportOffer" });
+  });
+  const row = el("div", "import-links");
+  row.append(copy, done);
+  actions.append(pick, input, row);
+  wrap.append(actions);
+  return wrap;
 }
 
 /** 导入题解那一行的「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
@@ -1050,10 +1097,10 @@ async function importFiles(all: File[], send: Send): Promise<void> {
   send({ v: 1, type: "importRecaps", files });
 }
 
-export function acceptImportResult(res: { imported: number; skipped: number }): void {
+export function acceptImportResult(res: { imported: number; skipped: number; queued?: number }): void {
   const skipped = res.skipped + ui.importPendingSkipped;
   ui.importPendingSkipped = 0;
-  ui.importNote = importResultText(res.imported, skipped);
+  ui.importNote = importResultText(res.imported, skipped, res.queued ?? 0);
   repaintLatest();
 }
 
