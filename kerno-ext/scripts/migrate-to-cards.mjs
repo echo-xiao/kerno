@@ -45,7 +45,11 @@ function git(repo, ...args) {
   return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
 }
 
-// 动手前全量检查：每题 meta.json 存在且是合法 JSON，journey.json 同样。返回问题清单，不抛错。
+// 和插件那边的 cardIdFor 一样：题号补到四位，更长的不截断
+export const pad4 = (n) => String(n).padStart(4, "0");
+const expectedDir = (meta) => `${pad4(meta?.problemId)}-${meta?.slug}`;
+
+// 动手前全量检查：每题 meta.json 存在且是合法 JSON、目录名等于 四位题号-slug，journey.json 合法。返回问题清单，不抛错。
 export function preflight(repo) {
   const problems = [];
   const problemsDir = join(repo, "problems");
@@ -62,11 +66,16 @@ export function preflight(repo) {
   for (const d of dirs) {
     if (existsSync(join(problemsDir, d, "review.md"))) recaps++;
     const mf = join(problemsDir, d, "meta.json");
+    let meta;
     try {
-      JSON.parse(readFileSync(mf, "utf8"));
+      meta = JSON.parse(readFileSync(mf, "utf8"));
     } catch (e) {
       problems.push(`problems/${d}/meta.json：${e.code === "ENOENT" ? "不存在" : "不是合法 JSON"}`);
+      continue;
     }
+    // 目录名就是卡片身份的来源（cards/lc-<目录名>），要和 meta 里的题号、slug 对得上
+    const want = expectedDir(meta);
+    if (want !== d) problems.push(`problems/${d}：目录名和 meta.json 对不上，应为 ${want}`);
   }
   try {
     JSON.parse(readFileSync(join(repo, "journey.json"), "utf8"));

@@ -45,7 +45,7 @@ describe("preflight", () => {
   it("全部齐全：无问题，统计 review.md", () => {
     const r = mk();
     mkdirSync(join(r, "problems/0001-a"), { recursive: true });
-    writeFileSync(join(r, "problems/0001-a/meta.json"), "{}");
+    writeFileSync(join(r, "problems/0001-a/meta.json"), JSON.stringify({ problemId: 1, slug: "a" }));
     writeFileSync(join(r, "problems/0001-a/review.md"), "x");
     writeFileSync(join(r, "journey.json"), "{}");
     const p = preflight(r);
@@ -63,6 +63,27 @@ describe("preflight", () => {
     expect(p).toMatch(/0002-b\/meta.json.*合法/);
     expect(p).toMatch(/journey.json.*不存在/);
   });
+  it("目录名要等于 四位题号-slug（题号超过四位不截断）；对不上的报出来", () => {
+    const r = mk();
+    const dir = (d: string, meta: unknown) => {
+      mkdirSync(join(r, "problems", d), { recursive: true });
+      writeFileSync(join(r, "problems", d, "meta.json"), JSON.stringify(meta));
+    };
+    dir("0001-two-sum", { problemId: 1, slug: "two-sum" });
+    dir("12345-big", { problemId: 12345, slug: "big" });
+    dir("0002-wrong-slug", { problemId: 2, slug: "add-two-numbers" });
+    dir("0003-x", { problemId: 30, slug: "x" });
+    dir("0004-y", {});
+    writeFileSync(join(r, "journey.json"), "{}");
+    const p = preflight(r).problems;
+    expect(p).toHaveLength(3);
+    const all = p.join("\n");
+    expect(all).toMatch(/0002-wrong-slug.*0002-add-two-numbers/);
+    expect(all).toMatch(/0003-x.*0030-x/);
+    expect(all).toMatch(/0004-y/);
+    expect(all).not.toMatch(/two-sum|12345/);
+  });
+
   it("problems/ 为空时拒绝", () => {
     const r = mk();
     mkdirSync(join(r, "problems"));

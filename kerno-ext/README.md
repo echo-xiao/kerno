@@ -73,8 +73,9 @@ policies/<policyVersion>.json             不可变的规则快照（内容寻�
 activity/submissions/<YYYY-MM>.jsonl      按 submissionId 去重的终态提交
 activity/coverage.json                    采集窗口、游标、是否不完整
 reviews/<YYYY-MM>.jsonl                   完成事件（只追加）
-problems/<零填充题号>-<slug>/meta.json      schedule + solutions[] + AC 时间
-problems/<零填充题号>-<slug>/solution_<submissionId>.<ext>
+cards/lc-<四位题号>-<slug>/meta.json        schedule + solutions[] + AC 时间
+cards/lc-<四位题号>-<slug>/card.md          题解（原 problems/*/review.md）
+cards/lc-<四位题号>-<slug>/solution_<submissionId>.<ext>
 ```
 
 `meta.json` 只做加法：`migratedFrom`、`promptOrigin`、`techniques`、`companies`、
