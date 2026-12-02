@@ -5,7 +5,7 @@ import {
   type StopReason,
 } from "../capture/cursor.js";
 import type { LcClient } from "../capture/lcClient.js";
-import { addDaysLocal, daysAgo } from "../domain/dates.js";
+import { activityDay, addDaysLocal, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
 import { creditCompletion } from "../practice/credit.js";
 import { creditRound, isRoundPending, type Round } from "../practice/round.js";
@@ -177,7 +177,9 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       captureEpochStartedAt: deps.captureEpochStartedAt,
       policy: deps.policy,
       alreadyAdvancedOn: alreadyToday,
-      roundPending: problemId !== null && isRoundPending(round, problemId),
+      queued:
+        problemId !== null &&
+        (isRoundPending(round, problemId) || pendingInPlan(plan, problemId, record.submittedAt, deps.policy.timezone)),
       now: deps.now(),
       writerId: deps.writerId,
       newEventId: deps.newId("evt"),
@@ -345,6 +347,15 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     stopReason: state.stopReason,
     opId,
   };
+}
+
+/**
+ * 今天的计划里这道题还没做（含「加入今天」加的）。只认**提交那天**的计划 ——
+ * 昨天那份里欠着的不算（同跨午夜那条的道理）。
+ */
+function pendingInPlan(plan: DailyPlan | null, problemId: number, at: UnixSeconds, tz: string): boolean {
+  if (!plan || plan.date !== activityDay(at, tz)) return false;
+  return plan.items.some((i) => i.problemId === problemId && i.status === "pending");
 }
 
 /** 仓库里还没有这道题时的最小 meta。题意留空（promptOrigin: null），阅读链渲染空态。 */

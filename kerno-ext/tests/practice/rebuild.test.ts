@@ -316,4 +316,13 @@ describe("轮次方式", () => {
     expect(plan.items.map((i) => [i.problemId, i.status])).toEqual([[1, "done"], [5, "pending"], [6, "pending"]]);
     expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 2)]);
   });
+
+  it("「加入今天」加的项一个不动、不占额度；manualOrder 留着", () => {
+    const added = { ...item(50, "pending"), added: true as const };
+    const current = { ...planWith([added, item(1, "pending"), item(2, "pending")]), manualOrder: true as const };
+    const { plan, dropped } = rebuild(current, input({ limits: { reviewLimit: 1, newGoal: 0 } }));
+    expect(plan.items.map((i) => i.problemId)).toEqual([50, 1]);
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 2)]);
+    expect(plan.manualOrder).toBe(true);
+  });
 });

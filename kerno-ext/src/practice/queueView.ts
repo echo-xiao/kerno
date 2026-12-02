@@ -149,11 +149,13 @@ export function queueView(input: QueueInput): QueueState {
     push(problemId, "review", false, true);
   }
 
+  // 人手排过（拖拽 / 加入今天）：只保留「已完成在最后」，其余按计划顺序 —— 只管今天。
+  const manual = input.plan?.manualOrder === true;
   const ordered = [...items].sort(
     (a, b) =>
-      group(a) - group(b) ||
-      // 逾期天数压过计划顺序：逾期最久的必须在最前（§7.4）
-      (b.overdueDays ?? 0) - (a.overdueDays ?? 0) ||
+      (manual ? Number(a.done) - Number(b.done) : group(a) - group(b)) ||
+      // 逾期天数压过计划顺序：逾期最久的必须在最前（§7.4）—— 人手排过就听人的
+      (manual ? 0 : (b.overdueDays ?? 0) - (a.overdueDays ?? 0)) ||
       (planIndex.get(a.problemId) ?? Infinity) - (planIndex.get(b.problemId) ?? Infinity) ||
       a.problemId - b.problemId,
   );

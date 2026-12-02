@@ -374,3 +374,22 @@ describe("轮次方式", () => {
     expect(q.items.map((i) => i.problemId)).toEqual([1, 2]); // 未完成在前，已完成在后；1 不因逾期跳组
   });
 });
+
+describe("人手排过（manualOrder）", () => {
+  it("按计划顺序显示，不按逾期 / 新题分组；已完成照旧在最后", () => {
+    const q = run({
+      plan: { ...plan([item(3, { kind: "new" }), item(1), item(2)]), manualOrder: true },
+      library: [entry(1, "2026-11-01"), entry(2, TODAY)],
+      events: [],
+      newMeta: new Map([[3, { label: "3. 新题", slug: "p3", difficulty: "Easy" }]]),
+    });
+    if (q.kind !== "ready") throw new Error("应当 ready");
+    expect(q.items.map((i) => i.problemId)).toEqual([3, 1, 2]);
+  });
+
+  it("没排过 → 照旧：逾期在前", () => {
+    const q = run({ plan: plan([item(2), item(1)]), library: [entry(1, "2026-11-01"), entry(2, TODAY)] });
+    if (q.kind !== "ready") throw new Error("应当 ready");
+    expect(q.items.map((i) => i.problemId)).toEqual([1, 2]);
+  });
+});

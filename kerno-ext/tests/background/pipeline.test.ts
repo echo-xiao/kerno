@@ -638,3 +638,28 @@ describe("轮次：AC 抵扣本轮（§6）", () => {
     expect((all.find((o) => o.kind === "captured") as CapturedOp).event).toBeNull();
   });
 });
+
+describe("「加入今天」的题：没到期也算完成（spec 今天搜索加题）", () => {
+  const notDue = (): ProblemMeta => ({
+    ...migratedMeta(),
+    schedule: { ...migratedMeta().schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
+  });
+  const plan = (date = "2026-11-29"): DailyPlan => ({
+    schemaVersion: 1, planId: `plan-${date}`, revision: 2, versionRef: `plans/versions/plan-${date}/2.json`,
+    date, timezone: "UTC", manualOrder: true,
+    items: [{ itemId: `plan-${date}:review:1`, problemId: 1, kind: "review", status: "pending", creditedBy: null, added: true }],
+  });
+
+  it("今天计划里排着 → 完成事件 + 计划项打 done", async () => {
+    await setKv(db, "dailyPlan", plan());
+    const r = await runCapture(deps(fakeLc([[raw("s1")], []]), { readMeta: async () => notDue() }));
+    expect(r).toMatchObject({ kind: "ran", completions: 1 });
+    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items[0]!.status).toBe("done");
+  });
+
+  it("是昨天那份计划里排着的 → 照旧没到期只归档", async () => {
+    await setKv(db, "dailyPlan", plan("2026-11-28"));
+    const r = await runCapture(deps(fakeLc([[raw("s1")], []]), { readMeta: async () => notDue() }));
+    expect(r).toMatchObject({ kind: "ran", completions: 0 });
+  });
+});

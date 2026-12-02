@@ -19,8 +19,11 @@ export interface ClassifyInput {
   policy: Policy;
   /** 这道题最近一次推进阶段的当地日，来自本地索引 */
   alreadyAdvancedOn: CivilDate | null;
-  /** 轮次方式下：这道题在当前轮里且本轮还没做（isRoundPending）。缺省 false */
-  roundPending?: boolean;
+  /**
+   * 这道题在「排着队」：轮次里本轮还没做（isRoundPending），或者今天的计划里还没做
+   * （包括「加入今天」加的）。排着队的题一 AC 就算完成，不看到期。缺省 false
+   */
+  queued?: boolean;
   now: UnixSeconds;
   writerId: string;
   newEventId: string;
@@ -48,9 +51,10 @@ export function classify(input: ClassifyInput): Classification {
   }
 
   if (meta === null) return complete(input, day, "NewProblemSolved", stageAfter(null, policy.intervals));
-  // 轮次方式：本轮没做完的题一 AC 就算（§6 表格第 181 行），不看到期。
+  // 排着队的题一 AC 就算，不看到期：轮次里本轮没做完的（§6 表格第 181 行），
+  // 或者人手「加入今天」的（spec 2026-12-02 今天搜索加题）。
   // 阶段照样推进 —— 切回阶梯复习时日期已经是新的，不用再重算一遍（轮次 spec「已定的决定」）。
-  if (input.roundPending) {
+  if (input.queued) {
     return complete(input, day, "ReviewCompleted", stageAfter(meta.schedule, policy.intervals));
   }
   if (meta.schedule.state === "waitingForFirstReview") {

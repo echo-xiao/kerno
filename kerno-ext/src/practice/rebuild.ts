@@ -25,10 +25,13 @@ export function rebuild(
   // 两条队列各算各的。按 kind 分开**是必须的**，不是整洁问题：
   // 混在一起的话，几道新题项会被当成复习项挤掉复习的名额，而 §7.1 明说
   // 「新题不与复习共用额度」。
-  const done = current.items.filter((i) => i.kind === "review" && i.status === "done");
-  const pending = current.items.filter((i) => i.kind === "review" && i.status === "pending");
-  const doneNew = current.items.filter((i) => i.kind === "new" && i.status === "done");
-  const pendingNew = current.items.filter((i) => i.kind === "new" && i.status === "pending");
+  // 「加入今天」加的：人的显式选择压过规则 —— 一个不动、不进下面的额度计算，排在最前。
+  const pinned = current.items.filter((i) => i.added === true && i.status === "pending");
+  const ruled = current.items.filter((i) => !(i.added === true && i.status === "pending"));
+  const done = ruled.filter((i) => i.kind === "review" && i.status === "done");
+  const pending = ruled.filter((i) => i.kind === "review" && i.status === "pending");
+  const doneNew = ruled.filter((i) => i.kind === "new" && i.status === "done");
+  const pendingNew = ruled.filter((i) => i.kind === "new" && i.status === "pending");
 
   const used = usedOn(input.events, input.today);
   const remaining = remainingFor(input.limits, used);
@@ -93,7 +96,7 @@ export function rebuild(
 
   const dropped = [...droppedReview, ...droppedNew];
   // 顺序和 planToday 一致：复习在前、新题在后。
-  const items = [...done, ...keepPending, ...topUp, ...doneNew, ...keepNew, ...freshTopUp];
+  const items = [...pinned, ...done, ...keepPending, ...topUp, ...doneNew, ...keepNew, ...freshTopUp];
   const revision = current.revision + 1;
 
   const plan: DailyPlan = {
