@@ -1,0 +1,343 @@
+import { monthKey } from "../domain/dates.js";
+import {
+  coveragePath,
+  dailyPlanPath,
+  extForLang,
+  journeyPath,
+  planVersionPath,
+  metaPath,
+  recapPath,
+  policyPath,
+  problemDir,
+  reviewsPath,
+  submissionsPath,
+} from "../domain/paths.js";
+import type {
+  CapturedOp,
+  CivilDate,
+  OutboxOp,
+  ProblemMeta,
+  RepoFile,
+  SolutionEntry,
+} from "../domain/types.js";
+
+/** 和迁移管线逐字节一致：键名排序、缩进 1、非 ASCII 不转义、带尾换行。 */
+export function jsonFile(value: unknown): string {
+  return JSON.stringify(sortDeep(value), null, 1) + "\n";
+}
+
+function sortDeep(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortDeep);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.keys(value as Record<string, unknown>)
+        .sort()
+        .map((k) => [k, sortDeep((value as Record<string, unknown>)[k])]),
+    );
+  }
+  return value;
+}
+
+export function requiredPaths(ops: readonly OutboxOp[], timezone: string): string[] {
+  const paths = new Set<string>();
+  for (const op of ops) {
+    if (op.kind === "captured") {
+      const month = monthKey(op.record.submittedAt, timezone);
+      paths.add(submissionsPath(month));
+      if (op.event) paths.add(reviewsPath(month));
+      if (op.record.problemId !== null) paths.add(metaPath(op.record.problemId, op.record.slug));
+    } else if (op.kind === "connect") {
+      paths.add(journeyPath());
+      if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
+    } else if (op.kind === "plan") {
+      paths.add(dailyPlanPath(op.plan.date));
+      if (op.version) paths.add(planVersionPath(op.plan.planId, op.plan.revision));
+    } else if (op.kind === "companies") {
+      for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
+    } else if (op.kind === "recap") {
+      paths.add(recapPath(op.problemId, op.slug));
+      // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
+      for (const img of op.images) paths.add(img.path);
+    } else if (op.kind === "reschedule" || op.kind === "void") {
+      paths.add(metaPath(op.problemId, op.slug));
+      paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
+    }
+  }
+  return [...paths];
+}
+
+export interface CommitInput {
+  ops: readonly OutboxOp[];
+  /** 基础提交上这些路径的当前内容；null 表示远端没有这个文件 */
+  existing: Record<string, string | null>;
+  writerId: string;
+  opId: string;
+  timezone: string;
+  today: CivilDate;
+}
+
+export function planCommit(input: CommitInput): {
+  files: RepoFile[];
+  message: string;
+  /**
+   * 撞上「远端那一版和我的基准对不上」的那些路径。**照样写**，只是报出来
+   * 让面板说一句。
+   *
+   * 2026-12-01 改口：原先是「一个字都不写，标成 conflict，等人选」。
+   * 改的理由是用 git 当存储白得的那件事 —— **被覆盖的那一版在 git 历史里还在**，
+   * 所以「覆盖」在这里不等于「丢失」，不值得为它拦住一个人问一句。
+   * 架构规格 §10 的「不能自动覆盖」跟着改口（见那一节的改口记录）。
+   */
+  overwritten: string[];
+} {
+  const { ops, existing, timezone } = input;
+  const appended = new Map<string, string[]>();
+  const written = new Map<string, string>();
+  const metas = new Map<string, ProblemMeta>();
+  /** 二进制文件（图）。和 written 分开，因为它们推上去时要标 base64 */
+  const binary = new Map<string, string>();
+  const overwritten: string[] = [];
+  let archived = 0;
+  let completed = 0;
+  let recapCount = 0;
+  let voidCount = 0;
+
+  const idsIn = (path: string, field: "submissionId" | "eventId"): Set<string> => {
+    const raw = existing[path];
+    const ids = new Set<string>();
+    if (!raw) return ids;
+    for (const line of raw.split("\n")) {
+      const t = line.trim();
+      if (!t) continue;
+      try {
+        const v = JSON.parse(t) as Record<string, unknown>;
+        const id = v[field];
+        if (typeof id === "string") ids.add(id);
+      } catch {
+        // 坏行隔离：留着不动，也不因为它放弃追加
+      }
+    }
+    return ids;
+  };
+
+  const appendOnce = (
+    path: string,
+    field: "submissionId" | "eventId",
+    id: string,
+    line: string,
+  ): void => {
+    const pending = appended.get(path) ?? [];
+    if (idsIn(path, field).has(id)) return; // 远端已有，重试不补第二份
+    if (pending.some((l) => (JSON.parse(l) as Record<string, unknown>)[field] === id)) return;
+    pending.push(line);
+    appended.set(path, pending);
+  };
+
+  const applyCaptured = (op: CapturedOp): void => {
+    const { record } = op;
+    const month = monthKey(record.submittedAt, timezone);
+    archived += 1;
+    appendOnce(submissionsPath(month), "submissionId", record.submissionId, JSON.stringify(record));
+
+    if (op.event) {
+      completed += 1;
+      appendOnce(reviewsPath(month), "eventId", op.event.eventId, JSON.stringify(op.event));
+    }
+    if (record.problemId === null) return;
+
+    const key = metaPath(record.problemId, record.slug);
+    const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? op.metaSeed ?? null;
+    if (!base) return; // 没有既有 meta 也没有种子：这条留给待分类，不凭空造一道题
+
+    const meta: ProblemMeta = { ...base, solutions: [...base.solutions] };
+    if (record.accepted) {
+      meta.firstAcceptedAt = minOrNull(meta.firstAcceptedAt, record.submittedAt);
+      meta.lastAcceptedAt = maxOrNull(meta.lastAcceptedAt, record.submittedAt);
+    }
+    if (op.schedule) meta.schedule = op.schedule;
+    if (op.code) {
+      const file = `solution_${record.submissionId}${extForLang(op.code.lang)}`;
+      written.set(`${problemDir(record.problemId, record.slug)}/${file}`, op.code.content);
+      if (!meta.solutions.some((s) => s.submissionId === record.submissionId)) {
+        const entry: SolutionEntry = {
+          file,
+          lang: op.code.lang, // 原始 lang 串，不是扩展名反推
+          origin: "captured",
+          submissionId: record.submissionId,
+        };
+        meta.solutions.push(entry);
+      }
+    }
+    metas.set(key, meta);
+  };
+
+  for (const op of ops) {
+    if (op.kind === "companies") continue; // 第二遍处理，见下面
+    if (op.kind === "coverage") {
+      written.set(coveragePath(), jsonFile(op.coverage));
+      continue;
+    }
+    if (op.kind === "plan") {
+      // 当前计划会被覆盖（它就是「现在的样子」），版本快照不会 ——
+      // 新 revision 写新文件，旧的一字不动（§7）。
+      //
+      // 但**只能前进**：outbox 里同一秒排队的两条会失序（见 db.ts 的 seq），
+      // 而且另一端也可能比我新。实测撞过一次 —— revision 10 先推、9 后推，
+      // 远端的「当前计划」最后停在 9，还带着一份过期的新题额度。
+      // 一个会倒退的「当前」没法回答「现在该做哪些题」。
+      const dailyPath = dailyPlanPath(op.plan.date);
+      const remote = parseJson<{ revision?: unknown }>(existing[dailyPath]);
+      const remoteRevision = typeof remote?.revision === "number" ? remote.revision : -1;
+      // **同一个 revision 也要写，只要内容变了**（2026-12-02）。抵扣、撤销、
+      // 跨午夜那一发改的是某一项的状态，不升 revision（设置和顺序都没变，
+      // 没有新快照）。原先是严格的 >，于是远端那份一旦建好，这些改动
+      // **永远推不上去** —— 本地对，iOS 读到的一直是「全部待做」。
+      // 内容一字不差时仍然不写：重试不该把同一份再写一遍。
+      // 同 revision 的两份谁先谁后由 outbox 的 seq 定（单写端，§11）。
+      const body = jsonFile(op.plan);
+      if (
+        op.plan.revision > remoteRevision ||
+        (op.plan.revision === remoteRevision && body !== existing[dailyPath])
+      ) {
+        written.set(dailyPath, body);
+      }
+      // version 为 null 是「只抵扣了一项」：设置和题目顺序都没变，没有新快照要写。
+      if (op.version) {
+        written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));
+      }
+      continue;
+    }
+    if (op.kind === "recap") {
+      const path = recapPath(op.problemId, op.slug);
+      // **写之前先比**，但比出来不一样时**照样写**，只记一笔「覆盖了」。
+      //
+      // 比的是**内容**不是 blob SHA：planCommit 手里只有内容，而且比内容顺带
+      // 消掉一类假冲突 —— 别人改了又改回来时 SHA 变过而内容没变，那不该报成覆盖。
+      //
+      // 为什么不再停下来问人（2026-12-01 改口）：**被覆盖的那一版在 git 历史里
+      // 还在**。拦住一个人问「用你的还是用远端的」，代价是他必须当场想明白
+      // 两版差在哪 —— 而答案几乎总是「用我正在写的这一版」。
+      if ((existing[path] ?? null) !== op.baseText) overwritten.push(path);
+      written.set(path, op.text);
+      // 图和正文进同一个 commit（§8）—— 半推上去的正文配不上图才是垃圾。
+      for (const img of op.images) binary.set(img.path, img.base64);
+      recapCount += 1;
+      continue;
+    }
+    if (op.kind === "void") {
+      // 照 reschedule 那一支：投影和产生它的事件进同一个 commit（§5.3 b）。
+      // 原来那条完成事件**一个字不动** —— 撤销是追加的事实，不是删一行（§8）。
+      const key = metaPath(op.problemId, op.slug);
+      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      // 远端没有这道题：一次撤销不构成「新建一道题」的理由
+      if (base) metas.set(key, { ...base, schedule: op.schedule });
+      appendOnce(
+        reviewsPath(monthKey(op.event.occurredAt, timezone)),
+        "eventId",
+        op.event.eventId,
+        JSON.stringify(op.event),
+      );
+      voidCount += 1;
+      continue;
+    }
+    if (op.kind === "reschedule") {
+      const key = metaPath(op.problemId, op.slug);
+      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      // 远端没有这道题：一次改期不构成「新建一道题」的理由
+      if (base) metas.set(key, { ...base, schedule: op.schedule });
+      // 投影和产生它的事件进同一个 commit —— 分两次推，中间崩一次仓库里就会出现
+      // 一个没有来源的 dueAt，或者一条没有生效的事件（§5.3 a 对完成事件同理）。
+      appendOnce(
+        reviewsPath(monthKey(op.event.occurredAt, timezone)),
+        "eventId",
+        op.event.eventId,
+        JSON.stringify(op.event),
+      );
+      continue;
+    }
+    if (op.kind === "connect") {
+      const base = parseJson<Record<string, unknown>>(existing[journeyPath()]) ?? {};
+      written.set(journeyPath(), jsonFile({ ...base, ...op.journey }));
+      written.set(policyPath(op.policy.policyVersion), jsonFile(op.policy));
+      if (op.event) {
+        // 规则快照和「它被启用了」这条记录进同一个 commit：
+        // clone 下来的人在同一处看到规则本身和启用它的事实（§8.1）。
+        const month = monthKey(op.event.occurredAt, timezone);
+        appendOnce(reviewsPath(month), "eventId", op.event.eventId, JSON.stringify(op.event));
+      }
+      continue;
+    }
+    applyCaptured(op);
+  }
+
+  // 公司标签走第二遍：这样它和同一轮采集落在同一个 meta 上，而且**不依赖 ops 的先后**。
+  // 放在第一遍里的话，「公司 op 排在采集 op 前面」就会读不到 metaSeed，那道新题的
+  // 公司会被静默丢掉 —— 一个只在顺序变了之后才出现的 bug。
+  let companyCount = 0;
+  for (const op of ops) {
+    if (op.kind !== "companies") continue;
+    for (const u of op.updates) {
+      const key = metaPath(u.problemId, u.slug);
+      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      // 远端没有这道题，这一轮也没有它的种子：公司查询不构成「新建一道题」的理由。
+      if (!base) continue;
+      metas.set(key, { ...base, companies: [...u.companies] });
+      companyCount += 1;
+    }
+  }
+
+  for (const [key, meta] of metas) written.set(key, jsonFile(meta));
+
+  // 和远端一字不差的文件不进计划。重推一条已经到过远端的队列（响应丢了、worker 被杀）
+  // 否则会产生一个内容完全相同的空 commit。
+  const files: RepoFile[] = [...written]
+    .filter(([path, content]) => existing[path] !== content)
+    .map(([path, content]) => ({ path, content }));
+  for (const [path, content] of binary) {
+    // 已经在远端的图不重复写（同一张图粘两次是同一个哈希、同一条内容）
+    if (existing[path] === content) continue;
+    files.push({ path, content, encoding: "base64" });
+  }
+  for (const [path, lines] of appended) {
+    if (lines.length === 0) continue;
+    const prev = existing[path] ?? "";
+    const head = prev.length === 0 || prev.endsWith("\n") ? prev : prev + "\n";
+    files.push({ path, content: head + lines.join("\n") + "\n" });
+  }
+
+  // 回填那一轮一条提交都没归档、一题都没完成，报成「归档 0 条 · 完成 0 题」
+  // 等于在 git log 里留一排看不出干了什么的提交。
+  const companySegment = companyCount > 0 ? ` · 公司标签 ${companyCount} 题` : "";
+  const recapSegment = recapCount > 0 ? ` · 题解 ${recapCount} 题` : "";
+  // 只有撤销的那一笔不报「归档 0 条 · 完成 0 题」—— 在 git log 里它读起来像
+  // 「什么都没干」，而它干的恰恰是把一次完成收回去。
+  const voidSegment = voidCount > 0 ? `撤销 ${voidCount} 次完成` : "";
+  const head =
+    voidCount > 0 && archived === 0 && completed === 0
+      ? `${voidSegment}${companySegment}${recapSegment}`
+      : `归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment}${recapSegment}` +
+        (voidCount > 0 ? ` · ${voidSegment}` : "");
+  const message =
+    `kerno: ${head} · ${input.today}\n\n` +
+    `Kerno-Op-Id: ${input.opId}\n` +
+    `Kerno-Writer: ${input.writerId}\n`;
+
+  return { files, message, overwritten };
+}
+
+function parseJson<T>(raw: string | null | undefined): T | null {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function maxOrNull(a: number | null, b: number): number {
+  return a === null ? b : Math.max(a, b);
+}
+
+function minOrNull(a: number | null, b: number): number {
+  return a === null ? b : Math.min(a, b);
+}

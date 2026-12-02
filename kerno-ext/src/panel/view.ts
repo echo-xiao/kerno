@@ -1,0 +1,1017 @@
+import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
+import type { Block } from "../content/markdown.js";
+import { countChars } from "./editor.js";
+import { CONFIG } from "../config.js";
+import type { QueueItem, QueueState } from "../practice/queueView.js";
+import type { ScopeTime } from "../practice/candidates.js";
+import type { PracticeMode } from "../practice/planToday.js";
+
+export type Tab = "today" | "problem" | "settings";
+
+export interface ScopeOptionGroup<T> {
+  values: T[];
+  /** 每个值选下去会筛出多少题。键是值本身（题单是 listId） */
+  counts: Record<string, number>;
+  /**
+   * 非空 = 这一维为什么没得选（「仓库里还没有公司数据」/「仓库里还没有题单」）。
+   *
+   * 面板**不自己编这句话**，也不自己判断空数组的含义：「筛了没匹配」和
+   * 「这一维根本没数据」在界面上长得一样，区别只能由后台说出来。
+   */
+  reason: string | null;
+}
+
+export interface ScopeListRef {
+  listId: string;
+  title: string;
+}
+
+/** 复习范围的界面视图。后台一次给全（数据流 §5.1）。 */
+export interface ScopeView {
+  companies: string[];
+  techniques: string[];
+  /** 已选题单。显示 title，选中值仍以 listId 为准 */
+  lists: ScopeListRef[];
+  time: ScopeTime;
+  /** 「匹配 N 题」= 范围内的全部入库题数 */
+  matched: number;
+  options: {
+    companies: ScopeOptionGroup<string>;
+    techniques: ScopeOptionGroup<string>;
+    lists: ScopeOptionGroup<ScopeListRef>;
+  };
+  mainListId: string | null;
+  /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
+  listErrors: Array<{ listId: string; text: string }>;
+}
+
+/** 后台一次给全。面板不拼装业务含义，只渲染（数据流 §5.1）。 */
+export interface PanelState {
+  tab: Tab;
+  /** 一句一次性的话（打不开编辑器 / 远端这份变了）。见 background/notice.ts */
+  notice: { text: string; bad: boolean } | null;
+  currentProblem: { problemId: number; slug: string; title: string } | null;
+  connection: ConnectionStatus;
+  sync: SyncStatus;
+  capture: CaptureStatus;
+  policy: {
+    method: "interval" | "round";
+    intervals: number[];
+    dailyCap: number;
+    timezone: string;
+    policyVersion: string;
+  };
+  appearance: "system" | "light" | "dark";
+  /** 练习内容（§5.1）。没有主线题单时只能是 review */
+  practiceMode: PracticeMode;
+  /** 每天新题目标。没有主线题单时是 0 */
+  newGoal: number;
+  /** 复习范围。后台算好「匹配 N 题」和各维候选，面板不自己数 */
+  scope: ScopeView;
+  /** 今天的队列。后台算好，面板不推断（数据流 §4.3） */
+  queue: QueueState;
+  /** 「本题」那一屏的题解。null = 不在题目页 */
+  recap: RecapState | null;
+  /** 编辑态。null = 没在编辑（有草稿就等于编辑器开着） */
+  recapEditor: RecapEditorState | null;
+  todayAc: Array<{
+    problemId: number;
+    slug: string;
+    title: string;
+    difficulty: string | null;
+    completed: boolean;
+    dueAt: CivilDate | null;
+  }>;
+}
+
+export interface RowView {
+  id: string;
+  flag: "!" | "·" | "+" | "✓";
+  cls: string;
+  title: string;
+  /** 稿子里是 <em class="difficulty easy">Easy</em>，所以这里是结构不是字串 */
+  difficulty: { label: string; cls: string } | null;
+  /** 「3 天」/「下次 12-02」；今天到期的行没有它 */
+  due: string | null;
+  href: string;
+  alt: boolean;
+  /**
+   * 撤销入口（§6.3）。只在「今天」那屏、已完成、且今天确有一条完成事件的行上有。
+   * 可选：其余的行（和老夹具）不带它。
+   */
+  undo?: { problemId: number; eventId: string; label: string; hint: string } | null;
+  /**
+   * 点开这一行时告诉后台「从哪天的队列点进去的」（§7.2 跨午夜的 origin）。
+   * 只在「今天」那屏、还没完成的行上有。
+   */
+  opened?: { problemId: number; date: string } | null;
+}
+
+export interface NoteView {
+  text: string;
+  bad: boolean;
+  /**
+   * 这条提示上挂的动作。**是个数组** —— 写题解撞上「别人改过了」时要给两个
+   * （看远端的 / 用我的覆盖），而一个 `action | null` 装不下第二个。
+   * 空数组 = 只是一句话。
+   */
+  actions: NoteAction[];
+}
+
+/**
+ * note / 空态上的一个按钮。`payload` 是消息里除 `v`、`type` 之外的字段 ——
+ * 「去设置」要带 `tab`，而原先这里只能发一个光秃秃的 type。
+ */
+export interface NoteAction {
+  label: string;
+  type: PanelAction;
+  payload?: Record<string, unknown>;
+}
+
+/**
+ * 面板会**主动发**的消息类型。`SettingRow.action` 只能用这里面的名字。
+ *
+ * 为什么要这个联合：这个字段原来是 `string`，于是写一个后台不存在的 action
+ * 编译器一声不吭，面板照发，后台的 switch 没有这一分支 → 什么都不发生。
+ * 「点了没反应的按钮」和「不存在的功能」长得一模一样 —— 外观和语言两行就是
+ * 这么在设置页上躺了两片的。
+ *
+ * `router.ts` 那边有一条编译期检查，保证这里的每个名字它都认识。
+ */
+export type PanelAction =
+  | "setTab"
+  | "setMethod"
+  | "setDailyCap"
+  | "setPracticeMode"
+  | "setNewGoal"
+  | "setMainList"
+  | "setScope"
+  | "setScopeTime"
+  | "clearScope"
+  | "setNextDue"
+  | "setAppearance"
+  | "previewPolicy"
+  | "applyPolicy"
+  | "retry"
+  | "connect"
+  | "startAuth"
+  | "pollAuth"
+  | "cancelAuth"
+  | "reauth"
+  | "listRepos"
+  | "chooseRepo"
+  | "changeRepo"
+  | "openUrl"
+  | "openEditor"
+  | "saveDraft"
+  | "saveRecap"
+  | "discardDraft"
+  | "undoCompletion"
+  | "openedFromQueue";
+
+/** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
+export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
+
+/**
+ * 题解卡的视图模型。
+ *
+ * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
+ * 分享和编辑画出来但禁用，各带各的原因（§13、2A 定的规矩）。
+ */
+export function recapFor(recap: RecapState): RecapView {
+  const blocked = unsupportedNote(recap.blocks);
+  // 第一个 heading 是文档标题，摘出来；正文只留其余的块
+  const [head, ...rest] = recap.blocks ?? [];
+  const heading = head?.kind === "heading" ? head : null;
+  const body = recap.blocks === null ? null : heading ? rest : recap.blocks;
+
+  return {
+    source: recap.source,
+    images: recap.images,
+    problemId: recap.problemId,
+    slug: recap.slug,
+    title: recap.title,
+    heading,
+    blocks: body,
+    emptyText:
+      recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null,
+    // 必须有预选项：一排没有选中项的按钮就是一个问句，那是我们不做的 Anki 打分条
+    nextup: recap.nextupDays.map((days) => ({
+      days,
+      label: `${days}天`,
+      current: days === recap.nextupCurrent,
+    })),
+    // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
+    // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
+    write: { label: "写题解", disabled: blocked !== null, note: blocked },
+    // 顺序照稿子：分享 / 编辑 / 复制
+    menu: [
+      { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
+      { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
+      // 「复制」照常能用 —— 它只读，不改任何东西
+      { label: "复制", action: "copyRecap", disabled: recap.source === null, note: null },
+    ],
+  };
+}
+
+/** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
+export interface RecapState {
+  problemId: number;
+  /** 「编辑」要把它带回后台 —— 让后台从 problemId 反查会碰一道静默的闸 */
+  slug: string;
+  title: string;
+  /** 已解析的节点树。面板不解析 markdown —— 业务不在面板 */
+  blocks: Block[] | null;
+  /** blocks 为 null 时说明为什么 */
+  empty: "notWritten" | "failed" | null;
+  /**
+   * 题解原文。「复制」复制的是它 —— markdown 源码，不是渲染后的文字
+   * （你复制出去多半是要贴进别的 markdown 环境）。
+   * 面板手里只有节点树，拼不回原文，所以这个字段必须带下来。
+   */
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
+  source: string | null;
+  /** 这道题当前的下次日期；null = 还没排过（待开始池） */
+  dueAt: CivilDate | null;
+  /** 三颗药丸的天数（当前档 ± 1，永远三颗） */
+  nextupDays: number[];
+  /** 其中哪一颗按下 —— 必须有预选项，没有预选项就成了 Anki 打分条 */
+  nextupCurrent: number;
+}
+
+/** 编辑态。它的存在本身就是「编辑器开着」—— 草稿在，编辑器就在。 */
+export interface RecapEditorState {
+  problemId: number;
+  /**
+   * 这道题在仓库里的目录（`problems/0033-search-in-rotated-sorted-array`）。
+   * 粘图时要拼出 `<dir>/assets/<hash>.png` —— **路径由后台算**，面板不自己拼
+   * （题号补零那套规则在 domain/paths.ts，复制一份迟早会对不上）。
+   */
+  dir: string;
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
+  /** 草稿的源文本 */
+  text: string;
+  /**
+   * 草稿状态。**三态**，照稿子：
+   * `fresh` 刚打开还没动过 → 「草稿自动保存」（它说的是规矩，不是结果）
+   * `saving` 打字中 → 「保存中」
+   * `saved` 停下来存完 → 「草稿已保存」
+   */
+  state: "fresh" | "saving" | "saved";
+}
+
+export interface RecapEditorView {
+  problemId: number;
+  /** 见 RecapEditorState.dir */
+  dir: string;
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
+  text: string;
+  /** 非空白字符数。面板不自己数（§4.3） */
+  count: number;
+  /** 稿子那两句：`保存中` / `草稿已保存` */
+  stateText: string;
+  tools: Array<{ md: ToolMark; label: string; title: string }>;
+}
+
+/** 工具条上那五个。`md` 是它要插的标记，和 editor.ts 的纯函数对上 */
+export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code";
+
+/** `···` 菜单里的三项。复制是本地动作，另外两项等后续片。 */
+export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
+
+export interface RecapView {
+  /** 原文，给「复制」用 */
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
+  source: string | null;
+  /** 药丸发消息要用它。放在视图模型里而不是 dom.ts 的模块变量里 ——
+      后者在两次渲染交错时会串题。 */
+  problemId: number;
+  slug: string;
+  title: string;
+  /**
+   * 题解里的第一个 `# 标题`，**摘出来放在正文外面**。
+   *
+   * 它是文档标题（每份 review.md 都以 `# 33. … · 复盘` 开头），不是章节标题。
+   * 留在正文里的话，收起那三行会被它吃掉大半 —— 真机截图上就是「标题 + 一行半，
+   * 第三行还被从中间裁开」。稿子的 .recap-body 里只有段落。
+   */
+  heading: Block | null;
+  blocks: Block[] | null;
+  /** blocks 为 null 时显示这句 */
+  emptyText: string | null;
+  /** 三颗药丸。current 恰好一颗为 true */
+  nextup: Array<{ days: number; label: string; current: boolean }>;
+  /** 「写题解」按钮：这一片只读，所以它禁用着 */
+  write: { label: string; disabled: boolean; note: string | null };
+  menu: Array<{ label: string; action: RecapAction; disabled: boolean; note: string | null }>;
+}
+
+/**
+ * 这份题解里有编辑器处理不了的写法吗？有就返回那句话，没有返回 null。
+ *
+ * 判据用现成的 `raw` 兜底块 —— 凡是 `parseMarkdown` 认不出来的都落在那里
+ * （表格、块级裸 HTML），不另立一套检测。
+ *
+ * **为什么是拒绝而不是放行**：编辑器画的是渲染后的样子，而渲染不出来的东西
+ * 它也写不回去 —— 放行的话，第一次保存就会把那段悄悄规范化掉（= 丢了）。
+ * 宁可不让改，也不把人写的东西悄悄改掉。
+ *
+ * 今天 336 份真题解**零份**落到 raw（`roundtrip.test.ts` 钉着），
+ * 所以这条是给「以后在 GitHub 网页上手写了一个表格」准备的。
+ */
+function unsupportedNote(blocks: Block[] | null): string | null {
+  const raw = blocks?.find((b) => b.kind === "raw");
+  if (!raw || raw.kind !== "raw") return null;
+  // 指出是哪一段：只说「有不支持的写法」等于让人自己去 414 个目录里找
+  const first = raw.text.split("\n")[0] ?? "";
+  return `这份题解里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
+}
+
+const NOT_WRITTEN = "这道题还没写题解。";
+const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
+const NEEDS_EXPORT = "分享图要等导出那一片";
+
+/** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
+export type SettingRow =
+  | { kind: "seg"; title: string; disabled: boolean; note: string | null;
+      options: Array<{ value: string; label: string; disabled: boolean }>; current: string;
+      /** 禁用的行可以没有 action —— 它不发消息。见「语言 / 外观」两行 */
+      action?: PanelAction }
+  | { kind: "num"; title: string; disabled: boolean; note: string | null;
+      value: number; unit: string; action: PanelAction }
+  | { kind: "select"; title: string; disabled: boolean; note: string | null;
+      /** 当前值。**必须**是 options 里某一项的 value —— 否则 <select> 渲染成空白 */
+      value: string;
+      /** 「显示什么」和「送什么」分开：题单显示标题、送 listId（§8.2 按路径识别） */
+      options: Array<{ value: string; label: string }>; action: PanelAction }
+  | { kind: "pills"; title: string; disabled: boolean; note: string | null;
+      /**
+       * 当前规则是哪几档。**刻度盘不在这里** —— 它是 `practice/ladder.ts` 的
+       * `LADDER_STEPS`，由渲染那一侧直接读。视图模型再搬运一遍只会多一个
+       * 能和它对不上的来源（2A 就是把刻度盘和梯子混成一个数组，于是每一档都按下了）。
+       */
+      current: number[];
+      /**
+       * 应用时要和 intervals 一起送的那两项。
+       *
+       * 为什么行上带着它们：`PolicyParams` 是**完整快照不是 diff**（§8.1），
+       * 所以改梯子这一下也得把额度和时区原样送回去。额度有自己那一行，
+       * 这里只是**原样搬运**，不在这儿顺手改它。
+       */
+      apply: { dailyCap: number; timezone: string } }
+  | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
+      label: string; action: PickerAction }
+  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction }
+  | { kind: "text"; title: string; disabled: boolean; note: string | null;
+      value: string; dot: "ok" | "bad" | null };
+
+/**
+ * 设置页。版面按「一份计划怎么生出来」排：一条队列一张卡，卡内从上到下是
+ * 范围 → 额度 → 节奏。
+ *
+ * 分组带名字而不是一个 `cards: Array<...>`：面板不该靠下标认卡，
+ * 而「这一档有没有这张卡」是真的要能表达的 —— 用 null，不用空数组。
+ */
+export interface SettingsView {
+  first: "connection" | "rules";
+  /** 练习内容那一行。它决定下面哪张卡出现 */
+  mode: SettingRow;
+  /** 复习卡。只做新题时为 null —— 不是空数组，是「这一档没有这组设置」 */
+  review: { rows: SettingRow[] } | null;
+  /** 新题卡。只复习时为 null。note 是卡底那句说明 */
+  fresh: { rows: SettingRow[]; note: string } | null;
+  /** 应用偏好与仓库。它们不在那两条管道上 */
+  prefs: Array<{ rows: SettingRow[] }>;
+  /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
+  scope: ScopeView;
+  connectionNote: string | null;
+  /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
+  connection: ConnectionCardView | null;
+  appearance: PanelState["appearance"];
+}
+
+/**
+ * 连接卡上的一个动作。
+ *
+ * 三种不是一种：`copyOpen` 要在面板里先写剪贴板（必须在点击的那一下里做 ——
+ * 剪贴板要用户手势），再让后台开标签页；`open` 只开标签页。都不是网络请求（D7）。
+ */
+export type ConnectionAction =
+  | { kind: "send"; label: string; type: PanelAction; primary: boolean }
+  | { kind: "copyOpen"; label: string; code: string; url: string; primary: boolean }
+  | { kind: "open"; label: string; url: string; primary: boolean };
+
+/** spec §五 那张表，一行一种形状。面板照着画，不再判状态 */
+export interface ConnectionCardView {
+  title: string;
+  /** 正文，一段一行 */
+  lines: string[];
+  /** 失败 / 失效：字是橙的 */
+  bad: boolean;
+  /** 授权中那串码。left 是渲染那一刻的剩余时间；面板计时器会按 expiresAt 原地改它 */
+  code: { text: string; expiresAt: number; left: string } | null;
+  /** 选仓库：一行一个，点一行 = 选它（发 chooseRepo 带这三样） */
+  repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null }> | null;
+  /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
+  footnote: string | null;
+  /** 一个仓库都没有时的两步引导 */
+  steps: Array<{ text: string; link: { label: string; url: string } }> | null;
+  actions: ConnectionAction[];
+}
+
+export interface PanelView {
+  tab: Tab;
+  /**
+   * 明暗。放在**顶层**而不是只在 `settings` 里：主题要施在 `<html>` 上，
+   * 三个 tab 都得施，而 `settings` 只在设置页才有。
+   */
+  appearance: PanelState["appearance"];
+  rows: RowView[];
+  empty: string | null;
+  /**
+   * 空态底下的那个按钮。现在只有一种：没连上时的「去设置」。
+   * 可选 —— 老夹具和大多数空态都没有它。
+   */
+  emptyAction?: NoteAction | null;
+  notes: NoteView[];
+  settings: SettingsView | null;
+  /** 「本题」那一屏的题解卡。其它 tab 上是 null */
+  recap: RecapView | null;
+  /** 编辑态。阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释） */
+  recapEditor: RecapEditorView | null;
+}
+
+const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
+
+/** 剩余时间，按分钟说。不到一分钟就说「马上」—— 说「还剩 0 分钟」像是已经没了 */
+export function minutesLeft(expiresAt: number, now: number): string {
+  const s = expiresAt - now;
+  if (s <= 0) return "已经过期";
+  if (s < 60) return "马上过期";
+  return `还剩 ${Math.ceil(s / 60)} 分钟`;
+}
+
+/**
+ * App 的安装页。slug 从 .env.local 来（构建时注入）；没配就退回「你装过的 App」那一页 ——
+ * 从那里找不到 Kerno 的安装入口，但至少不是一个 404。构建时会警告。
+ */
+function installUrl(): string {
+  return CONFIG.githubAppSlug
+    ? `https://github.com/apps/${CONFIG.githubAppSlug}/installations/new`
+    : "https://github.com/settings/installations";
+}
+
+const PUBLIC_READ =
+  "授权后 App 能读你所有公开仓库（GitHub 的规则，不是我们要的），写只限你选的那一个。";
+
+/** spec §五 那张表。connected → null */
+function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | null {
+  const shell = (over: Partial<ConnectionCardView>): ConnectionCardView => ({
+    title: "连接 GitHub", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null,
+    actions: [],
+    ...over,
+  });
+  const send = (label: string, type: PanelAction, primary = true): ConnectionAction =>
+    ({ kind: "send", label, type, primary });
+  const cancel = send("取消", "cancelAuth", false);
+
+  switch (c.kind) {
+    case "connected":
+      return null;
+    case "needsAuth":
+      if (c.reason === "never") {
+        return shell({
+          lines: ["连上你的 GitHub 数据仓库，做过的题和题解存在那里。"],
+          actions: [send("连接 GitHub", "startAuth")],
+        });
+      }
+      return shell({
+        title: "GitHub 授权失效了",
+        lines: [
+          `GitHub 授权失效了（${c.reason === "expired" ? "过期了" : "被撤销了"}），重新授权一次，仓库不变。`,
+        ],
+        bad: true,
+        actions: [send("重新授权", "startAuth")],
+      });
+    case "authorizing":
+      // 码死了就别再摆出来：照着一串死码去输，GitHub 只会说「码不对」
+      if (c.error === "expired") {
+        return shell({ lines: ["这串码过期了。"], bad: true, actions: [send("换一串码", "startAuth"), cancel] });
+      }
+      if (c.error === "denied") {
+        return shell({ lines: ["你在 GitHub 上点了拒绝。"], bad: true, actions: [send("重新开始", "startAuth"), cancel] });
+      }
+      if (c.error === "failed") {
+        return shell({
+          lines: ["GitHub 没让这次授权完成，换一串码再试一次。"],
+          bad: true,
+          actions: [send("换一串码", "startAuth"), cancel],
+        });
+      }
+      return shell({
+        title: "授权",
+        lines: ["在 GitHub 上输入这串码"],
+        footnote: PUBLIC_READ,
+        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now) },
+        actions: [
+          { kind: "copyOpen", label: "复制并打开 GitHub", code: c.userCode, url: c.verificationUri, primary: true },
+          cancel,
+        ],
+      });
+    case "needsRepo":
+      if (c.listError !== null) {
+        return shell({ title: "选一个仓库", lines: [c.listError], bad: true, actions: [send("重试", "listRepos")] });
+      }
+      if (c.repos === null) {
+        return shell({ title: "选一个仓库", lines: ["正在列你装了 Kerno 的仓库…"] });
+      }
+      if (c.repos.length === 0) {
+        return shell({
+          title: "选一个仓库",
+          lines: ["Kerno 还没装到任何一个你能写的仓库上。两步："],
+          steps: [
+            {
+              text: "① 在 GitHub 上建一个私有仓库（随便起名，勾上 Add a README —— 空仓库没有 HEAD，前置检查会挡）",
+              link: { label: "去建仓库", url: "https://github.com/new" },
+            },
+            {
+              text: "② 把 Kerno 的 App 装到这个仓库上，只选这一个",
+              link: { label: "去装 App", url: installUrl() },
+            },
+          ],
+          actions: [send("装好了，刷新", "listRepos")],
+        });
+      }
+      // 恰好一个也列出来让人点，**不自动选**：选错的代价是往别人的仓库里写东西
+      return shell({
+        title: "选一个仓库",
+        lines: ["只列装了 Kerno、你能写的仓库。点一个就连它。"],
+        repos: c.repos.map((r) => ({
+          owner: r.owner,
+          repo: r.repo,
+          branch: r.branch,
+          label: `${r.owner} / ${r.repo}`,
+          // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
+          tag: r.private ? null : "公开",
+        })),
+        actions: [
+          { kind: "open", label: "没看到？去装 App", url: installUrl(), primary: false },
+          send("刷新", "listRepos", false),
+        ],
+      });
+    case "needsConnect":
+      // 「换一个仓库」在这里也有（spec §3.4）；「重新检查」是兜底 —— worker 在检查
+      // 中途被杀的话，没有它这一态就永远停在「正在检查」
+      return shell({
+        title: "正在连接",
+        lines: [`正在检查 ${c.owner}/${c.repo}…`],
+        actions: [send("重新检查", "connect", false), send("换一个仓库", "changeRepo", false)],
+      });
+    case "failed":
+      return shell({
+        title: `连不上 ${c.owner}/${c.repo}`,
+        lines: [connectionNote(c) ?? ""],
+        bad: true,
+        actions: [send("重试", "connect"), send("换一个仓库", "changeRepo", false)],
+      });
+  }
+}
+
+/** 连接失败的三种形状，逐条说清楚 —— GitHub 自己分不出前两种。 */
+function connectionNote(c: ConnectionStatus): string | null {
+  if (c.kind !== "failed") return null;
+  switch (c.problem) {
+    case "repoUnreachable":
+      return "找不到仓库：App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）";
+    case "emptyRepo":
+      return "仓库是空的：一个 commit 都没有的仓库没有 HEAD，先在 GitHub 上建个 README";
+    case "signedCommitsRequired":
+      return "分支开了强制签名，而扩展写出的 commit 未签名，推不上去";
+    case "unknown":
+      // 检查本身没做完（断网、GitHub 5xx）。把原话带上 —— 编一个原因是在骗人
+      return `检查没做完：${c.detail}`;
+  }
+}
+
+/** 稿子里的三档写法：Easy / Med. / Hard。未知就写未知，不编一个 Medium。 */
+const DIFFICULTY: Record<string, { label: string; cls: string }> = {
+  Easy: { label: "Easy", cls: "easy" },
+  Medium: { label: "Med.", cls: "medium" },
+  Hard: { label: "Hard", cls: "hard" },
+};
+
+function difficultyOf(d: string | null): { label: string; cls: string } {
+  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "未知", cls: "unknown" };
+}
+
+const UNDO_HINT =
+  "撤销这次完成：✓ 变回原来的符号，下次日期按剩下的完成重算。不是删除 —— 历史里会多一条撤销记录。";
+
+function queueRows(items: readonly QueueItem[], date: string): RowView[] {
+  return items.map((i, idx) => {
+    const flag: RowView["flag"] = i.done
+      ? "✓"
+      : i.kind === "new"
+        ? "+"
+        : i.overdueDays !== null && i.overdueDays > 0
+          ? "!"
+          : "·";
+    const cls = i.done ? "done" : i.kind === "new" ? "fresh" : flag === "!" ? "late" : "";
+    return {
+      id: String(i.problemId),
+      flag,
+      cls,
+      // 新题的标题来自题单，可能是空的（用户只写了题号）。
+      // 那就只显题号 —— 「1929. 」后面拖一个点更难看。
+      title: i.title ? `${i.problemId}. ${i.title}` : String(i.problemId),
+      difficulty: difficultyOf(i.difficulty),
+      // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
+      due:
+        i.done && i.nextDueAt
+          ? `下次 ${i.nextDueAt.slice(5)}`
+          : flag === "!"
+            ? `${i.overdueDays} 天`
+            : null,
+      href: PROBLEM_URL(i.slug),
+      // 斑马纹按最终顺序连续打，跨组不重新计数。
+      alt: idx % 2 === 1,
+      // 不做二次确认：撤销本身就是那个「反悔」，再问一次等于要人反悔再反悔；
+      // 而且它是追加、可再撤的（历史不删）。文案得说清它不是删除。
+      undo:
+        i.done && i.eventId
+          ? { problemId: i.problemId, eventId: i.eventId, label: "撤销", hint: UNDO_HINT }
+          : null,
+      opened: i.done ? null : { problemId: i.problemId, date },
+    };
+  });
+}
+
+function rowsFor(state: PanelState): RowView[] {
+  // 「今天」是队列；「本题」是这道题今天的提交记录。两件事，两个来源。
+  if (state.tab === "today") {
+    return state.queue.kind === "ready" ? queueRows(state.queue.items, state.queue.date) : [];
+  }
+
+  // 有题解卡时不列：这一行是 2A「本题最小版」的占位（三 tab spec 第 6 条），
+  // 题解卡出来之后它只是重复上面那张卡，还显示成 slug + 「未知」（2026-12-02 真机）。
+  if (state.recap) return [];
+
+  const source = state.currentProblem
+    ? state.todayAc.filter((a) => a.problemId === state.currentProblem!.problemId)
+    : state.todayAc;
+  // 顺序固定：未完成在前，已完成沉底（设计稿 01 屏）。
+  const ordered = [...source].sort((a, b) => Number(a.completed) - Number(b.completed));
+
+  return ordered.map((a, i) => ({
+    id: String(a.problemId),
+    flag: a.completed ? ("✓" as const) : ("·" as const),
+    cls: a.completed ? "done" : "",
+    title: `${a.problemId}. ${a.title}`,
+    difficulty: difficultyOf(a.difficulty),
+    // 没有日期就不写日期 —— 只归档没产生完成的题，没有「下次」可言。
+    due: a.completed && a.dueAt ? `下次 ${a.dueAt.slice(5)}` : null,
+    href: PROBLEM_URL(a.slug),
+    alt: i % 2 === 1,
+  }));
+}
+
+/** 空态有优先级：最靠前的是「你还没接上」，最靠后的才是「今天还没动」。 */
+function emptyFor(state: PanelState, rowCount: number): string | null {
+  if (rowCount > 0) return null;
+
+  if (state.connection.kind !== "connected") {
+    return "还没连上数据仓库 —— 去「设置」连一下，采到的记录才有地方去。";
+  }
+  if (state.capture.kind === "signedOut") {
+    return "LeetCode 没有登录。在浏览器里登录之后，AC 会自动被记下来。";
+  }
+  if (state.capture.kind === "failure") {
+    return "读 LeetCode 没成功。不是没做题，是没读到 —— 稍后自动重试。";
+  }
+  if (state.tab === "problem") {
+    return state.currentProblem
+      ? "这道题今天还没有提交记录。"
+      : "打开一道 LeetCode 题目，这里会跟着切过去。";
+  }
+  switch (state.queue.kind) {
+    case "libraryEmpty":
+      // 「我还没读到题库」≠「今天没事做」。两种都显示空列表，但说的不是一件事。
+      return "还在读仓库里的题库。读完之后今天的队列就会出现在这里。";
+    case "notPlanned":
+      // §7：不拿旧计划改个日期冒充今天。
+      return "今日计划尚未同步。扩展还没为今天排出队列 —— 可以先去「设置」看调度规则。";
+    case "ready":
+      return "今天没有到期的题。想练就直接去 LeetCode，做了照样会被记下来。";
+  }
+}
+
+function notesFor(state: PanelState): NoteView[] {
+  const notes: NoteView[] = [];
+
+  // 授权丢了：主界面说一句 + 给入口，**即使 outbox 是空的** —— 否则没东西要推的那几个
+  // 小时里，人不知道下一次做的题已经推不上去了。设置页上不说：那里的卡已经说了。
+  const c = state.connection;
+  const authLost = c.kind === "needsAuth" && c.reason !== "never" && state.tab !== "settings";
+  if (authLost) {
+    notes.push({
+      // 比设置页那句短：这里一行要和按钮挤在 330px 里
+      text: `GitHub 授权失效了（${c.reason === "expired" ? "过期了" : "被撤销了"}），仓库不变。`,
+      bad: true,
+      actions: [{ label: "去重新授权", type: "reauth" }],
+    });
+  }
+
+  switch (state.sync.kind) {
+    case "pending":
+      // 本地落盘和进 GitHub 是两件事，合成一个「已保存」是在骗人（§1.2 链路 B）。
+      notes.push({ text: `本地已保存 · ${state.sync.count} 条待同步`, bad: false, actions: [] });
+      break;
+    case "synced":
+      notes.push({ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] });
+      break;
+    case "overwroteRemote":
+      // 一句话，**没有按钮**（2026-12-01 定：不让人在两版之间选）。
+      // 必须说清两件事：覆盖发生了、旧的那版还找得回来 ——
+      // 只说前者会让人以为东西没了。
+      notes.push({
+        text: "这道题的题解在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
+        bad: false,
+        actions: [],
+      });
+      break;
+    case "failed":
+      // 同一件事不挂两个「去重新授权」：授权丢了那条已经说了
+      if (authLost && state.sync.action === "reauth") break;
+      notes.push({
+        text: `同步失败：${state.sync.reason}`,
+        bad: true,
+        actions: [
+          // 「去重新授权」= 切到设置 + 开始授权，**一条消息**（后台的 reauth 做两件事）。
+          // 原先是「重新授权」发 startAuth：回来的码被面板扔掉，点了没反应（spec §一）。
+          state.sync.action === "reauth"
+            ? { label: "去重新授权", type: "reauth" as const }
+            : { label: "重试", type: "retry" as const },
+        ],
+      });
+      break;
+    case "never":
+      break;
+  }
+
+  if (state.capture.kind === "incomplete") {
+    notes.push({ text: `更早的历史未采集（${state.capture.reason}）`, bad: false, actions: [] });
+  }
+
+  // 题单读坏了要说出来（§8.2：保留上次有效版本**并显示错误**）。不标 bad ——
+  // 题单还能用，只是有几行没读懂，这不是一个需要立刻处理的故障。
+  for (const e of state.scope.listErrors) {
+    notes.push({ text: e.text, bad: false, actions: [] });
+  }
+
+  // 一次性的那句话。放在最后 —— 同步状态是常驻信息，这句是刚发生的事。
+  if (state.notice) {
+    notes.push({ text: state.notice.text, bad: state.notice.bad, actions: [] });
+  }
+  return notes;
+}
+
+/**
+ * 轮次那一档的说明。
+ *
+ * 原先写的是「要等轮次那一片」—— 那只说了它在排队，没说它卡在哪。而它卡的
+ * 不是工期是**规则**：一轮纳入哪些题、本轮中途改范围算下轮还是重建、一轮结束
+ * 到下一轮之间怎么衔接 —— 这些定不下来，代码写出来也是猜的。
+ *
+ * 所以这句话要同时说清两件事：**它是什么**，以及**它卡在规则上**。
+ * 只说前者会被读成「不做了」，只说后者会被读成「在排队，快了」。
+ */
+const NEEDS_ROUND =
+  "另一套调度方式：把选定范围过完一遍再进下一轮。规则还没定，定了就做。";
+const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
+const NOT_CONNECTED = "还没连上数据仓库 —— 改规则要产生一条推得上去的事件";
+
+const TIME_OPTIONS: Array<{ value: string; label: string }> = [
+  { value: "all", label: "不限" },
+  { value: "30", label: "最近 30 天" },
+  { value: "7", label: "最近 7 天" },
+];
+
+function timeLabel(time: ScopeTime): string {
+  return time.kind === "all" ? "不限" : `最近 ${time.days} 天`;
+}
+
+
+function settingsFor(state: PanelState, now: number): SettingsView {
+  const connected = state.connection.kind === "connected";
+  const sc = state.scope;
+
+  // 解禁判据是**数据**，不是写死的常量：有题单才解开新题那张卡，
+  // 索引里有公司数据才解开公司那一行。
+  const listsReason = sc.options.lists.reason;
+  const hasLists = listsReason === null;
+
+  const mode: SettingRow = {
+    kind: "seg", title: "练习内容", disabled: !hasLists, note: listsReason,
+    current: state.practiceMode, action: "setPracticeMode",
+    options: [
+      // 「只复习」本身不需要题单，但没有题单时整行都不可动 ——
+      // 一行里两档能点一档不能点，比整行灰着更难理解。
+      { value: "review", label: "复习", disabled: !hasLists },
+      { value: "new", label: "新题", disabled: !hasLists },
+      { value: "learn", label: "复习+新题", disabled: !hasLists },
+    ],
+  };
+
+  // 复习卡 = 这条队列的整条管道：范围（从题库里挑哪些）→ 额度（今天几道）
+  // → 节奏（做完之后怎么排）。
+  //
+  // 范围在**卡里面**而不是另起一张卡：它是管道的第一段。独立成卡会被读成
+  // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
+  const reviewRows: SettingRow[] = [
+    // 已选项**全部**渲染，放不下由 CSS 横向滚动，不折叠成 +N（§7）
+    { kind: "tags", title: "公司", disabled: sc.options.companies.reason !== null,
+      note: sc.options.companies.reason, tags: sc.companies, label: "选择 ›",
+      action: "openPicker:companies" },
+    { kind: "tags", title: "标签", disabled: sc.options.techniques.reason !== null,
+      note: sc.options.techniques.reason, tags: sc.techniques, label: "选择 ›",
+      action: "openPicker:techniques" },
+    { kind: "tags", title: "题单", disabled: !hasLists, note: listsReason,
+      tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
+    { kind: "select", title: "时间", disabled: false, note: null,
+      value: sc.time.kind === "all" ? "all" : String(sc.time.days),
+      options: TIME_OPTIONS, action: "setScopeTime" },
+    { kind: "link", title: "重置筛选", disabled: false, note: null, label: "清空",
+      action: "clearScope" },
+    { kind: "num", title: "每日上限", disabled: false, note: null,
+      value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
+    { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
+      current: state.policy.method, action: "setMethod",
+      options: [
+        { value: "interval", label: "阶梯复习", disabled: false },
+        { value: "round", label: "轮次复习", disabled: true },
+      ] },
+    // 间隔阶梯属于阶梯复习，轮次进度属于轮次复习 —— 两行**互斥**，
+    // 稿子第 2116 行：`$('#interval-settings').hidden=rounds`。
+    //
+    // 轮次那一行在轮次那一片之前是**藏着**不是灰着：「轮次复习」这个选项本身
+    // 还 disabled，人根本走不到那一行，而一行人走不到的灰行比没有这一行
+    // 更让人以为是坏了。
+    ...(state.policy.method === "round"
+      ? [{ kind: "text", title: "轮次进度", disabled: true, note: NEEDS_ROUND,
+           // 稿子第 1653 行的长相是「第 1 轮 · 18 / 61」。数据等轮次那一片。
+           value: "—", dot: null } as SettingRow]
+      : [{ kind: "pills", title: "间隔阶梯", disabled: !connected,
+           note: connected ? null : NOT_CONNECTED,
+           current: state.policy.intervals,
+           apply: { dailyCap: state.policy.dailyCap, timezone: state.policy.timezone },
+         } as SettingRow]),
+  ];
+
+  // 新题卡：它的「范围」只有一份题单（题单本身就是一次选择），
+  // 「节奏」没有旋钮（顺序由题单定）。短是结论，不是省略。
+  const freshRows: SettingRow[] = [
+    { kind: "select", title: "题单", disabled: !hasLists, note: listsReason,
+      // 没选主线 = 空串，不是一句文案：文案不是一个能被选中的值，
+      // 而 <select> 的 value 落不到任何 option 上时会渲染成空白。
+      value: sc.mainListId ?? "",
+      options: [
+        { value: "", label: "不选（今天不排新题）" },
+        ...sc.options.lists.values.map((l) => ({ value: l.listId, label: l.title })),
+      ],
+      action: "setMainList" },
+    { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
+      value: state.newGoal, unit: "道", action: "setNewGoal" },
+  ];
+
+  // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
+  // 点了没反应的按钮。「外观」这一片接上了 —— 它原先和语言一样，面板发
+  // setAppearance、路由里没有这条消息、kv 里没人写、DOM 上没人施。
+  const prefs: SettingRow[] = [
+    { kind: "seg", title: "语言", disabled: true, note: NEEDS_I18N, current: "system",
+      options: [
+        { value: "system", label: "跟随系统", disabled: true },
+        { value: "zh", label: "中文", disabled: true },
+        { value: "en", label: "EN", disabled: true },
+      ] },
+    { kind: "seg", title: "外观", disabled: false, note: null, current: state.appearance,
+      action: "setAppearance",
+      options: [
+        { value: "system", label: "跟随系统", disabled: false },
+        { value: "light", label: "白天", disabled: false },
+        { value: "dark", label: "黑夜", disabled: false },
+      ] },
+  ];
+
+  const repo: SettingRow[] = [
+    { kind: "text", title: "GitHub 仓库", disabled: false, note: null,
+      value: connected && state.connection.kind === "connected"
+        ? `${state.connection.owner} / ${state.connection.repo}`
+        : "还没连上",
+      dot: null },
+    { kind: "text", title: "同步状态", disabled: false, note: null,
+      value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
+  ];
+
+  // 用不上的那张卡**不存在**，不是压暗：压暗的意思是「能改但今天不生效」，
+  // 而这里的意思是「这一档根本没有这组设置」。
+  return {
+    first: connected ? "rules" : "connection",
+    mode,
+    review: state.practiceMode === "new" ? null : { rows: reviewRows },
+    fresh:
+      state.practiceMode === "review"
+        ? null
+        : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
+    prefs: [{ rows: prefs }, { rows: repo }],
+    scope: sc,
+    connectionNote: connectionNote(state.connection),
+    connection: connectionCard(state.connection, now),
+    appearance: state.appearance,
+  };
+}
+
+function syncLabel(sync: PanelState["sync"]): string {
+  switch (sync.kind) {
+    case "synced": return "已同步";
+    case "pending": return `待同步 ${sync.count} 条`;
+    case "failed": return sync.reason;
+    case "overwroteRemote": return "已用你这一版覆盖";
+    case "never": return "还没同步过";
+  }
+}
+
+/**
+ * `now` 只用来算授权码还剩几分钟。默认取钟 —— 测试传一个固定值。
+ */
+export function viewFor(state: PanelState, now: number = Math.floor(Date.now() / 1000)): PanelView {
+  const rows = state.tab === "settings" ? [] : rowsFor(state);
+  return {
+    tab: state.tab,
+    appearance: state.appearance,
+    rows,
+    // 题解卡在时不出空态：「这里会跟着切过去」和一张真的题解卡同时出现是自相矛盾。
+    // 真扩展里 currentProblem 和 recap 总是一起有/一起没有，但视图模型不该允许
+    // 这个组合存在（真机截图上它就同时出现了）。
+    empty:
+      state.tab === "settings" || (state.tab === "problem" && state.recap)
+        ? null
+        : emptyFor(state, rows.length),
+    emptyAction:
+      state.tab !== "settings" &&
+      !(state.tab === "problem" && state.recap) &&
+      rows.length === 0 &&
+      state.connection.kind !== "connected"
+        ? { label: "去设置", type: "setTab", payload: { tab: "settings" } }
+        : null,
+    notes: notesFor(state),
+    settings: state.tab === "settings" ? settingsFor(state, now) : null,
+    recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,
+    recapEditor:
+      state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
+  };
+}
+
+const TOOLS: Array<{ md: ToolMark; label: string; title: string }> = [
+  { md: "bold", label: "B", title: "粗体 ⌘B" },
+  { md: "ul", label: "☰", title: "无序列表" },
+  { md: "ol", label: "1.", title: "有序列表" },
+  { md: "hl", label: "A", title: "高亮 ⌘E" },
+  { md: "code", label: "</>", title: "行内代码" },
+];
+
+export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
+  return {
+    problemId: editor.problemId,
+    dir: editor.dir,
+    images: editor.images,
+    text: editor.text,
+    count: countChars(editor.text),
+    // 稿子的三段文案，逐字
+    stateText:
+      editor.state === "fresh"
+        ? "草稿自动保存"
+        : editor.state === "saving"
+          ? "保存中"
+          : "草稿已保存",
+    tools: TOOLS,
+  };
+}
+
+export type { UnixSeconds };

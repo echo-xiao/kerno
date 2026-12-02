@@ -1,0 +1,482 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { handleMessage, isTrusted, type Msg, type RouterDeps } from "../../src/background/router.js";
+import { ANY_SCOPE, reviewCandidates, type Scope } from "../../src/practice/candidates.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { getDraft, putDraft } from "../../src/background/draft.js";
+
+let db: KernoDb;
+let n = 0;
+beforeEach(async () => {
+  db = await openDb(`kerno-router-${n++}`);
+});
+
+const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
+  db,
+  state: vi.fn(async () => ({ state: "ok" })),
+  applyAndRebuild: vi.fn(async () => {}),
+  tick: vi.fn(async () => {}),
+  refreshShownRecap: vi.fn(async () => {}),
+  connect: vi.fn(async () => ({ ok: true })),
+  startAuth: vi.fn(async () => {}),
+  pollAuth: vi.fn(async () => ({ kind: "pending" as const })),
+  cancelAuth: vi.fn(async () => {}),
+  listRepos: vi.fn(async () => {}),
+  openUrl: vi.fn(async () => {}),
+  previewPolicy: vi.fn(async () => ({ changes: [] })),
+  currentSlug: vi.fn(async () => null),
+  openEditor: vi.fn(async () => {}),
+  saveDraft: vi.fn(async () => {}),
+  saveRecap: vi.fn(async () => {}),
+  discardDraft: vi.fn(async () => {}),
+  setNextDue: vi.fn(async () => {}),
+  applyPolicy: vi.fn(async () => ({ ok: true })),
+  pollRemote: vi.fn(async () => ({ changed: false })),
+  undoCompletion: vi.fn(async () => ({ ok: true as const })),
+  ...over,
+});
+
+const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
+  problemId,
+  path: `problems/${problemId}-p/meta.json`,
+  blobSha: "a",
+  slug: `p${problemId}`,
+  title: `题 ${problemId}`,
+  difficulty: "Easy",
+  techniques,
+  companies: null,
+  lastAcceptedAt: 100,
+  schedule: {
+    method: null,
+    state: "waitingForFirstReview",
+    stage: null,
+    dueAt: null,
+    lastCompletedAt: null,
+    timezone: "UTC",
+    policyVersion: "pol-x",
+    projectionVersion: 1,
+  },
+});
+
+describe("改设置的那几条：写 kv，然后必须重建当天计划（§7.1）", () => {
+  // 2B-2 欠的就是这一条：改了上限如果不重建，表现是「改了设置要等明天才生效」。
+  const settingMsgs: Msg[] = [
+    { v: 1, type: "setDailyCap", value: 7 },
+    { v: 1, type: "setPracticeMode", value: "learn" },
+    { v: 1, type: "setNewGoal", value: 3 },
+    { v: 1, type: "setMainList", value: "lists/neetcode-250.md" },
+  ];
+
+  for (const msg of settingMsgs) {
+    it(`${msg.type} 要重建，并回最新状态`, async () => {
+      const d = deps();
+      const r = await handleMessage(msg, d);
+      expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+      expect(r).toEqual({ state: "ok" });
+    });
+  }
+
+  it("setDailyCap 存的是新上限", async () => {
+    await handleMessage({ v: 1, type: "setDailyCap", value: 7 }, deps());
+    expect(await getKv<number>(db, "dailyCap")).toBe(7);
+  });
+
+  it("setMainList 的空串存成 null —— 空串会被拿去当 listId 找题单", async () => {
+    await handleMessage({ v: 1, type: "setMainList", value: "" }, deps());
+    expect(await getKv<string | null>(db, "mainListId")).toBeNull();
+  });
+});
+
+describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）", () => {
+  it("setScope 整组替换，其余维度原样", async () => {
+    await setKv(db, "scope", { ...ANY_SCOPE, lists: ["lists/a.md"] });
+    await handleMessage(
+      { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树", "二分搜索"] },
+      deps(),
+    );
+    const s = (await getKv<Scope>(db, "scope"))!;
+    expect(s.techniques).toEqual(["二叉树", "二分搜索"]);
+    expect(s.lists).toEqual(["lists/a.md"]); // 没被顺手清掉
+  });
+
+  it("setScopeTime 的 all 是「不限」，数字是天数", async () => {
+    await handleMessage({ v: 1, type: "setScopeTime", value: "7" }, deps());
+    expect((await getKv<Scope>(db, "scope"))!.time).toEqual({ kind: "recentDays", days: 7 });
+    await handleMessage({ v: 1, type: "setScopeTime", value: "all" }, deps());
+    expect((await getKv<Scope>(db, "scope"))!.time).toEqual({ kind: "all" });
+  });
+
+  it("clearScope 之后候选集 = 全库（验收 #18）", async () => {
+    const library = [entry(1, ["二叉树"]), entry(2, ["贪心"]), entry(3, null)];
+    await putLibrary(db, library);
+    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["二叉树"] });
+
+    const ctx = { today: "2026-12-01" as const, listMembers: null, timezone: "UTC" };
+    const narrowed = reviewCandidates(library, ctx.today, (await getKv<Scope>(db, "scope"))!, ctx);
+    expect(narrowed.map((e) => e.problemId)).toEqual([1]); // 先确认它真的被筛窄了
+
+    await handleMessage({ v: 1, type: "clearScope" }, deps());
+
+    const scope = (await getKv<Scope>(db, "scope"))!;
+    expect(scope).toEqual(ANY_SCOPE);
+    expect(reviewCandidates(library, ctx.today, scope, ctx).map((e) => e.problemId)).toEqual([1, 2, 3]);
+  });
+
+  it("清空也要重建 —— 不然队列还停在被筛窄的那一版", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "clearScope" }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+});
+
+describe("轮次方式下改范围要被显式拒绝（§5.2）", () => {
+  const scopeMsgs: Msg[] = [
+    { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树"] },
+    { v: 1, type: "setScopeTime", value: "7" },
+    { v: 1, type: "clearScope" },
+  ];
+
+  for (const msg of scopeMsgs) {
+    it(`${msg.type} 在轮次方式下不动范围、不重建`, async () => {
+      await setKv(db, "reviewMethod", "round");
+      await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["贪心"] });
+      const d = deps();
+      const r = await handleMessage(msg, d);
+      expect(r).toMatchObject({ ok: false });
+      expect((await getKv<Scope>(db, "scope"))!.techniques).toEqual(["贪心"]); // 一个字没动
+      expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    });
+  }
+
+  it("间隔方式（以及没设过）照常放行", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "clearScope" }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+
+  it("切到轮次本身也还是拒的 —— 轮次整片没做", async () => {
+    const r = await handleMessage({ v: 1, type: "setMethod", method: "round" }, deps());
+    expect(r).toMatchObject({ ok: false });
+  });
+});
+
+describe("tick 等不等", () => {
+  it("getState 另开一条**只刷题解**的快路 —— 不排在采集和题库刷新后面", async () => {
+    // tick 里也刷题解，但它排在采集（LeetCode GraphQL）、题库刷新（一次 tree
+    // 约 975ms）、公司回填后面才轮到 —— 「在 GitHub 上改完切回来」要等好几秒。
+    // 慢在排队不在网络：单独读一个文件就是 getHead + 一次 tree。
+    const d = deps();
+    await handleMessage({ v: 1, type: "getState", refresh: true }, d);
+    expect(d.refreshShownRecap).toHaveBeenCalledOnce();
+  });
+
+  it("getState 会去刷一次 —— 「在 GitHub 上改完切回 Chrome」就是靠这一下", async () => {
+    // tick 里包含「按 tree SHA 增量重读当前这道题的 review.md + 推一声」。
+    // 所以开侧栏、切标签页都会刷，不用等那 5 分钟的心跳。
+    // GitHub 没有 webhook 打得到本机，**能做的就是「每次你看它的时候顺手刷一下」**，
+    // 不是推送 —— 这条写进验收，免得把「几秒后才变」当成 bug。
+    const d = deps();
+    await handleMessage({ v: 1, type: "getState", refresh: true }, d);
+    expect(d.tick).toHaveBeenCalledWith("panel");
+  });
+
+  it("**不带 refresh 的 getState 不刷** —— 否则 tick 尾巴上那一声通知会再拉一次 getState，自激成环", async () => {
+    // 2026-12-02 真机：侧栏开着点队列里的题，LeetCode 回 429。
+    // 环是：paint → getState → tick（采集打 LeetCode）→ notifyPanel → paint → …
+    // 每一圈一整轮采集，只要侧栏开着就不停。收到「变了」之后的那次拉取只是取状态。
+    const d = deps();
+    await handleMessage({ v: 1, type: "getState" }, d);
+    expect(d.tick).not.toHaveBeenCalled();
+    expect(d.refreshShownRecap).not.toHaveBeenCalled();
+  });
+
+  it("getState 不等采集 —— 第一帧不能被网络挡住", async () => {
+    let done = false;
+    const d = deps({ tick: vi.fn(async () => { await new Promise((r) => setTimeout(r, 20)); done = true; }) });
+    await handleMessage({ v: 1, type: "getState", refresh: true }, d);
+    expect(d.tick).toHaveBeenCalledWith("panel");
+    expect(done).toBe(false); // 没等
+  });
+
+  it("retry 要等 —— 点了重试之后给的必须是重试之后的状态", async () => {
+    let done = false;
+    const d = deps({ tick: vi.fn(async () => { await new Promise((r) => setTimeout(r, 5)); done = true; }) });
+    await handleMessage({ v: 1, type: "retry" }, d);
+    expect(done).toBe(true);
+  });
+});
+
+describe("isTrusted", () => {
+  const ID = "ext-1";
+  it("面板的消息要来自本扩展", () => {
+    expect(isTrusted({ v: 1, type: "getState" }, { id: ID }, ID)).toBe(true);
+    expect(isTrusted({ v: 1, type: "getState" }, { id: "someone-else" }, ID)).toBe(false);
+  });
+
+  it("content script 的消息只认 leetcode.com", () => {
+    const msg = { v: 1, type: "lcSubmissionObserved", reason: "submit" };
+    expect(isTrusted(msg, { url: "https://leetcode.com/problems/two-sum/" }, ID)).toBe(true);
+    expect(isTrusted(msg, { url: "https://evil.example/" }, ID)).toBe(false);
+    expect(isTrusted(msg, {}, ID)).toBe(false);
+  });
+
+  it("版本号对不上、或者根本不是对象，一律不认", () => {
+    expect(isTrusted({ type: "getState" }, { id: ID }, ID)).toBe(false);
+    expect(isTrusted({ v: 2, type: "getState" }, { id: ID }, ID)).toBe(false);
+    expect(isTrusted(null, { id: ID }, ID)).toBe(false);
+    expect(isTrusted("getState", { id: ID }, ID)).toBe(false);
+  });
+});
+
+describe("单题改期", () => {
+  it("改期要落到后台，并回最新状态", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
+    expect(d.setNextDue).toHaveBeenCalledWith(33, 14);
+    expect(r).toEqual({ state: "ok" });
+  });
+
+  it("轮次方式下被显式拒绝，一个字都不改（§5.2）", async () => {
+    await setKv(db, "reviewMethod", "round");
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
+    expect(r).toMatchObject({ ok: false });
+    expect(d.setNextDue).not.toHaveBeenCalled();
+  });
+});
+
+describe("手动选 tab 要记下「在哪道题上选的」", () => {
+  it("在题目页上选设置：连 slug 一起存", async () => {
+    const d = deps({ currentSlug: vi.fn(async () => "two-sum") });
+    await handleMessage({ v: 1, type: "setTab", tab: "settings" }, d);
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: "two-sum" });
+  });
+
+  it("不在题目页时选的，slug 是 null —— 那是另一个上下文", async () => {
+    await handleMessage({ v: 1, type: "setTab", tab: "today" }, deps());
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "today", slug: null });
+  });
+});
+
+describe("外观", () => {
+  it("setAppearance 落到 kv，并且不碰队列 —— 它不是业务状态", async () => {
+    const d = deps();
+    const res = await handleMessage({ v: 1, type: "setAppearance", value: "dark" }, d);
+    expect(await getKv(db, "appearance")).toBe("dark");
+    // 不走 applyAndRebuild：那条路要读 414 条题库重排队列，而换个底色
+    // 跟今天做哪几道题毫无关系
+    expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    expect(res).toEqual({ state: "ok" });
+  });
+});
+
+describe("saveDraft 不回全量状态", () => {
+  it("回的是 { ok: true }，而且根本没调 state()", async () => {
+    const d = deps();
+    const res = await handleMessage({ v: 1, type: "saveDraft", problemId: 33, text: "x", images: [] }, d);
+    expect(res).toEqual({ ok: true });
+    expect(d.state).not.toHaveBeenCalled();
+    expect(d.saveDraft).toHaveBeenCalledWith(33, "x", []);
+  });
+});
+
+describe("editing 的四个出入口", () => {
+  it("**setTab 到非 problem → editing 清掉，而 tab 真的切过去了**", async () => {
+    await setKv(db, "editing", { problemId: 33 });
+    await handleMessage({ v: 1, type: "setTab", tab: "settings" }, deps());
+    expect(await getKv(db, "editing")).toBeNull();
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: null });
+  });
+
+  it("setTab 到 problem 不清 —— 那正是编辑器所在的那一屏", async () => {
+    await setKv(db, "editing", { problemId: 33 });
+    await handleMessage({ v: 1, type: "setTab", tab: "problem" }, deps());
+    expect(await getKv(db, "editing")).toEqual({ problemId: 33 });
+  });
+
+  it("setTab 切走**不动草稿** —— 回来点编辑还是那一份", async () => {
+    await putDraft(db, {
+      problemId: 33, slug: "p33", text: "写了一半", baseText: "", baseSha: null,
+      pendingImages: [], updatedAt: 1,
+    });
+    await handleMessage({ v: 1, type: "setTab", tab: "settings" }, deps());
+    expect((await getDraft(db, 33))?.text).toBe("写了一半");
+  });
+
+  it("openEditor 把 slug 一起带过去 —— 面板明明知道自己在哪道题上", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "openEditor", problemId: 33, slug: "p33" }, d);
+    expect(d.openEditor).toHaveBeenCalledWith(33, "p33");
+  });
+
+  it("discardDraft 也清 editing", async () => {
+    await setKv(db, "editing", { problemId: 33 });
+    await handleMessage({ v: 1, type: "discardDraft", problemId: 33 }, deps());
+    expect(await getKv(db, "editing")).toBeNull();
+  });
+});
+
+describe("pollRemote", () => {
+  it("回的是 { changed }，**不回状态**（否则踩 saveDraft 那个坑）", async () => {
+    const d = deps({ pollRemote: vi.fn(async () => ({ changed: false })) });
+    expect(await handleMessage({ v: 1, type: "pollRemote" }, d)).toEqual({ changed: false });
+    expect(d.state).not.toHaveBeenCalled();
+  });
+});
+
+describe("撤销一次完成（§6.3）", () => {
+  it("undoCompletion 交给后台排 void op，成功后回最新状态", async () => {
+    const undoCompletion = vi.fn(async () => ({ ok: true as const }));
+    const d = deps({ undoCompletion });
+    const r = await handleMessage({ v: 1, type: "undoCompletion", problemId: 33, eventId: "e1" }, d);
+    expect(undoCompletion).toHaveBeenCalledWith(33, "e1");
+    expect(r).toEqual({ state: "ok" });
+  });
+
+  it("撤一条不存在的 → 路由明确回 { ok: false, reason }，不静默", async () => {
+    const undoCompletion = vi.fn(async () => ({ ok: false as const, reason: "本机没有这条完成记录" }));
+    const r = await handleMessage(
+      { v: 1, type: "undoCompletion", problemId: 33, eventId: "nope" },
+      deps({ undoCompletion }),
+    );
+    expect(r).toEqual({ ok: false, reason: "本机没有这条完成记录" });
+  });
+});
+
+describe("从今天的队列点开一道题：记下是从哪天的计划点进来的（§7.2 的 origin）", () => {
+  const plan = {
+    schemaVersion: 1,
+    planId: "plan-2026-11-16",
+    revision: 1,
+    versionRef: "plans/versions/plan-2026-11-16/1.json",
+    date: "2026-11-16",
+    timezone: "UTC",
+    items: [
+      { itemId: "plan-2026-11-16:review:33", problemId: 33, kind: "review", status: "pending", creditedBy: null },
+      { itemId: "plan-2026-11-16:review:40", problemId: 40, kind: "review", status: "done", creditedBy: "e" },
+    ],
+  };
+
+  it("记下 { planId, date, problemId }，不回全量状态（点一下就开新标签页，面板不用重画）", async () => {
+    await setKv(db, "dailyPlan", plan);
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "openedFromQueue", problemId: 33, date: "2026-11-16" }, d);
+    expect(await getKv(db, "openedFrom")).toEqual({ planId: "plan-2026-11-16", date: "2026-11-16", problemId: 33 });
+    expect(r).toEqual({ ok: true });
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("面板显示的那份计划和本地的对不上（日期变了）→ 不记，明说", async () => {
+    await setKv(db, "dailyPlan", plan);
+    const r = await handleMessage({ v: 1, type: "openedFromQueue", problemId: 33, date: "2026-11-17" }, deps());
+    expect(r).toMatchObject({ ok: false });
+    expect(await getKv(db, "openedFrom")).toBeNull();
+  });
+
+  it("那一项已经完成了（或者不在计划里）→ 不记 —— 没有可抵扣的项", async () => {
+    await setKv(db, "dailyPlan", plan);
+    expect(
+      await handleMessage({ v: 1, type: "openedFromQueue", problemId: 40, date: "2026-11-16" }, deps()),
+    ).toMatchObject({ ok: false });
+    expect(await getKv(db, "openedFrom")).toBeNull();
+  });
+});
+
+describe("授权的四条（spec §一 第 2 条：startAuth 回的码被面板扔掉）", () => {
+  it("startAuth 回**状态** —— 码在状态里，不再是一个面板认不出来的 DeviceCode", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "startAuth" }, d)).toEqual({ state: "ok" });
+    expect(d.startAuth).toHaveBeenCalled();
+  });
+
+  it("pollAuth 不带 deviceCode（后台自己从 kv 取），回 { kind }，不回全量状态", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "pollAuth" }, d)).toEqual({ kind: "pending" });
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("cancelAuth 回状态", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "cancelAuth" }, d)).toEqual({ state: "ok" });
+    expect(d.cancelAuth).toHaveBeenCalled();
+  });
+
+  it("reauth = 切到设置 + 开始授权，**一条消息做两件事**（不让面板发两条去赌顺序）", async () => {
+    await setKv(db, "editing", { problemId: 3 });
+    const d = deps({ currentSlug: vi.fn(async () => "two-sum") });
+    expect(await handleMessage({ v: 1, type: "reauth" }, d)).toEqual({ state: "ok" });
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: "two-sum" });
+    expect(await getKv(db, "editing")).toBeNull();
+    expect(d.startAuth).toHaveBeenCalled();
+  });
+
+  it("reauth 的授权请求失败 → tab 照样切过去了（人至少看得见设置页上那张卡）", async () => {
+    const d = deps({
+      startAuth: vi.fn(async () => {
+        throw new Error("断网");
+      }),
+    });
+    await expect(handleMessage({ v: 1, type: "reauth" }, d)).rejects.toThrow("断网");
+    expect((await getKv<{ tab: string }>(db, "manualTab"))?.tab).toBe("settings");
+  });
+});
+
+describe("选仓库的四条", () => {
+  it("listRepos 等列完再回状态（列表在状态里）", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "listRepos" }, d)).toEqual({ state: "ok" });
+    expect(d.listRepos).toHaveBeenCalled();
+  });
+
+  it("chooseRepo 写 repo、跑 connect，回状态", async () => {
+    const d = deps();
+    const msg: Msg = { v: 1, type: "chooseRepo", owner: "o", repo: "r", branch: "main" };
+    expect(await handleMessage(msg, d)).toEqual({ state: "ok" });
+    expect(await getKv(db, "repo")).toEqual({ owner: "o", repo: "r", branch: "main" });
+    expect(d.connect).toHaveBeenCalled();
+  });
+
+  it("已连接时 chooseRepo → 明确回 { ok:false, reason }，仓库不动", async () => {
+    await setKv(db, "policy", { policyVersion: "p" });
+    await setKv(db, "repo", { owner: "a", repo: "b", branch: "main" });
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "chooseRepo", owner: "o", repo: "r", branch: "main" }, d);
+    expect(r).toMatchObject({ ok: false });
+    expect(await getKv(db, "repo")).toEqual({ owner: "a", repo: "b", branch: "main" });
+  });
+
+  it("changeRepo 清 repo，回状态", async () => {
+    await setKv(db, "repo", { owner: "a", repo: "b", branch: "main" });
+    expect(await handleMessage({ v: 1, type: "changeRepo" }, deps())).toEqual({ state: "ok" });
+    expect(await getKv(db, "repo")).toBeNull();
+  });
+
+  it("connect（重试前置检查）回状态，不回 connect 的结果 —— 结果已经落在 lastPreflight 里", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "connect" }, d)).toEqual({ state: "ok" });
+    expect(d.connect).toHaveBeenCalled();
+  });
+});
+
+describe("openUrl —— 只开 github.com", () => {
+  it("github.com 的 https 链接 → 开，回 { ok: true }（不回状态）", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "openUrl", url: "https://github.com/login/device" }, d);
+    expect(r).toEqual({ ok: true });
+    expect(d.openUrl).toHaveBeenCalledWith("https://github.com/login/device");
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("别的地址一律不开，明说", async () => {
+    for (const url of [
+      "http://github.com/login/device",
+      "https://github.com.evil.example/x",
+      "https://evil.example/?https://github.com/",
+      "javascript:alert(1)",
+      "chrome://settings",
+    ]) {
+      const d = deps();
+      expect(await handleMessage({ v: 1, type: "openUrl", url }, d)).toMatchObject({ ok: false });
+      expect(d.openUrl).not.toHaveBeenCalled();
+    }
+  });
+});

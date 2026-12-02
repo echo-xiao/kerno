@@ -1,0 +1,600 @@
+import { describe, expect, it } from "vitest";
+import { parseMarkdown } from "../../src/content/markdown.js";
+import { viewFor, type PanelState } from "../../src/panel/view.js";
+import { emptyScope } from "./fixtures.js";
+import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
+
+const base: PanelState = {
+  tab: "today",
+  notice: null,
+  currentProblem: null,
+  connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
+  sync: { kind: "synced", at: 1795985489 },
+  capture: { kind: "ok" },
+  policy: {
+    method: "interval",
+    intervals: [1, 3, 7, 14, 30, 60],
+    dailyCap: 20,
+    timezone: "UTC",
+    policyVersion: "pol-x",
+  },
+  appearance: "system",
+  practiceMode: "review",
+  newGoal: 0,
+  scope: emptyScope(),
+  queue: { kind: "libraryEmpty" },
+  todayAc: [],
+  recap: null,
+  recapEditor: null,
+};
+
+const ac = (over: Partial<PanelState["todayAc"][number]> = {}): PanelState["todayAc"][number] => ({
+  problemId: 643,
+  slug: "maximum-average-subarray-i",
+  title: "最大平均子数组 I",
+  difficulty: "Easy",
+  completed: true,
+  dueAt: "2026-12-02",
+  ...over,
+});
+
+describe("本题 tab 的行来自今天的提交", () => {
+  const onProblem = (over: Partial<PanelState> = {}) =>
+    viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 643, slug: "maximum-average-subarray-i", title: "最大平均子数组 I" },
+      ...over,
+    });
+
+  it("已完成用 ✓，带下次日期", () => {
+    const v = onProblem({ todayAc: [ac()] });
+    expect(v.rows[0]).toMatchObject({ flag: "✓", cls: "done" });
+    expect(v.rows[0]!.due).toContain("12-02");
+  });
+
+  it("只归档没完成的不编下次日期", () => {
+    const v = onProblem({ todayAc: [ac({ completed: false, dueAt: null })] });
+    expect(v.rows[0]!.flag).toBe("·");
+    expect(v.rows[0]!.due).toBeNull();
+  });
+});
+
+describe("本题 tab 有题解卡时不再列提交记录（2026-12-02 真机：「为啥这个出现在本题这里了？」）", () => {
+  it("那一行是 2A「本题最小版」的占位 —— 题解卡出来之后它只是重复，还显示成 slug + 未知", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 22, slug: "generate-parentheses", title: "22. 括号生成" },
+      todayAc: [ac({ problemId: 22, slug: "generate-parentheses", title: "generate-parentheses", completed: false })],
+      recap: {
+        problemId: 22, slug: "generate-parentheses", title: "22. 括号生成", blocks: [], empty: null,
+        source: "", images: {}, dueAt: null, nextupDays: [1, 3, 7], nextupCurrent: 3,
+      },
+    });
+    expect(v.rows).toEqual([]);
+  });
+});
+
+describe("今天 tab 的空态有优先级", () => {
+  it("LC 没登录是另一回事，不能说成「今天还没做题」", () => {
+    const v = viewFor({ ...base, capture: { kind: "signedOut" } });
+    expect(v.empty).toContain("LeetCode");
+  });
+
+  it("没连上仓库时，空态先说这个 —— 它比队列更靠前", () => {
+    const v = viewFor({ ...base, connection: { kind: "needsAuth", reason: "never" } });
+    expect(v.empty).toContain("数据仓库");
+  });
+});
+
+describe("同步状态文案", () => {
+  it("待同步只说本地已保存", () => {
+    const v = viewFor({ ...base, sync: { kind: "pending", count: 2 } });
+    const t = v.notes.map((n) => n.text).join("\n");
+    expect(t).toContain("本地已保存");
+    expect(t).not.toContain("已同步到 GitHub");
+  });
+
+  it("失败给原因和动作，且不含状态码", () => {
+    const v = viewFor({
+      ...base,
+      sync: { kind: "failed", reason: "GitHub 授权失效了", action: "reauth" },
+    });
+    const n = v.notes.find((x) => x.bad)!;
+    expect(n.text).toContain("授权失效");
+    expect(n.text).not.toMatch(/\d{3}/);
+    // 原先是「重新授权」发 startAuth —— 回来的码被面板扔掉（spec §一 第 2 条）
+    expect(n.actions).toEqual([{ label: "去重新授权", type: "reauth" }]);
+  });
+
+  it("可重试的失败给重试按钮", () => {
+    const v = viewFor({
+      ...base,
+      sync: { kind: "failed", reason: "仓库上有别的改动，正在重新合并", action: "retry" },
+    });
+    expect(v.notes.find((x) => x.bad)!.actions).toEqual([{ label: "重试", type: "retry" }]);
+  });
+
+  it("从没同步过不说「已同步」", () => {
+    const v = viewFor({ ...base, sync: { kind: "never" } });
+    expect(v.notes.map((n) => n.text).join()).not.toContain("已同步");
+  });
+
+  it("采集不完整要明示", () => {
+    const v = viewFor({ ...base, capture: { kind: "incomplete", reason: "首次只回溯了 3 天" } });
+    expect(v.notes.map((n) => n.text).join()).toContain("更早的历史未采集");
+  });
+});
+
+describe("设置", () => {
+  it("没连上时设置页先给连接，不先给规则", () => {
+    const v = viewFor({ ...base, tab: "settings", connection: { kind: "needsAuth", reason: "never" } });
+    expect(v.settings!.first).toBe("connection");
+  });
+
+  it("连上了就先给规则", () => {
+    const v = viewFor({ ...base, tab: "settings" });
+    expect(v.settings!.first).toBe("rules");
+  });
+
+  it("设置页给的是带名字的分组 —— 逐行的细节在 settingsView 那组用例里", () => {
+    const v = viewFor({ ...base, tab: "settings" }).settings!;
+    expect(v.mode.title).toBe("练习内容");
+    expect(v.review).not.toBe(null);
+    expect(v.prefs).toHaveLength(2);
+  });
+
+  it("连接失败时把原因摆出来", () => {
+    const v = viewFor({
+      ...base,
+      tab: "settings",
+      connection: { kind: "failed", owner: "o", repo: "r", problem: "repoUnreachable", detail: "GitHub 404: Not Found" },
+    });
+    expect(v.settings!.connectionNote).toContain("没装到这个仓库");
+  });
+
+  it("检查本身没做完（unknown）→ 把原话带上，不冒充成那三种", () => {
+    const v = viewFor({
+      ...base,
+      tab: "settings",
+      connection: { kind: "failed", owner: "o", repo: "r", problem: "unknown", detail: "TypeError: Failed to fetch" },
+    });
+    expect(v.settings!.connectionNote).toContain("Failed to fetch");
+  });
+});
+
+describe("本题", () => {
+  it("不在题目页时给用法，不显示上一道题", () => {
+    const v = viewFor({ ...base, tab: "problem" });
+    expect(v.empty).toContain("打开一道");
+  });
+
+  it("在题目页时只列这道题", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: {
+        problemId: 643,
+        slug: "maximum-average-subarray-i",
+        title: "最大平均子数组 I",
+      },
+      todayAc: [ac(), ac({ problemId: 1, slug: "two-sum" })],
+    });
+    expect(v.rows.map((r) => r.id)).toEqual(["643"]);
+  });
+
+  it("在题目页但今天还没交过，说出来而不是留白", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 1, slug: "two-sum", title: "两数之和" },
+    });
+    expect(v.empty).toContain("今天还没有");
+  });
+});
+
+describe("今天 tab 渲染真实队列", () => {
+  const ready = (items: QueueItem[], progress = { completed: 0, due: items.length, cap: 20 }) =>
+    ({ kind: "ready", date: "2026-11-29", items, progress }) as QueueState;
+
+  const qi = (over: Partial<QueueItem> = {}): QueueItem => ({
+    problemId: 1,
+    slug: "two-sum",
+    title: "两数之和",
+    difficulty: "Easy",
+    kind: "review",
+    done: false,
+    nextDueAt: null,
+    overdueDays: 0,
+    inPlan: true,
+    eventId: null,
+    ...over,
+  });
+
+  const onToday = (queue: QueueState, over: Partial<PanelState> = {}) =>
+    viewFor({ ...base, tab: "today", queue, ...over });
+
+  it("四种旗标和类名", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 20, overdueDays: 3 }),
+        qi({ problemId: 10, overdueDays: 0 }),
+        qi({ problemId: 30, kind: "new", overdueDays: null }),
+        qi({ problemId: 40, done: true, nextDueAt: "2026-12-02" }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.flag)).toEqual(["!", "·", "+", "✓"]);
+    expect(rows.map((r) => r.cls)).toEqual(["late", "", "fresh", "done"]);
+  });
+
+  it("逾期写天数，已完成写下次日期，今天到期什么都不写", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 20, overdueDays: 3 }),
+        qi({ problemId: 10 }),
+        qi({ problemId: 40, done: true, nextDueAt: "2026-12-02" }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.due)).toEqual(["3 天", null, "下次 12-02"]);
+  });
+
+  it("难度按稿子的三档写，未知不编一个出来", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 1, difficulty: "Easy" }),
+        qi({ problemId: 2, difficulty: "Medium" }),
+        qi({ problemId: 3, difficulty: "Hard" }),
+        qi({ problemId: 4, difficulty: null }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.difficulty!.label)).toEqual(["Easy", "Med.", "Hard", "未知"]);
+    expect(rows.map((r) => r.difficulty!.cls)).toEqual(["easy", "medium", "hard", "unknown"]);
+  });
+
+  it("斑马纹跨组连续计数 —— 分组是语义，斑马纹是可读性", () => {
+    const rows = onToday(
+      ready([qi({ problemId: 1 }), qi({ problemId: 2 }), qi({ problemId: 3, done: true })]),
+    ).rows;
+    expect(rows.map((r) => r.alt)).toEqual([false, true, false]);
+  });
+
+  it("已完成的行上有撤销入口，未完成的没有", () => {
+    const rows = onToday(
+      ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, nextDueAt: "2026-12-02", eventId: "evt-40" })]),
+    ).rows;
+    expect(rows[0]!.undo ?? null).toBeNull();
+    expect(rows[1]!.undo).toMatchObject({ problemId: 40, eventId: "evt-40", label: "撤销" });
+  });
+
+  it("已完成但今天没有可撤的事件（计划里标的）→ 不给入口，不画一个点了没反应的按钮", () => {
+    const rows = onToday(ready([qi({ problemId: 40, done: true, eventId: null })])).rows;
+    expect(rows[0]!.undo ?? null).toBeNull();
+  });
+
+  it("文案说清它不是删除 —— 历史里会多一条记录", () => {
+    const [row] = onToday(ready([qi({ problemId: 40, done: true, eventId: "evt-40" })])).rows;
+    expect(row!.undo!.hint).toContain("不是删除");
+    expect(row!.undo!.hint).toContain("历史里");
+    expect(row!.undo!.hint).toContain("✓");
+  });
+
+  it("今天的未完成行带上「从哪天的队列点开」—— 跨午夜抵扣要它（§7.2）", () => {
+    const rows = onToday(ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, eventId: "e" })])).rows;
+    expect(rows[0]!.opened).toEqual({ problemId: 10, date: "2026-11-29" });
+    expect(rows[1]!.opened ?? null).toBeNull(); // 做完了的不是「点开去做」
+  });
+
+  it("「本题」那一屏的行不给撤销入口（入口只在「今天」）", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: null,
+      todayAc: [{ problemId: 1, slug: "two-sum", title: "两数之和", difficulty: null, completed: true, dueAt: null }],
+    });
+    expect(v.rows[0]!.undo ?? null).toBeNull();
+  });
+
+  it("「今日计划尚未同步」和「今天没有到期题」是两句话（§7）", () => {
+    const notPlanned = onToday({ kind: "notPlanned" });
+    const empty = onToday(ready([], { completed: 0, due: 0, cap: 20 }));
+    expect(notPlanned.empty).toContain("今日计划尚未同步");
+    expect(empty.empty).not.toContain("今日计划尚未同步");
+    expect(empty.empty).toBeTruthy();
+  });
+
+  it("题库还没读到时说的是「还在读」，不是「今天没事做」", () => {
+    expect(onToday({ kind: "libraryEmpty" }).empty).toMatch(/题库|还没读/);
+  });
+
+  it("「本题」tab 不受队列影响 —— 它显示的是这道题今天的提交", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: { problemId: 1, slug: "two-sum", title: "两数之和" },
+      queue: ready([qi({ problemId: 999 })]),
+      todayAc: [ac({ problemId: 1, slug: "two-sum", title: "两数之和" })],
+    });
+    expect(v.rows.map((r) => r.id)).toEqual(["1"]);
+  });
+});
+
+describe("题解卡（稿子 02 屏）", () => {
+  const withRecap = (over: Partial<NonNullable<PanelState["recap"]>> = {}): PanelState => ({
+    ...base,
+    tab: "problem",
+    currentProblem: { problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
+    recap: { images: {},
+      problemId: 33,
+      slug: "p33",
+      title: "33. 搜索旋转排序数组",
+      blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
+      source: "# 33 · 复盘\n\n==**分析一，**==三层",
+      empty: null,
+      dueAt: "2026-12-05",
+      nextupDays: [3, 7, 14],
+      nextupCurrent: 7,
+      ...over,
+    },
+  });
+
+  it("有题解时给出块和三颗药丸", () => {
+    const v = viewFor(withRecap()).recap!;
+    expect(v.blocks).not.toBeNull();
+    expect(v.nextup.map((p) => p.days)).toEqual([3, 7, 14]);
+    expect(v.nextup.map((p) => p.label)).toEqual(["3天", "7天", "14天"]);
+  });
+
+  it("**恰好一颗**按下 —— 没有预选项就成了 Anki 打分条", () => {
+    const v = viewFor(withRecap()).recap!;
+    expect(v.nextup.filter((p) => p.current)).toHaveLength(1);
+    expect(v.nextup.find((p) => p.current)!.days).toBe(7);
+  });
+
+  it("没写过题解：空态文案 + **可用**的「写题解」（2C-2 解禁）", () => {
+    const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
+    expect(v.emptyText).toContain("还没写");
+    expect(v.write.disabled).toBe(false);
+    expect(v.write.note).toBeNull();
+  });
+
+  describe("处理不了的写法：拒绝打开编辑器，并说出是哪一行", () => {
+    // 判据用现成的 `raw` 兜底块 —— 凡是 parseMarkdown 认不出来的都落在那里，
+    // 不另立一套检测。今天 336 份真题解零份落到 raw（有用例钉着），
+    // 这条是给「以后有人在 GitHub 网页上手写了一个表格」准备的。
+    const withTable = () =>
+      viewFor(withRecap({ source: "# 标题\n\n| a | b |\n| - | - |" , blocks: parseMarkdown("# 标题\n\n| a | b |\n| - | - |") })).recap!;
+
+    it("「编辑」和「写题解」都禁用", () => {
+      const v = withTable();
+      expect(v.menu.find((m) => m.label === "编辑")!.disabled).toBe(true);
+      expect(v.write.disabled).toBe(true);
+    });
+
+    it("说得出去哪儿改、是哪一段 —— 宁可不让改，也不把人写的东西悄悄规范化掉", () => {
+      const note = withTable().menu.find((m) => m.label === "编辑")!.note!;
+      expect(note).toContain("GitHub");
+      expect(note).toContain("| a | b |");
+    });
+
+    it("「复制」照常能用 —— 它只读，不改任何东西", () => {
+      expect(withTable().menu.find((m) => m.label === "复制")!.disabled).toBe(false);
+    });
+
+    it("正常题解不受影响", () => {
+      const v = viewFor(withRecap()).recap!;
+      expect(v.menu.find((m) => m.label === "编辑")!.disabled).toBe(false);
+      expect(v.write.disabled).toBe(false);
+    });
+  });
+
+  it("读不回来和没写过是两句话", () => {
+    const failed = viewFor(withRecap({ blocks: null, source: null, empty: "failed" })).recap!;
+    expect(failed.emptyText).not.toBe(
+      viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!.emptyText,
+    );
+  });
+
+  it("··· 菜单：复制和编辑可用，只有分享还禁着（导出那一片没做）", () => {
+    const v = viewFor(withRecap()).recap!;
+    for (const a of ["copyRecap", "editRecap"] as const) {
+      expect(v.menu.find((m) => m.action === a)!.disabled, a).toBe(false);
+    }
+    const share = v.menu.find((m) => m.action === "shareRecap")!;
+    expect(share.disabled).toBe(true);
+    expect(share.note).toBeTruthy();
+  });
+
+  it("没题解时「复制」也禁用 —— 没有东西可复制", () => {
+    const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
+    expect(v.menu.find((m) => m.action === "copyRecap")!.disabled).toBe(true);
+  });
+
+  it("不在题目页 → recap 为 null", () => {
+    expect(viewFor({ ...base, tab: "problem", currentProblem: null, recap: null }).recap).toBeNull();
+  });
+
+  it("别的 tab 上不给题解卡 —— 它只属于「本题」", () => {
+    expect(viewFor({ ...withRecap(), tab: "today" }).recap).toBeNull();
+  });
+});
+
+it("notice 落成面板上的一条 note", () => {
+  const v = viewFor({ ...base, notice: { text: "打不开编辑器：认不出这道题", bad: true } });
+  expect(v.notes).toEqual(
+    expect.arrayContaining([{ text: "打不开编辑器：认不出这道题", bad: true, actions: [] }]),
+  );
+});
+
+describe("设置页的连接卡（spec §五 那张表）", () => {
+  const NOW = 1_800_000_000;
+  const card = (connection: PanelState["connection"]) =>
+    viewFor({ ...base, tab: "settings", connection }, NOW).settings!.connection;
+  const sends = (c: ReturnType<typeof card>) =>
+    c!.actions.flatMap((a) => (a.kind === "send" ? [a.type] : []));
+  const labels = (c: ReturnType<typeof card>) => c!.actions.map((a) => a.label);
+  const authorizing = (over: Record<string, unknown> = {}) =>
+    ({
+      kind: "authorizing",
+      userCode: "WDJB-MJHT",
+      verificationUri: "https://github.com/login/device",
+      expiresAt: NOW + 12 * 60,
+      interval: 5,
+      error: null,
+      ...over,
+    }) as PanelState["connection"];
+
+  it("connected → 没有卡（仓库 / 同步状态那两行照旧）", () => {
+    expect(card({ kind: "connected", owner: "o", repo: "r" })).toBeNull();
+  });
+
+  it("needsAuth never → 「连上你的 GitHub 数据仓库…」+ 连接 GitHub", () => {
+    const c = card({ kind: "needsAuth", reason: "never" });
+    expect(c!.lines.join("")).toContain("连上你的 GitHub 数据仓库");
+    expect(c!.actions).toEqual([{ kind: "send", label: "连接 GitHub", type: "startAuth", primary: true }]);
+  });
+
+  it("needsAuth expired / revoked → 说清是哪种 + 「仓库不变」+ 重新授权", () => {
+    const e = card({ kind: "needsAuth", reason: "expired" });
+    expect(e!.lines.join("")).toContain("过期");
+    expect(e!.lines.join("")).toContain("仓库不变");
+    expect(e!.bad).toBe(true);
+    expect(labels(e)).toEqual(["重新授权"]);
+    expect(sends(e)).toEqual(["startAuth"]);
+    expect(card({ kind: "needsAuth", reason: "revoked" })!.lines.join("")).toContain("撤销");
+  });
+
+  it("authorizing → 码、剩余分钟、公开仓库那句；复制并打开 GitHub + 取消", () => {
+    const c = card(authorizing());
+    expect(c!.code).toEqual({ text: "WDJB-MJHT", expiresAt: NOW + 720, left: "还剩 12 分钟" });
+    expect(c!.lines.join("")).toContain("在 GitHub 上输入这串码");
+    expect(c!.footnote).toContain("能读你所有公开仓库");
+    expect(c!.actions).toEqual([
+      { kind: "copyOpen", label: "复制并打开 GitHub", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
+      { kind: "send", label: "取消", type: "cancelAuth", primary: false },
+    ]);
+  });
+
+  it("authorizing + expired → 「这串码过期了」+ 换一串码，不再显示那串死码", () => {
+    const c = card(authorizing({ error: "expired" }));
+    expect(c!.lines.join("")).toContain("这串码过期了");
+    expect(c!.code).toBeNull();
+    expect(labels(c)[0]).toBe("换一串码");
+    expect(sends(c)[0]).toBe("startAuth");
+  });
+
+  it("authorizing + denied → 「你在 GitHub 上点了拒绝」+ 重新开始", () => {
+    const c = card(authorizing({ error: "denied" }));
+    expect(c!.lines.join("")).toContain("点了拒绝");
+    expect(labels(c)[0]).toBe("重新开始");
+  });
+
+  it("needsRepo 列表 → 每行 owner / repo，公开的标「公开」；点一行带三元组", () => {
+    const c = card({
+      kind: "needsRepo",
+      repos: [
+        { owner: "o", repo: "notes", branch: "main", private: true },
+        { owner: "o", repo: "pub", branch: "trunk", private: false },
+      ],
+      listError: null,
+    });
+    expect(c!.repos).toEqual([
+      { owner: "o", repo: "notes", branch: "main", label: "o / notes", tag: null },
+      { owner: "o", repo: "pub", branch: "trunk", label: "o / pub", tag: "公开" },
+    ]);
+  });
+
+  it("needsRepo 恰好一个 → 照样列出来让人点，不自动选", () => {
+    const c = card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null });
+    expect(c!.repos).toHaveLength(1);
+    expect(sends(c)).not.toContain("chooseRepo");
+  });
+
+  it("needsRepo 空 → 两步引导：去建仓库 / 去装 App / 装好了，刷新", () => {
+    const c = card({ kind: "needsRepo", repos: [], listError: null });
+    expect(c!.steps).toHaveLength(2);
+    expect(c!.steps![0]!.text).toContain("私有");
+    expect(c!.steps![0]!.text).toContain("README");
+    expect(c!.steps![0]!.link.url).toBe("https://github.com/new");
+    expect(c!.steps![1]!.link.url).toMatch(/^https:\/\/github\.com\//);
+    expect(c!.actions).toContainEqual({ kind: "send", label: "装好了，刷新", type: "listRepos", primary: true });
+  });
+
+  it("needsRepo 还在列 → 一句「正在列」，没有动作", () => {
+    const c = card({ kind: "needsRepo", repos: null, listError: null });
+    expect(c!.lines.join("")).toContain("正在列");
+    expect(c!.actions).toEqual([]);
+  });
+
+  it("needsRepo 列失败 → 原因 + 重试", () => {
+    const c = card({ kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" });
+    expect(c!.lines.join("")).toContain("断网");
+    expect(c!.bad).toBe(true);
+    expect(c!.actions).toEqual([{ kind: "send", label: "重试", type: "listRepos", primary: true }]);
+  });
+
+  it("needsConnect → 「正在检查 owner/repo…」", () => {
+    const c = card({ kind: "needsConnect", owner: "o", repo: "r" });
+    expect(c!.lines.join("")).toContain("正在检查 o/r");
+  });
+
+  it("failed → connectionNote 的说法 + 重试 / 换一个仓库", () => {
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "x" });
+    expect(c!.lines.join("")).toContain("仓库是空的");
+    expect(c!.bad).toBe(true);
+    expect(sends(c)).toEqual(["connect", "changeRepo"]);
+    expect(labels(c)).toEqual(["重试", "换一个仓库"]);
+  });
+
+});
+
+describe("主界面只留入口（spec §五）", () => {
+  it("没连上 + 空态 → 带一个「去设置」（setTab settings）", () => {
+    const v = viewFor({ ...base, connection: { kind: "needsAuth", reason: "never" } });
+    expect(v.emptyAction).toEqual({ label: "去设置", type: "setTab", payload: { tab: "settings" } });
+  });
+
+  it("连上了 → 空态没有这个按钮", () => {
+    expect(viewFor(base).emptyAction ?? null).toBeNull();
+  });
+
+  it("主界面不出现任何连接 UI：授权中也只是空态 + 去设置", () => {
+    const v = viewFor({
+      ...base,
+      connection: {
+        kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+        expiresAt: 9e9, interval: 5, error: null,
+      },
+    });
+    expect(JSON.stringify(v)).not.toContain("WDJB-MJHT");
+    expect(v.emptyAction?.type).toBe("setTab");
+  });
+
+  it("授权失效（expired / revoked）→ 今天那屏一条 note + 去重新授权，**即使 outbox 是空的**", () => {
+    for (const reason of ["expired", "revoked"] as const) {
+      const v = viewFor({ ...base, sync: { kind: "synced", at: 1 }, connection: { kind: "needsAuth", reason } });
+      const n = v.notes.find((x) => x.text.includes("GitHub 授权失效了"))!;
+      expect(n.bad).toBe(true);
+      expect(n.actions).toEqual([{ label: "去重新授权", type: "reauth" }]);
+    }
+  });
+
+  it("从没授权过（never）→ 没有这条 note（那是空态的事）", () => {
+    const v = viewFor({ ...base, connection: { kind: "needsAuth", reason: "never" } });
+    expect(v.notes.some((x) => x.text.includes("授权失效"))).toBe(false);
+  });
+
+  it("授权失效 + 同步也因此失败 → 只说一遍（不两条都挂「去重新授权」）", () => {
+    const v = viewFor({
+      ...base,
+      sync: { kind: "failed", reason: "GitHub 授权失效了", action: "reauth" },
+      connection: { kind: "needsAuth", reason: "revoked" },
+    });
+    expect(v.notes.filter((x) => x.actions.some((a) => a.type === "reauth"))).toHaveLength(1);
+  });
+
+  it("设置页上不挂这条 note —— 卡上已经说了", () => {
+    const v = viewFor({ ...base, tab: "settings", connection: { kind: "needsAuth", reason: "revoked" } });
+    expect(v.notes.some((x) => x.text.includes("授权失效了（"))).toBe(false);
+  });
+});

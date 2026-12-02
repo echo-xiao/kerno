@@ -1,0 +1,146 @@
+import type { Block, Inline } from "../content/markdown.js";
+
+/**
+ * 节点树 → DOM。只用 `createElement` + `textContent`。
+ *
+ * 两个理由，缺一不可：MV3 的 CSP 拦住了 innerHTML 那条路；以及
+ * **「这是我自己仓库里的内容所以安全」这个假设一次都不该下** ——
+ * 题解里写了 `<script>` 就该显示成那几个字。
+ * `tests/panel/markdownDom.test.ts` 有一条源码审计钉住这件事。
+ */
+
+/** 只放行这几种协议。`javascript:` 之类一律当文字，但不吞掉。 */
+export const SAFE_HREF = /^(https?:|mailto:|#|\/|\.{0,2}\/)/i;
+
+function textOf(nodes: Inline[]): string {
+  return nodes
+    .map((n) => {
+      if (n.kind === "text" || n.kind === "code") return n.text;
+      if (n.kind === "image") return n.alt;
+      return textOf(n.children);
+    })
+    .join("");
+}
+
+function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
+  for (const n of nodes) {
+    switch (n.kind) {
+      case "text":
+        parent.appendChild(document.createTextNode(n.text));
+        break;
+      case "strong": {
+        const el = document.createElement("strong");
+        inlineInto(el, n.children, images);
+        parent.appendChild(el);
+        break;
+      }
+      case "mark": {
+        const el = document.createElement("mark");
+        inlineInto(el, n.children, images);
+        parent.appendChild(el);
+        break;
+      }
+      case "code": {
+        const el = document.createElement("code");
+        el.textContent = n.text;
+        parent.appendChild(el);
+        break;
+      }
+      case "link": {
+        if (!SAFE_HREF.test(n.href)) {
+          // 不认的协议不给可点的 a —— 但也不吞掉，原样显示成 [文字](协议)
+          parent.appendChild(document.createTextNode(`[${textOf(n.children)}](${n.href})`));
+          break;
+        }
+        const el = document.createElement("a");
+        el.href = n.href;
+        el.target = "_blank";
+        el.rel = "noopener noreferrer";
+        inlineInto(el, n.children, images);
+        parent.appendChild(el);
+        break;
+      }
+      case "image": {
+        const el = document.createElement("img");
+        el.alt = n.alt;
+        if (/^https?:/i.test(n.src)) {
+          el.src = n.src;
+          // 面板宽度是硬的（330px），点图在新标签页看原图，不在面板内放大（§6.3）
+          el.addEventListener("click", () => window.open(n.src, "_blank", "noopener"));
+        } else {
+          // 仓库里的图：markdown 里写的是相对路径（相对于题目目录），直接当 src 会
+          // 相对于 chrome-extension://… 去找，一张都显示不出来（2026-12-02 真机）。
+          // 显示用后台读好的 data URL；**原路径留在 data-src**，写回 markdown 用它。
+          // 还没读到就不给 src —— 一个必然 404 的请求只会画出一张裂图。
+          el.dataset.src = n.src;
+          const resolved = images[n.src];
+          if (resolved) el.src = resolved;
+          else el.classList.add("pending");
+        }
+        parent.appendChild(el);
+        break;
+      }
+    }
+  }
+}
+
+/** 相对路径 → data URL（后台读好的，见 background/images.ts） */
+export type Images = Readonly<Record<string, string>>;
+
+export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFragment {
+  const frag = document.createDocumentFragment();
+  for (const b of blocks) {
+    switch (b.kind) {
+      case "heading": {
+        // 标签跟着层级走，**字阶只有一档**（--t-title，CSS 里 h1/h2/h3 同样式）。
+        // 原先一律渲染成 h3 —— 那把层级丢在了 DOM 里，而 `domToMarkdown`
+        // 要靠标签名把 `# / ## / ###` 还原回去，丢了就往返不相等。
+        // 「面板里只有一档标题字阶」是个**样式**决定，不该由标记来承担。
+        const el = document.createElement(`h${b.level}`);
+        inlineInto(el, b.inline, images);
+        frag.appendChild(el);
+        break;
+      }
+      case "paragraph": {
+        const el = document.createElement("p");
+        inlineInto(el, b.inline, images);
+        frag.appendChild(el);
+        break;
+      }
+      case "list": {
+        const el = document.createElement(b.ordered ? "ol" : "ul");
+        for (const item of b.items) {
+          const li = document.createElement("li");
+          inlineInto(li, item, images);
+          el.appendChild(li);
+        }
+        frag.appendChild(el);
+        break;
+      }
+      case "codeBlock": {
+        const pre = document.createElement("pre");
+        const code = document.createElement("code");
+        // 语言放 class 上（`language-js`，highlight.js 那套约定）——
+        // 不放的话 `domToMarkdown` 还原不出 ```js 那一行
+        if (b.lang !== null && b.lang !== "") code.className = `language-${b.lang}`;
+        code.textContent = b.text;
+        pre.appendChild(code);
+        frag.appendChild(pre);
+        break;
+      }
+      case "hr": {
+        frag.appendChild(document.createElement("hr"));
+        break;
+      }
+      case "raw": {
+        // 认不出来的原样显示：看得见内容，也看得出「这个还没支持」
+        const pre = document.createElement("pre");
+        pre.className = "md-raw";
+        pre.textContent = b.text;
+        frag.appendChild(pre);
+        break;
+      }
+    }
+  }
+  return frag;
+}

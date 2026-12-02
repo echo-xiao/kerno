@@ -1,0 +1,168 @@
+import { daysBetween } from "../domain/dates.js";
+import type { CivilDate, CompletionEvent } from "../domain/types.js";
+import type { LibraryEntry } from "../store/db.js";
+import type { DailyPlan } from "./planToday.js";
+
+export interface QueueItem {
+  problemId: number;
+  slug: string;
+  title: string;
+  difficulty: string | null;
+  kind: "review" | "new";
+  done: boolean;
+  /** 已完成的题的下一次到期日 */
+  nextDueAt: CivilDate | null;
+  /** 逾期天数；0 = 今天到期；null = 待开始池（§7.4，不是逾期） */
+  overdueDays: number | null;
+  /** 在今天的计划里吗。false = 自由完成（§6.2） */
+  inPlan: boolean;
+  /**
+   * 今天让它变成 ✓ 的那条完成事件（同题多条取最后一条）。撤销入口要它。
+   * null = 没有可撤的事件（没完成，或者只是计划里标了 done）。
+   */
+  eventId: string | null;
+}
+
+export interface Progress {
+  /** 今天去重完成题数。可以大于 cap —— §7.1 不允许截断 */
+  completed: number;
+  /** 今天到期且未完成 */
+  due: number;
+  cap: number;
+}
+
+export type QueueState =
+  | { kind: "ready"; date: CivilDate; items: QueueItem[]; progress: Progress }
+  /** 本地还没有今天的计划。§7：不拿旧计划改个日期冒充今天 */
+  | { kind: "notPlanned" }
+  /** 题库还没读到。「我还不知道」，不是「今天没事做」 */
+  | { kind: "libraryEmpty" };
+
+/**
+ * 新题的标题 / 链接 / 难度从哪来。
+ *
+ * 题库里**没有**这些：新题按定义就是「还没做过、还没入库」的题
+ * （rebuild 正是靠「在不在题库」把做过的排除掉）。唯一的来源是题单文件
+ * 本身 —— 用户自己写的那几列。所以它是 display-only：身份仍然只认题号
+ * （§8.2 题号与行顺序是权威输入）。
+ */
+export interface NewProblemMeta {
+  label?: string;
+  slug?: string;
+  difficulty?: string;
+}
+
+export interface QueueInput {
+  plan: DailyPlan | null;
+  library: readonly LibraryEntry[];
+  /** 今天的完成事件（多给几天也没关系，这里会按 activityDay 过滤） */
+  events: readonly CompletionEvent[];
+  today: CivilDate;
+  cap: number;
+  /** 题号 → 题单里写的那几列。没有就渲染成「只有题号的一行」 */
+  newMeta: ReadonlyMap<number, NewProblemMeta>;
+}
+
+/** 组内序号。四组的顺序是硬的：! · + ✓（新题在已完成之前）。 */
+function group(i: QueueItem): number {
+  if (i.done) return 3;
+  if (i.kind === "new") return 2;
+  return i.overdueDays !== null && i.overdueDays > 0 ? 0 : 1;
+}
+
+export function queueView(input: QueueInput): QueueState {
+  if (input.library.length === 0) return { kind: "libraryEmpty" };
+  // 日期不对的计划不是今天的计划，一项都不能借用。
+  if (!input.plan || input.plan.date !== input.today) return { kind: "notPlanned" };
+
+  const byId = new Map(input.library.map((e) => [e.problemId, e]));
+  const todayEvents = input.events.filter((e) => e.activityDay === input.today);
+  const completed = new Set(todayEvents.map((e) => e.problemId));
+  const lastEvent = new Map<number, CompletionEvent>();
+  for (const e of todayEvents) {
+    const prev = lastEvent.get(e.problemId);
+    if (!prev || e.occurredAt >= prev.occurredAt) lastEvent.set(e.problemId, e);
+  }
+  const eventIdOf = (problemId: number, isDone: boolean): string | null =>
+    isDone ? (lastEvent.get(problemId)?.eventId ?? null) : null;
+
+  const items: QueueItem[] = [];
+  const placed = new Set<number>();
+  // 计划里的位置。同组内按它排 —— 那是调度器挑出来的顺序（§7.4：待开始池按最近
+  // 实际 AC 时间降序），不是任意的。按题号重排会把这条信息扔掉，而今天的真实数据
+  // 恰好全来自待开始池、dueAt 都是 null，那样排序就完全退化成题号大小。
+  const planIndex = new Map<number, number>();
+
+  const push = (problemId: number, kind: "review" | "new", inPlan: boolean, isDone: boolean) => {
+    if (placed.has(problemId)) return;
+    const entry = byId.get(problemId);
+
+    // 新题不在题库里，这是它的定义，不是数据缺失 —— 所以不能套用下面那条
+    // 「题库里没有就不渲染」。它的标题/链接/难度来自题单（display-only）。
+    if (!entry) {
+      if (kind !== "new") return; // 复习项没有题库记录才是真的坏数据
+      const meta = input.newMeta.get(problemId) ?? {};
+      placed.add(problemId);
+      items.push({
+        problemId,
+        slug: meta.slug ?? "",
+        title: meta.label ?? "",
+        difficulty: meta.difficulty ?? null,
+        kind,
+        done: isDone,
+        // 还没做过的题没有「下次」，也不可能逾期（§7.4）
+        nextDueAt: null,
+        overdueDays: null,
+        inPlan,
+        eventId: eventIdOf(problemId, isDone),
+      });
+      return;
+    }
+
+    placed.add(problemId);
+    const dueAt = entry.schedule.dueAt;
+    items.push({
+      problemId,
+      slug: entry.slug,
+      title: entry.title,
+      difficulty: entry.difficulty,
+      kind,
+      done: isDone,
+      nextDueAt: isDone ? dueAt : null,
+      // 待开始池没有 dueAt —— 它今天被排进来，但它不逾期（§7.4）
+      overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
+      inPlan,
+      eventId: eventIdOf(problemId, isDone),
+    });
+  };
+
+  input.plan.items.forEach((i, idx) => {
+    planIndex.set(i.problemId, idx);
+    push(i.problemId, i.kind, true, i.status === "done" || completed.has(i.problemId));
+  });
+  // 自由完成不在计划里，没有位置可继承，排在计划项之后、彼此按题号升序。
+  // 按完成时刻排会让队列在一天之内不断重排。
+  for (const problemId of [...completed].sort((a, b) => a - b)) {
+    push(problemId, "review", false, true);
+  }
+
+  const ordered = [...items].sort(
+    (a, b) =>
+      group(a) - group(b) ||
+      // 逾期天数压过计划顺序：逾期最久的必须在最前（§7.4）
+      (b.overdueDays ?? 0) - (a.overdueDays ?? 0) ||
+      (planIndex.get(a.problemId) ?? Infinity) - (planIndex.get(b.problemId) ?? Infinity) ||
+      a.problemId - b.problemId,
+  );
+
+  return {
+    kind: "ready",
+    date: input.today,
+    items: ordered,
+    progress: {
+      completed: completed.size,
+      due: ordered.filter((i) => !i.done && i.kind === "review").length,
+      cap: input.cap,
+    },
+  };
+}

@@ -1,0 +1,1690 @@
+// @vitest-environment jsdom
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
+import type { PanelView, RecapView, ScopeView } from "../../src/panel/view.js";
+import { emptyScope } from "./fixtures.js";
+import { parseMarkdown } from "../../src/content/markdown.js";
+
+/** 每个设置页夹具都要有的那一行。它决定哪张卡出现。 */
+const modeRow = {
+  kind: "seg" as const,
+  title: "练习内容",
+  disabled: false,
+  note: null,
+  current: "review",
+  action: "setPracticeMode" as const,
+  options: [
+    { value: "review", label: "复习", disabled: false },
+    { value: "new", label: "新题", disabled: false },
+    { value: "learn", label: "复习+新题", disabled: false },
+  ],
+};
+
+const view: PanelView = {
+  tab: "today",
+  appearance: "system",
+  rows: [
+    {
+      id: "643",
+      flag: "✓",
+      cls: "done",
+      title: "643. 最大平均子数组 I",
+      difficulty: { label: "Easy", cls: "easy" },
+      due: "下次 12-02",
+      href: "https://leetcode.com/problems/maximum-average-subarray-i/",
+      alt: false,
+    },
+  ],
+  empty: null,
+  notes: [{ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] }],
+  settings: null,
+  recap: null,
+  recapEditor: null,
+};
+
+describe("renderPanel", () => {
+  it("三个 tab 都在，当前那个有 aria-current", () => {
+    const root = document.createElement("div");
+    renderPanel(root, view, () => {});
+    const tabs = [...root.querySelectorAll(".pnav button")].map((b) => b.textContent);
+    expect(tabs).toEqual(["今天", "本题", "设置"]);
+    expect(root.querySelector('[aria-current="true"]')!.textContent).toBe("今天");
+  });
+
+  it("点 tab 只发消息，不自己切 —— 该显示哪个 tab 是后台算的", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, view, send);
+    (root.querySelectorAll(".pnav button")[2] as HTMLButtonElement).click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "setTab", tab: "settings" });
+  });
+
+  it("行的符号、斑马纹、链接都落到 DOM 上", () => {
+    const root = document.createElement("div");
+    renderPanel(root, view, () => {});
+    const q = root.querySelector(".q")!;
+    expect(q.querySelector(".flag")!.textContent).toBe("✓");
+    expect(q.classList.contains("done")).toBe(true);
+    expect(q.getAttribute("href")).toContain("leetcode.com");
+  });
+
+  it("斑马纹那一位真的变成 class", () => {
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, rows: [view.rows[0]!, { ...view.rows[0]!, id: "1", alt: true }] }, () => {});
+    const qs = [...root.querySelectorAll(".q")];
+    expect(qs.map((q) => q.classList.contains("alt"))).toEqual([false, true]);
+  });
+
+  it("渲染是替换不是追加 —— 重画两次不会出现两份", () => {
+    const root = document.createElement("div");
+    renderPanel(root, view, () => {});
+    renderPanel(root, view, () => {});
+    expect(root.querySelectorAll(".q")).toHaveLength(1);
+  });
+
+  it("只有 bad 的状态条才带动作按钮", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { ...view, notes: [{ text: "同步失败", bad: true, actions: [{ label: "重试", type: "retry" }] }] },
+      () => {},
+    );
+    expect(root.querySelector(".note.bad button")!.textContent).toBe("重试");
+  });
+
+  it("空态就画空态，不画一个空列表", () => {
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, rows: [], empty: "今天还没有记录" }, () => {});
+    expect(root.querySelector(".empty")!.textContent).toBe("今天还没有记录");
+    expect(root.querySelector(".qlist")).toBeNull();
+  });
+
+  it("设置页：分组逐行渲染，禁用的行带原因", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        appearance: "system" as const,
+        rows: [],
+        settings: {
+          first: "rules",
+          scope: emptyScope(),
+          connectionNote: null,
+          connection: null,
+          appearance: "system",
+          mode: modeRow,
+          fresh: null,
+          prefs: [],
+          review: {
+              rows: [
+                {
+                  kind: "seg",
+                  title: "复习方式",
+                  disabled: false,
+                  note: "轮次复习要等今日队列那一片做出来",
+                  current: "interval",
+                  action: "setMethod" as const,
+                  options: [
+                    { value: "interval", label: "阶梯复习", disabled: false },
+                    { value: "round", label: "轮次复习", disabled: true },
+                  ],
+                },
+                {
+                  kind: "tags",
+                  title: "公司",
+                  disabled: true,
+                  note: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
+                  action: "openPicker:companies" as const,
+                  tags: [],
+                  label: "选择 ›",
+                },
+                { kind: "text", title: "GitHub 仓库", disabled: false, note: null, value: "echo-xiao / kerno-data", dot: null },
+              ],
+          },
+        },
+      },
+      () => {},
+    );
+
+    // 练习内容 + 复习卡那三行
+    const rows = [...root.querySelectorAll(".row")];
+    expect(rows).toHaveLength(4);
+
+    const round = [...root.querySelectorAll(".seg button")].find((b) => b.textContent === "轮次复习")!;
+    expect((round as HTMLButtonElement).disabled).toBe(true);
+
+    const company = rows.find((r) => r.textContent?.startsWith("公司"))!;
+    expect(company.classList.contains("off")).toBe(true);
+    // 禁用必须说得出原因 —— 悬停看得到。断言原因**被带到了 DOM 上**，
+    // 不断言具体那句话：理由会随「这一维为什么没数据」变，而规矩不变。
+    expect(company.getAttribute("title")).toContain("公司数据");
+
+    // 底部那条绿汇总没有了：它和「今天」tab 报的是同一件事
+    expect(root.querySelector(".summary")).toBeNull();
+    expect(root.textContent).toContain("echo-xiao / kerno-data");
+  });
+});
+
+describe("队列行的结构照设计稿", () => {
+  const one = (over: Partial<PanelView["rows"][number]> = {}) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        rows: [
+          {
+            id: "20",
+            flag: "!",
+            cls: "late",
+            title: "20. 有效的括号",
+            difficulty: { label: "Med.", cls: "medium" },
+            due: "3 天",
+            href: "https://leetcode.com/problems/valid-parentheses/",
+            alt: false,
+            ...over,
+          },
+        ],
+      },
+      () => {},
+    );
+    return root;
+  };
+
+  it("难度是 em.difficulty，到期是 span.due，中间一个间隔点", () => {
+    const sub = one().querySelector(".qsub")!;
+    expect(sub.querySelector("em.difficulty.medium")!.textContent).toBe("Med.");
+    expect(sub.querySelector("span.due")!.textContent).toBe("3 天");
+    expect(sub.textContent).toBe("Med. · 3 天");
+  });
+
+  it("没有到期信息时不留一个孤零零的间隔点", () => {
+    const root = one({ due: null, difficulty: { label: "Easy", cls: "easy" } });
+    expect(root.querySelector(".qsub")!.textContent).toBe("Easy");
+    expect(root.querySelector(".qsub .due")).toBeNull();
+  });
+
+  it("标题是 .qmain > b，稿子就是这个选择器", () => {
+    expect(one().querySelector(".qmain > b")!.textContent).toBe("20. 有效的括号");
+  });
+
+  const undoRow = { flag: "✓" as const, cls: "done", due: "下次 12-02",
+    undo: { problemId: 20, eventId: "evt-20", label: "撤销", hint: "不是删除 —— 历史里会多一条撤销记录" } };
+
+  it("点撤销发 undoCompletion，带 problemId 和 eventId", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, rows: [{ ...view.rows[0]!, ...undoRow }] }, (m) => sent.push(m));
+    root.querySelector<HTMLButtonElement>(".q button.undo")!.click();
+    expect(sent).toEqual([{ v: 1, type: "undoCompletion", problemId: 20, eventId: "evt-20" }]);
+  });
+
+  it("点撤销不顺带打开题目（按钮在行的链接里，点击不能冒到链接上）", () => {
+    const root = one(undoRow);
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    root.querySelector<HTMLButtonElement>(".q button.undo")!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+  });
+
+  it("撤销按钮上挂着说明（不是删除），文字只写「撤销」", () => {
+    const b = one(undoRow).querySelector<HTMLButtonElement>(".q button.undo")!;
+    expect(b.textContent).toBe("撤销");
+    expect(b.title).toContain("不是删除");
+    expect(b.getAttribute("aria-label")).toContain("不是删除");
+  });
+
+  it("点开今天队列里的一行：发 openedFromQueue，题目照常在新标签页打开", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { ...view, rows: [{ ...view.rows[0]!, opened: { problemId: 643, date: "2026-11-16" } }] },
+      (m) => sent.push(m),
+    );
+    const a = root.querySelector<HTMLAnchorElement>("a.q")!;
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    a.dispatchEvent(ev);
+    expect(sent).toEqual([{ v: 1, type: "openedFromQueue", problemId: 643, date: "2026-11-16" }]);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it("点撤销不算「点开」", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { ...view, rows: [{ ...view.rows[0]!, ...undoRow, opened: { problemId: 20, date: "2026-11-16" } }] },
+      (m) => sent.push(m),
+    );
+    root.querySelector<HTMLButtonElement>(".q button.undo")!.click();
+    expect(sent.map((m) => m.type)).toEqual(["undoCompletion"]);
+  });
+
+  it("没有 undo 的行不画按钮", () => {
+    expect(one().querySelector(".q button.undo")).toBeNull();
+  });
+
+  it("旗标的类名落在 .q 上，颜色才分得开", () => {
+    expect(one({ cls: "fresh", flag: "+" }).querySelector(".q.fresh .flag")!.textContent).toBe("+");
+  });
+});
+
+// —— 2B-3：面板内的搜索多选页 ——
+//
+// 结构照设计稿量出来的样子：<label class="picker-option"> + 真 checkbox + span + small。
+// 计划里原本写的是 button + aria-pressed，量了稿子才知道不对 —— 真 checkbox
+// 自带键盘语义（§7 要求不能只靠鼠标），而且稿子的 .picker-option 样式是按
+// label 写的。
+describe("picker（§7：点完成才提交）", () => {
+  const scope: ScopeView = {
+    companies: [],
+    techniques: ["二叉树"],
+    lists: [],
+    time: { kind: "all" },
+    matched: 62,
+    options: {
+      companies: { values: [], counts: {}, reason: "仓库里还没有公司数据" },
+      techniques: {
+        values: ["二叉树", "贪心", "滑动窗口"],
+        counts: { 二叉树: 62, 贪心: 57, 滑动窗口: 49 },
+        reason: null,
+      },
+      lists: { values: [], counts: {}, reason: "没有题单" },
+    },
+    mainListId: null,
+    listErrors: [],
+  };
+
+  function mount(
+    dimension: "companies" | "techniques" | "lists",
+    send: Send | Partial<ScopeView> = () => {},
+  ) {
+    const host = document.createElement("div");
+    const over = typeof send === "function" ? {} : send;
+    const fn = typeof send === "function" ? send : () => {};
+    host.append(renderPicker(dimension, { ...scope, ...over }, fn, () => {}));
+    return host;
+  }
+
+  const boxes = (host: HTMLElement) =>
+    [...host.querySelectorAll<HTMLInputElement>("#picker-options input[type=checkbox]")];
+
+  /**
+   * 勾一个选项。
+   *
+   * 不用 `.click()`：jsdom 里 <label> 的激活行为会把点击再转发给里面的
+   * checkbox，于是一次 click 变成两次切换，净结果是没勾上。真浏览器不这样。
+   * 这里直接设值 + 派 change，和用户勾选产生的事件序列一致。
+   */
+  const tick = (box: HTMLInputElement) => {
+    box.checked = !box.checked;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  it("勾选不发消息 —— 草稿只在面板里", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    tick(boxes(host)[1]!);
+    expect(sent).toEqual([]);
+  });
+
+  it("点完成发一条 setScope，整组替换", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    tick(boxes(host)[1]!);
+    (host.querySelector("#picker-done") as HTMLButtonElement).click();
+    expect(sent).toEqual([
+      { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树", "贪心"] },
+    ]);
+  });
+
+  it("Esc 丢掉草稿，什么都不发（§7：返回或 Esc 放弃草稿）", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    tick(boxes(host)[1]!);
+    host
+      .querySelector("#scope-picker")!
+      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toEqual([]);
+  });
+
+  it("返回键也只是关掉，不提交", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    (host.querySelector("#picker-back") as HTMLButtonElement).click();
+    expect(sent).toEqual([]);
+  });
+
+  it("已选置顶", () => {
+    const host = mount("techniques");
+    expect(host.querySelector("#picker-options")!.textContent).toMatch(/^二叉树/);
+  });
+
+  it("搜索时不重排 —— 打字时行跳动会点错", () => {
+    const host = mount("techniques");
+    const q = host.querySelector("#picker-query") as HTMLInputElement;
+    q.value = "贪";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    const labels = [...host.querySelectorAll("#picker-options .po-label")].map((n) => n.textContent);
+    expect(labels).toEqual(["贪心"]);
+  });
+
+  it("没有匹配项时出稿子那句话", () => {
+    const host = mount("techniques");
+    const q = host.querySelector("#picker-query") as HTMLInputElement;
+    q.value = "zzz";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(host.textContent).toContain("没有匹配项，试试其他关键词。");
+  });
+
+  it("每个选项带计数 —— 选之前就知道会筛出多少", () => {
+    const host = mount("techniques");
+    const counts = [...host.querySelectorAll("#picker-options .po-count")].map((n) => n.textContent);
+    expect(counts).toEqual(["62", "57", "49"]);
+  });
+
+  it("页脚报当前范围匹配多少题", () => {
+    // 写的是「当前」不是「将匹配」：勾选不发消息（§7），面板算不出草稿的总数 ——
+    // 同一维多选是 OR、带重叠，per-option 的计数加不出来。「选它会多筛出多少」
+    // 由每个选项自带的计数回答，这一行回答的是「现在这个范围筛出多少」。
+    const host = mount("techniques", { matched: 85 });
+    expect(host.querySelector(".picker-matched")!.textContent).toBe("当前匹配 85 题");
+  });
+
+  it("完成按钮带已选数", () => {
+    const host = mount("techniques");
+    expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（1）");
+  });
+
+  it("清空只清草稿，不提交", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    (host.querySelector("#picker-clear") as HTMLButtonElement).click();
+    expect(sent).toEqual([]);
+    expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（0）");
+  });
+
+  it("是 dialog，可被辅助技术识别", () => {
+    const dlg = mount("techniques").querySelector("#scope-picker") as HTMLElement;
+    expect(dlg.getAttribute("role")).toBe("dialog");
+    expect(dlg.getAttribute("aria-modal")).toBe("true");
+  });
+
+  it("选项是真 checkbox，键盘能到（§7：不能只靠鼠标滚轮）", () => {
+    const host = mount("techniques");
+    expect(boxes(host)).toHaveLength(3);
+    expect(boxes(host)[0]!.checked).toBe(true);
+  });
+
+  it("题单维显示标题，提交的是 listId", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const withLists: ScopeView = {
+      ...scope,
+      lists: [],
+      options: {
+        ...scope.options,
+        lists: {
+          values: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+          counts: { "lists/fall.md": 30 },
+          reason: null,
+        },
+      },
+    };
+    const host = document.createElement("div");
+    host.append(renderPicker("lists", withLists, (m) => sent.push(m), () => {}));
+    expect(host.querySelector(".po-label")!.textContent).toBe("秋招冲刺");
+    tick(host.querySelector<HTMLInputElement>("#picker-options input")!);
+    (host.querySelector("#picker-done") as HTMLButtonElement).click();
+    expect(sent[0]!.values).toEqual(["lists/fall.md"]);
+  });
+
+  it("源码里没有 +N 折叠逻辑（§7：已选项全部渲染）", () => {
+    // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
+    const src = readFileSync("src/panel/dom.ts", "utf8");
+    expect(src).not.toMatch(/\+\$\{[^}]*\.length[^}]*\}/);
+  });
+});
+
+// 2B-3 解禁了「主线题单」和「时间」两行，但这个控件是 2A 的占位件：
+// 它只负责画出来。解禁的是外观，不是功能。
+describe("下拉框要真的能用", () => {
+  const selectRow = {
+    kind: "select" as const,
+    title: "主线题单",
+    disabled: false,
+    note: null,
+    value: "lists/neetcode-250.md",
+    options: [
+      { value: "", label: "不选（今天不排新题）" },
+      { value: "lists/neetcode-250.md", label: "NeetCode 250" },
+      { value: "lists/fall.md", label: "秋招冲刺" },
+    ],
+    action: "setMainList" as const,
+  };
+
+  function mountRow(row: typeof selectRow, send: Send) {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        appearance: "system" as const,
+        rows: [],
+        settings: {
+          first: "rules",
+          scope: emptyScope(),
+          connectionNote: null,
+          connection: null,
+          appearance: "system",
+          mode: modeRow,
+          review: { rows: [row] },
+          fresh: null,
+          prefs: [],
+        },
+      },
+      send,
+    );
+    return root;
+  }
+
+  it("选中之后发消息 —— 不发的话这一行等于没解禁", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = mountRow(selectRow, (m) => sent.push(m));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.value = "lists/fall.md";
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent).toEqual([{ v: 1, type: "setMainList", value: "lists/fall.md" }]);
+  });
+
+  it("送的是 listId 不是标题 —— 两份题单可以同名（§8.2 按路径识别）", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = mountRow(selectRow, (m) => sent.push(m));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.selectedIndex = 1;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent[0]!.value).toBe("lists/neetcode-250.md");
+  });
+
+  it("禁用的行不发消息", () => {
+    const sent: unknown[] = [];
+    const root = mountRow({ ...selectRow, disabled: true }, (m) => sent.push(m));
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    sel.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sent).toEqual([]);
+  });
+
+  it("当前值一定在选项里 —— 否则 <select> 渲染成空白", () => {
+    const root = mountRow(selectRow, () => {});
+    const sel = root.querySelector("select") as HTMLSelectElement;
+    expect(sel.value).toBe("lists/neetcode-250.md");
+    expect(sel.selectedIndex).toBe(1);
+  });
+});
+
+describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
+  // 草稿是模块级的（它要活过重画），所以用例之间得清 —— 否则上一个用例
+  // 拧过的那条梯子会当成这一个用例的草稿接着用。
+  beforeEach(resetUiState);
+
+  const ladderRow = (current: number[]) => ({
+    kind: "pills" as const,
+    title: "间隔阶梯",
+    disabled: false,
+    note: null,
+    current,
+    apply: { dailyCap: 20, timezone: "America/Los_Angeles" },
+  });
+
+  const mount = (current: number[], send: Send) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        appearance: "system" as const,
+        rows: [],
+        settings: {
+          first: "rules",
+          scope: emptyScope(),
+          connectionNote: null,
+          connection: null,
+          appearance: "system",
+          mode: modeRow,
+          fresh: null,
+          prefs: [],
+          review: { rows: [ladderRow(current)] },
+        },
+      },
+      send,
+    );
+    return root;
+  };
+
+  const pills = (root: HTMLElement) => [...root.querySelectorAll(".pill")] as HTMLButtonElement[];
+  const pill = (root: HTMLElement, label: string) =>
+    pills(root).find((b) => b.textContent === label)!;
+  const preview = (root: HTMLElement) => root.querySelector(".policy-preview");
+  const btn = (root: HTMLElement, label: string) =>
+    [...root.querySelectorAll(".policy-preview button")].find(
+      (b) => b.textContent === label,
+    ) as HTMLButtonElement | undefined;
+
+  it("刻度盘是固定 12 档，按下的只有当前规则那几档", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    expect(pills(root).map((b) => b.textContent)).toEqual([
+      "1天", "2天", "3天", "5天", "7天", "10天",
+      "14天", "21天", "30天", "45天", "60天", "90天",
+    ]);
+    expect(pills(root).filter((b) => b.getAttribute("aria-pressed") === "true").length).toBe(6);
+  });
+
+  it("点一档只改草稿 —— 一条消息都不发", () => {
+    const sent: unknown[] = [];
+    const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
+    pill(root, "21天").click();
+    expect(sent).toEqual([]);
+  });
+
+  it("按下的是草稿那几档，不是当前规则那几档", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    pill(root, "14天").click();
+    expect(pill(root, "14天").getAttribute("aria-pressed")).toBe("false");
+    expect(pill(root, "7天").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("点下去会违反约束的档位是 disabled 属性，不是点了没反应", () => {
+    // 只剩三档 → 一档都移不掉
+    const root = mount([1, 3, 30], () => {});
+    expect(pill(root, "1天").disabled).toBe(true);
+    expect(pill(root, "30天").disabled).toBe(true);
+    expect(pill(root, "7天").disabled).toBe(false);
+  });
+
+  it("默认梯子上 12 档全都点得动 —— 真机上报回来的「其他天数都没了」", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    expect(pills(root)).toHaveLength(12);
+    expect(pills(root).every((b) => !b.disabled)).toBe(true);
+  });
+
+  it("草稿和当前规则一样时没有预览行", () => {
+    expect(preview(mount([1, 3, 7, 14, 30, 60], () => {}))).toBeNull();
+  });
+
+  it("改过之后预览行写明「此后生效」和「已排好的日期不动」", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    pill(root, "14天").click();
+    const text = preview(root)!.textContent!;
+    expect(text).toContain("此后");
+    expect(text).toContain("已排好");
+  });
+
+  it("点应用发 applyPolicy：intervals 是草稿那条，额度和时区原样带上", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
+    // 换一档：去掉 14 天、加上 21 天
+    pill(root, "14天").click();
+    pill(root, "21天").click();
+    btn(root, "应用")!.click();
+    expect(sent).toEqual([
+      {
+        v: 1,
+        type: "applyPolicy",
+        params: {
+          method: "interval",
+          intervals: [1, 3, 7, 21, 30, 60],
+          dailyCap: 20,
+          timezone: "America/Los_Angeles",
+        },
+      },
+    ]);
+  });
+
+  it("点还原：草稿回到当前规则，预览行消失，一条消息都不发", () => {
+    const sent: unknown[] = [];
+    const root = mount([1, 3, 7, 14, 30, 60], (m) => sent.push(m));
+    pill(root, "14天").click();
+    btn(root, "还原")!.click();
+    expect(preview(root)).toBeNull();
+    expect(pill(root, "14天").getAttribute("aria-pressed")).toBe("true");
+    expect(sent).toEqual([]);
+  });
+
+  it("应用成功后新状态回来 → 草稿自动消失，不会再挂一行预览", () => {
+    const root = mount([1, 3, 7, 14, 30, 60], () => {});
+    pill(root, "14天").click();
+    expect(preview(root)).not.toBeNull();
+    // 后台应用完了，新状态里的 intervals 已经是草稿那条
+    const root2 = mount([1, 3, 7, 30, 60], () => {});
+    expect(preview(root2)).toBeNull();
+  });
+});
+
+describe("题解卡渲染（稿子 02 屏）", () => {
+  const recap: RecapView = { images: {},
+    problemId: 33,
+    slug: "p33",
+    title: "33. 搜索旋转排序数组",
+    heading: null,
+    blocks: parseMarkdown("==**分析一，**==三层"),
+    source: "==**分析一，**==三层",
+    emptyText: null,
+    nextup: [
+      { days: 3, label: "3天", current: false },
+      { days: 7, label: "7天", current: true },
+      { days: 14, label: "14天", current: false },
+    ],
+    write: { label: "写题解", disabled: true, note: "写题解要等编辑那一片" },
+    menu: [
+      { label: "复制", action: "copyRecap" as const, disabled: false, note: null },
+      { label: "分享", action: "shareRecap" as const, disabled: true, note: "等导出" },
+      { label: "编辑", action: "editRecap" as const, disabled: true, note: "等编辑" },
+    ],
+  };
+
+  const mountRecap = (over: Partial<RecapView> = {}, send: Send = () => {}) => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { tab: "problem", appearance: "system", rows: [], empty: null, notes: [], settings: null,
+        recap: { ...recap, ...over }, recapEditor: null },
+      send,
+    );
+    return root;
+  };
+
+  it("正文渲染出来，==高亮== 是 mark 不是两个等号", () => {
+    const host = mountRecap();
+    expect(host.querySelector(".recap-body mark")).not.toBeNull();
+    expect(host.textContent).not.toContain("==");
+  });
+
+  it("三颗药丸，恰好一颗 aria-pressed=true", () => {
+    const pressed = [...mountRecap().querySelectorAll(".nextup button")].map((b) =>
+      b.getAttribute("aria-pressed"),
+    );
+    expect(pressed).toEqual(["false", "true", "false"]);
+  });
+
+  it("点一颗发 setNextDue，带题号和天数", () => {
+    const sent: Record<string, unknown>[] = [];
+    const host = mountRecap({}, (m) => sent.push(m));
+    (host.querySelectorAll(".nextup button")[2] as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "setNextDue", problemId: 33, days: 14 }]);
+  });
+
+  it("没有 Show More —— 正文整段显示（2026-12-01 定的）", () => {
+    const host = mountRecap();
+    expect(host.querySelector(".recap-more")).toBeNull();
+    expect(host.querySelector(".recap-body")).not.toBeNull();
+  });
+
+  it("没题解：空态 + 禁用的「写题解」，没有正文", () => {
+    const host = mountRecap({ blocks: null, emptyText: "这道题还没写题解。" });
+    expect(host.querySelector(".recap-body")).toBeNull();
+    expect(host.textContent).toContain("还没写题解");
+    const write = [...host.querySelectorAll("button")].find((b) => b.textContent === "写题解")!;
+    expect(write.disabled).toBe(true);
+    expect(write.title).toBeTruthy();
+  });
+
+  it("··· 菜单一条消息都不发 —— 三项要么是本地动作要么禁着", () => {
+    const sent: Record<string, unknown>[] = [];
+    // jsdom 没有 navigator.clipboard：不垫一个，点「复制」就是一个未捕获的异常
+    // （vitest 会让整轮退出码非零），而这条测的只是「不发消息」。
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => {} },
+      configurable: true,
+    });
+    const host = mountRecap({}, (m) => sent.push(m));
+    const byAction = (a: string) =>
+      host.querySelector(`.recap-actions button[data-action="${a}"]`) as HTMLButtonElement;
+    for (const a of ["shareRecap", "editRecap", "copyRecap"]) byAction(a).click();
+    expect(sent).toEqual([]);
+  });
+
+  it("「复制」复制的是**原文**（markdown 源码），不是渲染后的文字", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const host = mountRecap({ source: "==**原文**==在此" });
+    (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(written).toEqual(["==**原文**==在此"]);
+  });
+
+  // 「禁不禁」是视图模型算的（source === null），这一层只管「点了会不会碰剪贴板」
+  it("没原文时点「复制」不碰剪贴板", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写题解。" });
+    (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(written).toEqual([]);
+  });
+
+  it("<script> 当文字显示 —— 整条链路上都不许变成元素", () => {
+    const host = mountRecap({ blocks: parseMarkdown("<script>alert(1)</script>") });
+    expect(host.querySelector("script")).toBeNull();
+    expect(host.textContent).toContain("<script>");
+  });
+
+  describe("··· 菜单要关得掉（真机上它盖住药丸，表现为「药丸没反应」）", () => {
+    const open = (host: HTMLElement) => {
+      (host.querySelector(".recap-menu") as HTMLButtonElement).click();
+      return host.querySelector(".recap-actions") as HTMLElement;
+    };
+
+    it("点 ··· 开，再点一次关", () => {
+      const host = mountRecap();
+      const menu = open(host);
+      expect(menu.hidden).toBe(false);
+      (host.querySelector(".recap-menu") as HTMLButtonElement).click();
+      expect(menu.hidden).toBe(true);
+    });
+
+    it("点别处就关 —— 不然它一直盖在药丸上，点药丸等于点在菜单的空白上", () => {
+      const host = mountRecap();
+      document.body.append(host);
+      const menu = open(host);
+      document.body.click();
+      expect(menu.hidden).toBe(true);
+      host.remove();
+    });
+
+    it("Esc 也关", () => {
+      const host = mountRecap();
+      document.body.append(host);
+      const menu = open(host);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(menu.hidden).toBe(true);
+      host.remove();
+    });
+
+    it("选了一项也关 —— 留着它盖住正文没有意义", () => {
+      const host = mountRecap();
+      document.body.append(host);
+      const menu = open(host);
+      (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+      expect(menu.hidden).toBe(true);
+      host.remove();
+    });
+  });
+});
+
+it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
+  const root = document.createElement("div");
+  renderPanel(
+    root,
+    {
+      tab: "problem",
+      appearance: "system" as const,
+      rows: [],
+      empty: null,
+      notes: [],
+      settings: null,
+      recapEditor: null,
+      recap: { images: {},
+        problemId: 33,
+        slug: "p33",
+        title: "33",
+        heading: null,
+        blocks: parseMarkdown("正文"),
+        source: "正文",
+        emptyText: null,
+        nextup: [{ days: 7, label: "7天", current: true }],
+        write: { label: "写题解", disabled: true, note: "等编辑" },
+        menu: [{ label: "复制", action: "copyRecap", disabled: false, note: null }],
+      },
+    },
+    () => {},
+  );
+  expect((root.querySelector(".recap-actions") as HTMLElement).hidden).toBe(true);
+});
+
+it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司选多了它会被滚没）", () => {
+  const root = document.createElement("div");
+  renderPanel(
+    root,
+    {
+      tab: "settings",
+      appearance: "system" as const,
+      rows: [],
+      empty: null,
+      notes: [],
+      recap: null,
+  recapEditor: null,
+      settings: {
+        first: "rules",
+        scope: emptyScope(),
+        connectionNote: null,
+        connection: null,
+        appearance: "system",
+        mode: modeRow,
+        fresh: null,
+        prefs: [],
+        review: {
+          rows: [
+            {
+              kind: "tags",
+              title: "公司",
+              disabled: false,
+              note: null,
+              tags: ["ADP", "AMD", "AT&T", "Accenture", "Accolite"],
+              label: "选择 ›",
+              action: "openPicker:companies" as const,
+            },
+          ],
+        },
+      },
+    },
+    () => {},
+  );
+  const btn = root.querySelector(".picker-open")!;
+  // 按钮的父节点不能是滚动容器本身
+  expect(btn.parentElement!.classList.contains("selected-tags")).toBe(false);
+  expect(root.querySelectorAll(".selected-tags .selected-tag")).toHaveLength(5);
+});
+
+describe("编辑态（稿子 #recap-editor）", () => {
+  const editor = {
+    problemId: 33,
+    dir: "problems/0033-p33",
+    text: "原来的正文",
+    count: 5,
+    stateText: "草稿已保存",
+    tools: [
+      { md: "bold" as const, label: "B", title: "粗体 ⌘B" },
+      { md: "ul" as const, label: "☰", title: "无序列表" },
+      { md: "ol" as const, label: "1.", title: "有序列表" },
+      { md: "hl" as const, label: "A", title: "高亮 ⌘E" },
+      { md: "code" as const, label: "</>", title: "行内代码" },
+    ],
+  };
+
+  const mount = (send: Send = () => {}, over: Partial<typeof editor & { images: Record<string, string> }> = {}) => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderPanel(
+      root,
+      { tab: "problem", appearance: "system", rows: [], empty: null, notes: [], settings: null,
+        recap: null, recapEditor: { images: {}, ...editor, ...over } },
+      send,
+    );
+    return root;
+  };
+
+  /** 编辑区现在是 contenteditable，不是 textarea */
+  const ta = (root: HTMLElement) =>
+    root.querySelector(".recap-input") as HTMLElement;
+
+  /** jsdom 没有 execCommand。工具按钮全走它，所以测试里自己装一个替身。 */
+  const stubExec = (): ReturnType<typeof vi.fn> => {
+    const fn = vi.fn(() => true);
+    Object.defineProperty(document, "execCommand", { value: fn, configurable: true });
+    return fn;
+  };
+
+  it("编辑区里的图用后台给的 data URL 显示（2026-12-02 真机：一张裂图）", () => {
+    const root = mount(() => {}, {
+      text: "![](assets/a.png)",
+      images: { "assets/a.png": "data:image/png;base64,AA==" },
+    });
+    expect(ta(root).querySelector("img")!.getAttribute("src")).toBe("data:image/png;base64,AA==");
+  });
+
+  it("**粘一张图：当场显示得出来（data URL），写回 markdown 的是相对路径**", async () => {
+    // 替身照真浏览器的样子把 <img src=value> 插进编辑区
+    const exec = vi.fn((cmd: string, _ui: boolean, value: string) => {
+      if (cmd === "insertImage") {
+        const img = document.createElement("img");
+        img.setAttribute("src", value);
+        ta(root).append(img);
+      }
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", { value: exec, configurable: true });
+    const sent: Array<{ type: string; text?: string; images?: Array<{ path: string }> }> = [];
+    const root = mount((m) => void sent.push(m as never), { text: "" });
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "x.png", { type: "image/png" });
+    Object.defineProperty(e, "clipboardData", { value: { files: [file], getData: () => "" } });
+    ta(root).dispatchEvent(e);
+    await vi.waitFor(() => expect(sent.some((m) => m.type === "saveDraft")).toBe(true));
+
+    const [cmd, , value] = exec.mock.calls.find((c) => c[0] === "insertImage")!;
+    expect(cmd).toBe("insertImage");
+    expect(value).toMatch(/^data:image\/png;base64,/);
+    const img = ta(root).querySelector("img")!;
+    expect(img.dataset.src).toMatch(/^assets\/[0-9a-f]{16}\.png$/);
+    const draft = sent.find((m) => m.type === "saveDraft")!;
+    expect(draft.text).toContain(`![](${img.dataset.src})`);
+    expect(draft.text).not.toContain("data:");
+    expect(draft.images![0]!.path).toBe(`${editor.dir}/${img.dataset.src}`);
+  });
+
+  it("编辑区画的是**渲染后的样子**，框里一个 == 都看不见", () => {
+    const root = mount(() => {}, { text: "==高亮==原样" });
+    const box = ta(root);
+    expect(box.querySelector("mark")?.textContent).toBe("高亮");
+    expect(box.textContent).not.toContain("==");
+    expect(box.isContentEditable || box.getAttribute("contenteditable")).toBeTruthy();
+  });
+
+  it("编辑态在时不画阅读态 —— 两者共用同一张卡，只换中间那一块", () => {
+    const root = mount();
+    expect(root.querySelector(".recap-body")).toBeNull();
+    expect(root.querySelector(".recap-editor")).not.toBeNull();
+  });
+
+  it("加粗走 execCommand，不是自己改 DOM —— 自己改会把撤销栈弄废", () => {
+    const exec = stubExec();
+    const root = mount();
+    (root.querySelector('.editor-tools button[data-md="bold"]') as HTMLButtonElement).click();
+    expect(exec.mock.calls.map((c) => c[0])).toContain("bold");
+    // styleWithCSS=false，否则浏览器出的是 <span style> 而不是 <b>
+    expect(exec).toHaveBeenCalledWith("styleWithCSS", false, "false");
+  });
+
+  it("列表走 insertUnorderedList / insertOrderedList", () => {
+    const exec = stubExec();
+    const root = mount();
+    (root.querySelector('.editor-tools button[data-md="ul"]') as HTMLButtonElement).click();
+    (root.querySelector('.editor-tools button[data-md="ol"]') as HTMLButtonElement).click();
+    const names = exec.mock.calls.map((c) => c[0]);
+    expect(names).toContain("insertUnorderedList");
+    expect(names).toContain("insertOrderedList");
+  });
+
+  it("⌘E 插一对 <mark>（没有原生命令，走 insertHTML）", () => {
+    const exec = stubExec();
+    const root = mount();
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "e", metaKey: true, bubbles: true }));
+    const call = exec.mock.calls.find((c) => c[0] === "insertHTML");
+    expect(String(call?.[2])).toContain("<mark>");
+  });
+
+  it("编辑区不在文档里时工具按钮一律不生效（稿子点名的那个坑）", () => {
+    const exec = stubExec();
+    const root = mount();
+    const btn = root.querySelector('.editor-tools button[data-md="bold"]') as HTMLButtonElement;
+    root.remove(); // 从文档里摘掉
+    btn.click();
+    expect(exec).not.toHaveBeenCalled();
+  });
+
+  it("⌘Enter 发 saveRecap", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    ta(root).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+    );
+    expect(sent).toEqual([{ v: 1, type: "saveRecap", problemId: 33 }]);
+  });
+
+  it("点那个绿勾也发 saveRecap", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    (root.querySelector(".save-dot") as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "saveRecap", problemId: 33 }]);
+  });
+
+  it("Esc 把草稿存下来 —— 关掉编辑器**不等于**丢内容（§6.3）", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m), { text: "写了一半" });
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toEqual([
+      { v: 1, type: "saveDraft", problemId: 33, text: "写了一半", images: [] },
+    ]);
+  });
+
+  it("存的是 markdown，不是 DOM —— 而且高亮按新语法写回去", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m), { text: "==高亮==原样" });
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent[0]!.text).toBe("<mark>高亮</mark>原样");
+  });
+
+  it("打字**不立刻**发消息 —— 500ms 防抖，不然每个字符一次 IndexedDB 写", () => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m));
+    const box = ta(root);
+    box.textContent = "一";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    box.textContent = "一二";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(sent).toEqual([]);
+    vi.advanceTimersByTime(500);
+    // 连续打字只落一次，而且落的是最后那一版
+    expect(sent).toEqual([
+      { v: 1, type: "saveDraft", problemId: 33, text: "一二", images: [] },
+    ]);
+    vi.useRealTimers();
+  });
+
+  it("字数按**看得见的字**算：`**粗体**` 是 2 不是 6", () => {
+    const root = mount(() => {}, { text: "**粗体**" });
+    const box = ta(root);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector(".draft-count")!.textContent).toBe("2 字");
+  });
+
+  it("字数仍按非空白字符算", () => {
+    const root = mount();
+    const box = ta(root);
+    box.textContent = "a b c";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector(".draft-count")!.textContent).toBe("3 字");
+  });
+
+  it("打字时状态是「保存中」，落盘之后变「草稿已保存」", () => {
+    vi.useFakeTimers();
+    const root = mount();
+    ta(root).dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
+    vi.advanceTimersByTime(500);
+    expect(root.querySelector(".draft-state")!.textContent).toBe("草稿已保存");
+    vi.useRealTimers();
+  });
+
+  /** 造一个 paste 事件。所见即所得之后粘贴要自己接管 —— 外来 HTML 会原样长在编辑区里 */
+  const paste = (root: HTMLElement, data: { html?: string; text?: string }) => {
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(e, "clipboardData", {
+      value: {
+        files: [],
+        getData: (t: string) => (t === "text/html" ? (data.html ?? "") : (data.text ?? "")),
+      },
+    });
+    ta(root).dispatchEvent(e);
+    return e;
+  };
+
+  it("粘一段带 <span style> 的 HTML：壳丢掉，字和白名单标签留着", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { html: '<div class="x"><span style="color:red">红</span><b>粗</b></div>' });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).not.toContain("style");
+    expect(inserted).not.toContain("class");
+    expect(inserted).toContain("红");
+    expect(inserted).toContain("<b>粗</b>");
+  });
+
+  it("粘表格：只剩里面的字，不把 <table> 搬进来", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { html: "<table><tr><td>甲</td><td>乙</td></tr></table>" });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).not.toContain("table");
+    expect(inserted).toContain("甲");
+  });
+
+  it("只有纯文本时按原样插，并且转义掉尖括号", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { text: "a < b & c" });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).toBe("a &lt; b &amp; c");
+  });
+
+  it("不安全的 href 只留文字 —— 和渲染那侧同一条白名单", () => {
+    const exec = stubExec();
+    const root = mount();
+    paste(root, { html: '<a href="javascript:alert(1)">点我</a>' });
+    const inserted = String(exec.mock.calls.find((c) => c[0] === "insertHTML")?.[2]);
+    expect(inserted).toBe("点我");
+  });
+
+  it("剪贴板里什么都没有时不拦 —— 别把一次空粘贴也吃掉", () => {
+    const root = mount();
+    expect(paste(root, {}).defaultPrevented).toBe(false);
+  });
+});
+
+describe("外观：手动切白天 / 黑夜", () => {
+  beforeEach(resetUiState);
+
+  const paint = (appearance: PanelView["appearance"]) => {
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, appearance }, () => {});
+    return root;
+  };
+
+  it("light / dark 写到 <html data-theme> 上", () => {
+    paint("light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    paint("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("跟随系统就**不写**这个属性 —— 交给 prefers-color-scheme", () => {
+    paint("dark");
+    paint("system");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+
+  it("每次重画都施一遍 —— 不是只在设置页施", () => {
+    // 它挂在 renderPanel 上而不是设置页的某个回调上：原先「面板从来没有把
+    // appearance 应用到 DOM」，就是因为没有任何一个地方非施不可。
+    const root = document.createElement("div");
+    renderPanel(root, { ...view, tab: "today", appearance: "dark" }, () => {});
+    expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+});
+
+describe("keyed 复用：重画不换节点", () => {
+  /** 「本题」那一屏的夹具。recap 非空 → bar 的右槽是 ··· 菜单。 */
+  const recap: RecapView = { images: {},
+    source: "# 33\n\n正文",
+    problemId: 33,
+    slug: "p33",
+    title: "33. 搜索旋转排序数组",
+    heading: null,
+    blocks: parseMarkdown("正文"),
+    emptyText: null,
+    nextup: [{ days: 3, label: "3天", current: true }],
+    write: { label: "写题解", disabled: false, note: null },
+    menu: [
+      { action: "copyRecap", label: "复制", disabled: false, note: null },
+      { action: "editRecap", label: "编辑", disabled: false, note: null },
+    ],
+  };
+  const problemView: PanelView = { ...view, tab: "problem", recap, rows: [] };
+
+  beforeEach(() => resetUiState());
+
+  it("连着跑两次，同一个状态 → 顶层节点一个都没被换", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const bar = root.querySelector(".pbar");
+    const body = root.querySelector(".pbody");
+    renderPanel(root, problemView, () => {});
+    expect(root.querySelector(".pbar")).toBe(bar);
+    expect(root.querySelector(".pbody")).toBe(body);
+  });
+
+  it("**.pbody 那个容器本身也没被换** —— 不钉它的话下面所有 update 都白写", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const body = root.querySelector(".pbody")!;
+    body.setAttribute("data-mark", "1"); // 换掉就没这个标记了
+    renderPanel(root, problemView, () => {});
+    expect(root.querySelector(".pbody")!.getAttribute("data-mark")).toBe("1");
+  });
+
+  it("菜单点开 → 跑一次 renderPanel → 还开着", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const menu = root.querySelector<HTMLElement>(".recap-actions")!;
+    (root.querySelector(".recap-menu") as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(false);
+    renderPanel(root, problemView, () => {});
+    expect(root.querySelector(".recap-actions")).toBe(menu);
+    expect(menu.hidden).toBe(false);
+  });
+
+  it("菜单项的 disabled / title 还是会跟着状态变（update 负责的那两样）", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const menu = root.querySelector(".recap-actions")!;
+    const locked = {
+      ...problemView,
+      recap: {
+        ...recap,
+        menu: [
+          { action: "copyRecap" as const, label: "复制", disabled: false, note: null },
+          { action: "editRecap" as const, label: "编辑", disabled: true, note: "有处理不了的写法" },
+        ],
+      },
+    };
+    renderPanel(root, locked, () => {});
+    expect(root.querySelector(".recap-actions")).toBe(menu); // 节点没换
+    const edit = menu.querySelector<HTMLButtonElement>('[data-action="editRecap"]')!;
+    expect(edit.disabled).toBe(true);
+    expect(edit.title).toBe("有处理不了的写法");
+  });
+
+  it("切出题目页 → 右槽 key 从 menu:33 变成 slot → 开着的菜单跟着没了", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    (root.querySelector(".recap-menu") as HTMLButtonElement).click();
+    renderPanel(root, { ...view, recap: null }, () => {});
+    expect(root.querySelector(".recap-actions")).toBeNull();
+    expect(root.querySelector(".pslot")).not.toBeNull();
+  });
+
+  it("编辑区：重画之后是同一个节点，光标所在的那棵没被动过", () => {
+    const root = document.createElement("div");
+    const editing: PanelView = {
+      ...problemView,
+      recapEditor: { images: {}, problemId: 33, dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
+    };
+    renderPanel(root, editing, () => {});
+    const ta = root.querySelector(".recap-input")!;
+    renderPanel(root, editing, () => {});
+    expect(root.querySelector(".recap-input")).toBe(ta);
+  });
+
+  it("编辑态下 footer 能更新，而编辑区节点不变", () => {
+    const root = document.createElement("div");
+    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } }, () => {});
+    const ta = root.querySelector(".recap-input")!;
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 7, stateText: "保存中" } }, () => {});
+    expect(root.querySelector(".recap-input")).toBe(ta);
+    expect(root.querySelector(".draft-count")!.textContent).toBe("7 字");
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
+  });
+
+  it("**换一道题 → 编辑区节点被换掉**（复用不许跨题）", () => {
+    const root = document.createElement("div");
+    const base = { dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 33 } }, () => {});
+    const ta = root.querySelector(".recap-input")!;
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 34 } }, () => {});
+    expect(root.querySelector(".recap-input")).not.toBe(ta);
+  });
+
+  it("picker 开着 → 跑 renderPanel → 勾选照旧（验收 #7：不再靠已删的那条 return，靠 bodyBlocks 的空 update）", () => {
+    // techniques 给两个真实值、scope 里一个都没选中，这样「勾上」才是一次
+    // 真正的状态变化 —— 如果 picker 被重建，新的 checkbox 会按 scope 回到未勾选，
+    // 这条测试才测得出区别。
+    const scope: ScopeView = emptyScope({
+      options: {
+        companies: { values: [], counts: {}, reason: "仓库里还没有公司数据" },
+        techniques: {
+          values: ["二叉树", "贪心"],
+          counts: { 二叉树: 10, 贪心: 5 },
+          reason: null,
+        },
+        lists: { values: [], counts: {}, reason: "没有题单" },
+      },
+    });
+    const settingsView: PanelView = {
+      tab: "settings",
+      appearance: "system",
+      rows: [],
+      empty: null,
+      notes: [],
+      recap: null,
+      recapEditor: null,
+      settings: {
+        first: "rules",
+        scope,
+        connectionNote: null,
+        connection: null,
+        appearance: "system",
+        mode: modeRow,
+        fresh: null,
+        prefs: [],
+        review: {
+          rows: [
+            {
+              kind: "tags",
+              title: "标签",
+              disabled: false,
+              note: null,
+              tags: [],
+              label: "选择 ›",
+              action: "openPicker:techniques",
+            },
+          ],
+        },
+      },
+    };
+    const root = document.createElement("div");
+    renderPanel(root, settingsView, () => {});
+    // 「选择 ›」是本地动作（settingsSend 截的），不是后台消息 —— 点一下就开 picker
+    (root.querySelector(".picker-open") as HTMLButtonElement).click();
+    const picker = root.querySelector("#scope-picker");
+    expect(picker).not.toBeNull();
+
+    // 勾上一项**但不点完成** —— §7：草稿只存在 DOM 里，点完成才提交
+    const box = root.querySelector<HTMLInputElement>(
+      "#picker-options input[type=checkbox]",
+    )!;
+    expect(box.checked).toBe(false);
+    // 不用 .click()：jsdom 里 <label> 的激活行为会把点击转发给里面的
+    // checkbox，一次 click 变成两次切换，净结果是没勾上（picker 那组测试同样的理由）。
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(box.checked).toBe(true);
+
+    // 这一下走的是 reconcile 的 update 路径：bodyBlocks 在 picker 开着时只产出
+    // 一个 key 是 `picker:techniques` 的 block，且声明了空 update —— 没有它，
+    // 这个 block 没有 update 字段，reconcile 就会把这一块当成「重建」，picker
+    // 会被换成一个全新节点，刚勾的那一项也跟着没了。
+    renderPanel(root, settingsView, () => {});
+
+    // 两个断言都要过，才说明是「同一棵树在原地」，不是碰巧状态对上了：
+    // 1）节点本身没换
+    expect(root.querySelector("#scope-picker")).toBe(picker);
+    // 2）勾选这件只存在于 DOM 里的事，活过了这次 renderPanel
+    expect(
+      root.querySelector<HTMLInputElement>("#picker-options input[type=checkbox]")!.checked,
+    ).toBe(true);
+  });
+
+  it("repaint 换了 recap.source（problemId 不变）→ 点复制用的是新文字，不是 build 那一刻的旧文字（review finding 1）", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    // problemId 没变，key 还是 menu:33 → 走 update，不是重建；菜单节点原地复用，
+    // 如果点击监听是 build 那一刻闭包住的，这里点复制会拿到编辑前的那份 source。
+    const edited: PanelView = { ...problemView, recap: { ...recap, source: "# 33\n\n编辑之后的正文" } };
+    renderPanel(root, edited, () => {});
+    (root.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(written).toEqual(["# 33\n\n编辑之后的正文"]);
+  });
+
+  it("build 时禁着（没挂监听）→ repaint 解禁 → 点一下真的触发，不是「画了但没接线」（review finding 1）", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const sent: Record<string, unknown>[] = [];
+    const send = (m: Record<string, unknown>) => sent.push(m);
+    const lockedMenu = recap.menu.map((m) => ({ ...m, disabled: true, note: "等编辑" }));
+    const root = document.createElement("div");
+    // build 的时候两项都禁着 —— 这一轮不会给任何按钮挂点击监听
+    renderPanel(root, { ...problemView, recap: { ...recap, menu: lockedMenu } }, send);
+    // repaint 解禁：走 update，节点没换，但监听必须跟着这一轮的 disabled 重新挂上
+    renderPanel(root, { ...problemView, recap: { ...recap, menu: recap.menu } }, send);
+
+    const copyBtn = root.querySelector<HTMLButtonElement>(
+      '.recap-actions button[data-action="copyRecap"]',
+    )!;
+    expect(copyBtn.disabled).toBe(false);
+    copyBtn.click();
+    await Promise.resolve();
+    expect(written).toEqual([recap.source]);
+
+    const editBtn = root.querySelector<HTMLButtonElement>(
+      '.recap-actions button[data-action="editRecap"]',
+    )!;
+    editBtn.click();
+    expect(sent).toContainEqual({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug });
+  });
+
+  it("监听刷新（recap 变了触发的那次 attachMenuListeners）不会把开着的菜单关掉，节点也不换（review finding 1）", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const wrap = root.querySelector(".recap-menu-wrap");
+    const menu = root.querySelector<HTMLElement>(".recap-actions")!;
+    (root.querySelector(".recap-menu") as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(false);
+    const edited: PanelView = { ...problemView, recap: { ...recap, source: "# 33\n\n又换了一遍" } };
+    renderPanel(root, edited, () => {});
+    expect(root.querySelector(".recap-menu-wrap")).toBe(wrap); // 外层节点没换
+    expect(root.querySelector(".recap-actions")).toBe(menu); // menu 本身也没换
+    expect(menu.hidden).toBe(false); // 刷新监听没碰 hidden，开着的还开着
+  });
+
+  it("打字防抖那 500ms 里来了一份新 view → footer 先不动，debounce 完事才补上去（不能被吃掉，review finding 2）", () => {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    renderPanel(
+      root,
+      { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } },
+      () => {},
+    );
+    const ta = root.querySelector(".recap-input")!;
+    // 打字：进入 500ms 防抖窗口，dirty() 自己把 footer 写成「保存中」，并挂上
+    // card.dataset.saving —— 这道闸就是为了不让下面这次 repaint 直接盖 footer。
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
+
+    // 这 500ms 里后台推了一份新 view 过来（它不知道面板正在存）—— 这次 repaint
+    // 走的是 update，不是重建，所以不能直接拿它盖 footer，但也不能悄悄扔掉：
+    // 如果这是最后一份 view，不存住它就再也显示不出来了。
+    renderPanel(
+      root,
+      { ...problemView, recapEditor: { images: {}, ...base, count: 99, stateText: "后台来的新状态" } },
+      () => {},
+    );
+    expect(root.querySelector(".recap-input")).toBe(ta); // 节点没换，光标保住
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中"); // 没被盖
+    expect(root.querySelector(".draft-count")!.textContent).not.toBe("99 字"); // 也没被盖
+
+    // debounce 完事：之前被挡住的那份 view 要在这时候补上，不是被 setTimeout 吃掉
+    vi.advanceTimersByTime(500);
+    expect(root.querySelector(".draft-state")!.textContent).toBe("后台来的新状态");
+    expect(root.querySelector(".draft-count")!.textContent).toBe("99 字");
+    vi.useRealTimers();
+  });
+
+  it("一条审计：dom.ts 里不许再出现全树清空", () => {
+    // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
+    // （同文件 389 行那条审计一样的理由）
+    const src = readFileSync("src/panel/dom.ts", "utf8");
+    expect(src).not.toMatch(/textContent\s*=\s*""/);
+  });
+});
+
+describe("ui：节点被重建也得活的那两样", () => {
+  it("一条审计：编辑区只碰这几个 view 字段 —— 多一个就得想清楚它该不该进 update", () => {
+    // 这条审计不保证「处理器没捕获不该捕获的东西」（那要做数据流分析）。
+    // 它保证的是：**往编辑区里引一个新的 view 字段，必须经过一次人的判断。**
+    // 规矩是「只许捕获 key，或 key 推导得出的值」—— dir 在名单里，因为它是
+    // problemDir(problemId, slug) 算出来的，跟着 key 走。
+    // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
+    // （同文件 389 行那条审计一样的理由）
+    const src = readFileSync("src/panel/dom.ts", "utf8");
+    const from = src.indexOf("function recapEditorCard");
+    const to = src.indexOf("function recapCard");
+    const fields = new Set([...src.slice(from, to).matchAll(/view\.(\w+)/g)].map((m) => m[1]));
+    // images（2026-12-02）：和 text 同一类 —— 只在 build 时画一次编辑区用，不进 update
+    // （人正在打字，不能重画编辑区）。粘进来的图当场用本地 data URL 显示；
+    // 原有的图在打开编辑器之前读题解时就已经读进缓存了。
+    expect([...fields].sort()).toEqual(["count", "dir", "images", "problemId", "stateText", "text", "tools"]);
+  });
+});
+
+describe("设置页的连接卡", () => {
+  const settingsWith = (connection: NonNullable<PanelView["settings"]>["connection"]): PanelView => ({
+    ...view,
+    tab: "settings",
+    rows: [],
+    notes: [],
+    settings: {
+      first: "connection",
+      scope: emptyScope(),
+      connectionNote: null,
+      connection,
+      appearance: "system",
+      mode: modeRow,
+      fresh: null,
+      prefs: [],
+      review: null,
+    },
+  });
+  const shell = {
+    title: "授权",
+    lines: ["在 GitHub 上输入这串码"],
+    bad: false,
+    code: null,
+    footnote: null,
+    repos: null,
+    steps: null,
+    actions: [],
+  };
+
+  it("小字说在码后面：先看见码", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      settingsWith({ ...shell, footnote: "能读公开仓库", code: { text: "C-1", expiresAt: 2000, left: "x" } }),
+      () => {},
+    );
+    const kids = [...root.querySelector(".conn")!.children].map((n) => n.className);
+    expect(kids.indexOf("conn-code")).toBeLessThan(kids.indexOf("conn-line conn-foot"));
+  });
+
+  it("卡排在设置页最上面", () => {
+    const root = document.createElement("div");
+    renderPanel(root, settingsWith(shell), () => {});
+    expect(root.querySelector(".pbody")!.firstElementChild!.classList.contains("conn")).toBe(true);
+  });
+
+  it("已连接（connection 为 null）→ 没有这张卡", () => {
+    const root = document.createElement("div");
+    renderPanel(root, settingsWith(null), () => {});
+    expect(root.querySelector(".conn")).toBeNull();
+  });
+
+  it("码用等宽的 .code，剩余时间带 data-expires-at，tickCountdowns 原地改它", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      settingsWith({ ...shell, code: { text: "WDJB-MJHT", expiresAt: 2000, left: "还剩 12 分钟" } }),
+      () => {},
+    );
+    expect(root.querySelector(".conn .code")!.textContent).toBe("WDJB-MJHT");
+    const left = root.querySelector<HTMLElement>("[data-expires-at]")!;
+    expect(left.textContent).toBe("还剩 12 分钟");
+    tickCountdowns(root, 2000 - 90);
+    expect(left.textContent).toBe("还剩 2 分钟");
+  });
+
+  it("「复制并打开 GitHub」：写剪贴板 + 发 openUrl（同一次点击里）", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        actions: [
+          { kind: "copyOpen", label: "复制并打开 GitHub", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
+        ],
+      }),
+      send,
+    );
+    (root.querySelector(".conn-actions button") as HTMLButtonElement).click();
+    expect(writeText).toHaveBeenCalledWith("WDJB-MJHT");
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "openUrl", url: "https://github.com/login/device" });
+  });
+
+  it("剪贴板写不进去 → 说一句，标签页照样开", async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error("denied");
+    });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        code: { text: "WDJB-MJHT", expiresAt: 2000, left: "还剩 12 分钟" },
+        actions: [{ kind: "copyOpen", label: "复制", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true }],
+      }),
+      send,
+    );
+    (root.querySelector(".conn-actions button") as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(send).toHaveBeenCalled();
+    expect(root.querySelector(".conn")!.textContent).toContain("没复制上");
+  });
+
+  it("选仓库：点一行发 chooseRepo 带三元组；公开的有「公开」标", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        repos: [
+          { owner: "o", repo: "notes", branch: "main", label: "o / notes", tag: null },
+          { owner: "o", repo: "pub", branch: "trunk", label: "o / pub", tag: "公开" },
+        ],
+      }),
+      send,
+    );
+    const rows = root.querySelectorAll<HTMLButtonElement>(".conn-repo");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.textContent).toContain("公开");
+    rows[1]!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "o", repo: "pub", branch: "trunk" });
+  });
+
+  it("send 动作发它那条消息；open 动作发 openUrl；引导里的链接也是 openUrl", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        steps: [{ text: "① 建一个私有仓库", link: { label: "去建仓库", url: "https://github.com/new" } }],
+        actions: [
+          { kind: "send", label: "装好了，刷新", type: "listRepos", primary: true },
+          { kind: "open", label: "去装 App", url: "https://github.com/apps/kerno/installations/new", primary: false },
+        ],
+      }),
+      send,
+    );
+    (root.querySelector(".conn-steps button") as HTMLButtonElement).click();
+    const [refresh, install] = root.querySelectorAll<HTMLButtonElement>(".conn-actions button");
+    refresh!.click();
+    install!.click();
+    expect(send.mock.calls.map((c) => c[0])).toEqual([
+      { v: 1, type: "openUrl", url: "https://github.com/new" },
+      { v: 1, type: "listRepos" },
+      { v: 1, type: "openUrl", url: "https://github.com/apps/kerno/installations/new" },
+    ]);
+  });
+
+  it("有连接卡时，底下不再另挂一条 connectionNote（同一句话不说两遍）", () => {
+    const root = document.createElement("div");
+    const v = settingsWith({ ...shell, lines: ["仓库是空的"], bad: true });
+    renderPanel(root, { ...v, settings: { ...v.settings!, connectionNote: "仓库是空的" } }, () => {});
+    expect(root.textContent!.match(/仓库是空的/g)).toHaveLength(1);
+  });
+});
+
+describe("主界面的入口", () => {
+  it("空态上的「去设置」发 setTab settings（带 payload）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      { ...view, rows: [], empty: "还没连上数据仓库", emptyAction: { label: "去设置", type: "setTab", payload: { tab: "settings" } } },
+      send,
+    );
+    const b = [...root.querySelectorAll("button")].find((x) => x.textContent === "去设置")!;
+    b.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "setTab", tab: "settings" });
+  });
+
+  it("note 上的「去重新授权」发一条 reauth", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      { ...view, notes: [{ text: "GitHub 授权失效了", bad: true, actions: [{ label: "去重新授权", type: "reauth" }] }] },
+      send,
+    );
+    const b = [...root.querySelectorAll("button")].find((x) => x.textContent === "去重新授权")!;
+    b.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "reauth" });
+  });
+});

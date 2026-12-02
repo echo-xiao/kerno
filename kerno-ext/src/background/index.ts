@@ -1,0 +1,830 @@
+import { CONFIG } from "../config.js";
+import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
+import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
+import {
+  normalizeManual,
+  resolveProblem,
+  shownKey,
+  shownProblem,
+  slugFromUrl,
+  tabFor,
+  type ShownProblem,
+} from "./activeProblem.js";
+import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
+import { makeLcClient } from "../capture/lcClient.js";
+import { activityDay } from "../domain/dates.js";
+import { metaPath, recapPath } from "../domain/paths.js";
+import {
+  allLibrary,
+  commitCapture,
+  patchOutbox,
+  getKv,
+  libraryCount,
+  openDb,
+  putLibrary,
+  setKv,
+  type KernoDb,
+} from "../store/db.js";
+import { flush } from "../sync/outbox.js";
+import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
+import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
+import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
+import { cachedRecap, recapKey, refreshRecap } from "./content.js";
+import { parseMarkdown } from "../content/markdown.js";
+import { clearDraft, getDraft, putDraft } from "./draft.js";
+import { putNotice, remoteChangedWhileEditing, REMOTE_CHANGED_TEXT } from "./notice.js";
+import { reschedule } from "../practice/reschedule.js";
+import { undoCompletion } from "./undo.js";
+import { dailyCapOf, panelState } from "./state.js";
+import {
+  applySettingChange,
+  currentScope,
+  listMembersFor,
+  mainListIdOf,
+  mainListItems,
+} from "./scope.js";
+import { rebuildToday, type RebuildDeps } from "./queue.js";
+import { makeLibraryClient } from "../library/client.js";
+import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
+import { getRepo, migrateRepo, requireRepo } from "./repo.js";
+import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
+import { openPanelOnIconClick } from "./panelBehavior.js";
+import { notifyPanel } from "./notify.js";
+import { makeTickGate } from "./tickGate.js";
+import { cacheImages } from "./images.js";
+import { tabsToReload } from "./githubTabs.js";
+import { runCapture } from "./pipeline.js";
+import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
+import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { PracticeMode } from "../practice/planToday.js";
+import { ANY_SCOPE } from "../practice/candidates.js";
+
+const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
+let dbPromise: Promise<KernoDb> | null = null;
+/**
+ * 打开库的同时跑一遍旧状态降级（`migrateRepo`）。
+ *
+ * 放在这里而不是只挂 onInstalled：**任何**读仓库的路径都要先经过 db()，
+ * 于是不管 worker 是被安装、启动、alarm 还是面板消息唤醒的，降级都排在最前。
+ * 只挂 onInstalled 的话，升级之后第一次唤醒若不是 onInstalled，那一瞬间
+ * 面板会说「选一个仓库」。
+ */
+const db = (): Promise<KernoDb> =>
+  (dbPromise ??= openDb().then(async (d) => {
+    await migrateRepo(d);
+    return d;
+  }));
+
+const ALARM = "kerno-heartbeat";
+
+const authDeps: AuthDeps = { clientId: CONFIG.githubClientId, now };
+
+
+// 模块顶层而不是只在 onInstalled 里：worker 每次唤醒都设一遍，幂等且便宜，
+// 不依赖「这次启动恰好是安装」。
+void openPanelOnIconClick(chrome.sidePanel);
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.alarms.create(ALARM, { periodInMinutes: CONFIG.alarmPeriodMinutes });
+  // 重载扩展会重建 alarm，等于把那 5 分钟重新计时。只建不推的话，
+  // 一个在开发期反复重载的扩展永远等不到第一次心跳。
+  void db().then(flushNow);
+});
+
+// MV3 的 worker 会休眠，启动是唯一可靠的检查点：有积压就先推。
+chrome.runtime.onStartup.addListener(() => {
+  void tick("startup");
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === ALARM) void tick("alarm");
+});
+
+self.addEventListener("online", () => {
+  void tick("online");
+});
+
+/**
+ * 上一次推给面板的「该显示什么」。
+ *
+ * worker 被杀之后这个变量就没了，于是重启后的第一次切页会多推一声。
+ * 那是一次，不值得为它落盘。
+ */
+let lastPushed: string | null = null;
+
+/**
+ * 切标签页 / 地址变了 → 该显示哪道题、哪个 tab 可能变了（打开题目页要自动切
+ * 「本题」）。但**只有真变了才推**：照 refreshShownRecap 那个做法。
+ *
+ * 这一段算的东西和 state.ts:106 是同一笔账（shownProblem + tabFor），
+ * 两处都走 activeProblem 里那两个纯函数，不各自推断。
+ */
+async function notifyIfShownChanged(d: KernoDb): Promise<void> {
+  const problem = await currentProblem(d);
+  const last = await getKv<ShownProblem>(d, "lastProblem");
+  const tab = tabFor(
+    { slug: problem?.slug ?? null, lastSlug: last?.slug ?? null },
+    normalizeManual(await getKv<unknown>(d, "manualTab")),
+    await getKv<{ problemId: number }>(d, "editing"),
+  );
+  const key = shownKey(shownProblem(problem, last), tab);
+  if (key === lastPushed) return;
+  lastPushed = key;
+  await notifyPanel(chrome.runtime);
+}
+
+chrome.tabs.onActivated.addListener(() => {
+  void db().then(notifyIfShownChanged);
+});
+chrome.tabs.onUpdated.addListener((_id, info) => {
+  // 只认地址变化：标题、favicon、loading 状态都不影响「在哪道题上」
+  if (info.url !== undefined) void db().then(notifyIfShownChanged);
+});
+
+chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+  if (!isTrusted(msg, sender, chrome.runtime.id)) return false;
+  void db()
+    .then((d) => handleMessage(msg as Msg, routerDeps(d)))
+    .then(respond)
+    .catch((err: unknown) => respond({ error: String(err) }));
+  return true; // 异步回应
+});
+
+/** 路由要的那一套环境。走网络、碰 chrome.* 的都在这里，router.ts 里一样都没有。 */
+const routerDeps = (d: KernoDb): RouterDeps => ({
+  db: d,
+  state: () => stateOf(d),
+  applyAndRebuild: () => applyAndRebuild(d),
+  currentSlug: async () => (await currentProblem(d))?.slug ?? null,
+  tick,
+  /**
+   * 只刷面板上那道题的题解，内容真变了才推一声。
+   *
+   * 「真变了才推」不是省事：推一声会让面板重算一遍全量状态（读 414 条题库、
+   * 数各维候选值…），每次切标签页都白算一遍，而切标签页是最频繁的动作。
+   */
+  refreshShownRecap: async () => {
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    if (!cur) return;
+    const before = (await cachedRecap(d, cur.problemId, cur.slug)).recap;
+    const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+    // 题解变了，或者刚读到了图 —— 两样都要重画才看得见
+    if (after.recap !== before || (after.imagesFetched ?? 0) > 0) {
+      console.log(`[kerno] 题解变了，推一声 -> ${cur.problemId}`);
+      await notifyPanel(chrome.runtime);
+    }
+  },
+  /**
+   * 远端变了没有。面板每 POLL_MS 发一条，这里发那个条件请求（D7）。
+   *
+   * 绝大多数时候是 304：零配额、零写盘、零推送。
+   */
+  pollRemote: async () => {
+    if (!(await getTokens(d))) return { changed: false }; // 没授权就别问
+    const git = gitFor(d, now);
+    let res: Awaited<ReturnType<typeof git.headIfChanged>>;
+    try {
+      res = await git.headIfChanged((await getKv<string>(d, "refEtag")) ?? null);
+    } catch (err) {
+      // 断网、限流 —— 轮询失败不值得惊动界面，下一个周期再来
+      console.log("[kerno] 轮询失败:", String(err));
+      return { changed: false };
+    }
+    // 没变：零配额、零写盘、零推送。这是绝大多数时候走的那条路。
+    if (res === "unchanged") return { changed: false };
+
+    if (res.etag) await setKv(d, "refEtag", res.etag);
+    const seen = await getKv<string>(d, "lastSeenHead");
+    if (res.sha === seen) return { changed: false };
+    await setKv(d, "lastSeenHead", res.sha);
+
+    // HEAD 真变了。两样东西要刷，而**这一刻才付那 570ms 的整棵树** ——
+    // 真变是低频事件（你自己提交的那几次）。不刷树的话「在 GitHub 上改了
+    // 评级」要等 5 分钟 alarm，六方向表那句话就是假的。
+    let libraryChanged = false;
+    try {
+      libraryChanged = (await syncLibraryAt(d, res.sha)).changed;
+    } catch (err) {
+      console.log("[kerno] 题库索引刷新失败:", String(err));
+    }
+
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    let recapChanged = false;
+    if (cur) {
+      const before = await cachedRecap(d, cur.problemId, cur.slug);
+      // ref 用刚轮到的那个 sha，不用 main（见 readOne 的注释）
+      const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug), res.sha);
+      recapChanged = after.recap !== before.recap || (after.imagesFetched ?? 0) > 0;
+
+      // 你正在编辑这道题，而远端那份已经不是开编辑器时那一版了 —— 说一句。
+      // 编辑区和 baseText 都不动（见 remoteChangedWhileEditing）。
+      const draft = await getDraft(d, cur.problemId);
+      if (
+        draft &&
+        remoteChangedWhileEditing({
+          editing: (await getKv<{ problemId: number }>(d, "editing")) ?? null,
+          problemId: cur.problemId,
+          baseSha: draft.baseSha,
+          freshSha: after.recapSha,
+        })
+      ) {
+        await putNotice(d, REMOTE_CHANGED_TEXT, false, now());
+        await notifyPanel(chrome.runtime);
+        return { changed: true };
+      }
+    }
+    // **内容真变了才推一声** —— 推一声会让面板重算一遍全量状态。
+    // 「内容」两样都算：这道题的题解，和题库索引（在 GitHub 上改了评级 / meta，
+    // 列表要跟着变 —— 只看题解的话那条就要等下一次别的事触发重画）。
+    // HEAD 变了但两样都没变（比如别的题的题解）→ 不推。
+    if (recapChanged || libraryChanged) {
+      console.log(`[kerno] 远端内容变了 -> ${res.sha.slice(0, 7)}，推一声`);
+      await notifyPanel(chrome.runtime);
+    }
+    return { changed: true };
+  },
+  connect: async () => {
+    const r = await connect(d, now);
+    // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
+    // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
+    // 看起来像连接失败，其实只是在等一件不相干的事。
+    if (r.ok) {
+      clearRepoListing(d); // 连上了，选仓库那一屏的列表用不着了
+      await flushNow(d);
+      // 第一次采集**不等**（spec §3.4「起第一次 tick」）：它跑完自己会推一声
+      void tick("connect");
+    }
+    return r;
+  },
+  startAuth: async () => {
+    await beginAuth(d, authDeps);
+  },
+  pollAuth: async () => {
+    const r = await pollAuthOnce(d, authDeps);
+    // 只有「有事发生」才推一声：pending 是绝大多数时候的结果，推了就是白算一遍全量状态
+    if (r.kind === "ok" || r.kind === "error" || r.kind === "slowDown") {
+      await notifyPanel(chrome.runtime);
+    }
+    // 重新授权：积着的那几条（已经由 resumeAuthBlocked 退回待推）现在就推，不等心跳
+    if (r.kind === "ok") void flushNow(d);
+    return r;
+  },
+  cancelAuth: () => cancelAuth(d),
+  openUrl: async (url: string) => {
+    // chrome.tabs.create 不需要 tabs 权限（不读标签页内容）
+    await chrome.tabs.create({ url });
+  },
+  listRepos: () =>
+    refreshRepoListing(d, () =>
+      listRepoChoices({
+        token: tokenProvider(d, now),
+        onUnauthorized: () => recoverFromUnauthorized(d, now),
+      }),
+    ),
+  /**
+   * 打开编辑器 = 建一份草稿。
+   *
+   * **基准（baseText）在这一刻定下来**：它是「我是在哪一版正文之上开始改的」。
+   * 保存时拿它和远端比 —— 对不上就说明中间有人改过（见 planCommit）。
+   */
+  openEditor: async (problemId: number, slug: string) => {
+    // slug 从面板来，不再从 problemId 反查 —— 那条路上有一道静默的闸
+    // （allLibrary 里没这道题**且**当前标签页不在题目页就 return），而
+    // 「在 GitHub 上改完切回来」恰好同时踩中它。
+    const content = await cachedRecap(d, problemId, slug);
+    // 面板那边已经把「编辑」禁掉了，这里**再挡一道** —— 消息可能从别处发出来，
+    // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
+    if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
+      // 这个项目在静默失败上栽过四次，这是第五处。出声。
+      await putNotice(d, "这份题解里有处理不了的写法，先在 GitHub 上改一下", true, now());
+      await notifyPanel(chrome.runtime);
+      return;
+    }
+    // 已经有草稿就别覆盖它 —— 那是你上次写到一半的东西。
+    // 但 editing 要照样置上：「我点了编辑」这件事发生了。
+    if (!(await getDraft(d, problemId))) {
+      await putDraft(d, {
+        problemId,
+        slug,
+        text: content.recap ?? "",
+        baseText: content.recap,
+        // 开编辑器时那一版的 blob sha。B-3 判「远端这份变了没」用它
+        baseSha: content.recapSha,
+        pendingImages: [],
+        updatedAt: now(),
+      });
+    }
+    await setKv(d, "editing", { problemId });
+  },
+
+  saveDraft: async (problemId, text, images) => {
+    const draft = await getDraft(d, problemId);
+    if (!draft) {
+      console.log(`[kerno] 存草稿失败：${problemId} 还没有草稿（编辑器没开？）`);
+      return;
+    }
+    await putDraft(d, {
+      ...draft,
+      text,
+      // 图是累加的：这一轮粘的每一张都要跟着正文一起推（§8）
+      pendingImages: [...draft.pendingImages, ...images].filter(
+        (img, i, all) => all.findIndex((x) => x.path === img.path) === i,
+      ),
+      updatedAt: now(),
+    });
+    // 粘进来的图直接进本地图缓存：粘完就看得见，不等推送（也不再去 GitHub 读它）
+    await cacheImages(d, images);
+  },
+
+  saveRecap: async (problemId: number) => {
+    const draft = await getDraft(d, problemId);
+    if (!draft) {
+      console.log(`[kerno] 保存失败：${problemId} 没有草稿`);
+      return;
+    }
+    await commitCapture(d, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: {
+        opId: `op-${crypto.randomUUID()}`,
+        writerId: await getWriterId(d),
+        ops: [
+          {
+            kind: "recap",
+            problemId,
+            slug: draft.slug,
+            text: draft.text,
+            baseText: draft.baseText,
+            images: draft.pendingImages,
+          },
+        ],
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        createdAt: now(),
+      },
+    });
+    // **不等推送**（2026-12-02 真机：点保存要等 3 秒才关）。推一次是好几个
+    // GitHub 往返；本地这一步（outbox 落盘）一完成，这份题解就丢不了了，
+    // 编辑器没有理由陪着网络等。
+    //
+    // 1. 缓存当场换成新写的这份 —— 编辑器一关，阅读态显示的就是它。
+    //    推上去之前远端刷新不会把它冲掉（content.ts 的 hasUnpushedRecap）
+    // 2. editing 清掉 —— 编辑器关上
+    // 3. 草稿**先不清**：推成功之前它是唯一一份。清在 flush 成功之后（doFlush）
+    // 4. 推送在后台跑，推完推一声，同步状态那一行跟着变
+    const cached = await cachedRecap(d, problemId, draft.slug);
+    await setKv(d, recapKey(problemId), {
+      ...cached,
+      recap: draft.text,
+      recapSha: null,
+      readAt: now(),
+    });
+    await setKv(d, "editing", null);
+    void flushNow(d).then(() => notifyPanel(chrome.runtime));
+  },
+
+  discardDraft: async (problemId: number) => {
+    await clearDraft(d, problemId);
+  },
+
+  setNextDue: async (problemId: number, days: number) => {
+    // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
+    // 查了半天，而仓库里一条 ScheduleRebased 都没有，日志里也什么都没有。
+    // 这个项目在「静默失败」上栽过不止一次（syncLibrary 被 import 而从未调用、
+    // creditCompletion 压根没进 pipeline），每次都只能靠 grep 产物包发现。
+    const policy = await getKv<Policy>(d, "policy");
+    if (!policy) {
+      console.log("[kerno] 改期没做成：还没连上仓库，没有规则就没有「档」这回事");
+      return;
+    }
+    const entry = (await allLibrary(d)).find((e) => e.problemId === problemId);
+    if (!entry) {
+      console.log(`[kerno] 改期没做成：题库索引里找不到 ${problemId} 这道题`);
+      return;
+    }
+    const writerId = await getWriterId(d);
+    const { schedule, event } = reschedule({
+      schedule: entry.schedule,
+      days,
+      now: now(),
+      timezone: policy.timezone,
+      policyVersion: policy.policyVersion,
+      writerId,
+      eventId: `evt-${crypto.randomUUID()}`,
+    });
+    await commitCapture(d, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: {
+        opId: `op-${crypto.randomUUID()}`,
+        writerId,
+        ops: [{ kind: "reschedule", problemId, slug: entry.slug, schedule, event: { ...event, problemId } }],
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        createdAt: now(),
+      },
+    });
+    // 本地索引当场写回，否则面板上那颗药丸要等 commit 落地、HEAD 变化、索引重读
+    // 才会跟着动 —— 中间这段时间它显示的是旧档。
+    await putLibrary(d, [{ ...entry, schedule }]);
+    console.log(`[kerno] 改期 -> ${problemId} ${entry.schedule.dueAt ?? "未排"} → ${schedule.dueAt}（${days} 天）`);
+    // 改期会让这道题进出「今天」那屏的队列，所以走和改设置同一条路
+    await applyAndRebuild(d);
+  },
+  undoCompletion: async (problemId: number, eventId: string) => {
+    const r = await undoCompletion(
+      { db: d, now, writerId: await getWriterId(d), newId: (p) => `${p}-${crypto.randomUUID()}` },
+      problemId,
+      eventId,
+    );
+    // 撤销会让这道题回到今天的队列（它的到期日回到了撤销之前），
+    // 但**不走 applyAndRebuild**：被抵扣的那一项已经翻回 pending，名额也随之空出来，
+    // 重建一次只会多推一个 revision。直接推 outbox。
+    if (r.ok) void flushNow(d);
+    return r;
+  },
+  previewPolicy: async (params) => {
+    const policy = await getKv<Policy>(d, "policy");
+    if (!policy) return { ok: false, reason: "还没连上数据仓库" };
+    return previewPolicy({ policy, dailyCap: await dailyCapOf(d) }, params);
+  },
+  applyPolicy: async (params) => {
+    const current = await getKv<Policy>(d, "policy");
+    const writerId = await getWriterId(d);
+    const { policy, event, dailyCap } = await applyPolicy(
+      current ? { policy: current, dailyCap: await dailyCapOf(d) } : null,
+      params,
+      { eventId: `evt-${crypto.randomUUID()}`, now: now(), writerId },
+    );
+    await applySettings(d, policy, event, dailyCap, writerId);
+    void flushNow(d);
+    return { ok: true, policyVersion: policy.policyVersion };
+  },
+});
+
+/** 面板状态在 state.ts 里算；这里只把三样环境依赖交给它。 */
+const stateOf = (d: KernoDb) =>
+  panelState(d, {
+    now,
+    fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    currentProblem: () => currentProblem(d),
+    // **纯本地**：面板每一次重画都会走这里，挂网络就是「切 tab 不丝滑」
+    loadRecap: (problemId, slug) => cachedRecap(d, problemId, slug),
+  });
+
+/**
+ * 读题解要的那一套：钉一个 HEAD，contents 接口一个请求拿齐 sha 和内容。
+ * 整棵树那条路（treeEntries）留给题库索引 —— 它要的就是整棵树。
+ */
+const contentDeps = (d: KernoDb, problemId: number, slug: string) => {
+  const git = gitFor(d, now);
+  return {
+    db: d,
+    problemId,
+    slug,
+    head: () => git.getHead(),
+    readOne: (ref: string, path: string) => git.readOne(ref, path),
+    readBinary: (ref: string, path: string) => git.readBinary(ref, path),
+    now,
+  };
+};
+
+/**
+ * 改完设置的共同后半段：重建当天计划 → 新 revision → 推上去（§7、§7.1）。
+ *
+ * 七条设置路由共用它。复制到第七遍的那天就会有一条忘了重建，表现为
+ * 「改了设置要等明天才生效」。
+ */
+const applyAndRebuild = async (d: KernoDb): Promise<void> => {
+  const deps = await planDepsFor(d);
+  await applySettingChange({
+    rebuild: () => rebuildToday(deps),
+    flush: () => void flushNow(d),
+  });
+};
+
+
+
+
+/**
+ * 同一时刻只允许一次推送在飞。面板打开、扩展重载、心跳、采集结束会同时想推，
+ * 而它们推的是同一个分支 —— 并发只会让后到的那个撞上 422 not a fast forward。
+ * §10.2 的「单个账号/仓库串行写」指的就是这个。
+ */
+let flushing: Promise<void> | null = null;
+
+function flushNow(d: KernoDb): Promise<void> {
+  flushing ??= doFlush(d).finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+
+/** 只把 outbox 推出去，不采集。连接之后要立刻让仓库里看得见变化，就走这条。 */
+async function doFlush(d: KernoDb): Promise<void> {
+  const policy = await getKv<Policy>(d, "policy");
+  if (!policy) return;
+  const tally = await flush({
+    db: d,
+    git: gitFor(d, now),
+    now,
+    timezone: policy.timezone,
+    today: activityDay(now(), policy.timezone),
+  });
+  console.log("[kerno] flush ->", tally);
+  // 队列清空过一次才算「同步过」。没推成任何东西时不动这个时刻 ——
+  // 否则面板会在一次失败之后显示「已同步 · 刚刚」。
+  if (tally.synced > 0) await setKv(d, "lastSyncedAt", now());
+
+  // 刚推上去的那几份题解：**缓存当场写回 + 草稿清掉**。
+  //
+  // 「当场写回」不写的话，草稿一清面板就回头读缓存，而缓存里还是改之前那份 ——
+  // 真机上见过：「存成功了，但 Chrome 上显示的还是旧内容」。刚推上去的是什么
+  // 我们明明知道。`recapSha` 留 null：下一次刷新照样重读一遍兜底。
+  //
+  // 为什么是「这一次推的」而不是「扫一遍 outbox 找 synced」：synced 条目
+  // **从来不清**，扫历史会把一道题存过一次之后的**每一个新草稿**都当成
+  // 「已经推上去了」删掉 —— 真机上的表现是「点编辑，框框马上跑了」，
+  // 而且会拿那条老 op 的文本把缓存退回旧版。
+  for (const r of tally.pushedRecaps) {
+    await setKv(d, recapKey(r.problemId), {
+      problemId: r.problemId,
+      slug: r.slug,
+      recap: r.text,
+      recapSha: null,
+      readAt: now(),
+    });
+    // 只清「内容和刚推上去那份一致」的草稿。推完之后新建（或接着写）的草稿
+    // 一个字不动（47eb013 修的是扫历史那一半，这是另一半）。
+    const draft = await getDraft(d, r.problemId);
+    if (draft && draft.text === r.text) {
+      await clearDraft(d, r.problemId);
+      await setKv(d, "editing", null);
+      console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.problemId}`);
+    }
+  }
+  // 开着的 GitHub 页面不会自己刷新 —— 推上去了那一页还是旧的。
+  // 只刷正好在看这几个文件的 blob 页，编辑页绝不碰（见 githubTabs.ts）。
+  if (tally.pushedRecaps.length > 0) {
+    try {
+      const repo = await getRepo(d);
+      if (repo) {
+        const tabs = await chrome.tabs.query({ url: "https://github.com/*" });
+        const ids = tabsToReload(
+          tabs,
+          repo,
+          tally.pushedRecaps.map((r) => recapPath(r.problemId, r.slug)),
+        );
+        for (const id of ids) await chrome.tabs.reload(id);
+        if (ids.length > 0) console.log(`[kerno] 推完刷新了 ${ids.length} 个 GitHub 标签页`);
+      }
+    } catch (err) {
+      console.log("[kerno] 刷新 GitHub 标签页失败:", String(err));
+    }
+  }
+  for (const e of await d.getAll("outbox")) {
+    if (e.lastError) console.log("[kerno] outbox", e.opId, e.status, e.lastError);
+  }
+}
+
+/**
+ * 把题库索引和题单刷到 `head` 这个提交。心跳和轮询共用。
+ *
+ * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
+ * 索引和题单会落在两个不同的提交上。
+ */
+async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boolean }> {
+  const git = gitFor(d, now);
+  const lib = makeLibraryClient({
+    repo: () => requireRepo(d),
+    token: tokenProvider(d, now),
+  });
+  const libraryDeps = {
+    db: d,
+    head: async () => head,
+    tree: (sha: string) => git.treeEntries(sha),
+    readMetas: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
+  };
+  const r = await syncLibrary(libraryDeps);
+  // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
+  // SHA 没变时是 0 个请求。
+  const l = await syncLists(libraryDeps);
+  // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
+  // 记早了会把一次半成品当成「这个提交已经读过了」。
+  await setKv(d, "syncedHead", head);
+  console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
+  // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画
+  return { changed: r.read > 0 || l.read > 0 };
+}
+
+/** 采集的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */
+const MIN_CAPTURE_GAP = 60;
+const tickGate = makeTickGate(now, MIN_CAPTURE_GAP);
+
+/** 所有触发源都走这里：同一时刻只跑一轮，采集受最小间隔限制（见 tickGate）。 */
+function tick(reason: string): Promise<void> {
+  return tickGate.run(reason, (capture) => tickBody(reason, capture));
+}
+
+async function tickBody(reason: string, capture: boolean): Promise<void> {
+  const d = await db();
+  if (!(await getTokens(d))) return; // 没授权就什么都不做
+  const policy = await getKv<Policy>(d, "policy");
+  if (!policy) return; // 没连接过
+  const epoch = await getKv<UnixSeconds>(d, "captureEpochStartedAt");
+
+  // 面板上那道题的题解：**排在 tick 的最前面。**
+  //
+  // 原先它排在采集、题库整棵树、公司回填 40 道后面，于是「多久看得见」由最慢
+  // 那条决定。秒级的那条路现在是 pollRemote（面板开着时），而这一段是
+  // 面板关着时的兜底 —— 兜底也没有理由排在队尾。
+  //
+  // 放在授权 / 连接那两道闸之后：没授权时这一请求必败，白跑一趟。
+  // **问的是和渲染同一个函数**（shownProblem）—— 只看当前标签页的话，人一开
+  // GitHub 就再也不刷，而那恰恰是「在 GitHub 上改完想切回来看看」的场景。
+  try {
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    if (cur) await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+  } catch (err) {
+    console.log("[kerno] 题解刷新失败:", String(err));
+  }
+
+  const git = gitFor(d, now);
+  if (reason !== "startup" && !capture) {
+    console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
+  }
+  if (reason !== "startup" && capture) {
+    const r = await runCapture({
+      db: d,
+      lc: makeLcClient(),
+      now,
+      newId: (p) => `${p}-${crypto.randomUUID()}`,
+      policy,
+      writerId: await getWriterId(d),
+      captureEpochStartedAt: epoch,
+      readMeta: async (problemId, slug) => {
+        const head = await git.getHead();
+        const path = metaPath(problemId, slug);
+        const got = await git.readPaths(head, [path]);
+        const raw = got[path];
+        return raw ? (JSON.parse(raw) as ProblemMeta) : null;
+      },
+      firstRun: (await getKv<boolean>(d, "firstRunDone")) !== true,
+      lookbackDays: CONFIG.lookbackDays,
+      maxPages: CONFIG.maxPages,
+    });
+    // 登录态是界面状态的产地之一（§4.3）：未登录 / 故障 / 正常要分开。
+    await setKv(d, "lastLoginState", r.kind === "ran" ? "ok" : r.kind);
+    if (r.kind === "ran") {
+      await chrome.storage.local.set({ lastRun: { ...r, at: now(), reason } });
+      await setKv(d, "firstRunDone", true);
+    }
+  }
+
+  // 题库索引与题单：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
+  // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上。
+  //
+  // 守门的是 **HEAD 有没有变**，而不是「这次是什么理由触发的」。
+  // 原先按理由挡（只在 alarm / connect / startup 刷），后果是：往仓库里加一份
+  // 题单之后重载扩展、打开面板，什么都不会发生 —— reason 是 "panel"，
+  // 而重载扩展不触发 onStartup，于是要等到五分钟后的那次心跳。
+  // 按 HEAD 挡便宜得多：没变就只花一个 getHead 请求。
+  const haveLibrary = (await libraryCount(d)) > 0;
+  const syncedHead = await getKv<string>(d, "syncedHead");
+  let head: string | null = null;
+  try {
+    head = await git.getHead();
+  } catch (err) {
+    console.log("[kerno] 读 HEAD 失败:", String(err));
+  }
+  if (head !== null && (!haveLibrary || head !== syncedHead)) {
+    try {
+      await syncLibraryAt(d, head);
+    } catch (err) {
+      // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
+      console.log("[kerno] library 同步失败:", String(err));
+    }
+  }
+
+  // 公司标签回填（§7 的公司维度，探针结果见 docs/acceptance.md 2B-3 #27）。
+  // 一轮 40 道，心跳每响一次补一批，填完了自己停（pendingCompanies 返回空）。
+  // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
+  // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
+  if (capture && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+    try {
+      const r = await backfillCompanies({
+        db: d,
+        companyTags: (slug) => makeLcClient().companyTags(slug),
+        writerId: await getWriterId(d),
+        now,
+        newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+        limit: COMPANY_BATCH,
+      });
+      if (r.asked > 0) console.log("[kerno] companies ->", r);
+    } catch (err) {
+      // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
+      console.log("[kerno] 公司回填失败:", String(err));
+    }
+  }
+
+  // 保证今天有一份计划。纯本地：planToday 不读网络。
+  await ensureTodayPlan(await planDepsFor(d));
+
+  await flushNow(d);
+
+  // 面板只在打开时和发完消息后拉状态，而 getState 不等 tick —— 所以 tick 里
+  // 发生的一切（采集、题库刷新、公司回填）都要等下一次打开才看得见。
+  // 推一声「变了」，让它自己来拉。
+  await notifyPanel(chrome.runtime);
+}
+
+async function applySettings(
+  d: KernoDb,
+  policy: Policy,
+  event: PolicyActivated,
+  dailyCap: number,
+  writerId: string,
+): Promise<void> {
+  const existing = await getKv<Journey>(d, "journey");
+  const journey: Journey = {
+    schemaVersion: existing?.schemaVersion ?? 1,
+    domain: "leetcode",
+    contentRoot: existing?.contentRoot ?? "problems",
+    createdAt: existing?.createdAt ?? new Date(now() * 1000).toISOString(),
+    activeWriterId: writerId,
+    captureEpochStartedAt: (await getKv<UnixSeconds>(d, "captureEpochStartedAt")) ?? now(),
+    currentPolicyVersion: policy.policyVersion,
+  };
+  // 同一事务：策略 + 事件 + outbox（§5.3 a）。
+  await commitCapture(d, {
+    records: [],
+    events: [],
+    advances: [],
+    entry: {
+      opId: `op-${crypto.randomUUID()}`,
+      writerId,
+      ops: [{ kind: "connect", journey, policy, event }],
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      createdAt: now(),
+    },
+  });
+  await setKv(d, "policy", policy);
+  await setKv(d, "dailyCap", dailyCap);
+  await setKv(d, "journey", journey);
+}
+
+/** 当前标签页在哪道题上。拿不到 URL 就当作不在题目页，不猜。 */
+async function currentProblem(
+  d: KernoDb,
+): Promise<{ problemId: number; slug: string; title: string } | null> {
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  const slug = slugFromUrl(tab?.url);
+  if (!slug) return null;
+  const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
+  // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
+  const got = resolveProblem(slug, await allLibrary(d), slugMap, tab?.title?.split(" - ")[0]);
+  // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）
+  await setKv(d, "lastProblem", got);
+  return got;
+}
+
+/**
+ * 排计划 / 重建计划要的那一套：时区、额度、模式、范围、题单。
+ *
+ * 时区和规则版本跟着已启用的规则走，不另起一套默认值。范围和题单在这里取 ——
+ * library.ts 和 queue.ts 负责排，不负责决定范围。
+ */
+async function planDepsFor(d: KernoDb): Promise<RebuildDeps> {
+  const policy = await getKv<Policy>(d, "policy");
+  const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const scope = await currentScope(d);
+  return {
+    db: d,
+    today: activityDay(now(), tz),
+    timezone: tz,
+    policyVersion: policy?.policyVersion ?? "",
+    limits: {
+      reviewLimit: await dailyCapOf(d),
+      newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
+    },
+    mode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
+    scope,
+    listMembers: await listMembersFor(d, scope),
+    mainList: await mainListItems(d),
+    mainListId: await mainListIdOf(d),
+    now,
+    writerId: await getWriterId(d),
+    newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+  };
+}
+

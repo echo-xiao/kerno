@@ -1,0 +1,370 @@
+import { getKv, setKv, type KernoDb } from "../store/db.js";
+import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
+import { currentScope } from "./scope.js";
+import { changeRepo, chooseRepo } from "./repos.js";
+import type { PolicyParamsInput } from "../practice/policyChange.js";
+import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
+import { OPENED_FROM_KEY, type OpenedFrom } from "./pipeline.js";
+import type { PanelAction, Tab } from "../panel/view.js";
+
+/**
+ * 面板和 content script 发过来的消息。
+ *
+ * 这一层从 `index.ts` 搬出来，是为了能测：那个文件是 service worker 入口，
+ * 模块级就调 `chrome.runtime.onInstalled`，import 它直接崩 —— 于是
+ * 「改了上限要重建当天计划」「清空筛选之后候选集回到全库」这类路由行为
+ * 一条单测都没有（2B-2 和 2B-3 #18 欠的是同一笔账）。
+ */
+export type Msg =
+  /** refresh = 面板刚打开（要顺手刷一轮）。收到「变了」之后的那次拉取不带它 */
+  | { v: 1; type: "getState"; refresh?: boolean }
+  | { v: 1; type: "setTab"; tab: Tab }
+  | { v: 1; type: "setMethod"; method: "interval" | "round" }
+  | { v: 1; type: "setDailyCap"; value: number }
+  | { v: 1; type: "setPracticeMode"; value: PracticeMode }
+  | { v: 1; type: "setNewGoal"; value: number }
+  | { v: 1; type: "setMainList"; value: string }
+  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
+  | { v: 1; type: "setScopeTime"; value: string }
+  | { v: 1; type: "clearScope" }
+  | { v: 1; type: "setNextDue"; problemId: number; days: number }
+  | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
+  | { v: 1; type: "openEditor"; problemId: number; slug: string }
+  | { v: 1; type: "saveDraft"; problemId: number; text: string;
+      images: Array<{ path: string; base64: string }> }
+  | { v: 1; type: "saveRecap"; problemId: number }
+  | { v: 1; type: "discardDraft"; problemId: number }
+  | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
+  | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
+  | { v: 1; type: "retry" }
+  | { v: 1; type: "connect" }
+  | { v: 1; type: "startAuth" }
+  // 不带 deviceCode：它是凭证，不出后台（后台自己从 kv 的 pendingAuth 取）
+  | { v: 1; type: "pollAuth" }
+  | { v: 1; type: "cancelAuth" }
+  | { v: 1; type: "listRepos" }
+  /** 连接卡上那几个链接（输码页、建仓库、装 App）。后台开标签页 —— 不是网络请求 */
+  | { v: 1; type: "openUrl"; url: string }
+  | { v: 1; type: "chooseRepo"; owner: string; repo: string; branch: string }
+  | { v: 1; type: "changeRepo" }
+  /** 主界面那条「去重新授权」：切到设置 + 开始授权，一条消息做两件事 */
+  | { v: 1; type: "reauth" }
+  | { v: 1; type: "lcSubmissionObserved"; reason: string }
+  | { v: 1; type: "pollRemote" }
+  | { v: 1; type: "undoCompletion"; problemId: number; eventId: string }
+  | { v: 1; type: "openedFromQueue"; problemId: number; date: string };
+
+/**
+ * 路由要用的环境。走网络、碰 chrome.* 的那几样都在这里注入 ——
+ * router 自己只读写 kv 和算范围。
+ */
+export interface RouterDeps {
+  db: KernoDb;
+  state: () => Promise<unknown>;
+  /** 改完设置的共同后半段：重建当天计划 → 新 revision → 推上去（§7.1）。 */
+  applyAndRebuild: () => Promise<void>;
+  /** 采集 + 推送。getState 不等它，retry 等（见各自的注释）。 */
+  tick: (reason: string) => Promise<void>;
+  /**
+   * 只刷**面板上那道题的题解**，不干别的。
+   *
+   * 为什么和 tick 分开：tick 里也刷题解，但它排在采集（LeetCode GraphQL）、
+   * 题库刷新（一次 tree 约 975ms）、公司回填后面才轮到 —— 「在 GitHub 上改完
+   * 切回来」要等好几秒。慢在**排队**不在网络：单读一个文件就是 getHead + 一次 tree。
+   */
+  refreshShownRecap: () => Promise<void>;
+  connect: () => Promise<unknown>;
+  /** 开始授权（已有还能用的码就复用）。码落在 kv 里，状态里看得见 */
+  startAuth: () => Promise<void>;
+  /** 问 GitHub 一次「授权了没有」。面板计时，这里发请求（D7） */
+  pollAuth: () => Promise<{ kind: string }>;
+  cancelAuth: () => Promise<void>;
+  /** 列能选的仓库，结果放内存缓存（状态从那里读） */
+  listRepos: () => Promise<void>;
+  /** 开一个新标签页。只放行 github.com 的（见 isGithubUrl） */
+  openUrl: (url: string) => Promise<void>;
+  previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+  /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
+  currentSlug: () => Promise<string | null>;
+  /** 打开编辑器：把当前正文和它的基准存成草稿。**slug 从面板来** ——
+      面板明明知道自己在哪道题上，让后台从 problemId 反查就要碰那道
+      「allLibrary 里没有它就 return」的静默闸。 */
+  openEditor: (problemId: number, slug: string) => Promise<void>;
+  /** 存草稿（面板已经防过抖了，这里来一条存一条） */
+  saveDraft: (
+    problemId: number,
+    text: string,
+    images: Array<{ path: string; base64: string }>,
+  ) => Promise<void>;
+  /** 保存：草稿 → outbox → 推 */
+  saveRecap: (problemId: number) => Promise<void>;
+  /** 放弃草稿 */
+  discardDraft: (problemId: number) => Promise<void>;
+  /** 单题改期：写 schedule + 记一条 ScheduleRebased */
+  setNextDue: (problemId: number, days: number) => Promise<void>;
+  applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+  /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
+  pollRemote: () => Promise<{ changed: boolean }>;
+  /** 撤销一次误记的完成：CompletionVoided + 重算的投影 + 计划项，同一条 outbox */
+  undoCompletion: (
+    problemId: number,
+    eventId: string,
+  ) => Promise<{ ok: true } | { ok: false; reason: string }>;
+}
+
+/** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
+export function isTrusted(
+  msg: unknown,
+  sender: { id?: string; url?: string },
+  extensionId: string,
+): boolean {
+  if (typeof msg !== "object" || msg === null || (msg as { v?: number }).v !== 1) return false;
+  if ((msg as Msg).type === "lcSubmissionObserved") {
+    return (sender.url ?? "").startsWith("https://leetcode.com/");
+  }
+  return sender.id === extensionId;
+}
+
+/**
+ * 轮次方式下改范围要走 §5.2 的「下轮生效 / 现在重建本轮」，这一片不做。
+ *
+ * **显式判一次**，而不是依赖「轮次还没做」这个外部事实：轮次那一片做完时，
+ * 这里会变成一个静默的 bug —— 范围一改就按间隔方式的即时筛选把冻结集合动了。
+ */
+async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
+  const method = (await getKv<string>(d, "reviewMethod")) ?? "interval";
+  if (method === "round") {
+    return { ok: false, reason: "轮次复习改范围要等轮次那一片（§5.2 要先问下轮生效还是重建本轮）" };
+  }
+  return null;
+}
+
+/** https 且主机正好是 github.com（不认 github.com.evil.example 这种） */
+export function isGithubUrl(url: unknown): boolean {
+  if (typeof url !== "string") return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "github.com";
+  } catch {
+    return false;
+  }
+}
+
+export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown> {
+  const d = deps.db;
+  /** 改范围的三条路由共用：先挡轮次，再整组替换，最后重建。 */
+  const putScope = async (next: Scope): Promise<unknown> => {
+    await setKv(d, "scope", next);
+    await deps.applyAndRebuild();
+    return deps.state();
+  };
+
+  switch (msg.type) {
+    case "getState":
+      // §1.3：面板打开时请求一次刷新（采集 + 推送 + 题解快路），不等它完成。
+      //
+      // **只在 refresh 时刷。** 收到「状态变了」之后面板也会来拉 getState，
+      // 而 tick 的最后一行就是推一声「变了」—— 那次拉取再起一轮 tick 的话，
+      // 就是 paint → getState → tick → notifyPanel → paint 的自激环：侧栏开着
+      // 就一轮接一轮地打 LeetCode。2026-12-02 真机上的 429 就是它。
+      if (msg.refresh) {
+        void deps.tick("panel");
+        void deps.refreshShownRecap();
+      }
+      return deps.state();
+    case "connect":
+      // 重试前置检查。结果 connect 自己落在 lastPreflight 里，状态从那里读 ——
+      // 回 connect 的返回值的话，面板看它不是状态又要退回去拉一次。
+      await deps.connect();
+      return deps.state();
+    case "listRepos":
+      await deps.listRepos();
+      return deps.state();
+    case "openUrl":
+      // 消息可能从别处来（isTrusted 只认扩展 id，不认是哪一页发的）。只开 github.com：
+      // 这条路的全部用途就是输码页、建仓库、装 App 那三个链接。
+      if (!isGithubUrl(msg.url)) {
+        const reason = `不开这个地址：${String(msg.url).slice(0, 80)}`;
+        console.log("[kerno] openUrl 被拒：", reason);
+        return { ok: false, reason };
+      }
+      await deps.openUrl(msg.url);
+      // **不回状态**：开个标签页，面板没什么可重画的
+      return { ok: true };
+    case "chooseRepo": {
+      const r = await chooseRepo(
+        d,
+        { owner: msg.owner, repo: msg.repo, branch: msg.branch },
+        deps.connect,
+      );
+      // 被拒要回 { ok:false, reason }（同 undoCompletion）：回状态的话「点了没变」
+      // 和「选成了」长得一样。chooseRepo 自己已经 console 了。
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "changeRepo": {
+      const r = await changeRepo(d);
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "startAuth":
+      // **回状态**。原先回的是 DeviceCode（没有 tab 字段），面板看它不是状态就
+      // 退回去重画 —— userCode 就这么被扔了，用户看见的是「点了没反应」（spec §一）。
+      await deps.startAuth();
+      return deps.state();
+    case "pollAuth":
+      // **不回状态**（同 pollRemote）：它每几秒来一次。真变了后台会推一声。
+      return deps.pollAuth();
+    case "cancelAuth":
+      await deps.cancelAuth();
+      return deps.state();
+    case "reauth":
+      // 先切 tab 再开始授权：授权请求失败（断网）时，人至少已经站在设置页那张卡前面，
+      // 而不是留在原地看一条红字。切 tab 的写法和 setTab 那条一样。
+      await setKv(d, "manualTab", { tab: "settings", slug: await deps.currentSlug() });
+      await setKv(d, "editing", null);
+      await deps.startAuth();
+      return deps.state();
+    case "setTab":
+      // 手动选择要记住，**连同它是在哪道题上做的**：在这道题上点了「设置」就留在
+      // 设置，但换一道题是新上下文，该自动切回「本题」（见 activeProblem.tabFor）。
+      await setKv(d, "manualTab", { tab: msg.tab, slug: await deps.currentSlug() });
+      // **切走就不算在编辑了**（草稿一个字不动）。
+      // 不清的话 tabFor 会一直回 "problem" —— 编辑器开着的时候点「今天」
+      // 「设置」被压掉，tab 卡死在本题。
+      if (msg.tab !== "problem") await setKv(d, "editing", null);
+      return deps.state();
+    case "setAppearance":
+      // 纯本地偏好，不进仓库、不重排队列（2A spec 的原话）。
+      // 它不是业务状态，所以不走 applyAndRebuild —— 那条路要读 414 条题库。
+      await setKv(d, "appearance", msg.value);
+      return deps.state();
+    case "setMethod":
+      // 轮次要等轮次那一片，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
+      if (msg.method === "round") return { ok: false, reason: "轮次复习还没做 —— 它是另一套调度方式" };
+      return deps.state();
+    case "setDailyCap": {
+      await setKv(d, "dailyCap", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setPracticeMode": {
+      await setKv(d, "practiceMode", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setNewGoal": {
+      await setKv(d, "newGoal", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setMainList": {
+      // 空串 = 界面上的「不选」。存 null 而不是空串，见 mainListIdOf 的注释。
+      await setKv(d, "mainListId", msg.value === "" ? null : msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setScope": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      const scope = await currentScope(d);
+      // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
+      return putScope({ ...scope, [msg.dimension]: msg.values });
+    }
+    case "setScopeTime": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      const scope = await currentScope(d);
+      const time =
+        msg.value === "all"
+          ? ({ kind: "all" } as const)
+          : ({ kind: "recentDays", days: Number(msg.value) } as const);
+      return putScope({ ...scope, time });
+    }
+    case "clearScope": {
+      const refused = await refuseIfRound(d);
+      if (refused) return refused;
+      return putScope(ANY_SCOPE);
+    }
+    case "setNextDue": {
+      // 轮次方式下「下次什么时候」由轮次说了算，改单题的日期没有意义。
+      // 显式判一次，不依赖「轮次还没做」这个外部事实（2B-3 吃过这个亏）。
+      const refused = await refuseIfRound(d);
+      if (refused) {
+        console.log("[kerno] 改期被拒：", refused.reason);
+        return refused;
+      }
+      await deps.setNextDue(msg.problemId, msg.days);
+      return deps.state();
+    }
+    case "openEditor":
+      await deps.openEditor(msg.problemId, msg.slug);
+      return deps.state();
+    case "saveDraft":
+      // 草稿**不进 outbox** —— 它不是要推给 GitHub 的东西，是「你还在写」。
+      await deps.saveDraft(msg.problemId, msg.text, msg.images);
+      // **不回全量状态。** 每打半秒字算一遍状态，而算一遍要读 414 条题库、
+      // 数一遍各维候选值。「草稿已保存 / N 字」本来就是面板本地改的
+      // （dom.ts 的 dirty），不依赖后台回话。
+      return { ok: true };
+    case "saveRecap":
+      // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
+      await deps.saveRecap(msg.problemId);
+      return deps.state();
+    case "discardDraft":
+      await setKv(d, "editing", null);
+      await deps.discardDraft(msg.problemId);
+      return deps.state();
+    case "pollRemote":
+      // **不回状态。** 这条每 5 秒来一次，回全量状态就是每分钟 12 次
+      // 「读 414 条题库 + 数各维候选」。真变了后台会 notifyPanel。
+      return deps.pollRemote();
+    case "undoCompletion": {
+      // 失败要回 { ok: false, reason } —— 回全量状态的话，「点了撤销什么都没变」
+      // 和「撤成了」在面板上长得一样。undo 自己已经 console + 留了一句 notice。
+      const r = await deps.undoCompletion(msg.problemId, msg.eventId);
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "openedFromQueue": {
+      // 跨午夜抵扣的 origin（§7.2）：记下「从哪天的计划点进去的」。pipeline 采到
+      // 这道题的 AC 时读它、用完就清。**不回状态**：点一下是去新标签页做题，
+      // 面板不用为此重算一遍全量。
+      const plan = await getKv<DailyPlan>(d, "dailyPlan");
+      if (!plan || plan.date !== msg.date) {
+        const reason = `面板上那份队列（${msg.date}）和本地的计划（${plan?.date ?? "没有"}）不是同一天，没记`;
+        console.log("[kerno] openedFromQueue:", reason);
+        return { ok: false, reason };
+      }
+      if (!plan.items.some((i) => i.problemId === msg.problemId && i.status === "pending")) {
+        const reason = `${msg.problemId} 在 ${plan.date} 的计划里没有未完成的项，没什么可抵扣的`;
+        console.log("[kerno] openedFromQueue:", reason);
+        return { ok: false, reason };
+      }
+      const record: OpenedFrom = { planId: plan.planId, date: plan.date, problemId: msg.problemId };
+      await setKv(d, OPENED_FROM_KEY, record);
+      return { ok: true };
+    }
+    case "previewPolicy":
+      return deps.previewPolicy(msg.params);
+    case "applyPolicy":
+      return deps.applyPolicy(msg.params);
+    case "retry":
+    case "lcSubmissionObserved":
+      // 这两条**要等**：点「重试」之后面板显示的必须是重试之后的状态，
+      // 不然按钮点下去像没反应（getState 那条不等，是因为它要先画第一帧）。
+      await deps.tick(msg.type);
+      return deps.state();
+  }
+}
+
+/**
+ * `PanelAction` 必须是 `Msg["type"]` 的子集 —— 面板写一个后台不存在的 action，
+ * 在这里就编译不过。
+ *
+ * 它和 `settingsView.test.ts` 的接线审计是两件事：类型管的是「这个名字存不存在」，
+ * 那条测试管的是「这个名字真的被 switch 处理了」—— 一个 case 被误删，类型不会红。
+ */
+type PanelActionsAreKnown = PanelAction extends Msg["type"] ? true : never;
+const panelActionsAreKnown: PanelActionsAreKnown = true;
+void panelActionsAreKnown;

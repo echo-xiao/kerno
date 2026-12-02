@@ -1,0 +1,256 @@
+import { CONFIG } from "../config.js";
+import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
+import { getDraft } from "./draft.js";
+import { recentNotice } from "./notice.js";
+import { imageMap } from "./images.js";
+import { parseMarkdown } from "../content/markdown.js";
+import { nextupWindow } from "../practice/reschedule.js";
+import type { ProblemContent } from "./content.js";
+import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
+import { OVERWROTE_KEY, type Overwrote } from "../sync/outbox.js";
+import { todayQueue } from "./queue.js";
+import { getTokens } from "./connection.js";
+import { getRepo } from "./repo.js";
+import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
+import { LAST_PREFLIGHT_KEY, repoListing, type LastPreflight } from "./repos.js";
+import { scopeView } from "./scope.js";
+import { activityDay, daysBetween } from "../domain/dates.js";
+import { problemDir } from "../domain/paths.js";
+import { allLibrary, getKv, validEventsOn, type KernoDb } from "../store/db.js";
+import type { PanelState, Tab } from "../panel/view.js";
+import type { CivilDate } from "../domain/types.js";
+import type { Policy, UnixSeconds } from "../domain/types.js";
+import type { PracticeMode } from "../practice/planToday.js";
+
+/**
+ * 面板状态的唯一产地（数据流 §4.3：状态码到此为止）。
+ *
+ * 它从 index.ts 搬出来的原因是**可测性**：index.ts 是 service worker 入口，
+ * 模块级就调 chrome.runtime.onInstalled，import 它直接崩，于是 2B-2 的
+ * setDailyCap 那条路由一直没有单元测试。搬出来之后这个函数和调它的那些路由
+ * 都能直接测。
+ *
+ * 两样环境依赖走参数而不是直接取：`chrome.tabs` 在测试环境里不存在，而
+ * `Intl` 的本机时区会让同一个断言在不同机器上得到不同结果。
+ */
+export interface StateEnv {
+  now: () => UnixSeconds;
+  /** policy 还没有时用哪个时区。生产里是 Intl 解析出来的本机时区 */
+  fallbackTimezone: string;
+  /** 当前标签页在哪道题上。生产里读 chrome.tabs */
+  currentProblem: () => Promise<{ problemId: number; slug: string; title: string } | null>;
+  /**
+   * 读这道题的题解，**纯本地、零网络**（见 content.ts 的 cachedRecap）。
+   * 带网络的刷新在 tick 里，不在这条路上。
+   */
+  loadRecap: (problemId: number, slug: string) => Promise<ProblemContent>;
+}
+
+export async function dailyCapOf(d: KernoDb): Promise<number> {
+  return (await getKv<number>(d, "dailyCap")) ?? 20;
+}
+
+export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState> {
+  const policy = await getKv<Policy>(d, "policy");
+  const tokens = await getTokens(d);
+  const tz = policy?.timezone ?? env.fallbackTimezone;
+  const today = activityDay(env.now(), tz);
+
+  const outbox = await d.getAll("outbox");
+  const lastSyncedAt = await getKv<UnixSeconds>(d, "lastSyncedAt");
+
+  const connection = await connectionOf(d, tokens !== null, policy !== null, env.now());
+
+  const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
+  const lastLogin = await getKv<string>(d, "lastLoginState");
+  const capture: CaptureStatus =
+    lastLogin === "signedOut"
+      ? { kind: "signedOut" }
+      : lastLogin === "failure"
+        ? { kind: "failure" }
+        : coverage?.incomplete
+          ? { kind: "incomplete", reason: `首次只回溯了 ${CONFIG.lookbackDays} 天` }
+          : { kind: "ok" };
+
+  const problem = await env.currentProblem();
+  // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
+  const last = await getKv<ShownProblem>(d, "lastProblem");
+  // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
+  // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
+  // review.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
+  const shown = shownProblem(problem, last);
+  const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
+  const editing = await getKv<{ problemId: number }>(d, "editing");
+
+  // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
+  const schedules =
+    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
+  const events = await validEventsOn(d, today);
+  const completedIds = new Set(events.map((e) => e.problemId));
+  const records = (await d.getAll("submissions")).filter(
+    (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,
+  );
+  const seen = new Set<number>();
+  const todayAc = records
+    .filter((r) => (seen.has(r.problemId as number) ? false : seen.add(r.problemId as number)))
+    .map((r) => ({
+      problemId: r.problemId as number,
+      slug: r.slug,
+      title: r.slug,
+      difficulty: null,
+      completed: completedIds.has(r.problemId as number),
+      dueAt: schedules[r.problemId as number]?.dueAt ?? null,
+    }));
+
+  const cap = await dailyCapOf(d);
+
+  return {
+    tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual, editing),
+    currentProblem: problem,
+    connection,
+    // 刚覆盖过远端那一版就说一句（两分钟内算「刚」）。它压过「已同步」——
+    // 两件事都真，但人更需要知道的是那件。
+    sync: syncStatus(outbox, lastSyncedAt, await getKv<Overwrote>(d, OVERWROTE_KEY), env.now()),
+    capture,
+    policy: {
+      method: "interval" as const,
+      // 复制一份：CONFIG.intervals 是 readonly 元组，而面板状态要的是普通数组。
+      // 以前 state() 的返回类型是 unknown，这个差别被 unknown 吃掉了。
+      intervals: [...(policy?.intervals ?? CONFIG.intervals)],
+      dailyCap: cap,
+      timezone: tz,
+      policyVersion: policy?.policyVersion ?? "",
+    },
+    appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "system",
+    practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
+    newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
+    scope: await scopeView(d, today, tz),
+    queue: await todayQueue({ db: d, today, cap }),
+    todayAc,
+    recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
+    // 「我点了编辑」是一个**显式状态**，不再由「草稿存不存在」反推。
+    //
+    // 原来那条注释（「两份真相会打架，而且 worker 被杀之后那个开关就没了」）
+    // 顾虑对了一半，结论错了：**把开关也落盘就不会没**。而反推的代价是
+    // 「点了编辑」这个意图从来没被记下来，它被编码成一个副作用，
+    // 于是四道静默的闸都能让它变成「点了没反应」。
+    //
+    // **shown 那道闸要留着**：editing 是 A 而面板显示的是 B 时不许开 ——
+    // 否则屏幕上会出现 B 的标题配 A 的编辑框。
+    // 反过来，有草稿而 editing 为空是正常的（你上次写了一半关掉了），
+    // 所以这里**以草稿为准**：editorState 读不到草稿就返回 null。
+    recapEditor:
+      shown && editing?.problemId === shown.problemId
+        ? await editorState(d, shown.problemId)
+        : null,
+    notice: await recentNotice(d, env.now()),
+  };
+}
+
+/**
+ * 连接状态的判定顺序（spec §三）：
+ *
+ * 1. 在授权 → authorizing（**排最前**：重新授权时 token 可能还在，但人正在输码，
+ *    界面得显示那串码）
+ * 2. 没 token → needsAuth（原因由 authLost 定）
+ * 3. 没 repo → needsRepo
+ * 4. 前置检查失败过 → failed
+ * 5. 没 policy → needsConnect
+ * 6. 否则 connected
+ *
+ * 第 1 条的「在授权」：码还活着，**或者**码死了（过期 / 被拒）而 token 不在 ——
+ * 后者要显示「这串码过期了」+ 换一串码。码死了而 token 还在，那是一次放弃了的
+ * 重新授权，不该挡着「已连接」（今天那屏的队列会被空态盖掉）。
+ */
+async function connectionOf(
+  d: KernoDb,
+  hasTokens: boolean,
+  hasPolicy: boolean,
+  now: UnixSeconds,
+): Promise<ConnectionStatus> {
+  const pending = await getPendingAuth(d);
+  if (pending) {
+    const error = pending.error ?? (pending.expiresAt <= now ? "expired" : null);
+    if (error === null || !hasTokens) {
+      return {
+        kind: "authorizing",
+        userCode: pending.userCode,
+        verificationUri: pending.verificationUri,
+        expiresAt: pending.expiresAt,
+        interval: pending.interval,
+        error,
+      };
+    }
+  }
+  if (!hasTokens) {
+    return { kind: "needsAuth", reason: (await getKv<AuthLost>(d, AUTH_LOST_KEY)) ?? "never" };
+  }
+  const repo = await getRepo(d);
+  if (!repo) return { kind: "needsRepo", ...repoListing(d) };
+  const last = await getKv<LastPreflight>(d, LAST_PREFLIGHT_KEY);
+  if (last && !last.ok) {
+    return { kind: "failed", owner: repo.owner, repo: repo.repo, problem: last.problem, detail: last.detail };
+  }
+  if (!hasPolicy) return { kind: "needsConnect", owner: repo.owner, repo: repo.repo };
+  return { kind: "connected", owner: repo.owner, repo: repo.repo };
+}
+
+async function editorState(d: KernoDb, problemId: number): Promise<PanelState["recapEditor"]> {
+  const draft = await getDraft(d, problemId);
+  if (!draft) return null;
+  return {
+    problemId,
+    dir: problemDir(problemId, draft.slug),
+    // 编辑区里的图也要显示得出来 —— 粘进来的已经在缓存里（saveDraft 那一步）
+    images: await imageMap(d, problemDir(problemId, draft.slug), draft.text),
+    text: draft.text,
+    // 还没动过 = 刚打开。那句「草稿自动保存」说的是规矩，不是「已经存过了」
+    state: draft.text === (draft.baseText ?? "") ? "fresh" : "saved",
+  };
+}
+
+/**
+ * 「本题」那一屏。不在题目页就是 null —— 面板那边据此画用法空态。
+ *
+ * 解析在这里做，面板拿到的是节点树（数据流 §4.3：业务不在面板）。
+ */
+async function recapState(
+  d: KernoDb,
+  env: StateEnv,
+  problem: { problemId: number; slug: string; title: string } | null,
+  intervals: readonly number[],
+  today: CivilDate,
+): Promise<PanelState["recap"]> {
+  if (!problem) return null;
+  const content = await env.loadRecap(problem.problemId, problem.slug);
+  const entry = (await allLibrary(d)).find((e) => e.problemId === problem.problemId) ?? null;
+  // 当前档：**先看实际到期日**，它落在梯子上就用它；否则回落到阶段对应的那一档。
+  //
+  // 为什么不能只看阶段：改期**不动阶段**（那是定下来的 —— 日期是日期、阶段是阶段），
+  // 所以点完「14天」之后按阶段算出来的仍然是原来那一档，按下的药丸纹丝不动 ——
+  // 真机上的表现就是「点了没反应」，哪怕日期真的改了。
+  //
+  // 为什么不是无条件用到期日：没改过期的题，dueAt 是从**上次完成日**算的，
+  // 到今天的天数通常不在梯子上（比如 3 天前完成、档位 7 天 → 还剩 4 天），
+  // 那时按阶段显示才对。
+  const stage = entry?.schedule.stage ?? 0;
+  const byStage = intervals[Math.min(stage, intervals.length - 1)] ?? intervals[0] ?? 1;
+  const dueAt = entry?.schedule.dueAt ?? null;
+  const left = dueAt ? daysBetween(today, dueAt) : null;
+  const currentDays = left !== null && intervals.includes(left) ? left : byStage;
+  return {
+    problemId: problem.problemId,
+    slug: problem.slug,
+    title: problem.title,
+    blocks: content.recap === null ? null : parseMarkdown(content.recap),
+    images:
+      content.recap === null
+        ? {}
+        : await imageMap(d, problemDir(problem.problemId, problem.slug), content.recap),
+    source: content.recap,
+    empty: content.recap === null ? "notWritten" : null,
+    dueAt,
+    nextupDays: nextupWindow(intervals, currentDays),
+    nextupCurrent: currentDays,
+  };
+}

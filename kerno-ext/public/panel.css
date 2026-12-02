@@ -1,0 +1,749 @@
+/* ============================================================
+   Kerno 面板
+   值全部来自 docs/2026-11-17-kerno-design-system.md 与设计稿
+   docs/design/leet-jounry-ui.html 的 .panel 作用域。
+   这个文件里唯一允许出现颜色字面量的地方是下面两段指派。
+   ============================================================ */
+
+:root {
+  color-scheme: light dark;
+  --panel-w: 330px;
+
+  /* 字阶四档（设计系统 §3.1）。档位比层级多，多出来的就是噪音。 */
+  --t-display: 20px;
+  --t-title: 16px;
+  --t-body: 13px;
+  --t-meta: 11px;
+
+  /* 高度三档（§6 实测）：标题栏 / 列表行 / 行内控件。
+     控件 24 小于 28 的点击区目标，这是 §10 ③ 的决定 ——
+     可点区靠内距外扩，不把控件画大。 */
+  --h-bar: 36px;
+  --h-row: 40px;
+  --h-ctl: 24px;
+
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px;
+  --r1: 4px; --r2: 8px; --r3: 12px; --rp: 999px;
+  --ease: cubic-bezier(.22, .61, .36, 1);
+
+  /* 行高按用途分，不跟字号算（§3.4）。设计稿里它们是字面量（1.55/1.6/1.7），
+     设计系统说产品代码应当重新立成 token —— 这三个数是从中英行高需求推出来的
+     结论，不是随手挑的。 */
+  --lh-tight: 1.2;   /* display */
+  --lh-snug: 1.4;    /* title、meta、界面文字 */
+  --lh-body: 1.7;    /* 成段的话 */
+
+  /* 字重四档（§3.5）。不用 300 和 800+：前者小字号发虚，后者界面里永远过重。
+     700 只给衬线 display —— 面板里没有衬线，所以这里根本不该出现 700。 */
+  --w-regular: 400;
+  --w-medium: 500;
+  --w-semi: 600;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial,
+          "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Source Han Sans SC",
+          "Noto Sans CJK SC", sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Consolas,
+          "JetBrains Mono", "Roboto Mono", Menlo, monospace;
+
+  --accent: #30CF79;
+  --ground: #F0F5F2;
+  --card: #FFFFFF;
+  --inset: #F6FAF8;
+  --ink: #1B231F;
+  --ink-2: #4C5450;
+  --ink-3: #66726C;
+  --ink-4: #7E9287;
+  --rule: #E3EAE6;
+  --accent-text: #1E7F4B;
+  --overdue: #BA4E2A;
+  --gold: #876B41;        /* 4.52:1（原 #BFA47A 压 ground 只有 2.16） */
+  --tag-bg: #F0F3FC;
+  --tag-ink: #3A64EB;
+  --hl: rgba(255, 178, 46, .36);
+  --lift: 0 1px 3px rgba(27, 35, 31, .11);
+  /* 两档阴影（设计系统 §7）：--lift 是「浮片」，--shadow 是「真正的浮层 ——
+     菜单、弹层、分享卡」。值照稿子（--light-shadow / --dark-shadow）。
+     加一个 token 必须两处指派都写，缺一个会在另一套主题下露馅。 */
+  --shadow: 0 6px 20px rgba(27, 35, 31, .07);
+  --on-accent: #FFFFFF;
+  /* 压在实心强调色上的字。设计稿用的是这个：白字压 #30CF79 只有 2.03:1，
+     读不出来；深墨 7.90:1。两个主题同值 —— 强调色本身在两个主题里是同一个绿。 */
+  --accent-ink: #1B231F;
+  /* .14 照稿子（deck 第 119 行）。原先是 .12 —— 差值小到肉眼看不出，
+     而比对脚本当时只在深色下跑过（两边都是 .18），所以一直没响。 */
+  --accent-soft: rgba(48, 207, 121, .14);
+  /* 主按钮的按下态（设计系统 §2.1）。保存那个绿点要用它，面板里原先没有。 */
+  --accent-press: #27B86A;
+}
+
+/* 第二处指派。加一个 token 必须同时出现在两段里，缺一个会在另一套主题下露馅。 */
+@media (prefers-color-scheme: dark) {
+  /* `:not([data-theme="light"])`：手动选了白天就不该被系统的深色盖回去。
+     这条 @media 在文件里排在后面，不排除的话它会赢。 */
+  :root:not([data-theme="light"]) {
+    --ground: #0E1310;
+    --card: #181E1B;
+    --inset: #141916;
+    --ink: #E6EEEA;
+    --ink-2: #9AA59F;
+    --ink-3: #7C8680;
+    --ink-4: #5F6964;
+    --rule: #262D29;
+    --accent-text: #30CF79;
+    --overdue: #D97757;
+    --gold: #BFA47A;
+    --tag-bg: #1E2535;
+    --tag-ink: #8FA6F0;
+    --hl: rgba(255, 178, 46, .26);
+    --lift: 0 1px 3px rgba(0, 0, 0, .55);
+    --shadow: 0 6px 20px rgba(0, 0, 0, .45);
+    --on-accent: #0E1310;
+    --accent-soft: rgba(48, 207, 121, .18);
+    --accent-press: #27B86A;
+  }
+}
+
+/* 第三处指派：手动选「黑夜」。
+   和上面那块**逐字相同** —— CSS 没法把一个规则体同时挂到 @media 和一个属性
+   选择器上，所以只能写两遍，由 tests/panel/tokens.test.ts 的审计钉着两边相等。
+   漏一个 token 的后果是「深色下还有一块白的」，那种 bug 只有肉眼能发现。 */
+:root[data-theme="dark"] {
+  --ground: #0E1310;
+  --card: #181E1B;
+  --inset: #141916;
+  --ink: #E6EEEA;
+  --ink-2: #9AA59F;
+  --ink-3: #7C8680;
+  --ink-4: #5F6964;
+  --rule: #262D29;
+  --accent-text: #30CF79;
+  --overdue: #D97757;
+  --gold: #BFA47A;
+  --tag-bg: #1E2535;
+  --tag-ink: #8FA6F0;
+  --hl: rgba(255, 178, 46, .26);
+  --lift: 0 1px 3px rgba(0, 0, 0, .55);
+  --shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  --on-accent: #0E1310;
+  --accent-soft: rgba(48, 207, 121, .18);
+  --accent-press: #27B86A;
+  }
+
+/* 没有这条，min-height 落在内容盒上：行会变成 40 + 内距 10 + 边框 1 = 51。
+   档位是「行高 40」，不是「内容 40」。 */
+*, *::before, *::after { box-sizing: border-box; }
+
+/* 表单控件**不继承** font-family —— 不写这一条，button / input / select 全都落到
+   Arial。2A 在分段控件上单修过一次（注释还在），但那是逐处修；02 屏的比对把
+   font-family 加进对比属性之后，设置页的分段、下拉、数字输入三处当场全红 ——
+   它们一直是 Arial，只是没人量过。 */
+button, input, select, textarea { font-family: inherit; }
+
+html, body { margin: 0; height: 100%; background: var(--ground); }
+
+body {
+  font-family: var(--sans);
+  font-size: var(--t-body);
+  line-height: var(--lh-snug);
+  color: var(--ink);
+}
+
+#root { min-width: 0; }
+
+/* ---- 标题栏：三个 tab 居中，右槽按 tab 变（本片先留空位） ---- */
+.pbar {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; gap: var(--s2);
+  min-height: var(--h-bar); padding: 0 var(--s3);
+  background: var(--inset);
+  border-bottom: 1px solid var(--rule);
+}
+
+.plogo { flex: none; width: 16px; height: 16px; color: var(--accent-text); font-weight: var(--w-semi); }
+
+.pnav { position: absolute; left: 50%; transform: translateX(-50%); display: flex; gap: var(--s3); }
+
+.pnav button {
+  /* 实测 30×20.1。选中态从 400 变 600 会让这一项变宽，而整条导航是绝对居中的 ——
+     不预留宽度，切一次 tab 中线就歪一次（§3.5 明确点名了这个坑）。 */
+  min-width: 30px;
+  border: 0; background: none; padding: 0;
+  font-size: var(--t-body); color: var(--ink-3);
+  cursor: pointer; transition: color .15s var(--ease);
+}
+
+.pnav button[aria-current="true"] { color: var(--ink); font-weight: var(--w-semi); }
+
+.pslot { margin-left: auto; min-width: 16px; min-height: 16px; }
+
+/* ---- 内容区 ---- */
+/* 卡间距 17 是稿子实测值（#scope-overview 的 gap）。--s3 是 12，差 5px ——
+   一屏五张卡就差 20px，肉眼看得出来。 */
+.pbody { padding: var(--s4); display: flex; flex-direction: column; gap: 17px; }
+/* 队列是主体时上内距归零，第一行紧贴标题栏 —— 稿子的
+   `.pbody:has(> .today-reviews) { padding-top:0; gap:0 }`。
+   330px 的面板里，标题栏下面那条 16px 空带白白吃掉半行。 */
+.pbody:has(> .qlist) { padding-top: 0; gap: 0; }
+/* gap 归零之后，列表后面的说明条要自己带间距，否则会贴在最后一行上。 */
+.pbody:has(> .qlist) > .qlist ~ * { margin-top: var(--s3); }
+
+/* 本题那一屏：内容区是**白的**（稿子实测 rgb(255,255,255)），间距 8。
+   这一屏没有卡 —— 题解直接坐在内容区上，所以内容区的底色就是卡的底色。
+   设置页不能这样：那里底色要露出 --ground 当卡与卡之间的沟，间距也是 17。 */
+.pbody:has(> .recap) { background: var(--card); gap: var(--s2); }
+
+/* ---- 列表：行与行贴合、斑马纹分隔、不描圆角 ---- */
+.qlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s4)); }
+
+.q {
+  display: grid; grid-template-columns: 14px 1fr; align-items: center; gap: 9px;
+  min-height: var(--h-row); padding: 0 var(--s4);
+  background: var(--card);
+  /* 不画分隔线。稿子实测 border-bottom 是 0 / none —— 斑马纹本身就是分隔，
+     再加一条线是两套分隔叠在一起，20 行就是 20 条灰线。
+     （架构规格 §7 那句「靠细线分隔」写在斑马纹定下来之前，以设计稿为准。） */
+  color: inherit; text-decoration: none;
+}
+
+.q.alt { background: var(--inset); }
+.q .flag { font-size: var(--t-body); color: var(--ink-3); text-align: center; }
+.q.done .flag { color: var(--accent-text); }
+/* 三个旗标是现在唯一区分逾期 / 今天 / 新题的东西，颜色必须拉开。
+   稿子给 .q.fresh .flag 写了 700 —— 字重只有 400/500/600 三档（§3.5），
+   这里落到 600，偏差记在设计系统 §10。 */
+.q.fresh .flag { color: var(--accent-text); font-weight: var(--w-semi); }
+.q.late .flag, .q.late .due { color: var(--overdue); }
+
+.qmain { min-width: 0; display: flex; align-items: baseline; gap: var(--s2); }
+/* min-width:0 不能省：flex 子项默认 min-width:auto，不给 0 的话省略号永远不会
+   触发，长标题会把右边的难度和到期顶出行外。 */
+.qmain > b {
+  flex: 1; min-width: 0;
+  font-size: var(--t-body); line-height: var(--lh-snug); font-weight: var(--w-semi);
+  color: var(--ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.q.done .qmain > b { color: var(--ink-3); }
+
+.qsub {
+  flex: none;
+  font-size: var(--t-meta); line-height: var(--lh-snug); color: var(--ink-3);
+  white-space: nowrap;
+}
+.difficulty { font-style: normal; font-weight: var(--w-medium); }
+.difficulty.easy { color: var(--ink-2); }
+.difficulty.medium { color: var(--gold); }
+.difficulty.hard { color: var(--overdue); }
+.difficulty.unknown { color: var(--ink-3); }
+/* 一列到期日期不等宽会抖 */
+.q .due { font-variant-numeric: tabular-nums; }
+.q.fresh .due { color: var(--ink-2); }
+/* 撤销：已完成行的右槽（§6.3）。多一列给它，标题照旧省略号截断，不被挤到按钮底下。
+   颜色压到 ink-3 —— 它是逃生口，不该和题目标题抢眼。 */
+.q:has(> .undo) { grid-template-columns: 14px 1fr auto; }
+.q .undo { font-size: var(--t-meta); font-weight: var(--w-medium); color: var(--ink-3); }
+.q .undo:hover { color: var(--tag-ink); }
+
+/* ---- 设置：卡片 + 行。行高由行自己定，不跟控件走 ---- */
+.card { display: flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r2); overflow: hidden; }
+
+.row {
+  display: flex; align-items: center; gap: 9px;
+  min-height: var(--h-row); padding: 5px 10px;
+  /* 圆角在卡上，首尾行由卡的 overflow:hidden 裁出来。行自己带圆角会在
+     行之间露出四个小缺口（稿子实测行的 border-radius 是 0）。 */
+  border-radius: 0;
+  /* 稿子里是 border: 1px solid transparent —— 没有分隔线。
+     行与行靠卡片内的节奏分开，不靠画线。 */
+  border: 1px solid transparent;
+  background: var(--card);
+}
+
+.ttl { flex: 1 0 auto; white-space: nowrap; color: var(--ink); }
+
+.val em { font-style: normal; color: var(--ink-4); font-size: var(--t-meta); }
+
+.val {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--h-ctl);
+  font-size: var(--t-meta); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 分段控件：inset 凹槽 + 浮片。整屏唯一的实心绿在这儿 ---- */
+.seg { display: inline-flex; gap: 2px; padding: 2px; background: var(--inset); border-radius: var(--r3); }
+
+.seg button {
+  height: var(--h-ctl); padding: 0 6px;
+  border: 0; border-radius: var(--r1);
+  background: transparent; color: var(--ink-2);
+  /* 稿子实测 11（--t-meta）。13 会让三档在 330px 里挤不下「复习+新题」 */
+  font-size: var(--t-meta); cursor: pointer;
+}
+
+/* 选中态只有一种长相（设计系统 §2.3、§2.4 ③）：淡绿底 + 墨字，不加粗、
+   不投影。330px 一列里选中态连着出现五处，五块实心绿会把整屏带着走；
+   而白字压 #30CF79 只有 2.03:1，本来也读不出来。 */
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); }
+.seg button:disabled { color: var(--ink-4); cursor: not-allowed; }
+
+.pills {
+  display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  /* 稿子 .interval-preview 有这一条，我漏了。没有它，横向手势滚到头之后
+     会接着滚外面那个容器 —— 表现为「刚滑一下整个面板跟着动，药丸没动」。 */
+  overscroll-behavior-x: contain;
+}
+.pills::-webkit-scrollbar { display: none; }
+
+.pill {
+  flex: none; white-space: nowrap;
+  height: var(--h-ctl); padding: 0 6px;
+  border: 1px solid var(--rule); border-radius: var(--r1);
+  background: var(--card); color: var(--ink-2);
+  font-size: var(--t-meta); font-variant-numeric: tabular-nums; cursor: pointer;
+  /* 不写的话 button 落到 UA 的 line-height: normal —— 比对里那条「落到
+     --lh-snug」的记录其实一直不成立（稿子是 1.55，不在令牌表里）。
+     行高影响文字在 30px 高的药丸里的竖直位置，不只是一个数字。 */
+  line-height: var(--lh-snug);
+}
+
+.pill[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); border-color: transparent; }
+/* 稿子第 1244 行：违反约束的档位禁用并**压暗** —— 让人看出来不能点，
+   而不是点了没反应。原先 .pill:disabled 一条样式都没有，禁用的和能点的长得一样。 */
+.pill:disabled { opacity: .3; cursor: not-allowed; }
+.pill:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+
+/* 「新规则此后生效」那一行。只在梯子拧过、还没应用时出现（§5.3 a 要求
+   先预览、由人应用），所以设置页的默认形态和稿子一模一样。
+   盒子沿用 .note：一句话 + 右边一组动作，和「同步失败 · 重试」同构。 */
+.policy-preview { padding: 0 10px 8px; }
+/* 「应用」是这行里肯定的那个，借用按下态同一张脸（accent-soft + ink）——
+   不新发明一种强调色。 */
+.policy-preview .apply {
+  height: var(--h-ctl); padding: 0 8px;
+  border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
+}
+
+.sel {
+  height: var(--h-ctl); max-width: 120px; padding: 0 6px;
+  border: 1px solid var(--rule); border-radius: var(--r1);
+  background: var(--card); color: var(--ink); font-size: var(--t-meta);
+}
+
+.num {
+  height: var(--h-ctl); width: 56px; padding: 0 6px;
+  /* 稿子那个输入框是等宽的（实测 ui-monospace…）—— 一列数字不等宽会抖 */
+  font-family: var(--mono);
+  border: 1px solid var(--rule); border-radius: var(--r1);
+  background: var(--card); color: var(--ink);
+  font-size: var(--t-meta); text-align: center;
+}
+
+.link {
+  height: var(--h-ctl); padding: 0;
+  border: 0; background: none; color: var(--tag-ink);
+  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+}
+
+/* 禁用的行整行压暗 —— 看得见它存在，看得出它现在不能用。 */
+.row.off .ttl { color: var(--ink-3); }
+.row.off .val, .row.off .seg { opacity: .55; }
+/* 禁用行里的「选择 ›」原来仍是蓝的，看着像能点。它不是降透明度的问题 ——
+   蓝色本身就是「这里可点」的信号。 */
+.row.off .link:disabled, .link:disabled { color: var(--ink-4); cursor: not-allowed; }
+
+/* 已选的筛选值。和选中态同一个盒子 —— 它们说的是同一件事：
+   「这个被选中了」（设计系统 §2.4 ③）。原来是蓝色的 tag-bg/tag-ink，
+   那套留给「题解」那类内容标记。 */
+/* 内容标记（稿子的 .chip）：蓝底蓝字的药丸，用在「题解」这类**说这是什么**的
+   标签上。它和 .selected-tag 是两回事 —— 后者是「这个值被选中了」。
+   2B-4 把已选筛选值从 .chip 换成 .selected-tag 时，连这一套也一起删了，
+   直到 02 屏的比对把它找回来。 */
+.chip {
+  /* 圆角和内距跟稿子**面板作用域**那条覆盖（deck 第 1096 行：--r2 / --s1 --s2），
+     不是它顶上那条通用的 999px / 2.5px 9px —— 面板里是另一套。 */
+  display: inline-block; padding: var(--s1) var(--s2); border-radius: var(--r2);
+  background: var(--tag-bg); color: var(--tag-ink);
+  font-size: var(--t-body); font-weight: var(--w-medium);
+}
+
+.selected-tag {
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
+  border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
+  font-size: var(--t-meta);
+}
+
+.dot { width: 6px; height: 6px; border-radius: var(--rp); background: var(--accent); }
+.dot.bad { background: var(--overdue); }
+
+/* 稿子底部那条绿 bar。它报的是实话，不是「匹配 N 题」。 */
+.summary {
+  padding: var(--s3); border-radius: var(--r3);
+  background: var(--accent-soft); color: var(--accent-text);
+  font-size: var(--t-meta); font-weight: var(--w-semi); text-align: center;
+}
+
+/* 新题卡底下那句话：解释它为什么只有两行（顺序由题单定，没有可调的）。 */
+.card-note {
+  margin: 0; padding: 0 2px;
+  font-size: var(--t-meta); color: var(--ink-3); line-height: var(--lh-snug);
+}
+
+/* ---- 状态条：一句话 + 可选动作。
+       失败不用红底，用橙色文字 —— 整屏只留一块实心色给「选中」。 ---- */
+.note {
+  display: flex; align-items: center; gap: var(--s2); margin: 0;
+  font-size: var(--t-meta); color: var(--ink-3);
+}
+
+.note.bad { color: var(--overdue); }
+/* 按钮不折行、不被挤：「去重新授权」折成两行时像两个按钮 */
+.note button { margin-left: auto; flex: none; white-space: nowrap; }
+
+.empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--lh-body); }
+.empty .link { margin-left: var(--s2); }
+
+.code {
+  font-family: var(--mono);
+  font-size: var(--t-display);
+  line-height: var(--lh-tight);
+  /* 字距只适用于拉丁（§3.6）。device code 是大写字母加数字，走「全大写小标签」那档。 */
+  letter-spacing: .09em;
+  color: var(--ink);
+}
+
+/* ---- 设置页顶部的「连接」卡（spec §五）。没连上时它排最前；连上了就不存在。
+       盒子沿用 .card，正文沿用 .note 的字阶 —— 不为它发明新的一套。 ---- */
+.conn { gap: var(--s2); padding: var(--s3); }
+.conn-title { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); line-height: var(--lh-snug); }
+.conn-line { margin: 0; font-size: var(--t-meta); color: var(--ink-3); line-height: var(--lh-body); }
+.conn-line:empty { display: none; }
+.conn.bad .conn-line { color: var(--overdue); }
+.conn-hint { color: var(--overdue); }
+
+/* 码：等宽大字，整串一下选全（手选也是一下，不用拖） */
+.conn-code {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2);
+  padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--inset);
+}
+.conn-code .code { user-select: all; }
+.conn-left { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.conn-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s2); }
+.conn-steps li { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-meta); color: var(--ink-2); line-height: var(--lh-body); }
+.conn-steps li .link { flex: none; margin-left: auto; }
+
+/* 仓库一行一个。是按钮不是链接：点了就是「选它」 */
+.conn-repos { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s3)); }
+.conn-repo {
+  width: 100%; text-align: left; cursor: pointer;
+  font-family: inherit; font-size: var(--t-body); color: var(--ink);
+}
+.conn-repo:hover { background: var(--inset); }
+.conn-tag {
+  font-style: normal; font-size: var(--t-meta); color: var(--overdue);
+}
+
+.conn-actions { display: flex; align-items: center; gap: var(--s3); }
+/* 主动作借「应用」那张脸（accent-soft + ink），不新发明一种强调 */
+.conn-btn {
+  height: var(--h-ctl); padding: 0 var(--s2);
+  border: 0; border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
+  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+}
+.conn-btn:hover { background: var(--accent); color: var(--accent-ink); }
+
+mark { background: var(--hl); color: inherit; }
+
+/* ---- 复习范围的多选页（§7）。每个数都是 headless 量设计稿量出来的，
+       不是推的 —— 下面的注释里记着量到的值。 ----
+
+   一处和 2B-2 的经验相反：稿子的 .picker-option **确实有** border-bottom
+   （实测 1px solid var(--rule)）。队列行和设置行没有，这里有 —— 因为这里
+   没有斑马纹，线是唯一的分隔。所以别照「稿子没有灰线」那条经验把它删掉。 */
+
+/* 盖住整个 pbody：同一时刻只有一个滚动容器，不会出现双滚动条。
+   实测稿子 min-height: 440px，display: flex 纵向。 */
+#scope-picker {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; gap: 0;
+  min-height: 440px;
+  padding: var(--s3);
+  background: var(--ground);
+}
+
+/* picker 要相对 pbody 定位 */
+.pbody { position: relative; }
+
+/* 实测：gap 15px、padding-bottom 18px；标题 600 16px */
+.picker-head { display: flex; align-items: center; gap: 15px; padding-bottom: 18px; }
+.picker-head h3 {
+  margin: 0;
+  font-size: var(--t-title); font-weight: var(--w-semi); line-height: var(--lh-snug);
+  color: var(--ink);
+}
+
+/* 实测：inset 底、r3 圆角、padding 9px 12px、gap 8px、文字 ink-3 */
+.picker-search {
+  display: flex; align-items: center; gap: var(--s2);
+  border: 0; border-radius: var(--r3);
+  background: var(--inset); padding: 9px var(--s3);
+  color: var(--ink-3);
+}
+.picker-search input {
+  width: 100%; min-width: 0;
+  border: 0; outline: none; background: none;
+  /* input 不继承字体，不写就落到 Arial —— 2A 就是在按钮上栽过这一处 */
+  font-family: inherit;
+  color: var(--ink); font-size: var(--t-body);
+}
+.picker-search input::placeholder { color: var(--ink-3); }
+
+/* 实测：11px、ink-3、margin 14px 0 8px */
+.picker-hint { margin: 14px 0 var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+
+/* 这是 §7 给 picker 的明确例外：**列表自身滚动**。
+   今日队列那条「不开内部滚动窗口」管的是队列，不管这里 ——
+   picker 盖住整个面板，同一时刻屏幕上只有它一个滚动容器。
+   实测稿子 height: 300px。overscroll-behavior: contain 让滚到底之后
+   不要把面板本身也带着滚。 */
+.picker-options {
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent;
+}
+
+/* 实测：min-height 45px、padding 10px 7px、gap 10px、border-bottom 1px solid --rule */
+.picker-option {
+  display: flex; align-items: center; gap: 10px;
+  min-height: 45px; padding: 10px 7px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--t-body); color: var(--ink); cursor: pointer;
+}
+.picker-option input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.po-label { flex: 1; }
+/* 选它会筛出多少题。和稿子那个 small 同一个位置、同一档字号 */
+.po-count { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+#picker-no-results { padding: 18px 0; font-size: var(--t-body); color: var(--ink-3); }
+
+/* 实测：border-top 1px solid --rule、padding 14px 0 0、margin-top auto、gap 16px */
+/* 页脚里那个「当前匹配 N 题」。稿子的页脚是 space-between 的两个按钮，
+   这一行插在中间 —— 它是稿子去掉设置页汇总条之后这个数唯一的出口。 */
+.picker-matched {
+  font-size: var(--t-meta); color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  border-top: 1px solid var(--rule);
+  padding: 14px 0 0; margin-top: auto;
+}
+
+/* 实测：padding 10px 20px、13px、600、实心绿 */
+.cta {
+  flex: 1;
+  padding: 10px 20px;
+  border: 0; border-radius: var(--r3);
+  /* 字色是 --accent-ink 而不是白：白字压这个绿只有 2.03:1。稿子实测也是深墨 */
+  background: var(--accent); color: var(--accent-ink);
+  font-family: inherit;
+  font-size: var(--t-body); font-weight: var(--w-semi); cursor: pointer;
+}
+
+/* 已选项全部渲染，放不下横向滚动，**不折叠成 +N**（§7）。
+   实测稿子 .selected-tags：flex、gap 6px、nowrap、overflow-x auto。 */
+.selected-tags {
+  display: flex; flex-wrap: nowrap; gap: 6px; min-width: 0;
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+}
+.selected-tags::-webkit-scrollbar { display: none; }
+.selected-tags .selected-tag { flex: none; }
+/* 标签区自己滚，「选择 ›」**钉在右边不跟着滚** —— 它是兄弟不是子元素（照稿子）。
+   放进滚动容器里的后果：公司选了五个之后按钮就被滚没了（真机上见过）。 */
+.tags-cell { margin-left: auto; display: inline-flex; align-items: center; min-width: 0; }
+.tags-cell > .selected-tags { min-width: 0; }
+.tags-cell > .picker-open { flex: none; margin-left: var(--s1); }
+
+/* ---- 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡，编辑器是 2C-2 ---- */
+/* 稿子里 .recap 是个**纯容器**（flex column、gap 8），不是卡片 —— 白底圆角内距
+   是比对脚本抓出来的、我自己发明的东西。 */
+.recap { display: flex; flex-direction: column; gap: var(--s2); }
+.recap-head { display: flex; align-items: center; gap: var(--s2); }
+.recap-head .nextup { margin-left: auto; }
+
+/* 正文默认收到三行。**不用 -webkit-line-clamp**：它只对「纯文字在同一个盒子里」
+   生效，正文里一旦出现块级元素（标题、列表、代码块）就失效 —— §6.3 明写，
+   而这一片的正文本来就有块级元素。所以用容器 max-height。
+   3 行 = 3 × (--t-body × --lh-body)。 */
+/* 正文颜色跟稿子：--ink-2，不是继承来的 --ink。
+   **不收起。** §6.3 要求面板里收三行，理由是「一段完整题解会把今日队列整条挤出
+   视野」—— 但题解卡在「本题」那一屏，那里根本没有队列，这个理由不成立。
+   稿子自己也把 Show More 删了（注释还在）。2026-12-01 用户定：不收。 */
+.recap-body { color: var(--ink-2); }
+/* 文档标题在正文外面（见 view.ts 的 heading 注释）。
+   **和正文一样大，只加粗** —— 不另起一个字阶层级（2026-12-01 用户定，flomo 那套：
+   极简，重点是把信息留着，不是把它放大）。 */
+/* 摘到正文外面的那个文档标题。**和正文一样大，只加粗**（flomo 那套：极简，
+   重点是把信息留着，不是把它放大 —— 设计系统 §10 ⑪）。
+
+   三个标签一起写：`renderBlocks` 从「一律渲染成 h3」改成「跟着 markdown 层级走」
+   之后（往返要靠标签名还原 `# / ## / ###`），只写 `h3` 的那一版对不上 h1，
+   于是标题**掉进浏览器默认的 `h1 { font-size: 2em }`** —— 真机上看到的就是
+   那个巨大的标题。字阶只有一档是 CSS 的事，别让标记来承担。 */
+.recap > h1, .recap > h2, .recap > h3 {
+  margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
+}
+.recap-body > :first-child { margin-top: 0; }
+.recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
+/* 题解里的标题**和正文一样大，只加粗** —— 三个层级都一样，不另起字阶。
+   （flomo 那套：极简，重点是把信息留着，不是把它放大。真机上的原话是
+   「github 任何的字体到了 chrome 里面，都要一样」。）
+
+   标签仍然跟着 markdown 的层级走，那是为了往返不丢层级（domToMarkdown 靠标签名
+   还原 `# / ## / ###`）—— **怎么渲染是 CSS 的事，别让标记来承担**。 */
+.recap-body h1, .recap-body h2, .recap-body h3 {
+  margin: 0 0 var(--s2); font-size: var(--t-body); font-weight: var(--w-semi);
+}
+.recap-body ol, .recap-body ul { margin: 0 0 var(--s2); padding-left: var(--s4); line-height: var(--lh-body); }
+.recap-body code { font-family: var(--mono); font-size: var(--t-meta); }
+.recap-body pre {
+  margin: 0 0 var(--s2); padding: var(--s2);
+  overflow-x: auto; background: var(--inset); border-radius: var(--r1);
+}
+/* 面板宽度是硬的，点图在新标签页看原图（§6.3），不在面板内放大 */
+.recap-body img { max-width: 100%; border-radius: var(--r1); cursor: pointer; }
+.recap-body img[data-src] { cursor: default; }
+.recap-more { align-self: flex-start; }
+
+/* ··· 菜单。它占的是标题栏右槽，位置固定 —— 否则切 tab 时导航会跳。 */
+.recap-menu-wrap { margin-left: auto; position: relative; }
+.recap-menu {
+  min-width: 16px; border: 0; background: none; padding: 0;
+  color: var(--ink-3); font-size: var(--t-body); cursor: pointer;
+}
+/* **这一条不能省。** `hidden` 靠的是 UA 样式表里的 `[hidden] { display: none }`，
+   而下面那条 class 规则里的 `display: flex` 特异性更高，会把它盖掉 ——
+   表现为菜单从渲染那一刻起就是开的，一直盖在药丸上（真机上报的「挡住我点药丸」
+   其实是这个，不是「点别处不关」）。 */
+.recap-actions[hidden] { display: none; }
+
+.recap-actions {
+  position: absolute; right: 0; top: 100%; z-index: 3;
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: var(--s1); gap: var(--s1);
+  background: var(--card); border-radius: var(--r1);
+  /* 菜单是**真正的浮层**，不是浮片 —— 设计系统 §7 把这两档的分工写死了 */
+  box-shadow: var(--shadow);
+}
+.recap-actions button {
+  display: flex; align-items: center; gap: var(--s2);
+  border: 0; background: none; padding: var(--s1) var(--s2);
+  color: var(--ink); font-size: var(--t-body); cursor: pointer;
+  /* 菜单是绝对定位的，宽度按内容收缩 —— 不写这一条，「分享」会竖着折成两行 */
+  white-space: nowrap;
+}
+/* 线性图标：描边不填充，跟着文字颜色走 —— 禁用时它和文字一起变灰 */
+.recap-actions svg {
+  width: 16px; height: 16px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.recap-actions button:disabled { color: var(--ink-4); cursor: not-allowed; }
+
+/* 设置页那排 12 颗：它一直能横滚（实测 330px 下 scrollWidth 521 / clientWidth 215），
+   但 scrollbar-width: none 让人看不出来。右侧一道渐隐当提示。
+   本题那排只有三颗、不会溢出，所以不要这道渐隐。
+
+   **渐隐是遮罩，不是一个 sticky 的伪元素。** 原先那版是 `::after { position: sticky }`
+   放在滚动容器**里面** —— 滚动容器里有 sticky 后代，Chrome 就不能把这个滚动
+   交给合成线程，每一帧都得回主线程重贴一次。真机上的说法是「可以滑了，
+   但是不丝滑」。遮罩贴在容器自己身上，内容滚它不动，一帧都不用重算。
+
+   mask 里的 black 不是颜色是**透明通道**（黑=保留、透明=擦掉），
+   所以它不违反「规则里不许出现颜色字面量」那条审计 —— 那条管的是看得见的颜色。 */
+.pills:not(.nextup) {
+  mask-image: linear-gradient(to right, black calc(100% - var(--s4)), transparent);
+}
+
+/* ---- 编辑态（稿子 #recap-editor）。值都是量稿子量出来的 ---- */
+/* position + 圆角是给拖拽态准备的（稿子 802 行） */
+.recap-editor {
+  display: flex; flex-direction: column; gap: var(--s2);
+  position: relative; border-radius: var(--r2);
+}
+
+/* 拖拽态：整块压一层极淡的绿 + 虚线框。**不弹遮罩层** —— 稿子的注释：
+   330px 的面板里一个盖住正文的提示框，比它要提示的那件事更打断人。 */
+.recap-editor.dropping {
+  outline: 1.5px dashed var(--accent); outline-offset: -1.5px;
+  background: var(--accent-soft);
+}
+.recap-editor.dropping::after {
+  content: "松手放进题解";
+  position: absolute; inset: auto 0 0 0; text-align: center;
+  font-size: var(--t-meta); color: var(--accent-text); pointer-events: none;
+}
+
+/* 编辑区。**不裁高**：写的时候要全文可见（阅读态收三行和这里是两回事 ——
+   读的时候收是因为长题解会把队列挤出视野，写的时候收是在跟自己打架；
+   而阅读态那条后来也撤了，见设计系统 §10 ⑩）。
+
+   它现在是 contenteditable 不是 textarea，所以**随内容长高这件事自动成立** ——
+   原先那段 autosize（先置 auto 再读 scrollHeight）连同 `overflow: hidden`
+   一起删了。留 min-height 是为了空文档也有一块点得着的面积。 */
+.recap-input {
+  min-height: 72px;
+  padding: 0; border: 0; background: none; color: var(--ink-2);
+  font-family: var(--sans); font-size: var(--t-body); line-height: var(--lh-body);
+  /* 长单词 / 长 URL 不要把那 330px 撑破 */
+  overflow-wrap: break-word;
+}
+.recap-input:focus { outline: none; }
+/* 粘进来的图按原尺寸插，不限宽就撑破 330px 的编辑框（2026-12-02 真机）。和阅读区那条一致 */
+.recap-input img { max-width: 100%; height: auto; border-radius: var(--r1); }
+/* 编辑区里的块元素间距跟阅读态一致 —— 两态共用同一套渲染，长相就不该有差 */
+/* 编辑区里的标题同理 —— 所见即所得，所以它必须和阅读态长得一模一样 */
+.recap-input h1, .recap-input h2, .recap-input h3 {
+  margin: 0 0 var(--s2); font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
+}
+.recap-input > :first-child { margin-top: 0; }
+.recap-input > :last-child { margin-bottom: 0; }
+
+/* 不画分隔线：工具栏和正文之间已经有 8px 间距和「一排图标 vs 一段文字」的形态
+   差异，再加一条线是替没有歧义的地方做区分（稿子注释）。 */
+.editor-foot { display: flex; align-items: center; gap: var(--s2); padding-top: var(--s2); }
+.editor-tools { display: flex; gap: 1px; }
+.editor-tools button {
+  width: 22px; height: 22px; display: grid; place-items: center;
+  border: 0; background: none; border-radius: var(--r1); color: var(--ink-3);
+  font-family: var(--sans); font-size: var(--t-meta); font-weight: var(--w-semi);
+  /* 稿子那条 font: 简写里行高是 1（11px）。令牌表里最小的是 --lh-tight 1.2，
+     记在 compare 的 ALLOWED 里 —— 22×22 的方格里这 2.2px 看不出来。 */
+  line-height: var(--lh-tight);
+  cursor: pointer;
+}
+.editor-tools button:hover { background: var(--inset); color: var(--ink); }
+/* 高亮按钮穿它自己的颜色：背景就是 --hl，和正文里 <mark> 渲染出来的同一个值 ——
+   它既是按钮也是色样，不用标签就知道按下去会得到什么（稿子注释）。 */
+.editor-tools button[data-md="hl"] { background: var(--hl); color: var(--ink); }
+
+.draft-state { margin-left: var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+.draft-count { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+/* 绿色圆形对勾，对着 flomo 手机版的主按钮 */
+.save-dot {
+  margin-left: auto; flex: none; width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border: 0; border-radius: var(--rp); background: var(--accent); color: var(--accent-ink);
+  /* 不写的话掉进 Chrome 给 button 的 13.3333px —— 比对脚本当场抓出来的。
+     按钮里只有一个 svg，但字号会影响行盒，而行盒影响那 30×30 的居中。 */
+  font-size: var(--t-body);
+  cursor: pointer;
+}
+.save-dot:hover { background: var(--accent-press); }
+.save-dot svg {
+  width: 15px; height: 15px; fill: none; stroke: currentColor;
+  stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round;
+}

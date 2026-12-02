@@ -1,0 +1,176 @@
+import { redact } from "../auth/deviceFlow.js";
+import {
+  dueOutbox,
+  patchOutbox,
+  setKv,
+  type KernoDb,
+  type OpStatus,
+  type OutboxEntry,
+} from "../store/db.js";
+import { planCommit, requiredPaths } from "./commitPlan.js";
+import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
+import type { CivilDate, UnixSeconds } from "../domain/types.js";
+
+export const MAX_FAST_FORWARD_RETRIES = 3;
+
+export function nextBackoff(attempts: number): number {
+  return Math.min(30 * 2 ** Math.max(attempts - 1, 0), 900);
+}
+
+export function statusForError(kind: GitErrorKind): OpStatus {
+  switch (kind) {
+    case "auth":
+    case "forbidden":
+    case "notFound":
+      // 都要人去处理：重新授权、给权限、或者把 App 装到那个仓库上。
+      return "authRequired";
+    default:
+      return "retryWait";
+  }
+}
+
+export interface FlushDeps {
+  db: KernoDb;
+  git: GitClient;
+  now: () => UnixSeconds;
+  timezone: string;
+  today: CivilDate;
+}
+
+/**
+ * 最近一次「覆盖了远端那一版」。面板据此说一句话，**不给按钮** ——
+ * 不让人在「用我的还是用远端的」之间选，是 2026-12-01 定的。
+ */
+export const OVERWROTE_KEY = "lastOverwrite";
+
+export interface Overwrote {
+  /** 哪道题。界面要用它说「这道题」 */
+  problemId: number;
+  at: number;
+}
+
+export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpStatus> {
+  const { db, git, now } = deps;
+  await patchOutbox(db, entry.opId, { status: "sending", attempts: entry.attempts + 1 });
+
+  for (let attempt = 1; attempt <= MAX_FAST_FORWARD_RETRIES; attempt++) {
+    try {
+      const baseSha = await git.getHead();
+      const existing = await git.readPaths(baseSha, requiredPaths(entry.ops, deps.timezone));
+      const plan = planCommit({
+        ops: entry.ops,
+        existing,
+        writerId: entry.writerId,
+        opId: entry.opId,
+        timezone: deps.timezone,
+        today: deps.today,
+      });
+
+      // 远端那一版和我的基准对不上：**照样推**，只记一笔让面板说一句
+      // （2026-12-01 改口，见 planCommit 里那段注释）。被覆盖的那一版在
+      // git 历史里还在 —— 它是「可以找回来的旧版本」，不是「丢了的内容」。
+      if (plan.overwritten.length > 0) {
+        const op = entry.ops.find((o) => o.kind === "recap");
+        if (op?.kind === "recap") {
+          await setKv(db, OVERWROTE_KEY, { problemId: op.problemId, at: deps.now() });
+        }
+      }
+
+      // 远端已经有这批内容：没有文件要写，也就没有 commit 要推。
+      if (plan.files.length === 0) {
+        await patchOutbox(db, entry.opId, { status: "synced", lastError: null });
+        return "synced";
+      }
+
+      const commitSha = await git.createCommit({ baseSha, files: plan.files, message: plan.message });
+      await git.updateRef(commitSha);
+      await patchOutbox(db, entry.opId, { status: "synced", lastError: null, nextAttemptAt: null });
+      return "synced";
+    } catch (err) {
+      const gitErr = err instanceof GitError ? err : new GitError("other", 0, String(err));
+
+      // base 过期：重读 HEAD、在新 base 上重建这批变更。绝不 force。
+      if (gitErr.kind === "notFastForward" && attempt < MAX_FAST_FORWARD_RETRIES) continue;
+
+      // 可能是「远端成功而响应丢失」：先按稳定的 op id 查，再决定要不要重试。
+      if (gitErr.kind === "network" || gitErr.kind === "other") {
+        const already = await git.findCommitByOpId(entry.opId).catch(() => null);
+        if (already) {
+          await patchOutbox(db, entry.opId, { status: "synced", lastError: null });
+          return "synced";
+        }
+      }
+
+      const status = statusForError(gitErr.kind);
+      await patchOutbox(db, entry.opId, {
+        status,
+        lastError: redact(`${gitErr.status} ${gitErr.kind}: ${gitErr.message}`),
+        nextAttemptAt: status === "retryWait" ? now() + nextBackoff(entry.attempts + 1) : null,
+      });
+      return status;
+    }
+  }
+
+  await patchOutbox(db, entry.opId, {
+    status: "retryWait",
+    lastError: "422 notFastForward: 连续被拒，等下一轮重试",
+    nextAttemptAt: now() + nextBackoff(entry.attempts + 1),
+  });
+  return "retryWait";
+}
+
+export async function flush(deps: FlushDeps): Promise<{
+  synced: number;
+  retryWait: number;
+  authRequired: number;
+  conflict: number;
+  /**
+   * **这一次真推上去的那几份题解。** 调用方据此清草稿、把内容写回缓存。
+   *
+   * 为什么要报出来：原先「清草稿」是每次心跳扫一遍整个 outbox 找 synced 条目，
+   * 而 synced 条目**从来不清** —— 于是一道题只要存过一次，那条就永远躺在里面：
+   * 你一开编辑器建了草稿，下一次心跳就把它删掉。真机上的表现是
+   * 「点编辑，框框马上跑了」。扫历史答不了「这一次推了什么」，只有这里知道。
+   */
+  pushedRecaps: Array<{ problemId: number; slug: string; text: string }>;
+}> {
+  const tally = {
+    synced: 0,
+    retryWait: 0,
+    authRequired: 0,
+    conflict: 0,
+    pushedRecaps: [] as Array<{ problemId: number; slug: string; text: string }>,
+  };
+
+  // **旧的 conflict 条目自己解开。**
+  //
+  // 2026-12-01 之前撞过一次冲突的人，outbox 里躺着一条 `status: "conflict"`
+  // 的条目。`dueOutbox` 永远不取它（「要人来决定」），而「决定」那条路
+  // （resolveConflict + 面板上那两个按钮）在改口那一笔里删掉了 —— 于是它
+  // **永久卡住**，面板上一直显示没同步。真机上就是这么报回来的。
+  //
+  // 这个项目在「旧形状卡死」上栽过一次（manualTab 存成裸字符串，我当时还
+  // 说过「旧形状会自动降级，不用你清」—— 那是错的，它不降级，它卡死）。
+  // 教训就是这一条：**旧状态要自己降级，不能指望人去清。**
+  for (const e of await deps.db.getAll("outbox")) {
+    if (e.status !== "conflict") continue;
+    await patchOutbox(deps.db, e.opId, { status: "pending", lastError: null, nextAttemptAt: null });
+    console.log(`[kerno] 旧的冲突条目退回待推 -> ${e.opId}`);
+  }
+
+  // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
+  for (const entry of await dueOutbox(deps.db, deps.now())) {
+    const status = await flushOne(deps, entry);
+    if (status === "synced") {
+      tally.synced += 1;
+      for (const op of entry.ops) {
+        if (op.kind === "recap") {
+          tally.pushedRecaps.push({ problemId: op.problemId, slug: op.slug, text: op.text });
+        }
+      }
+    } else if (status === "authRequired") tally.authRequired += 1;
+    else if (status === "conflict") tally.conflict += 1;
+    else tally.retryWait += 1;
+  }
+  return tally;
+}

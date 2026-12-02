@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import {
+  ANY_SCOPE,
+  dueFirst,
+  matchesScope,
+  reviewCandidates,
+  waitingPool,
+  type Scope,
+  type ScopeContext,
+} from "../../src/practice/candidates.js";
+import type { LibraryEntry } from "../../src/store/db.js";
+
+const base = (problemId: number): LibraryEntry => ({
+  problemId,
+  path: `problems/${problemId}-x/meta.json`,
+  blobSha: "a",
+  slug: `p${problemId}`,
+  title: `题 ${problemId}`,
+  difficulty: "Easy",
+  techniques: null,
+  companies: null,
+  lastAcceptedAt: 100,
+  schedule: {
+    method: null,
+    state: "waitingForFirstReview",
+    stage: null,
+    dueAt: null,
+    lastCompletedAt: null,
+    timezone: null,
+    policyVersion: null,
+    projectionVersion: 1,
+  },
+});
+
+const sched = (problemId: number, dueAt: string): LibraryEntry => ({
+  ...base(problemId),
+  schedule: { ...base(problemId).schedule, method: "interval", state: "scheduled", stage: 1, dueAt },
+});
+
+const waiting = (problemId: number, lastAcceptedAt: number): LibraryEntry => ({
+  ...base(problemId),
+  lastAcceptedAt,
+});
+
+describe("到期题", () => {
+  it("逾期最久的在最前（§7：队列优先呈现逾期最久的题）", () => {
+    const got = dueFirst(
+      [sched(1, "2026-11-28"), sched(2, "2026-11-20"), sched(3, "2026-11-29")],
+      "2026-11-29",
+    );
+    expect(got.map((e) => e.problemId)).toEqual([2, 1, 3]);
+  });
+
+  it("还没到期的不进候选", () => {
+    expect(dueFirst([sched(1, "2099-01-01")], "2026-11-29")).toEqual([]);
+  });
+
+  it("同一天到期的按题号升序 —— 顺序必须是确定的，否则重启会重新抽一遍", () => {
+    const got = dueFirst([sched(9, "2026-11-29"), sched(2, "2026-11-29")], "2026-11-29");
+    expect(got.map((e) => e.problemId)).toEqual([2, 9]);
+  });
+
+  it("坏投影（scheduled 但 dueAt 为 null）不进候选，也不崩", () => {
+    const broken = { ...base(7), schedule: { ...base(7).schedule, state: "scheduled" as const } };
+    expect(dueFirst([broken], "2026-11-29")).toEqual([]);
+  });
+});
+
+describe("待开始池（§7.4）", () => {
+  it("按最近实际 AC 时间降序、题号升序", () => {
+    const got = waitingPool([waiting(1, 100), waiting(2, 300), waiting(3, 300)]);
+    expect(got.map((e) => e.problemId)).toEqual([2, 3, 1]);
+  });
+
+  it("已经排过的题不在池里", () => {
+    expect(waitingPool([sched(1, "2026-12-01")])).toEqual([]);
+  });
+
+  it("从没 AC 过的排在最后，不排在最前", () => {
+    const got = waitingPool([{ ...waiting(1, 100), lastAcceptedAt: null }, waiting(2, 50)]);
+    expect(got.map((e) => e.problemId)).toEqual([2, 1]);
+  });
+});
+
+const scope = (over: Partial<Scope> = {}): Scope => ({ ...ANY_SCOPE, ...over });
+const ctx = (over: Partial<ScopeContext> = {}): ScopeContext => ({
+  listMembers: null,
+  today: "2026-11-30",
+  timezone: "America/Los_Angeles",
+  ...over,
+});
+
+const tagged = (problemId: number, techniques: string[] | null): LibraryEntry => ({
+  ...base(problemId),
+  techniques,
+});
+
+describe("reviewCandidates", () => {
+  it("先到期题，再待开始池 —— 不是混在一起排", () => {
+    const got = reviewCandidates(
+      [waiting(9, 999), sched(1, "2026-11-01")],
+      "2026-11-29",
+      ANY_SCOPE,
+      ctx(),
+    );
+    expect(got.map((e) => e.problemId)).toEqual([1, 9]);
+  });
+
+  it("同一道题不会同时出现在两段里", () => {
+    const got = reviewCandidates([sched(1, "2026-11-01")], "2026-11-29", ANY_SCOPE, ctx());
+    expect(got.map((e) => e.problemId)).toEqual([1]);
+  });
+
+  it("范围「不限」时谁都不过滤", () => {
+    const lib = [sched(1, "2026-11-01"), waiting(2, 10)];
+    expect(reviewCandidates(lib, "2026-11-29", ANY_SCOPE, ctx())).toHaveLength(2);
+  });
+
+  it("范围把候选集缩小，但两段顺序不变（到期在前、待开始池在后）", () => {
+    const lib = [
+      { ...sched(1, "2026-11-20"), techniques: ["二叉树"] },
+      { ...sched(2, "2026-11-21"), techniques: ["贪心"] },
+      { ...waiting(3, 500), techniques: ["二叉树"] },
+    ];
+    const got = reviewCandidates(lib, "2026-11-30", scope({ techniques: ["二叉树"] }), ctx());
+    expect(got.map((e) => e.problemId)).toEqual([1, 3]);
+  });
+});
+
+describe("范围筛选（§7）", () => {
+  it("未选的维度表示不限 —— 空 Scope 谁都匹配", () => {
+    expect(matchesScope(tagged(1, null), ANY_SCOPE, ctx())).toBe(true);
+  });
+
+  it("同组取 OR：选两个标签，带任一个的都匹配", () => {
+    const s = scope({ techniques: ["二叉树", "贪心"] });
+    expect(matchesScope(tagged(1, ["二叉树"]), s, ctx())).toBe(true);
+    expect(matchesScope(tagged(2, ["贪心", "数组双指针"]), s, ctx())).toBe(true);
+    expect(matchesScope(tagged(3, ["滑动窗口"]), s, ctx())).toBe(false);
+  });
+
+  it("不同组取 AND：标签对了但题单没对，不匹配", () => {
+    const s = scope({ techniques: ["二叉树"], lists: ["lists/a.md"] });
+    const e = tagged(1, ["二叉树"]);
+    expect(matchesScope(e, s, ctx({ listMembers: new Set([1]) }))).toBe(true);
+    expect(matchesScope(e, s, ctx({ listMembers: new Set([999]) }))).toBe(false);
+  });
+
+  it("空值不是通配符：选了标签时 techniques 为 null 的题不匹配", () => {
+    expect(matchesScope(tagged(1, null), scope({ techniques: ["二叉树"] }), ctx())).toBe(false);
+  });
+
+  it("空值不是通配符：选了公司时 companies 为 null 的题不匹配", () => {
+    expect(matchesScope(base(1), scope({ companies: ["Amazon"] }), ctx())).toBe(false);
+  });
+
+  it("公司按 OR 匹配", () => {
+    const e = { ...base(1), companies: ["Amazon", "Google"] };
+    expect(matchesScope(e, scope({ companies: ["Google"] }), ctx())).toBe(true);
+    expect(matchesScope(e, scope({ companies: ["Meta"] }), ctx())).toBe(false);
+  });
+
+  it("时间筛的是最近 N 天内 AC 过（第 3 条产品决定）", () => {
+    // 2026-11-24 12:00 太平洋时间 = 距 11-30 六天
+    const sixDaysAgo = Math.floor(Date.parse("2026-11-24T20:00:00Z") / 1000);
+    const e = { ...base(1), lastAcceptedAt: sixDaysAgo };
+    expect(matchesScope(e, scope({ time: { kind: "recentDays", days: 7 } }), ctx())).toBe(true);
+    expect(matchesScope(e, scope({ time: { kind: "recentDays", days: 3 } }), ctx())).toBe(false);
+  });
+
+  it("选了时间时 lastAcceptedAt 为 null 的题不匹配", () => {
+    const e = { ...base(1), lastAcceptedAt: null };
+    expect(matchesScope(e, scope({ time: { kind: "recentDays", days: 30 } }), ctx())).toBe(false);
+  });
+
+  it("时间按当地日历日算，不按 86400 毫秒差（§5.2 夏令时）", () => {
+    // 2026-11-01 是太平洋时区回拨那天（当地日多一小时）。当地日历日差正好 7 天；
+    // 用 (now - 7*86400) 的毫秒口径会把它算成 7 天多一小时而漏掉这道题。
+    const onDstDay = Math.floor(Date.parse("2026-11-01T20:00:00Z") / 1000);
+    const e = { ...base(1), lastAcceptedAt: onDstDay };
+    const got = matchesScope(
+      e,
+      scope({ time: { kind: "recentDays", days: 7 } }),
+      ctx({ today: "2026-11-08" }),
+    );
+    expect(got).toBe(true);
+  });
+
+  it("筛选不改范围外题目的调度（§7）", () => {
+    const e = { ...base(1), schedule: { ...base(1).schedule, dueAt: "2026-12-01" } };
+    const before = JSON.stringify(e.schedule);
+    matchesScope(e, scope({ techniques: ["二叉树"] }), ctx());
+    expect(JSON.stringify(e.schedule)).toBe(before);
+  });
+});
+
+describe("缺字段和「字段是 null」都算「这道题没有」", () => {
+  // 索引按 blob SHA 增量：某个字段加进 LibraryEntry 之前写下的条目里压根没有这个键。
+  // 判据写成 === null 的那一版会往下走到 .some，对 undefined 调用它直接抛 ——
+  // 筛选当场崩，而不是少筛出几道。真机上 414 条索引全是这个形状。
+  const withoutCompanies = () => {
+    const e = { ...tagged(1, ["二叉树"]) } as Partial<LibraryEntry>;
+    delete e.companies;
+    return e as LibraryEntry;
+  };
+
+  it("选了公司时，缺字段的题不匹配，而且不抛", () => {
+    expect(() =>
+      matchesScope(withoutCompanies(), scope({ companies: ["Google"] }), ctx()),
+    ).not.toThrow();
+    expect(matchesScope(withoutCompanies(), scope({ companies: ["Google"] }), ctx())).toBe(
+      false,
+    );
+  });
+
+  it("没选公司时，缺字段不影响别的维度", () => {
+    expect(matchesScope(withoutCompanies(), scope({ techniques: ["二叉树"] }), ctx())).toBe(
+      true,
+    );
+  });
+});

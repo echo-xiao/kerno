@@ -1,0 +1,1348 @@
+import { countChars, extForMime, prefixLines, wrap } from "./editor.js";
+import { minutesLeft } from "./view.js";
+import type {
+  ConnectionAction,
+  ConnectionCardView,
+  PanelView,
+  RecapAction,
+  RecapEditorView,
+  ToolMark,
+  RecapView,
+  ScopeListRef,
+  ScopeView,
+  SettingRow,
+  SettingsView,
+  Tab,
+} from "./view.js";
+import { renderBlocks, SAFE_HREF } from "./markdownDom.js";
+import { stepStates, toggleStep } from "../practice/ladder.js";
+import { domToMarkdown } from "./domToMarkdown.js";
+import { parseMarkdown } from "../content/markdown.js";
+import { reconcile, type Block } from "./reconcile.js";
+
+export type Send = (msg: Record<string, unknown>) => void;
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "today", label: "今天" },
+  { id: "problem", label: "本题" },
+  { id: "settings", label: "设置" },
+];
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function nav(view: PanelView, send: Send): HTMLElement {
+  const n = el("nav", "pnav");
+  for (const t of TABS) {
+    const b = el("button", undefined, t.label);
+    // 点 tab 不在本地切 —— 该显示哪个 tab 由后台算（它要看当前标签页）。
+    if (t.id === view.tab) b.setAttribute("aria-current", "true");
+    b.addEventListener("click", () => send({ v: 1, type: "setTab", tab: t.id }));
+    n.append(b);
+  }
+  return n;
+}
+
+/**
+ * 标题栏的三个槽。右槽按 tab 变：「本题」那一屏放 ··· 菜单（稿子 02 屏就在这个
+ * 位置），其余 tab 留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
+ *
+ * **右槽是这一层唯一有瞬时状态的块**：菜单开没开是 `menu.hidden`，只在 DOM 里。
+ * `menu:<problemId>` 和 `slot` 是两个不同的 key，这是故意的 —— 从题目页切走时
+ * key 变了，老那棵连同它开着的菜单一起被清掉，正是想要的。
+ */
+function barBlocks(view: PanelView, send: Send): Block[] {
+  const recap = view.recap;
+  const slot: Block = recap
+    ? {
+        key: `menu:${recap.problemId}`,
+        build: () => recapMenu(recap, send),
+        update: (node) => updateRecapMenu(node, recap, send),
+      }
+    : { key: "slot", build: () => el("span", "pslot") };
+  return [
+    { key: "logo", build: () => el("span", "plogo", "K") },
+    { key: "nav", build: () => nav(view, send) },
+    slot,
+  ];
+}
+
+/**
+ * **build 自己就走 reconcile**，这不是绕路。
+ *
+ * 手搓 append 的话孩子身上没有 `data-key`，下一次重画走 `update` →
+ * 对一棵没有 key 的树跑 reconcile → 什么都对不上 → 三个孩子全重建 →
+ * 菜单又被关掉。build 和 update 共用一条路，这个坑从结构上就不存在。
+ */
+function bar(view: PanelView, send: Send): HTMLElement {
+  const pbar = el("div", "pbar");
+  reconcile(pbar, barBlocks(view, send));
+  return pbar;
+}
+
+/**
+ * 菜单的 `update`：重新走一遍 `attachMenuListeners`，**不枚举哪个字段变了**。
+ *
+ * 之前这里只拷 disabled / title 两样，漏了监听本身 —— `source`、`problemId`
+ * 都可能在两次重画之间换掉，而「复制」「编辑」的点击处理器闭包住的是
+ * build 那一刻的值。只拷字段治不好这个病：`source` 从一段文字变成另一段
+ * 文字，null 性没变，没有任何字段表示「这个闭包该报废了」。
+ *
+ * 所以不枚举：把 build 用的同一条路径（`attachMenuListeners`）原样跑一遍，
+ * 旧监听随旧的 `signal` 一起摘掉，新的监听闭包住这一轮的 `recap`。
+ *
+ * 不碰 `menu.hidden`：`attachMenuListeners` 本身就不碰它，这正是「开着就还
+ * 开着」的全部理由——不需要这里再单独保一下。
+ */
+function updateRecapMenu(wrap: HTMLElement, recap: RecapView, send: Send): void {
+  attachMenuListeners(wrap, recap, send);
+}
+
+function list(view: PanelView, send: Send): HTMLElement {
+  const wrap = el("div", "qlist");
+  for (const r of view.rows) {
+    const a = el("a", `q ${r.cls}${r.alt ? " alt" : ""}`.trim());
+    a.href = r.href;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    // 从今天的队列点开：记下是哪天的计划（§7.2 跨午夜的 origin）。
+    // 不拦默认行为 —— 题目照常在新标签页打开，这一条只是顺带告诉后台。
+    const opened = r.opened;
+    if (opened) {
+      a.addEventListener("click", () =>
+        send({ v: 1, type: "openedFromQueue", problemId: opened.problemId, date: opened.date }),
+      );
+    }
+    a.append(el("span", "flag", r.flag));
+
+    const main = el("div", "qmain");
+    main.append(el("b", undefined, r.title));
+
+    const sub = el("span", "qsub");
+    if (r.difficulty) sub.append(el("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    // 间隔点只在两边都有东西时才出现 —— 否则行尾会留一个孤立的「·」。
+    if (r.difficulty && r.due) sub.append(document.createTextNode(" · "));
+    if (r.due) sub.append(el("span", "due", r.due));
+    main.append(sub);
+
+    a.append(main);
+
+    // 撤销在行的右槽。它在 <a> 里面，所以点击必须拦住 —— 否则点撤销会顺带打开题目。
+    const undo = r.undo;
+    if (undo) {
+      const b = el("button", "link undo", undo.label);
+      b.type = "button";
+      b.title = undo.hint;
+      b.setAttribute("aria-label", `${undo.label}：${undo.hint}`);
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        send({ v: 1, type: "undoCompletion", problemId: undo.problemId, eventId: undo.eventId });
+      });
+      a.append(b);
+    }
+    wrap.append(a);
+  }
+  return wrap;
+}
+
+function notes(view: PanelView, send: Send): HTMLElement[] {
+  return view.notes.map((n) => {
+    const p = el("p", `note${n.bad ? " bad" : ""}`);
+    p.append(el("span", undefined, n.text));
+    for (const a of n.actions) {
+      const b = el("button", "link", a.label);
+      b.addEventListener("click", () => send({ ...a.payload, v: 1, type: a.type }));
+      p.append(b);
+    }
+    return p;
+  });
+}
+
+function rowShell(r: { title: string; disabled: boolean; note: string | null }): HTMLElement {
+  const el_ = el("div", `row${r.disabled ? " off" : ""}`);
+  el_.append(el("span", "ttl", r.title));
+  // 禁用的行必须说得出原因。悬停能看到，不占那 330px 的宽。
+  if (r.note) el_.title = r.note;
+  return el_;
+}
+
+function control(r: SettingRow, send: Send): HTMLElement {
+  switch (r.kind) {
+    case "seg": {
+      const seg = el("div", "seg");
+      for (const o of r.options) {
+        const b = el("button", undefined, o.label);
+        b.setAttribute("aria-pressed", String(o.value === r.current));
+        b.disabled = r.disabled || o.disabled;
+        // 没有 action 的行（语言 / 外观）不绑 —— 它们禁用着，也没有消息可发
+        const act = r.action;
+        if (!b.disabled && act) b.addEventListener("click", () => send({ v: 1, type: act, value: o.value }));
+        seg.append(b);
+      }
+      return seg;
+    }
+    case "num": {
+      const wrap = el("span", "val");
+      const input = el("input", "num");
+      input.type = "number";
+      input.min = "0";
+      input.max = "200";
+      input.value = String(r.value);
+      input.disabled = r.disabled;
+      if (!r.disabled) {
+        input.addEventListener("change", () =>
+          send({ v: 1, type: r.action, value: Number(input.value) }),
+        );
+      }
+      wrap.append(input, el("em", undefined, r.unit));
+      return wrap;
+    }
+    case "select": {
+      const sel = el("select", "sel");
+      sel.disabled = r.disabled;
+      for (const o of r.options) {
+        const opt = el("option", undefined, o.label);
+        opt.value = o.value;
+        sel.append(opt);
+      }
+      sel.value = r.value;
+      // 2A 写这个控件时主线题单和时间都禁着，它只要画出来；2B-3 解禁了两行
+      // 却没补这三行 —— 于是选了之后什么都不发生。
+      if (!r.disabled) {
+        sel.addEventListener("change", () => send({ v: 1, type: r.action, value: sel.value }));
+      }
+      return sel;
+    }
+    case "pills": {
+      const wrap = el("span", "val pills");
+      // 2A 这里写死了 "true"：那时它只是把梯子画出来，不表示任何选择。
+      for (const st of stepStates(ladderOf(r.current))) {
+        const b = el("button", "pill", `${st.days}天`);
+        b.setAttribute("aria-pressed", String(st.on));
+        // 点下去会得到一条不合法的梯子 → 这一档直接禁掉（稿子第 2241 行）
+        b.disabled = r.disabled || st.disabled;
+        // 稿子第 2260 行也写了这句 —— 药丸上只有「3天」两个字，
+        // 读屏的人听不出它是选中还是候选。
+        b.setAttribute(
+          "aria-label",
+          `${st.days}天${st.on ? "，已在阶梯中" : "，不在阶梯中"}${
+            b.disabled ? "，当前不可改" : st.on ? "，点击移除" : "，点击加入"
+          }`,
+        );
+        if (!b.disabled) {
+          b.addEventListener("click", () => send({ v: 1, type: `toggleLadder:${st.days}` }));
+        }
+        wrap.append(b);
+      }
+      return wrap;
+    }
+    case "tags": {
+      // 已选项**全部**渲染；放不下时这一行横向滚动（CSS 里的 .selected-tags），
+      // 不折叠成 +N —— 被折进计数里的恰好是「我这次筛了什么」（§7）。
+      // 稿子里「选择 ›」是 .selected-tags 的**兄弟节点**，不在它里面。
+      // 放进去的后果真机上见过：容器是横向滚动的，标签一多按钮就跟着滚没了。
+      const wrap = el("span", "val tags-cell");
+      const tags = el("span", "selected-tags");
+      for (const t of r.tags) tags.append(el("span", "selected-tag", t));
+      wrap.append(tags);
+      const b = el("button", "link picker-open", r.label);
+      b.disabled = r.disabled;
+      b.setAttribute("aria-haspopup", "dialog");
+      // 哪一维写在 DOM 上（稿子也这么写）：比对脚本要能精确点开某一维，
+      // 而「第一个 picker-open」是公司 —— 它常常因为没有数据而禁用。
+      b.dataset.dimension = r.action.replace("openPicker:", "");
+      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
+      wrap.append(b);
+      return wrap;
+    }
+    case "link": {
+      const b = el("button", "link", r.label);
+      b.disabled = r.disabled;
+      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
+      return b;
+    }
+    case "text": {
+      const wrap = el("span", "val");
+      if (r.dot) wrap.append(el("i", `dot ${r.dot}`));
+      wrap.append(el("span", undefined, r.value));
+      return wrap;
+    }
+  }
+}
+
+export type PickerDimension = "companies" | "techniques" | "lists";
+
+const PICKER_NAME: Record<PickerDimension, string> = {
+  companies: "公司",
+  techniques: "标签",
+  lists: "题单",
+};
+
+/**
+ * 面板内的搜索多选页（§7）。
+ *
+ * 三条规矩都来自 §7，别自己发挥：
+ * - **点完成才提交。** 勾选只改这里的草稿，一条消息都不发。
+ * - **返回 / Esc 放弃草稿**，其他维度与时间不变。
+ * - **列表自身滚动。** 这是 §7 给 picker 的明确例外 —— 它盖住整个 .pbody，
+ *   同一时刻屏幕上只有它一个滚动容器，不会出现今日队列那种双滚动条。
+ *   **不要**照「面板不许套滚动容器」把它改掉。
+ *
+ * 结构（label + 真 checkbox + span + small）是量设计稿量出来的，不是推的：
+ * 稿子的 `.picker-option` 样式按 label 写，而真 checkbox 自带键盘语义。
+ */
+export function renderPicker(
+  dimension: PickerDimension,
+  scope: ScopeView,
+  send: Send,
+  onClose: () => void,
+): HTMLElement {
+  const group = scope.options[dimension];
+  const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
+  const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.title);
+
+  const selectedNow =
+    dimension === "lists" ? scope.lists.map((l) => l.listId) : (scope[dimension] as string[]);
+  const draft = new Set(selectedNow);
+
+  const section = el("section", undefined);
+  section.id = "scope-picker";
+  section.setAttribute("role", "dialog");
+  section.setAttribute("aria-modal", "true");
+
+  const head = el("div", "picker-head");
+  const back = el("button", "link", "‹ 复习范围");
+  back.id = "picker-back";
+  back.addEventListener("click", onClose); // 草稿作废：不发消息
+  head.append(back, el("h3", undefined, `选择${PICKER_NAME[dimension]}`));
+
+  const search = el("label", "picker-search");
+  const query = el("input");
+  query.id = "picker-query";
+  query.type = "search";
+  query.autocomplete = "off";
+  query.placeholder = `搜索${PICKER_NAME[dimension]}`;
+  query.setAttribute("aria-label", `搜索${PICKER_NAME[dimension]}`);
+  search.append(query);
+
+  const hint = el("p", "picker-hint", "已选项置顶 · 支持多选");
+  const options = el("div", "picker-options");
+  options.id = "picker-options";
+  const empty = el("p", "picker-none", "没有匹配项，试试其他关键词。");
+  empty.id = "picker-no-results";
+  empty.hidden = true;
+
+  const footer = el("div", "picker-footer");
+  const clear = el("button", "link", "清空");
+  clear.id = "picker-clear";
+  // 「**当前**匹配」不是「将匹配」：勾选不发消息（§7：点完成才提交），所以面板
+  // 算不出草稿的总数 —— 同一维多选是 OR、带重叠，per-option 的计数加不出来。
+  // 「选它会多筛出多少」由每个选项自带的计数回答；这一行回答的是「现在筛出多少」。
+  // 稿子 11-30 把设置页底部那条汇总去掉了，这个数就没有出口了，放在这儿。
+  const matched = el("span", "picker-matched", `当前匹配 ${scope.matched} 题`);
+  const done = el("button", "cta");
+  done.id = "picker-done";
+  footer.append(clear, matched, done);
+
+  // 进入时按「已选 → 未选」定序，**之后不再重排**：搜索时行跳动会点错。
+  const ordered = [...group.values].sort(
+    (a, b) => Number(draft.has(valueOf(b))) - Number(draft.has(valueOf(a))),
+  );
+
+  const doneLabel = (): void => {
+    done.textContent = `完成（${draft.size}）`;
+  };
+
+  /**
+   * 重画选项列表。**只在搜索词变化时调**，不在勾选时调。
+   *
+   * 勾选时重画有两个代价：一是列表滚到哪儿就丢在哪儿（勾第 20 项会跳回顶部），
+   * 二是把 change 事件的目标节点换掉，于是 label 的激活行为落在一个已经脱离
+   * 文档的 checkbox 上 —— 表现为「点一下等于没点」。
+   */
+  const paint = (): void => {
+    const q = query.value.trim().toLocaleLowerCase();
+    options.replaceChildren();
+    let shown = 0;
+    for (const v of ordered) {
+      const label = labelOf(v);
+      if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
+      shown += 1;
+      const value = valueOf(v);
+
+      const row = el("label", "picker-option");
+      const box = el("input");
+      box.type = "checkbox";
+      box.checked = draft.has(value);
+      box.value = value;
+      box.addEventListener("change", () => {
+        if (box.checked) draft.add(value);
+        else draft.delete(value);
+        doneLabel();
+      });
+      // 计数 = 选它会筛出多少题。选之前就知道，省掉「选完回去看总数再退回来改」
+      row.append(
+        box,
+        el("span", "po-label", label),
+        el("small", "po-count", String(group.counts[value] ?? 0)),
+      );
+      options.append(row);
+    }
+    empty.hidden = shown > 0;
+    doneLabel();
+  };
+
+  query.addEventListener("input", paint);
+  clear.addEventListener("click", () => {
+    draft.clear();
+    // 就地取消勾选而不是重画：同上，重画会把滚动位置丢掉
+    for (const box of options.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) {
+      box.checked = false;
+    }
+    doneLabel();
+  });
+  done.addEventListener("click", () => {
+    // 顺序照 ordered，不照勾选顺序：同一组选择每次提交出同一个数组，
+    // 否则 kv 里的 scope 会因为点击顺序不同而「变了」，白白触发一次重建。
+    send({
+      v: 1,
+      type: "setScope",
+      dimension,
+      values: ordered.map(valueOf).filter((v) => draft.has(v)),
+    });
+    onClose();
+  });
+  section.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") onClose(); // 草稿作废
+  });
+
+  paint();
+  section.append(head, search, hint, options, empty, footer);
+  return section;
+}
+
+function card(rows: readonly SettingRow[], send: Send): HTMLElement {
+  const c = el("div", "card");
+  for (const r of rows) {
+    const shell = rowShell(r);
+    shell.append(control(r, send));
+    c.append(shell);
+    // 梯子拧过但还没应用时，行底下长出一句预览 —— 只在有改动时出现，
+    // 所以默认形态和稿子一模一样。
+    if (r.kind === "pills" && !r.disabled) {
+      const p = ladderPreview(r, send);
+      if (p) c.append(p);
+    }
+  }
+  return c;
+}
+
+/**
+ * 「此后生效」那一行。
+ *
+ * 为什么点药丸不直接落盘：§5.3 (a) 的时序是**生成新 policyVersion → 预览
+ * → 用户应用 → 同一事务写 PolicyActivated + outbox**。稿子那边点一下
+ * `ladder` 变量就变了，那是原型不是事务。
+ *
+ * 文案的重点是第二句：人最容易误会的是「我把 7 天改成 5 天，明天那 12 道
+ * 会不会全提前」—— 不会，新参数只影响此后的完成。
+ */
+function ladderPreview(
+  r: Extract<SettingRow, { kind: "pills" }>,
+  send: Send,
+): HTMLElement | null {
+  const draft = ladderOf(r.current);
+  if (sameLadder(draft, r.current)) return null;
+
+  const p = el("p", "note policy-preview");
+  p.append(el("span", undefined, "新规则此后生效，已排好的日期不动"));
+
+  const undo = el("button", "link", "还原");
+  undo.addEventListener("click", () => send({ v: 1, type: "resetLadder" }));
+
+  const apply = el("button", "link apply", "应用");
+  apply.addEventListener("click", () =>
+    send({
+      v: 1,
+      type: "applyPolicy",
+      // 完整快照，不是 diff（§8.1）
+      params: { method: "interval", intervals: draft, ...r.apply },
+    }),
+  );
+
+  p.append(undo, apply);
+  return p;
+}
+
+/**
+ * 设置页：练习内容 → 复习卡 → 新题卡 → 应用偏好。
+ *
+ * 用不上的那张卡**不渲染**，而不是渲染出来压暗：压暗说的是「能改但今天
+ * 不生效」，这里说的是「这一档根本没有这组设置」。
+ *
+ * 底部那条绿汇总没有了：它和「今天」tab 报的是同一件事，而那边列的是
+ * 具体哪几道题。范围筛窄了的反馈由 picker 里每个选项后面的计数给。
+ */
+function settings(s: SettingsView, send: Send): HTMLElement[] {
+  // 没连上时连接卡排最前（spec §五）：别的设置都要等它
+  const out: HTMLElement[] = s.connection ? [connectionCard(s.connection, send)] : [];
+  out.push(card([s.mode], send));
+
+  if (s.review) out.push(card(s.review.rows, send));
+  if (s.fresh) {
+    out.push(card(s.fresh.rows, send));
+    out.push(el("p", "card-note", s.fresh.note));
+  }
+  for (const group of s.prefs) out.push(card(group.rows, send));
+
+  // 连接卡在的时候它已经把这句话说了（failed 那一态的正文就是它）—— 不说两遍
+  if (s.connectionNote && !s.connection) {
+    const note = el("p", "note bad");
+    note.append(el("span", undefined, s.connectionNote));
+    out.push(note);
+  }
+  return out;
+}
+
+/**
+ * 设置页顶部那张「连接」卡（spec §五）。形状全由视图模型给，这里只画。
+ *
+ * 链接都走 `openUrl` 让后台开标签页，不用 `<a target=_blank>`：后台那边只放行
+ * github.com，一条路好守；而且 `copyOpen` 要在同一次点击里先写剪贴板再开页，
+ * 两种链接走同一条路更不容易漏。
+ */
+function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
+  const wrap = el("div", `card conn${c.bad ? " bad" : ""}`);
+  wrap.append(el("p", "conn-title", c.title));
+  for (const line of c.lines) wrap.append(el("p", "conn-line", line));
+
+  // 剪贴板失败时说一句的地方。平时是空的
+  const hint = el("p", "conn-line conn-hint");
+
+  if (c.code) {
+    const box = el("div", "conn-code");
+    // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全
+    box.append(el("span", "code", c.code.text));
+    const left = el("span", "conn-left", c.code.left);
+    left.dataset.expiresAt = String(c.code.expiresAt);
+    box.append(left);
+    wrap.append(box);
+  }
+
+  if (c.steps) {
+    const ol = el("ol", "conn-steps");
+    for (const step of c.steps) {
+      const li = el("li");
+      li.append(el("span", undefined, step.text));
+      const b = el("button", "link", step.link.label);
+      b.type = "button";
+      b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: step.link.url }));
+      li.append(b);
+      ol.append(li);
+    }
+    wrap.append(ol);
+  }
+
+  if (c.repos) {
+    const list = el("div", "conn-repos");
+    for (const r of c.repos) {
+      const b = el("button", "row conn-repo");
+      b.type = "button";
+      b.append(el("span", "ttl", r.label));
+      if (r.tag) b.append(el("em", "conn-tag", r.tag));
+      b.addEventListener("click", () =>
+        send({ v: 1, type: "chooseRepo", owner: r.owner, repo: r.repo, branch: r.branch }),
+      );
+      list.append(b);
+    }
+    wrap.append(list);
+  }
+
+  if (c.footnote) wrap.append(el("p", "conn-line conn-foot", c.footnote));
+  wrap.append(hint);
+  if (c.actions.length > 0) {
+    const bar = el("div", "conn-actions");
+    for (const a of c.actions) bar.append(connectionButton(a, send, hint));
+    wrap.append(bar);
+  }
+  return wrap;
+}
+
+function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): HTMLButtonElement {
+  const b = el("button", a.primary ? "conn-btn" : "link", a.label);
+  b.type = "button";
+  b.addEventListener("click", () => {
+    switch (a.kind) {
+      case "send":
+        return send({ v: 1, type: a.type });
+      case "open":
+        return send({ v: 1, type: "openUrl", url: a.url });
+      case "copyOpen": {
+        // 剪贴板要用户手势 —— 所以就在这一下点击里写，不经后台。
+        // 写不进去不拦着开页：码就摆在卡上，照着输也行；但要说一句，
+        // 否则人在 GitHub 上粘贴出一串别的东西，不知道是哪儿错了。
+        const failed = (err: unknown): void => {
+          console.log("[kerno] 复制授权码失败:", String(err));
+          hint.textContent = "没复制上 —— 照着上面那串码手输。";
+        };
+        try {
+          const clip = navigator.clipboard;
+          if (!clip) failed("navigator.clipboard 不可用");
+          else void clip.writeText(a.code).catch(failed);
+        } catch (err) {
+          failed(err);
+        }
+        return send({ v: 1, type: "openUrl", url: a.url });
+      }
+    }
+  });
+  return b;
+}
+
+/**
+ * 把卡上「还剩 N 分钟」原地改掉。面板的授权轮询表每跳一次调它。
+ *
+ * 不整屏重画：人可能正用鼠标选着那串码，重画一次选区就没了。
+ */
+export function tickCountdowns(root: ParentNode, now: number): void {
+  for (const node of root.querySelectorAll<HTMLElement>("[data-expires-at]")) {
+    node.textContent = minutesLeft(Number(node.dataset.expiresAt), now);
+  }
+}
+
+/**
+ * picker 开着的是哪一维。**纯界面状态**，不经后台 ——
+ * 「我正在挑标签」不是一条需要落盘、需要跨端共享的事实（数据流 §4.3 管的是
+ * 业务状态，这不是业务状态）。
+ */
+let openPicker: PickerDimension | null = null;
+
+const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
+
+/**
+ * 面板本地的瞬时状态，收在一处。
+ *
+ * 规矩：**重画只负责从 `PanelState + ui` 还原。任何既不在 `ui`、
+ * 又不在某个声明了 `update` 的块里的瞬时状态，都是 bug。**
+ *
+ * - `ladderDraft`：拧了还没应用的那条规则。和节点无关，所以不靠 reconcile。
+ *   带着 `base`（拧之前那条规则）而不只是结果：规则在底下换掉了
+ *   （应用成功、或者别处改了推过来），这份草稿就**作废**——
+ *   它是「相对那一版规则的改动」，不是一条独立的梯子。
+ * - `ladderScroll`：那一行横向滚到哪儿了。`settings` 那一块没有 `update`，
+ *   照旧整块重建，新那个 `.pills` 的 `scrollLeft` 自然是 0 —— 真机上表现为
+ *   「滑得动，但一点药丸就溜回最左边」。12 档在 330px 的面板里只露得出
+ *   5 档半，所以这不是锦上添花：不记着它，右边那几档点一次就得重新滑一次。
+ *   **在重画前当场读，不靠 scroll 事件**（scroll 事件是异步派发的，下一帧
+ *   才到，「滑一下紧接着点一下」这个序列里它可能根本还没来得及跑 ——
+ *   那正是要救的那个序列，见 renderPanel）。
+ */
+const ui: {
+  ladderDraft: { base: number[]; steps: number[] } | null;
+  ladderScroll: number;
+} = { ladderDraft: null, ladderScroll: 0 };
+
+const LADDER_ACTION = /^toggleLadder:(\d+)$/;
+
+const sameLadder = (a: number[], b: number[]): boolean =>
+  a.length === b.length && a.every((v, i) => v === b[i]);
+
+/**
+ * 把模块级的界面状态清掉。**给测试用的** —— 真机上侧栏一关这个模块就重新求值，
+ * 没有「上一个用例留下的草稿」这种事；但在一个进程里连跑几十个用例就有。
+ */
+export function resetUiState(): void {
+  ui.ladderDraft = null;
+  ui.ladderScroll = 0;
+  openPicker = null;
+}
+
+function ladderOf(current: number[]): number[] {
+  if (ui.ladderDraft && !sameLadder(ui.ladderDraft.base, current)) ui.ladderDraft = null;
+  return ui.ladderDraft?.steps ?? current;
+}
+
+/** 工具按钮按下去插什么。和 editor.ts 的纯函数对上。 */
+const TOOL_MARK: Record<ToolMark, { kind: "wrap" | "prefix"; mark: string }> = {
+  bold: { kind: "wrap", mark: "**" },
+  hl: { kind: "wrap", mark: "==" },
+  code: { kind: "wrap", mark: "`" },
+  ul: { kind: "prefix", mark: "- " },
+  ol: { kind: "prefix", mark: "1. " },
+};
+
+/**
+ * 编辑态（稿子 #recap-editor）。阅读态和编辑态**共用同一张卡**，只换中间那一块。
+ *
+ * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
+ */
+/**
+ * 往 contenteditable 里插一段我们自己造的片段。
+ *
+ * **为什么走 execCommand 而不是自己改 DOM：撤销栈。** 手工改 DOM 会把浏览器
+ * 自己那本账弄废，⌘Z 就不灵了 —— 一个编辑器撤不了销，比少一个加粗按钮
+ * 严重得多。execCommand 标着 deprecated，但它是唯一和原生撤销栈对得上的路，
+ * Chrome 里没有替代品。
+ *
+ * 插进去的 HTML 是**我们自己构造的、只含一个白名单标签**，里面的文字先转义。
+ * 这和「把外来字符串塞进 innerHTML」不是一回事。
+ */
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+/** 粘贴时留得下来的标签。和 `domToMarkdown` 认得的那一套对齐 —— 多留一个，
+    写回文件时也只会被当成普通文字，等于白留。 */
+const PASTE_KEEP = new Set(["B", "STRONG", "MARK", "CODE", "A", "BR", "P", "DIV", "LI", "UL", "OL"]);
+
+/**
+ * 洗一段外来 HTML：只留白名单标签，其余要里面的字。
+ *
+ * **用 DOMParser 不用 innerHTML**：前者产出的文档是惰性的（不执行脚本、
+ * 不加载远端资源），而且面板里有源码审计禁 innerHTML。
+ */
+function cleanHtml(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const walk = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent ?? "");
+    if (!(node instanceof Element)) return "";
+    const inner = [...node.childNodes].map(walk).join("");
+    if (!PASTE_KEEP.has(node.tagName)) return inner;
+    if (node.tagName === "BR") return "<br>";
+    if (node.tagName === "A") {
+      const href = node.getAttribute("href") ?? "";
+      // 不安全的 href 只留文字 —— 和渲染那侧同一条白名单
+      return SAFE_HREF.test(href) ? `<a href="${escapeHtml(href)}">${inner}</a>` : inner;
+    }
+    // 属性一律丢掉：style / class / data-* 没有一个是我们认得的
+    return `<${node.tagName.toLowerCase()}>${inner}</${node.tagName.toLowerCase()}>`;
+  };
+  return [...doc.body.childNodes].map(walk).join("");
+}
+
+function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
+  const card = el("section", "recap");
+  const wrapEl = el("div", "recap-editor");
+  /**
+   * 所见即所得：编辑区就是**渲染后的样子**，和阅读态同一套渲染
+   * （`renderBlocks(parseMarkdown(...))`）。
+   *
+   * 2C-2 这里是个 textarea，框里直接显示 `==**分析一，**==` —— 真机上第一眼
+   * 就被否了，而且**那本来就是偏离稿子**：稿子那个编辑器是 contenteditable，
+   * 存的时候才把 `<mark>` 转回去（第 2298 行的 toMarkdown）。
+   */
+  const ta = el("div", "recap-input");
+  ta.id = "recap-draft";
+  // 写属性不写属性值对应的那个 property：jsdom 没实现 `contentEditable`，
+  // 赋给 property 不会反映到属性上，于是测试里量不到它。
+  ta.setAttribute("contenteditable", "true");
+  ta.spellcheck = false;
+  ta.setAttribute("role", "textbox");
+  ta.setAttribute("aria-multiline", "true");
+  ta.setAttribute("aria-label", "编辑题解");
+  ta.append(renderBlocks(parseMarkdown(view.text), view.images));
+
+  /** 当前内容的 markdown。存的是它，不是 DOM。 */
+  const md = (): string => domToMarkdown(ta);
+
+  const foot = el("div", "editor-foot");
+  const tools = el("div", "editor-tools");
+  tools.setAttribute("role", "toolbar");
+  const stateEl = el("span", "draft-state", view.stateText);
+  const countEl = el("span", "draft-count", `${view.count} 字`);
+  const save = el("button", "save-dot");
+  save.setAttribute("aria-label", "保存题解");
+  save.title = "保存 ⌘Enter";
+  save.append(icon("saveRecap"));
+
+  /** 打字停下 500ms 才落盘：每个字符一次 IndexedDB 写会卡，只在关闭时存又会被
+      MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const dirty = (): void => {
+    // 存着的这一下别让后台的旧 footer 盖回来（见 updateEditorFoot）
+    card.dataset.saving = "1";
+    // 字数按**看得见的字**算，不是按 markdown 源码 —— `**粗体**` 是 2 不是 6
+    countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
+    stateEl.textContent = "保存中";
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      delete card.dataset.saving;
+      // 这 500ms 里如果后台推过一份新 view，updateEditorFoot 没敢直接盖 footer，
+      // 把它存在了 card 上（见 takePendingFoot）—— 闸刚打开，先把它应用掉，
+      // 不然它就跟着这次 setTimeout 一起被吃掉，永远不会显示。
+      const pending = takePendingFoot(card);
+      if (pending) {
+        stateEl.textContent = pending.stateText;
+        countEl.textContent = `${pending.count} 字`;
+      } else {
+        stateEl.textContent = "草稿已保存";
+      }
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
+    }, 500);
+  };
+  ta.addEventListener("input", dirty);
+
+  /** 用一个标签把选中的那段包起来。没有原生命令的那两个（mark / code）走这条。 */
+  const wrapSelection = (tag: "mark" | "code"): void => {
+    const picked = window.getSelection()?.toString() ?? "";
+    document.execCommand("insertHTML", false, `<${tag}>${escapeHtml(picked)}</${tag}>`);
+  };
+
+  const runTool = (mark: ToolMark): void => {
+    // **编辑器不可见时一律不生效。** 稿子注释点名过这个坑：「看不见的 textarea ——
+    // 用户点了没反应，而数据已经被改了」。
+    if (!ta.isConnected || wrapEl.hidden) return;
+    ta.focus();
+    // 不置这一下，浏览器出的是 `<span style="font-weight:bold">` 而不是 `<b>`
+    document.execCommand("styleWithCSS", false, "false");
+    switch (mark) {
+      case "bold":
+        document.execCommand("bold");
+        break;
+      case "ul":
+        document.execCommand("insertUnorderedList");
+        break;
+      case "ol":
+        document.execCommand("insertOrderedList");
+        break;
+      case "hl":
+        wrapSelection("mark");
+        break;
+      case "code":
+        wrapSelection("code");
+        break;
+    }
+    dirty();
+  };
+
+  for (const t of view.tools) {
+    const b = el("button", undefined, t.label);
+    b.type = "button";
+    b.title = t.title;
+    b.dataset.md = t.md;
+    b.addEventListener("click", () => runTool(t.md));
+    tools.append(b);
+  }
+
+  save.addEventListener("click", () =>
+    send({ v: 1, type: "saveRecap", problemId: view.problemId }),
+  );
+
+  ta.addEventListener("keydown", (e) => {
+    const mod = e.metaKey || e.ctrlKey;
+    if (mod && e.key === "Enter") {
+      e.preventDefault();
+      send({ v: 1, type: "saveRecap", problemId: view.problemId });
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "b") {
+      e.preventDefault();
+      runTool("bold");
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "e") {
+      e.preventDefault();
+      runTool("hl");
+      return;
+    }
+    if (e.key === "Escape") {
+      // 关掉编辑器，**但不丢草稿**（§6.3：离开不静默丢失未保存内容）
+      e.preventDefault();
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
+    }
+  });
+
+  /** 粘贴与拖拽是同一段逻辑，差别只在从哪取 File（稿子注释） */
+  const takeImages = async (files: File[]): Promise<void> => {
+    const images: Array<{ path: string; base64: string }> = [];
+    for (const f of files) {
+      const ext = extForMime(f.type);
+      if (!ext) {
+        stateEl.textContent = `认不出这种图片（${f.type || "未知类型"}）`;
+        continue;
+      }
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      const hash = [...new Uint8Array(digest)]
+        .slice(0, 8)
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      const rel = `assets/${hash}${ext}`;
+      const base64 = btoa(bin);
+      images.push({ path: `${view.dir}/${rel}`, base64 });
+      // alt 留空：文件名是时间戳，当图注是纯噪音（稿子注释）。
+      // 所见即所得了，所以插的是**一张真的图**，不是一行 `![](…)`。
+      //
+      // **显示用 data URL，路径记在 data-src**（2026-12-02）。原先插的是相对路径，
+      // 而它相对的是 chrome-extension://… —— 粘进去当场就是一张裂图，
+      // 看起来像「加不了图」。domToMarkdown 写回时认 data-src。
+      const dataUrl = `data:${f.type};base64,${base64}`;
+      ta.focus();
+      document.execCommand("insertImage", false, dataUrl);
+      for (const img of ta.querySelectorAll<HTMLImageElement>("img:not([data-src])")) {
+        if (img.getAttribute("src") === dataUrl) img.dataset.src = rel;
+      }
+    }
+    if (images.length > 0) {
+      countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
+      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images });
+    }
+  };
+
+  ta.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (files.length > 0) {
+      e.preventDefault();
+      void takeImages(files);
+      return;
+    }
+    // 从网页上粘一段过来会带一大坨 HTML（`<span style>`、`<div class>`、表格…）。
+    // 所见即所得之后这些东西会**原样长在编辑区里**，所以必须洗 ——
+    // 2C-2 那会儿是 textarea，浏览器只会把纯文本塞进去，没有这个问题。
+    const html = e.clipboardData?.getData("text/html") ?? "";
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    if (html === "" && text === "") return;
+    e.preventDefault();
+    document.execCommand("insertHTML", false, html === "" ? escapeHtml(text) : cleanHtml(html));
+  });
+  /**
+   * 拖拽态：**整块压一层淡绿 + 虚线框，不弹遮罩层**（稿子注释：330px 的面板里
+   * 一个盖住正文的提示框，比它要提示的那件事更打断人）。
+   *
+   * dragover 必须 preventDefault，否则浏览器会按默认行为「在新标签页打开这张图」，
+   * drop 根本不会触发。
+   */
+  const dropping = (on: boolean): void => {
+    wrapEl.classList.toggle("dropping", on);
+  };
+  ta.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropping(true);
+  });
+  ta.addEventListener("dragleave", () => dropping(false));
+  ta.addEventListener("drop", (e) => {
+    dropping(false);
+    const files = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+    if (files.length === 0) return;
+    e.preventDefault();
+    void takeImages(files);
+  });
+
+  foot.append(tools, stateEl, countEl, save);
+  wrapEl.append(ta, foot);
+  card.append(wrapEl);
+  return card;
+}
+
+/**
+ * 题解卡（稿子 02 屏）的阅读态。
+ */
+function recapCard(recap: RecapView, send: Send): HTMLElement {
+  const card = el("section", "recap");
+
+  const head = el("div", "recap-head");
+  // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
+  head.append(el("span", "chip", "题解"));
+  // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
+  // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
+  const nextup = el("span", "val pills nextup");
+  for (const p of recap.nextup) {
+    const b = el("button", "pill", p.label);
+    b.setAttribute("aria-pressed", String(p.current));
+    b.addEventListener("click", () =>
+      send({ v: 1, type: "setNextDue", problemId: recap.problemId, days: p.days }),
+    );
+    nextup.append(b);
+  }
+  head.append(nextup);
+  card.append(head);
+
+  // 文档标题在正文**外面**：留在里面会把收起的三行吃掉大半（§6.3 收的是正文）
+  if (recap.heading) card.append(renderBlocks([recap.heading], recap.images));
+
+  if (recap.blocks) {
+    const body = el("div", "recap-body");
+    body.append(renderBlocks(recap.blocks, recap.images));
+    card.append(body);
+  } else if (recap.emptyText) {
+    card.append(el("p", "empty", recap.emptyText));
+    const write = el("button", "link", recap.write.label);
+    write.disabled = recap.write.disabled;
+    if (recap.write.note) write.title = recap.write.note;
+    if (!recap.write.disabled) {
+      write.addEventListener("click", () =>
+        send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
+      );
+    }
+    card.append(write);
+  }
+
+  return card;
+}
+
+/**
+ * 菜单项的线性图标。path 逐字抄自稿子（`leet-jounry-ui.html` 的 .recap-actions）。
+ *
+ * 用 createElementNS 一个节点一个节点地建 —— SVG 不在 HTML 命名空间里，
+ * createElement("svg") 建出来的东西浏览器不认；而 innerHTML 那条路这个项目不走
+ * （markdownDom.ts 有一条审计盯着同一件事）。
+ */
+const ICON_PATH: Record<RecapAction | "saveRecap", string> = {
+  saveRecap: "m5 13 4 4L19 7",
+  shareRecap: "M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4",
+  editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
+  copyRecap: "M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6",
+};
+
+function icon(action: RecapAction | "saveRecap"): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", ICON_PATH[action]);
+  svg.append(path);
+  return svg;
+}
+
+/** 标题栏右槽那个 ··· 菜单。**默认收着**，点 ··· 才展开（稿子就是这样）。 */
+/**
+ * 挂在 wrap 上这一轮（build 或某次 update）该用的 AbortController。
+ *
+ * **两份活都归它管**：
+ * 1. 每个菜单项按钮的点击监听 —— 这些监听闭包住 `recap`（`source` 的内容、
+ *    `problemId`），菜单节点现在会被 `update` 原地复用，不摘旧的就会在同一个
+ *    按钮上叠出一层又一层旧监听，点一下同时触发好几个版本的 recap（复制复制出
+ *    编辑前的原文，就是这条路径没摘干净）。
+ * 2. 挂在 `document` 上的「点别处 / 按 Esc 关掉」—— 这是原来就有的理由：
+ *    面板一天重画几百次，不摘的话就有几百个监听等同一个 click。
+ *
+ * 单份、模块级，前提和原来一样：同一时刻只有一个面板、一棵菜单在用它。
+ * 两棵菜单同时开着会互相摘对方的监听 —— 这不是这次改的新问题，是原来就有的
+ * 假设，这里没有放大它。
+ */
+let menuListeners: AbortController | null = null;
+
+/**
+ * 给一个菜单项按钮刷一遍该有的样子：图标、文案、disabled、title，和它的点击
+ * 监听。**build 和 update 共用这一份**，不管这个按钮是刚建出来的空壳（build）
+ * 还是已经在页面上挂过一轮旧监听的老节点（update），都从头走这同一条路径去填 ——
+ * 不枚举「这次到底哪个字段变了」，整组重新来一遍，旧监听在调用前已经被
+ * `signal` 的那个 controller 摘掉了（见 `attachMenuListeners`）。
+ */
+function paintMenuItem(
+  b: HTMLButtonElement,
+  item: RecapView["menu"][number],
+  recap: RecapView,
+  send: Send,
+  signal: AbortSignal,
+): void {
+  b.replaceChildren(icon(item.action), el("span", undefined, item.label));
+  b.disabled = item.disabled;
+  if (item.note) b.title = item.note;
+  else b.removeAttribute("title");
+  b.dataset.action = item.action;
+  // 「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里根本没有，
+  // 所以它不发消息。原先它发了一条 `copyRecap` —— 而路由里没有这个分支，
+  // 点了什么都不会发生。那正是这一片在修的那个毛病（画了但没接线），
+  // 只是「每个可用行的 action 都有路由分支」那条审计只扫设置页的行，没扫这里。
+  if (!item.disabled && item.action === "copyRecap" && recap.source !== null) {
+    b.addEventListener("click", () => void navigator.clipboard.writeText(recap.source!), { signal });
+  }
+  if (!item.disabled && item.action === "editRecap") {
+    b.addEventListener(
+      "click",
+      () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
+      { signal },
+    );
+  }
+}
+
+function setMenuOpen(wrap: HTMLElement, open: boolean): void {
+  const toggle = wrap.querySelector<HTMLButtonElement>(".recap-menu")!;
+  const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
+  menu.hidden = !open;
+  toggle.setAttribute("aria-expanded", String(open));
+}
+
+/**
+ * 给 wrap 里的菜单挂这一轮该有的监听。build 和 update 都调它 ——
+ * `recap` 不管在两次调用之间怎么变，监听永远是**当下**这份 recap 的，
+ * 不会有「挂的时候是旧数据」这件事（见上面 `menuListeners` 的注释）。
+ *
+ * 不碰 `menu.hidden`：开没开不是这个函数的事，是 `setMenuOpen` 的事 ——
+ * 这正是「菜单在 update 里原地不动」的全部含义：这里没有任何一行会把
+ * 已经开着的菜单关掉。
+ */
+function attachMenuListeners(wrap: HTMLElement, recap: RecapView, send: Send): void {
+  const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
+  // 按钮数量跟着 recap.menu 的长度走；通常不会变，但不假设它不会变。
+  while (menu.children.length < recap.menu.length) menu.append(el("button", undefined));
+  while (menu.children.length > recap.menu.length) menu.lastElementChild?.remove();
+
+  menuListeners?.abort();
+  menuListeners = new AbortController();
+  const { signal } = menuListeners;
+
+  recap.menu.forEach((item, i) => {
+    paintMenuItem(menu.children[i] as HTMLButtonElement, item, recap, send, signal);
+  });
+
+  // **点别处要关。** 不做这件事的后果不是「菜单一直开着」这么轻 —— 它绝对定位在
+  // 药丸上方，开着的时候你点药丸实际点在菜单的空白上，表现为「药丸没反应」。
+  // 真机上就是这么撞出来的。
+  document.addEventListener(
+    "click",
+    () => {
+      if (!menu.hidden) setMenuOpen(wrap, false);
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && !menu.hidden) setMenuOpen(wrap, false);
+    },
+    { signal },
+  );
+}
+
+function recapMenu(recap: RecapView, send: Send): HTMLElement {
+  const wrap = el("div", "recap-menu-wrap");
+  const toggle = el("button", "recap-menu", "···");
+  toggle.setAttribute("aria-haspopup", "menu");
+  const menu = el("div", "recap-actions");
+  menu.hidden = true;
+  wrap.append(toggle, menu);
+
+  // 开关这两个监听不认 recap，挂一次就够 —— 不走 attachMenuListeners 那条
+  // 「每轮都摘了重挂」的路，否则 update 几次之后同一个 toggle 上会叠好几份。
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation(); // 否则下面那个 document 监听会立刻把它关掉
+    setMenuOpen(wrap, menu.hidden);
+  });
+  // 选了一项也关：留着它盖住正文没有任何意义
+  menu.addEventListener("click", () => setMenuOpen(wrap, false));
+
+  attachMenuListeners(wrap, recap, send);
+  return wrap;
+}
+
+/** 当前规则那条梯子在哪一行上。没有那一行（轮次复习）时是 null。 */
+function ladderIn(view: PanelView): number[] | null {
+  const row = view.settings?.review?.rows.find((r) => r.kind === "pills");
+  return row?.kind === "pills" ? row.current : null;
+}
+
+/**
+ * 设置页那一串行的消息要先过一道本地闸：「选择 ›」「拧梯子」「还原」都不是
+ * 后台消息，是本地开一页 / 攒一份草稿（§5.3 (a) 要求先预览、由人应用）。
+ *
+ * 从 renderPanel 里原样搬出来的，行为不变。
+ */
+function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
+  return (msg) => {
+    const type = String(msg.type);
+    const picker = PICKER_ACTION.exec(type);
+    if (picker) {
+      openPicker = picker[1] as PickerDimension;
+      return repaint();
+    }
+    const step = LADDER_ACTION.exec(type);
+    if (step) {
+      const current = ladderIn(view);
+      if (current) {
+        ui.ladderDraft = { base: current, steps: toggleStep(ladderOf(current), Number(step[1])) };
+      }
+      return repaint();
+    }
+    if (type === "resetLadder") {
+      ui.ladderDraft = null;
+      return repaint();
+    }
+    send(msg);
+  };
+}
+
+function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
+  // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
+  // 这一轮的 blocks 就只有它一个 —— 等价于今天那条提前 return，
+  // 顺带让「settings 不被白建一遍」这件事也成立。
+  if (openPicker && view.settings) {
+    const dim = openPicker;
+    const scope = view.settings.scope;
+    return [
+      {
+        key: `picker:${dim}`,
+        build: () =>
+          renderPicker(dim, scope, send, () => {
+            openPicker = null;
+            repaint();
+          }),
+        // **什么都不做。** 勾选是只存在于 DOM 里的草稿（§7：点完成才提交），
+        // 重画一次就把人正在选的东西清了。声明空 update = 「这一块我自己管」,
+        // 它换掉的是 renderPanel 原先那条 `pickerNode?.isConnected` 早退，
+        // 和 main.ts 那条 `#scope-picker` 存在就不重画的豁免。
+        update: () => {},
+      },
+    ];
+  }
+
+  const out: Block[] = [];
+  // settings 和 notes 返回的是**一串**节点，而一个 block 只产出一个节点,
+  // 所以逐个给 key。它们都是「重建」块，所以这里**先建好再包进 build** ——
+  // 多建一次的成本和今天一模一样（今天也是每次重画都建），而换成惰性
+  // 就得把 settings() 调用拆进 n 个闭包里，那才是绕路。
+  if (view.settings) {
+    const send2 = settingsSend(view, send, repaint);
+    settings(view.settings, send2).forEach((node, i) =>
+      out.push({ key: `settings:${i}`, build: () => node }),
+    );
+  }
+
+  // 阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释）
+  const editor = view.recapEditor;
+  const recap = view.recap;
+  if (editor) {
+    out.push({
+      key: `editor:${editor.problemId}`,
+      build: () => recapEditorCard(editor, send),
+      update: (node) => updateEditorFoot(node, editor),
+    });
+  } else if (recap) {
+    // 题解卡**没有瞬时状态**：菜单在 bar 里，药丸是 aria-pressed，
+    // 正文是渲染出来的。所以不声明 update，照旧重建。
+    out.push({ key: `recap:${recap.problemId}`, build: () => recapCard(recap, send) });
+  }
+
+  if (view.rows.length > 0) out.push({ key: "list", build: () => list(view, send) });
+  if (view.empty) {
+    const text = view.empty;
+    const action = view.emptyAction ?? null;
+    out.push({
+      key: "empty",
+      build: () => {
+        const p = el("p", "empty", text);
+        // 没连上时的「去设置」。主界面不再有任何连接 UI，只留这一个入口（spec §五）
+        if (action) {
+          const b = el("button", "link", action.label);
+          b.type = "button";
+          b.addEventListener("click", () => send({ ...action.payload, v: 1, type: action.type }));
+          p.append(b);
+        }
+        return p;
+      },
+    });
+  }
+  notes(view, send).forEach((node, i) => out.push({ key: `notes:${i}`, build: () => node }));
+  return out;
+}
+
+function body(view: PanelView, send: Send, repaint: () => void): HTMLElement {
+  const node = el("div", "pbody");
+  reconcile(node, bodyBlocks(view, send, repaint));
+  return node;
+}
+
+/**
+ * 把这一轮被 `saving` 闸挡住的 footer 记在 `card` 上，等闸打开了再用
+ * （见 `updateEditorFoot` 和 `recapEditorCard` 里 `dirty()` 的 timer）。
+ *
+ * 存在 dataset 上是因为 `updateEditorFoot` 和 `dirty()` 的 timer 回调
+ * 活在两个不同的闭包里（一个是模块级函数，一个是 `recapEditorCard` 内部），
+ * 唯一共享的就是这个 DOM 节点 —— 和 `card.dataset.saving` 本身是同一个道理。
+ */
+function stashPendingFoot(card: HTMLElement, view: RecapEditorView): void {
+  card.dataset.pendingState = view.stateText;
+  card.dataset.pendingCount = String(view.count);
+}
+
+/** 取走并清掉 stashPendingFoot 存的那份；没有存过就是 null。 */
+function takePendingFoot(card: HTMLElement): { stateText: string; count: number } | null {
+  const stateText = card.dataset.pendingState;
+  const count = card.dataset.pendingCount;
+  if (stateText === undefined || count === undefined) return null;
+  delete card.dataset.pendingState;
+  delete card.dataset.pendingCount;
+  return { stateText, count: Number(count) };
+}
+
+/**
+ * 编辑区的 `update`：**只有 footer** —— 字数和那句状态文案。
+ *
+ * 保的是：光标、选区、撤销栈、输入法组合。它们全在 `.recap-input` 那棵里,
+ * 而这个函数一个字都不碰它。`view.dir` / `view.tools` 同理不碰 ——
+ * 它们只在 build（`recapEditorCard`）时用一次，构成这张卡的固定结构
+ * （存图的目录、工具栏按钮），假设对同一个 `problemId` 不会变；
+ * 真的变了（额外任务，不在这个函数范围内）也不是靠这里的 `update` 去追。
+ *
+ * `saving` 那道闸：打字那 500ms 里面板自己写过 footer（见 dirty），后台手上
+ * 这份 view 是旧的 —— 拿它盖回去会显示「草稿已保存」而其实还没存。
+ * 正在存的那一下不碰 footer，**但不能把这份 view 悄悄吃掉**——如果这是闸打开
+ * 之后再也不会有下一轮重画推过来的最后一份 view，不存住它就再也显示不出来。
+ * 存住，等 `dirty()` 的 timer 打开闸的那一下取走用。
+ */
+function updateEditorFoot(card: HTMLElement, view: RecapEditorView): void {
+  if (card.dataset.saving === "1") {
+    stashPendingFoot(card, view);
+    return;
+  }
+  const state = card.querySelector<HTMLElement>(".draft-state");
+  if (state) state.textContent = view.stateText;
+  const count = card.querySelector<HTMLElement>(".draft-count");
+  if (count) count.textContent = `${view.count} 字`;
+}
+
+/**
+ * 明暗施到 `<html data-theme>` 上。
+ *
+ * 为什么挂在 renderPanel 里而不是设置页那个回调上：原先「面板从来没有把
+ * appearance 应用到 DOM 的代码」，正是因为没有任何一个地方**非施不可**。
+ * 放在这里，画一次就施一次，忘不掉。
+ *
+ * `system` 不写这个属性 —— 交回给 CSS 的 `prefers-color-scheme`，
+ * 而不是在 JS 里读一遍系统设置再写死一个值（那样系统中途切换就不跟了）。
+ */
+function applyTheme(appearance: PanelView["appearance"]): void {
+  const html = document.documentElement;
+  if (appearance === "system") delete html.dataset.theme;
+  else html.dataset.theme = appearance;
+}
+
+export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
+  applyTheme(view.appearance);
+
+  // 清树之前把滚动位置拿下来（见 ui.ladderScroll）。settings 照旧整块重建,
+  // 所以这一对「读回来 / 放回去」还得留着。
+  const before = root.querySelector<HTMLElement>(".pills:not(.nextup)");
+  if (before) ui.ladderScroll = before.scrollLeft;
+
+  const repaint = (): void => renderPanel(root, view, send);
+  reconcile(root, [
+    { key: "bar", build: () => bar(view, send), update: (n) => reconcile(n, barBlocks(view, send)) },
+    {
+      key: "body",
+      build: () => body(view, send, repaint),
+      update: (n) => reconcile(n, bodyBlocks(view, send, repaint)),
+    },
+  ]);
+
+  // 滚动位置要在**进了文档之后**才放得回去：对一个还没布局的节点写
+  // scrollLeft，浏览器会把它夹回 0。
+  const ladder = root.querySelector<HTMLElement>(".pills:not(.nextup)");
+  if (ladder) ladder.scrollLeft = ui.ladderScroll;
+}

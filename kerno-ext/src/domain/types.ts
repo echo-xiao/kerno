@@ -1,0 +1,235 @@
+export type UnixSeconds = number;
+/** 本地公历日，"YYYY-MM-DD"。日历日用字符串，时刻用 unix 秒 —— 不混用。 */
+export type CivilDate = string;
+
+export interface SubmissionRecord {
+  submissionId: string;
+  /** questionFrontendId；null 表示还没解析出来，属于待分类 */
+  problemId: number | null;
+  slug: string;
+  lang: string;
+  /** 列表接口的 statusDisplay，原样存 */
+  status: string;
+  accepted: boolean;
+  /** 列表接口的 timestamp，唯一权威来源 */
+  submittedAt: UnixSeconds;
+  capturedAt: UnixSeconds;
+}
+
+export type CompletionType = "NewProblemSolved" | "ReviewCompleted";
+
+export interface CompletionEvent {
+  eventId: string;
+  type: CompletionType;
+  occurredAt: UnixSeconds;
+  recordedAt: UnixSeconds;
+  problemId: number;
+  slug: string;
+  submissionId: string;
+  source: "queue" | "free";
+  attemptId: string | null;
+  originPlanId: string | null;
+  creditedPlanItems: string[];
+  policyVersion: string;
+  timezone: string;
+  activityDay: CivilDate;
+  writerId: string;
+}
+
+export interface Schedule {
+  method: "interval" | null;
+  state: "waitingForFirstReview" | "scheduled";
+  stage: number | null;
+  dueAt: CivilDate | null;
+  lastCompletedAt: UnixSeconds | null;
+  timezone: string | null;
+  policyVersion: string | null;
+  projectionVersion: number;
+}
+
+export interface SolutionEntry {
+  file: string;
+  lang: string;
+  origin: "migrated" | "captured";
+  submissionId: string | null;
+}
+
+/** 索引签名在：迁移写进去的 migratedFrom 等未知字段必须透传，不能被改写丢掉。 */
+export interface ProblemMeta {
+  schemaVersion: number;
+  domain: "leetcode";
+  problemId: number;
+  slug: string;
+  title: string;
+  difficulty: string | null;
+  techniques: string[] | null;
+  companies: unknown;
+  firstAcceptedAt: UnixSeconds | null;
+  lastAcceptedAt: UnixSeconds | null;
+  schedule: Schedule;
+  promptOrigin: null | "leetcode-statement" | "migrated-draft" | "user";
+  solutions: SolutionEntry[];
+  [extra: string]: unknown;
+}
+
+export interface Coverage {
+  schemaVersion: 1;
+  account: string;
+  newestSubmittedAt: UnixSeconds | null;
+  oldestCoveredAt: UnixSeconds | null;
+  lastCaptureAt: UnixSeconds;
+  incomplete: boolean;
+  incompleteReason: "firstCaptureLookbackLimit" | "pageLimitReached" | null;
+}
+
+export interface Journey {
+  schemaVersion: number;
+  domain: "leetcode";
+  contentRoot: string;
+  createdAt: string;
+  activeWriterId: string | null;
+  captureEpochStartedAt: UnixSeconds | null;
+  currentPolicyVersion: string | null;
+  [extra: string]: unknown;
+}
+
+export interface PolicyParams {
+  method: "interval";
+  intervals: number[];
+  lastStageRepeats: boolean;
+  overdueResetsStage: boolean;
+  sameDayDedupe: "oneAdvancePerLocalDay";
+  timezone: string;
+}
+
+export interface Policy extends PolicyParams {
+  schemaVersion: 1;
+  policyVersion: string;
+  createdAt: UnixSeconds;
+}
+
+export interface CapturedOp {
+  kind: "captured";
+  record: SubmissionRecord;
+  event: CompletionEvent | null;
+  schedule: Schedule | null;
+  code: { lang: string; content: string } | null;
+  /** 仓库里还没有这道题时，新建 meta.json 用的种子 */
+  metaSeed: ProblemMeta | null;
+}
+
+/**
+ * 明确重排（§8.1）。单题改期的 `reason` 是 `"manual"`，受影响题目只有一道。
+ *
+ * 不记这条，投影就重建不出来 —— 重放时它会按规则算出另一个日期，
+ * 而用户手动挪过的那一次完全看不见。
+ */
+export interface ScheduleRebased {
+  eventId: string;
+  type: "ScheduleRebased";
+  reason: "manual";
+  problemId: number;
+  fromDueAt: CivilDate | null;
+  toDueAt: CivilDate;
+  /** 阶段不变，但要记下当时是第几阶段 —— 重放要用 */
+  stage: number | null;
+  occurredAt: UnixSeconds;
+  activityDay: CivilDate;
+  policyVersion: string;
+  timezone: string;
+  writerId: string;
+}
+
+/**
+ * 撤销一次误记的完成（§6.3、§8）。**追加**的事实，原事件一个字不动 ——
+ * 重放时按 `voidsEventId` 把那条完成从有效历史里剔掉，再重算投影。
+ */
+export interface VoidedEvent {
+  eventId: string;
+  type: "CompletionVoided";
+  voidsEventId: string;
+  problemId: number;
+  occurredAt: UnixSeconds;
+  /** 撤销发生在哪个当地日。用来分月落盘，不用来分额度 —— 额度看的是原事件的 activityDay */
+  activityDay: CivilDate;
+  writerId: string;
+}
+
+/** 规则变更事件。放在 types 里是因为 commitPlan 和后台都要认它。 */
+export interface PolicyActivated {
+  eventId: string;
+  type: "PolicyActivated";
+  fromPolicyVersion: string | null;
+  toPolicyVersion: string;
+  occurredAt: UnixSeconds;
+  writerId: string;
+}
+
+/**
+ * 每日计划。结构定义在 practice/planToday.ts，这里只声明 outbox 要搬运的形状 ——
+ * types.ts 不依赖 practice/，否则 domain 会反过来认识业务。
+ */
+export interface PlanPayload {
+  /** outbox 只认这三个字段（路径靠它们算），其余原样搬运、原样序列化。 */
+  plan: { planId: string; revision: number; date: CivilDate } & Record<string, unknown>;
+  /**
+   * 不可变的版本快照。只在「这份计划刚被排出来/被重排」时有东西 ——
+   * 抵扣一个计划项不改设置、不改题目顺序，所以它是 null：那一轮只覆盖日计划文件。
+   */
+  version: ({ planId: string; revision: number } & Record<string, unknown>) | null;
+}
+
+/**
+ * 一道题的公司标签。`companies: []` 是「问过了，LeetCode 说这题没有标签」——
+ * 和「没问过」（meta 里的 null）不是一回事，所以它要被写下去。
+ */
+export interface CompanyUpdate {
+  problemId: number;
+  slug: string;
+  companies: string[];
+}
+
+export type OutboxOp =
+  | CapturedOp
+  | { kind: "coverage"; coverage: Coverage }
+  | { kind: "companies"; updates: readonly CompanyUpdate[] }
+  | {
+      kind: "reschedule";
+      problemId: number;
+      slug: string;
+      schedule: Schedule;
+      event: ScheduleRebased;
+    }
+  | {
+      /** 撤销一次完成：重算后的投影 + CompletionVoided，同一笔（和 reschedule 同一个形状） */
+      kind: "void";
+      problemId: number;
+      slug: string;
+      schedule: Schedule;
+      event: VoidedEvent;
+    }
+  | {
+      kind: "recap";
+      problemId: number;
+      slug: string;
+      /** 要写进 review.md 的源文本 */
+      text: string;
+      /**
+       * 打开编辑器那一刻那份文件的原文；null = 当时没有这个文件。
+       * planCommit 拿它和远端的**内容**比 —— 对不上就一个字都不写（§10.2）。
+       */
+      baseText: string | null;
+      images: Array<{ path: string; base64: string }>;
+    }
+  | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
+  | ({ kind: "plan" } & PlanPayload);
+
+export interface RepoFile {
+  path: string;
+  content: string;
+  /**
+   * 内容是什么编码。图是二进制，不标 base64 推上去就坏了
+   * （GitHub 的 blob 接口按这个字段解内容）。缺省当 utf-8。
+   */
+  encoding?: "utf-8" | "base64";
+}

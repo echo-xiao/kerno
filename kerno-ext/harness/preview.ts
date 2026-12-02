@@ -1,0 +1,168 @@
+// 把真实的 view + dom 用固定数据渲染出来，供截图比对设计稿。
+// 不是测试，也不进扩展产物 —— 只是让「我做的」和「稿子」能放在一起看。
+import { renderPanel } from "../src/panel/dom.js";
+import { viewFor, type PanelState } from "../src/panel/view.js";
+import { parseMarkdown } from "../src/content/markdown.js";
+import type { QueueItem } from "../src/practice/queueView.js";
+
+const qi = (
+  problemId: number,
+  title: string,
+  difficulty: string,
+  over: Partial<QueueItem> = {},
+): QueueItem => ({
+  problemId, slug: "x", title, difficulty,
+  kind: "review", done: false, nextDueAt: null, overdueDays: 0, inPlan: true, eventId: null,
+  ...over,
+});
+
+// 照设计稿 01 屏：2 条逾期、12 条今天到期、1 道新题、5 条已完成。
+const items: QueueItem[] = [
+  qi(1004, "最大连续1的个数 III", "Medium", { overdueDays: 3 }),
+  qi(239, "滑动窗口最大值", "Hard", { overdueDays: 1 }),
+  qi(104, "二叉树的最大深度", "Easy"),
+  qi(207, "课程表", "Medium"),
+  qi(198, "打家劫舍", "Medium"),
+  qi(70, "爬楼梯", "Easy"),
+  qi(322, "零钱兑换", "Medium"),
+  qi(42, "接雨水", "Hard"),
+  qi(238, "除自身以外数组的乘积", "Medium"),
+  qi(53, "最大子数组和", "Medium"),
+  qi(146, "LRU 缓存", "Medium"),
+  qi(300, "最长递增子序列", "Medium"),
+  qi(15, "三数之和", "Medium"),
+  qi(124, "二叉树中的最大路径和", "Hard"),
+  qi(162, "寻找峰值", "Medium", { kind: "new", overdueDays: null }),
+  qi(643, "最大平均子数组 I", "Easy", { done: true, nextDueAt: "2026-12-02" }),
+  qi(226, "翻转二叉树", "Easy", { done: true, nextDueAt: "2026-12-06" }),
+  qi(20, "有效的括号", "Easy", { done: true, nextDueAt: "2026-12-13" }),
+  qi(121, "买卖股票的最佳时机", "Easy", { done: true, nextDueAt: "2026-12-29" }),
+  qi(206, "反转链表", "Easy", { done: true, nextDueAt: "2027-01-28" }),
+];
+
+/**
+ * 比对用的固定题解。形状照真实数据来：一个 # 标题 + 一段含 ==高亮== 的话
+ * （336 份里 101 份有粗体、13 份有行内代码），外加一个代码块 —— 真实数据里
+ * 现在零例，但渲染路径要能被量到。
+ */
+const RECAP_SRC = [
+  "# 1004. 最大连续1的个数 III · 复盘",
+  "",
+  "关键是「不用真的翻转」—— 只要窗口里 0 的个数不超过 k 就合法。",
+  "==**第一次**==一直在想怎么真的翻转那 k 个 0，完全没意识到根本不需要。",
+  "",
+  "1. 右边界一直往前走",
+  "2. 0 的个数超了就收缩左边界",
+  "",
+  "```python",
+  "while zeros > k:",
+  "    zeros -= nums[l] == 0",
+  "```",
+].join("\n");
+
+/**
+ * ?conn=<名字> 渲染设置页那张连接卡的某一态（spec §五 那张表），给截图看。
+ * 不带就是已连接 —— 比对脚本量的那一屏不受影响。
+ */
+const NOW = 1_800_000_000;
+const CONNECTIONS: Record<string, PanelState["connection"]> = {
+  never: { kind: "needsAuth", reason: "never" },
+  expired: { kind: "needsAuth", reason: "expired" },
+  revoked: { kind: "needsAuth", reason: "revoked" },
+  authorizing: {
+    kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+    expiresAt: NOW + 12 * 60, interval: 5, error: null,
+  },
+  codeExpired: {
+    kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+    expiresAt: NOW - 1, interval: 5, error: "expired",
+  },
+  denied: {
+    kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+    expiresAt: NOW + 600, interval: 5, error: "denied",
+  },
+  listing: { kind: "needsRepo", repos: null, listError: null },
+  repos: {
+    kind: "needsRepo",
+    repos: [
+      { owner: "echo-xiao", repo: "kerno-data", branch: "main", private: true },
+      { owner: "echo-xiao", repo: "notes", branch: "main", private: false },
+    ],
+    listError: null,
+  },
+  noRepos: { kind: "needsRepo", repos: [], listError: null },
+  listFailed: { kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" },
+  checking: { kind: "needsConnect", owner: "echo-xiao", repo: "kerno-data" },
+  failed: { kind: "failed", owner: "echo-xiao", repo: "kerno-data", problem: "emptyRepo", detail: "Git Repository is empty." },
+};
+const connParam = new URLSearchParams(location.search).get("conn");
+
+const state: PanelState = {
+  tab: (new URLSearchParams(location.search).get("tab") as PanelState["tab"]) ?? "today",
+  notice: null,
+  currentProblem: { problemId: 1004, slug: "max-consecutive-ones-iii", title: "1004. 最大连续1的个数 III" },
+  connection: (connParam && CONNECTIONS[connParam]) || { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
+  sync: { kind: "synced", at: 1795985489 },
+  capture: { kind: "ok" },
+  policy: { method: "interval", intervals: [1, 3, 7, 14, 30, 60], dailyCap: 20, timezone: "America/Los_Angeles", policyVersion: "pol-d21f07f9c942" },
+  appearance: "system",
+  practiceMode: "learn",
+  newGoal: 3,
+  // 标签与计数用真库里的数（414 道题、16 个标签），好让比对量到的是真实宽度
+  scope: {
+    companies: [],
+    techniques: ["二叉树"],
+    lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+    time: { kind: "all" },
+    matched: 62,
+    options: {
+      companies: {
+        values: [],
+        counts: {},
+        reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
+      },
+      techniques: {
+        values: ["数组双指针", "二叉树", "贪心", "滑动窗口", "链表双指针", "栈与队列"],
+        counts: { 数组双指针: 66, 二叉树: 62, 贪心: 57, 滑动窗口: 49, 链表双指针: 31, 栈与队列: 24 },
+        reason: null,
+      },
+      lists: {
+        values: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+        counts: { "lists/fall.md": 30 },
+        reason: null,
+      },
+    },
+    mainListId: "lists/fall.md",
+    listErrors: [],
+  },
+  queue: {
+    kind: "ready",
+    date: "2026-11-29",
+    items,
+    progress: { completed: 5, due: 14, cap: 20 },
+  },
+  todayAc: [],
+  // ?editor=1 渲染编辑态，给比对脚本量
+  recapEditor:
+    new URLSearchParams(location.search).get("editor") === "1"
+      ? { images: {},
+          problemId: 1004,
+          dir: "problems/1004-max-consecutive-ones-iii",
+          text: RECAP_SRC,
+          state: "fresh" as const,
+        }
+      : null,
+  recap: { images: {},
+    problemId: 1004,
+    slug: "max-consecutive-ones-iii",
+    title: "1004. 最大连续1的个数 III",
+    blocks: parseMarkdown(RECAP_SRC),
+    source: RECAP_SRC,
+    empty: null,
+    dueAt: "2026-12-05",
+    nextupDays: [3, 7, 14],
+    nextupCurrent: 7,
+  },
+};
+
+renderPanel(document.querySelector("#root") as HTMLElement, viewFor(state, NOW), () => {});

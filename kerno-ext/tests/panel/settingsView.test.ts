@@ -1,0 +1,414 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { viewFor, type PanelState } from "../../src/panel/view.js";
+import { emptyScope } from "./fixtures.js";
+
+const base: PanelState = {
+  tab: "settings",
+  notice: null,
+  currentProblem: null,
+  queue: { kind: "ready", date: "2026-11-29", items: [], progress: { completed: 0, due: 0, cap: 20 } },
+  connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
+  sync: { kind: "synced", at: 1795985489 },
+  capture: { kind: "ok" },
+  policy: {
+    method: "interval",
+    intervals: [1, 3, 7, 14, 30, 60],
+    dailyCap: 20,
+    timezone: "America/Los_Angeles",
+    policyVersion: "pol-x",
+  },
+  appearance: "system",
+  practiceMode: "review",
+  newGoal: 0,
+  scope: emptyScope(),
+  todayAc: [],
+  recap: null,
+  recapEditor: null,
+};
+
+/** 全部行。分组有名字之后就不按下标取了 —— 下标会随版面变。 */
+const rows = (s: PanelState) => {
+  const v = viewFor(s).settings!;
+  return [
+    v.mode,
+    ...(v.review?.rows ?? []),
+    ...(v.fresh?.rows ?? []),
+    ...v.prefs.flatMap((g) => g.rows),
+  ];
+};
+const titles = (s: PanelState) => rows(s).map((r) => r.title);
+const row = (s: PanelState, title: string) => rows(s).find((r) => r.title === title)!;
+
+describe("设置页照着设计稿的形状", () => {
+  it("分组和稿子一致：练习内容 → 复习卡 → 新题卡 → 应用", () => {
+    const v = viewFor(base).settings!;
+    expect(v.mode.title).toBe("练习内容");
+    // base 是只复习：新题卡不存在，不是空数组
+    expect(v.review!.rows[0]!.title).toBe("公司");
+    expect(v.fresh).toBe(null);
+    expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库"]);
+  });
+
+  it("复习卡的行顺序 = 范围 → 额度 → 节奏", () => {
+    expect(titles(base)).toEqual([
+      "练习内容",
+      // 范围
+      "公司",
+      "标签",
+      "题单",
+      "时间",
+      "重置筛选",
+      // 额度
+      "每日上限",
+      // 节奏
+      "复习方式",
+      // 「轮次进度」不在这里：它属于轮次复习，和间隔阶梯互斥（稿子第 2116 行）
+      "间隔阶梯",
+      // 应用
+      "语言",
+      "外观",
+      "GitHub 仓库",
+      "同步状态",
+    ]);
+  });
+
+  it("切到复习+新题时新题卡出现，带卡底那句说明", () => {
+    const s = { ...base, practiceMode: "learn" as const };
+    const v = viewFor(s).settings!;
+    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["题单", "每天新题"]);
+    expect(v.fresh!.note).toContain("按题单顺序");
+  });
+
+  it("只做新题时复习卡整张不存在 —— 不是空数组", () => {
+    const v = viewFor({ ...base, practiceMode: "new" }).settings!;
+    expect(v.review).toBe(null);
+    expect(v.fresh).not.toBe(null);
+  });
+
+  it("不自己发明稿子里没有的行", () => {
+    expect(titles(base)).not.toContain("分日时区");
+  });
+});
+
+describe("做不了的行：画出来、禁用、给原因", () => {
+  // 2B-3 之后「时间」和「重置筛选」无条件解禁（它们不依赖任何数据），
+  // 「公司」等公司数据、「标签」等题库、其余三行等题单 —— 判据见下面
+  // 「2B-3 的解禁判据」那一节。base 的范围是空的，所以这些都还禁着。
+  const needsQueue = ["练习内容", "公司", "标签", "题单"];
+
+  it.each(needsQueue)("%s 是禁用的", (title) => {
+    expect(row(base, title).disabled).toBe(true);
+  });
+
+  it("每条禁用的行都带原因 —— 没有静默失效的控件", () => {
+    for (const r of rows(base)) {
+      if (r.disabled) expect(r.note, `${r.title} 缺原因`).toBeTruthy();
+    }
+  });
+
+  it("能用的几行不禁用", () => {
+    // 「语言」「外观」原来也在这个列表里 —— 那是 2A 画它们时的样子。真浏览器
+    // 上点下去什么都不发生：它们从来没有接过线。它们的断言搬到了
+    // 「画出来的控件必须真的接着线」那一组。
+    for (const t of ["复习方式", "每日上限"]) {
+      expect(row(base, t).disabled, t).toBe(false);
+    }
+  });
+
+  it("复习方式本身能用，但里面的轮次那一档禁用", () => {
+    const r = row(base, "复习方式");
+    expect(r.kind).toBe("seg");
+    if (r.kind !== "seg") return;
+    expect(r.options.find((o) => o.value === "round")!.disabled).toBe(true);
+    expect(r.options.find((o) => o.value === "interval")!.disabled).toBe(false);
+  });
+});
+
+describe("能用的那几行拿到真值", () => {
+  it("间隔阶梯按下的是当前规则那几档；刻度盘不由视图模型搬运", () => {
+    const r = row(base, "间隔阶梯");
+    expect(r.kind).toBe("pills");
+    if (r.kind !== "pills") return;
+    expect(r.current).toEqual([1, 3, 7, 14, 30, 60]);
+  });
+
+  it("间隔阶梯能动了 —— 规则那一片做完，note 该消失", () => {
+    const r = row(base, "间隔阶梯");
+    expect(r.disabled).toBe(false);
+    expect(r.note).toBeNull();
+  });
+
+  it("没连上仓库时它还是禁的 —— 改规则要产生一条推得上去的事件", () => {
+    const r = row({ ...base, connection: { kind: "needsConnect", owner: "o", repo: "r" } }, "间隔阶梯");
+    expect(r.disabled).toBe(true);
+    expect(r.note).toContain("数据仓库");
+  });
+
+  it("每日上限是当前额度", () => {
+    const r = row(base, "每日上限");
+    expect(r.kind).toBe("num");
+    if (r.kind !== "num") return;
+    expect(r.value).toBe(20);
+    expect(r.unit).toBe("道");
+  });
+
+  it("仓库那行显示 owner / repo", () => {
+    const r = row(base, "GitHub 仓库");
+    expect(r.kind).toBe("text");
+    if (r.kind !== "text") return;
+    expect(r.value).toBe("echo-xiao / kerno-data");
+  });
+
+  it("同步状态跟着 sync 走，失败时是 bad", () => {
+    const ok = row(base, "同步状态");
+    expect(ok.kind === "text" && ok.dot).toBe("ok");
+    const bad = row(
+      { ...base, sync: { kind: "failed", reason: "GitHub 授权失效了", action: "reauth" } },
+      "同步状态",
+    );
+    expect(bad.kind === "text" && bad.dot).toBe("bad");
+  });
+});
+
+describe("队列能用之后的设置页", () => {
+  const withQueue = (progress: { completed: number; due: number; cap: number }) =>
+    viewFor({
+      ...base,
+      scope: emptyScope({ matched: 414 }),
+      queue: { kind: "ready", date: "2026-11-29", items: [], progress },
+    }).settings!;
+
+  it("练习内容仍然禁用 —— 没有主线题单，解禁了也排不出新题（§5.1）", () => {
+    expect(withQueue({ completed: 0, due: 0, cap: 20 }).mode.disabled).toBe(true);
+  });
+
+  it("但禁用的理由要换成缺题单 —— 队列已经做出来了，旧理由从今天起是错的", () => {
+    const mode = withQueue({ completed: 0, due: 0, cap: 20 }).mode;
+    expect(mode.note).toContain("题单");
+    expect(mode.note).not.toContain("队列");
+  });
+
+  it("设置页不再报「今天排几道」—— 那个数在今天那屏（搜源码）", () => {
+    const src = readFileSync("src/panel/view.ts", "utf8");
+    expect(src).not.toContain("summary");
+  });
+});
+
+// —— 2B-3：解禁判据按**数据**走，不是写死的常量 ——
+
+const withScope = (over: Partial<PanelState["scope"]>): PanelState => ({
+  ...base,
+  scope: { ...emptyScope(), ...over },
+});
+
+/** 两张卡各有一行叫「题单」（复习卡是筛选、新题卡是来源），所以按卡取。 */
+const freshRow = (s: PanelState, title: string) =>
+  viewFor({ ...s, practiceMode: "learn" }).settings!.fresh!.rows.find((r) => r.title === title)!;
+const reviewRow = (s: PanelState, title: string) =>
+  viewFor(s).settings!.review!.rows.find((r) => r.title === title)!;
+
+const hasLists = {
+  options: {
+    ...emptyScope().options,
+    lists: {
+      values: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+      counts: { "lists/fall.md": 30 },
+      reason: null,
+    },
+  },
+};
+
+describe("2B-3 的解禁判据", () => {
+  it("没有题单时，练习内容和新题卡那两行都禁用，理由是缺题单", () => {
+    const s = withScope({});
+    const mode = viewFor(s).settings!.mode;
+    expect(mode.disabled).toBe(true);
+    expect(mode.note).toContain("lists/");
+    for (const t of ["题单", "每天新题"]) {
+      expect(freshRow(s, t).disabled).toBe(true);
+      expect(freshRow(s, t).note).toContain("lists/");
+    }
+  });
+
+  it("有题单时解禁，新题卡那个下拉的 options 是题单标题", () => {
+    const s = withScope(hasLists);
+    expect(viewFor(s).settings!.mode.disabled).toBe(false);
+    for (const t of ["题单", "每天新题"]) {
+      expect(freshRow(s, t).disabled).toBe(false);
+    }
+    const r = freshRow(s, "题单");
+    // options 现在是 {value,label}：显示标题、送 listId（§8.2 按路径识别）
+    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
+      "不选（今天不排新题）",
+      "秋招冲刺",
+    ]);
+  });
+
+  it("标签有数据就解禁；公司没数据则禁用并写实测理由", () => {
+    const s = withScope({
+      options: {
+        ...emptyScope().options,
+        techniques: { values: ["二叉树"], counts: { 二叉树: 62 }, reason: null },
+      },
+    });
+    expect(row(s, "标签").disabled).toBe(false);
+    expect(row(s, "公司").disabled).toBe(true);
+    expect(row(s, "公司").note).toContain("公司数据");
+  });
+
+  it("时间和重置筛选无条件解禁，时间三档照稿子", () => {
+    const s = withScope({});
+    const r = row(s, "时间");
+    expect(r.disabled).toBe(false);
+    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
+      "不限",
+      "最近 30 天",
+      "最近 7 天",
+    ]);
+    expect(row(s, "重置筛选").disabled).toBe(false);
+  });
+
+  it("时间选中值跟着范围走", () => {
+    const s = withScope({ time: { kind: "recentDays", days: 7 } });
+    const r = row(s, "时间");
+    // value 是送出去的那个值，不是显示的那句话
+    expect(r.kind === "select" && r.value).toBe("7");
+  });
+
+  it("复习方式的轮次档照旧禁用，note 要说清它是什么**而且**卡在哪", () => {
+    const r = row(withScope({}), "复习方式");
+    expect(r.kind === "seg" && r.options.find((o) => o.value === "round")!.disabled).toBe(true);
+    // 「要等 X 那一片」只说了在排队，没说卡在哪 —— 而它卡的是规则不是工期。
+    expect(r.note).not.toContain("那一片");
+    // 两件事缺一不可：只说「是什么」会被读成不做了，只说「在等」会被读成快了。
+    expect(r.note).toContain("过完一遍");
+    expect(r.note).toContain("规则还没定");
+  });
+
+  it("「等范围筛选那一片」这句话从今天起不该再出现", () => {
+    const notes = rows(withScope({})).map((r) => r.note ?? "").join("|");
+    expect(notes).not.toContain("范围筛选那一片");
+  });
+
+  it("已选项全部渲染成 tag，不折叠", () => {
+    const many = Array.from({ length: 12 }, (_, i) => `标签${i}`);
+    const r = row(withScope({ techniques: many }), "标签");
+    expect(r.kind === "tags" && r.tags).toEqual(many);
+  });
+
+  it("已选题单显示标题而不是文件路径", () => {
+    const s = withScope({ ...hasLists, lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }] });
+    const r = reviewRow(s, "题单");
+    expect(r.kind === "tags" && r.tags).toEqual(["秋招冲刺"]);
+  });
+
+  it("题单解析错误出现在设置页上（§8.2）", () => {
+    const s = withScope({ listErrors: [{ listId: "lists/a.md", text: "秋招冲刺：第 4 行读不懂" }] });
+    expect(viewFor(s).notes.map((n) => n.text).join("|")).toContain("第 4 行读不懂");
+  });
+});
+
+
+describe("下拉行的值必须在选项里", () => {
+  const withLists = {
+    options: {
+      ...emptyScope().options,
+      lists: {
+        values: [{ listId: "lists/a.md", title: "A" }],
+        counts: { "lists/a.md": 1 },
+        reason: null,
+      },
+    },
+  };
+
+  it("没选主线题单时 value 是空串，且选项里有「不选」", () => {
+    const r = freshRow(withScope({ ...withLists, mainListId: null }), "题单");
+    expect(r.kind === "select" && r.value).toBe("");
+    expect(r.kind === "select" && r.options.some((o) => o.value === "")).toBe(true);
+  });
+
+  it("选了主线题单时 value 是 listId，显示的是标题", () => {
+    const r = freshRow(withScope({ ...withLists, mainListId: "lists/a.md" }), "题单");
+    expect(r.kind === "select" && r.value).toBe("lists/a.md");
+    expect(r.kind === "select" && r.options.find((o) => o.value === "lists/a.md")?.label).toBe("A");
+  });
+
+  it("时间行送的是天数，显示的是人话", () => {
+    const r = row(withScope({ time: { kind: "recentDays", days: 7 } }), "时间");
+    expect(r.kind === "select" && r.value).toBe("7");
+    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
+      "不限",
+      "最近 30 天",
+      "最近 7 天",
+    ]);
+  });
+});
+
+describe("画出来的控件必须真的接着线", () => {
+  const routerSrc = readFileSync(new URL("../../src/background/router.ts", import.meta.url), "utf8");
+
+  /** 三种模式下的全部设置行 —— 哪张卡出现由 practiceMode 决定。 */
+  const everyRow = () =>
+    (["review", "new", "learn"] as const).flatMap((practiceMode) =>
+      rows({ ...base, practiceMode }),
+    );
+
+  it("每个可用行的 action 在 router 的 switch 里有分支", () => {
+    const missing = everyRow()
+      .filter((r) => !r.disabled)
+      .flatMap((r) => ("action" in r && r.action ? [r.action] : []))
+      .filter((a) => !a.startsWith("openPicker:"))
+      .filter((a) => !routerSrc.includes(`case "${a}":`));
+    expect([...new Set(missing)]).toEqual([]);
+  });
+
+  it("语言那一行还禁着，并说明在等什么", () => {
+    const r = row(base, "语言");
+    expect(r.disabled).toBe(true);
+    expect(r.note).toBeTruthy();
+  });
+
+  it("外观接线了：三档都能点，note 该消失", () => {
+    const r = row(base, "外观");
+    expect(r.disabled).toBe(false);
+    expect(r.note).toBeNull();
+    expect(r.kind === "seg" && r.options.every((o) => !o.disabled)).toBe(true);
+    expect(r.kind === "seg" && r.current).toBe("system");
+  });
+
+  it("禁用也要画出来 —— 不是删掉（2A 定的规矩）", () => {
+    expect(titles(base)).toContain("语言");
+    expect(titles(base)).toContain("外观");
+  });
+
+  it("没接线的行不带 action —— 用一个假 action 占位正是这一片在修的毛病", () => {
+    for (const title of ["语言"]) {
+      const r = row(base, title);
+      expect("action" in r && r.action, title).toBeFalsy();
+    }
+  });
+});
+
+describe("两行互斥：间隔阶梯属于阶梯复习，轮次进度属于轮次复习", () => {
+  // 稿子第 2116 行：`$('#interval-settings').hidden=rounds; $('#round-settings').hidden=!rounds`
+  const round = { ...base, policy: { ...base.policy, method: "round" as const } };
+
+  it("阶梯复习：出间隔阶梯，不出轮次进度", () => {
+    expect(titles(base)).toContain("间隔阶梯");
+    expect(titles(base)).not.toContain("轮次进度");
+  });
+
+  it("轮次复习：反过来，长相照稿子是一行字", () => {
+    expect(titles(round)).toContain("轮次进度");
+    expect(titles(round)).not.toContain("间隔阶梯");
+    expect(row(round, "轮次进度").kind).toBe("text");
+  });
+
+  it("不管哪一种，两行都不会同时出现", () => {
+    for (const s of [base, round]) {
+      const both = titles(s).filter((t) => t === "间隔阶梯" || t === "轮次进度");
+      expect(both).toHaveLength(1);
+    }
+  });
+});

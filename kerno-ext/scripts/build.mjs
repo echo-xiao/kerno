@@ -1,0 +1,40 @@
+import { build } from "esbuild";
+import { cp, mkdir, readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+
+const outdir = "dist";
+await mkdir(outdir, { recursive: true });
+
+const envLocal = existsSync(".env.local") ? await readFile(".env.local", "utf8") : "";
+/** 环境变量优先，其次 .env.local。两样都是构建期常量，编进产物 —— 都不是秘密 */
+const fromEnv = (name) =>
+  process.env[name] ?? envLocal.match(new RegExp(`^${name}=(.*)$`, "m"))?.[1]?.trim() ?? "";
+
+const clientId = fromEnv("KERNO_GITHUB_CLIENT_ID");
+if (!clientId) {
+  console.warn("[build] KERNO_GITHUB_CLIENT_ID 为空 —— 授权会失败。见 README 的「Client ID 从哪来」");
+}
+const appSlug = fromEnv("KERNO_GITHUB_APP_SLUG");
+if (!appSlug) {
+  console.warn(
+    "[build] KERNO_GITHUB_APP_SLUG 为空 —— 「去装 App」会退回 github.com/settings/installations。见 README",
+  );
+}
+
+const shared = {
+  bundle: true,
+  format: "esm",
+  target: "chrome120",
+  sourcemap: true,
+  logLevel: "info",
+  define: {
+    __GITHUB_CLIENT_ID__: JSON.stringify(clientId),
+    __GITHUB_APP_SLUG__: JSON.stringify(appSlug),
+  },
+};
+
+await build({ ...shared, entryPoints: ["src/background/index.ts"], outfile: `${outdir}/background.js` });
+await build({ ...shared, entryPoints: ["src/panel/main.ts"], outfile: `${outdir}/panel.js` });
+await cp("public", outdir, { recursive: true });
+
+console.log(`[build] ok -> ${outdir}`);
