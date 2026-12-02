@@ -724,6 +724,14 @@ describe("导入题解的文案", () => {
   });
 });
 
+describe("onboarding：连上之后「有以前的笔记吗？」", () => {
+  it("连上了且没跳过 → 整屏这一步；跳过 / 没连上 → 不是这一步", () => {
+    const connected = { ...base, connectedBefore: true, connection: { kind: "connected" as const, owner: "o", repo: "r" } };
+    expect(viewFor({ ...connected, importOffer: { show: true, queued: 2 } }).onboarding).toEqual({ connection: null, repoChoice: null, importOffer: { queued: 2 } });
+    expect(viewFor({ ...connected, importOffer: { show: false, queued: 0 } }).onboarding).toBeNull();
+  });
+});
+
 describe("onboarding：从没连上 → 独立整屏", () => {
   it("没连上：不管哪个 tab 都有 onboarding，里面是连接卡", () => {
     for (const tab of ["today", "problem", "settings"] as const) {

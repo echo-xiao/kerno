@@ -539,11 +539,8 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
     const c = repoCard({ ...two, watching: true }, local({ mode: "new" }));
     expect(c.mode).toBe("waitNew");
     expect(c.title).toBe("去 GitHub 建好仓库");
-    expect(c.steps!.map((s) => s.text)).toEqual([
-      "1. 点「Create repository」（名字已填好）",
-      "2. 安装 Kerno：选 Only select repositories → kerno-data，点 Install",
-      "3. 回到这里，会自己继续",
-    ]);
+    expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上 Kerno", "回到这里"]);
+    expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
     expect(c.steps!.map((s) => s.link?.url ?? null)).toEqual([NEW_REPO_URL, installUrl(), null]);
     expect(c.wait).toBe(true);
     expect(c.actions).toEqual([]);

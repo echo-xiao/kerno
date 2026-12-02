@@ -235,33 +235,22 @@ describe("设置页的「反馈」", () => {
   });
 });
 
-describe("导入卡的 prompt 页", () => {
-  it("点「看 prompt」打开那一页：全文 + 「复制」写进剪贴板；‹ 设置 回去；不发消息", async () => {
+describe("引导：连上之后「有以前的笔记吗？」", () => {
+  it("整屏只有这张卡：prompt 全文 +「复制 prompt 给 AI 转」写剪贴板；「跳过」发 dismissImportOffer", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    const base = view();
-    const v = {
-      ...base,
-      tab: "settings",
-      settings: {
-        first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
-        mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
-        fresh: null, review: null, prefs: [], importOffer: { queued: 0 },
-      },
-    } as unknown as PanelView;
-    mount(v);
-    [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((x) => x.textContent === "看 prompt，给 AI 转")!.click();
-    expect(root.querySelector(".prompt-text")!.textContent).toBe(IMPORT_PROMPT);
-    const copy = root.querySelector<HTMLButtonElement>(".prompt-page .cta")!;
+    mount({ ...view(), onboarding: { connection: null, repoChoice: null, importOffer: { queued: 0 } } } as unknown as PanelView);
+    expect(root.querySelector(".pnav")).toBeNull();
+    expect(root.querySelector(".import-offer .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
+    const copy = root.querySelector<HTMLButtonElement>(".import-offer .ghost")!;
     copy.click();
     await Promise.resolve();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(IMPORT_PROMPT);
     expect(copy.textContent).toBe("已复制");
-    root.querySelector<HTMLButtonElement>(".prompt-page .picker-head .link")!.click();
-    expect(root.querySelector(".prompt-page")).toBeNull();
-    expect(root.querySelector(".import-offer")).not.toBeNull();
     expect(sent).toEqual([]);
+    [...root.querySelectorAll<HTMLButtonElement>(".import-offer button.link")].find((b) => b.textContent === "跳过")!.click();
+    expect(sent).toEqual([{ v: 1, type: "dismissImportOffer" }]);
   });
 });
 

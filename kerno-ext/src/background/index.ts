@@ -500,8 +500,6 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
     const merged = mergePending((await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [], pending);
     await setKv(d, PENDING_KEY, merged.pending);
-    // 导过一次，引导里那张「有以前的笔记吗？」就收起
-    await setKv(d, IMPORT_OFFER_KEY, "done");
     return {
       kind: "importResult" as const,
       imported: items.length,

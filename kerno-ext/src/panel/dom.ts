@@ -74,9 +74,8 @@ function nav(view: PanelView, send: Send): HTMLElement {
     // 点 tab 不在本地切 —— 该显示哪个 tab 由后台算（它要看当前标签页）。
     if (t.id === view.tab) b.setAttribute("aria-current", "true");
     b.addEventListener("click", () => {
-      // 点 tab = 离开反馈 / prompt 页 / 搜索
+      // 点 tab = 离开反馈 / 搜索
       ui.feedbackOpen = false;
-      ui.promptOpen = false;
       ui.searchOpen = false;
       ui.search = { q: "", results: null };
       send({ v: 1, type: "setTab", tab: t.id });
@@ -139,7 +138,6 @@ function magButton(view: PanelView, send: Send): HTMLElement {
   b.addEventListener("click", () => {
     ui.searchOpen = true;
     ui.feedbackOpen = false;
-    ui.promptOpen = false;
     if (view.tab !== "today") send({ v: 1, type: "setTab", tab: "today" });
     else repaintLatest();
   });
@@ -701,8 +699,6 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   // 没连上时连接卡排最前（spec §五）：别的设置都要等它。
   // 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
   const out = onboardingCards(s, send);
-  // 连上之后最上面那张「有以前的笔记吗？」。导完它照样留着显示结果，直到点「完成」
-  if (s.importOffer || ui.importNote) out.push(importOfferCard(s.importOffer?.queued ?? 0, send));
   out.push(card([s.mode], send));
 
   if (s.review) out.push(card(s.review.rows, send));
@@ -727,11 +723,13 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
  * 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
  */
 function onboardingCards(
-  s: Pick<SettingsView, "connection" | "repoChoice">,
+  s: Pick<SettingsView, "connection" | "repoChoice"> & { importOffer?: { queued: number } | null },
   send: Send,
 ): HTMLElement[] {
   const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
   const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
+  // 连上之后那一步：整屏只有这张卡
+  if (!conn && s.importOffer) out.push(importOfferCard(s.importOffer.queued, send));
   return out;
 }
 
@@ -742,16 +740,15 @@ function onboardingCards(
 function importOfferCard(queued: number, send: Send): HTMLElement {
   const wrap = el("div", "card conn mig import-offer");
   wrap.append(el("p", "conn-title", "有以前的笔记吗？"));
-  wrap.append(el("p", "conn-line", "一条一个 .md，长这样就能直接导入："));
-  // 一眼看懂格式：文件名 + 三行内容，比一段说明好读（2026-12-02 用户：说明太丑）
-  const sample = el("div", "import-sample");
-  sample.append(el("small", undefined, "22.md"));
-  for (const line of ["# 22. 括号生成", "你的笔记…", "#回溯"]) sample.append(el("code", undefined, line));
-  wrap.append(sample);
+  // prompt 直接摆在这里（2026-12-02 用户）：复制给自己的 AI 转好，再回来选文件导入
+  wrap.append(el("pre", "prompt-text", IMPORT_PROMPT));
   if (ui.importNote) wrap.append(el("p", "conn-line conn-hint import-note", ui.importNote));
   else if (queued > 0) wrap.append(el("p", "conn-line conn-hint", `${queued} 篇等回溯补到那题再写`));
 
   const actions = el("div", "conn-actions");
+  const copy = el("button", "ghost", "复制 prompt 给 AI 转");
+  copy.type = "button";
+  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt 给 AI 转"));
   const input = el("input") as HTMLInputElement;
   input.type = "file";
   input.multiple = true;
@@ -765,47 +762,16 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
   const pick = el("button", "cta", "选文件导入");
   pick.type = "button";
   pick.addEventListener("click", () => input.click());
-  // 点开一页看全文再复制（2026-12-02 用户：直接看到 prompt 那页）
-  const copy = el("button", "link", "看 prompt，给 AI 转");
-  copy.type = "button";
-  copy.addEventListener("click", () => {
-    ui.promptOpen = true;
-    repaintLatest();
-  });
-  // 导过之后这个钮是「完成」：收起卡片；没导过是「跳过」：以后不再问
+  // 导完不自动进主界面：结果要让人看见。「完成」「跳过」都是记下这一步做完了
   const done = el("button", "link", ui.importNote ? "完成" : "跳过");
   done.type = "button";
   done.addEventListener("click", () => {
-    const had = ui.importNote !== null;
     ui.importNote = null;
-    if (had) repaintLatest();
-    else send({ v: 1, type: "dismissImportOffer" });
+    send({ v: 1, type: "dismissImportOffer" });
   });
-  const row = el("div", "import-links");
-  row.append(el("span", undefined, "格式不一样？"), copy, el("span", "import-sep", "·"), done);
-  actions.append(pick, input, row);
+  actions.append(copy, pick, input, done);
   wrap.append(actions);
   return wrap;
-}
-
-/** 「转换用的 prompt」那一页：全文摆出来，看清楚再复制。纯本地，不发消息 */
-function promptPage(): HTMLElement {
-  const c = el("div", "card prompt-page");
-  const head = el("div", "picker-head");
-  const back = el("button", "link", "‹ 设置");
-  back.type = "button";
-  back.addEventListener("click", () => {
-    ui.promptOpen = false;
-    repaintLatest();
-  });
-  head.append(back, el("h3", undefined, "转换用的 prompt"));
-  const hint = el("p", "note", "复制这段，连同你的笔记交给 ChatGPT / Claude；转好的 .md 回来点「选文件导入」。Kerno 不调用 AI。");
-  const text = el("pre", "prompt-text", IMPORT_PROMPT);
-  const copy = el("button", "cta", "复制");
-  copy.type = "button";
-  copy.addEventListener("click", () => copyPrompt(copy, "复制"));
-  c.append(head, hint, text, copy);
-  return c;
 }
 
 /** 「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
@@ -906,19 +872,16 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(pick);
   }
 
-  if (c.wait) {
-    const meter = el("div", "meter wait");
-    meter.setAttribute("role", "progressbar");
-    meter.setAttribute("aria-label", "等仓库出现");
-    meter.append(el("i"));
-    wrap.append(meter);
-  }
 
   if (c.steps) {
     const ol = el("ol", "conn-steps");
-    for (const step of c.steps) {
+    c.steps.forEach((step, i) => {
       const li = el("li");
-      li.append(el("span", undefined, step.text));
+      li.append(el("span", "step-no", String(i + 1)));
+      const body = el("span", "step-body");
+      body.append(el("b", undefined, step.text));
+      if (step.sub) body.append(el("small", undefined, step.sub));
+      li.append(body);
       const link = step.link;
       if (link) {
         const b = el("button", "link", link.label);
@@ -927,8 +890,17 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
         li.append(b);
       }
       ol.append(li);
-    }
+    });
     wrap.append(ol);
+  }
+
+  // 进度条放在步骤下面：先看要做什么，再看「在等」
+  if (c.wait) {
+    const meter = el("div", "meter wait");
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-label", "等仓库出现");
+    meter.append(el("i"));
+    wrap.append(meter);
   }
 
   if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {
@@ -1067,8 +1039,6 @@ const ui: {
   searchOpen: boolean;
   /** 「反馈」卡开着，和打到一半的字 */
   feedbackOpen: boolean;
-  /** 「转换用的 prompt」那一页开着（导入卡上点开，‹ 设置 回去） */
-  promptOpen: boolean;
   feedback: { title: string; body: string };
   /**
    * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
@@ -1083,7 +1053,7 @@ const ui: {
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, promptOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
   repo: { ...REPO_LOCAL_DEFAULT },
 };
 
@@ -1168,7 +1138,6 @@ export function resetUiState(): void {
   ui.search = { q: "", results: null };
   ui.searchOpen = false;
   ui.feedbackOpen = false;
-  ui.promptOpen = false;
   ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
   ui.repo = { ...REPO_LOCAL_DEFAULT };
   clearInstallTimer();
@@ -1927,7 +1896,6 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
     // 反馈开着：内容区只放这张卡。有 update：重画时节点不换，打到一半的字都在
     return [{ key: "feedback", build: () => feedbackCard(), update: () => undefined }];
   }
-  if (ui.promptOpen) return [{ key: "prompt", build: () => promptPage() }];
   const searching = view.search === true && ui.searchOpen && ui.search.q.trim() !== "";
   if (searching) {
     out.push({ key: `results:${ui.search.results?.q ?? ""}`, build: () => searchResults(send) });

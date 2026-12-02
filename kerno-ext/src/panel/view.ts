@@ -578,8 +578,6 @@ export interface SettingsView {
    */
   repoChoice?: Extract<ConnectionStatus, { kind: "needsRepo" }> | null;
   appearance: PanelState["appearance"];
-  /** 连上之后、设置页最上面那张「有以前的笔记吗？」。不该出现时是 null（可选：老夹具不用改） */
-  importOffer?: { queued: number } | null;
 }
 
 /**
@@ -623,7 +621,7 @@ export interface ConnectionCardView {
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /** 一个仓库都没有时的两步引导 */
-  steps: Array<{ text: string; link: { label: string; url: string } | null }> | null;
+  steps: Array<{ text: string; sub?: string; link: { label: string; url: string } | null }> | null;
   actions: ConnectionAction[];
 }
 
@@ -660,7 +658,10 @@ export interface PanelView {
    * K 顶栏 + 这一张卡，tab / 设置行 / 队列都不出（设计稿 first-migration 每屏一张卡）。
    * 可选是为了老夹具不用改。
    */
-  onboarding?: Pick<SettingsView, "connection" | "repoChoice"> | null;
+  onboarding?: (Pick<SettingsView, "connection" | "repoChoice"> & {
+    /** 连上之后那一步「有以前的笔记吗？」（整屏，导完或跳过才进主界面）。缺 / null = 不是这一步 */
+    importOffer?: { queued: number } | null;
+  }) | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -737,9 +738,10 @@ export function repoCard(
       // 一句「建好、装上」新用户不知道要做两件事、安装时要选对仓库（2026-12-02 用户定）。
       // 每步右边的链接就是重新打开那一页，所以不再另放「重新打开 GitHub」。
       steps: [
-        { text: "1. 点「Create repository」（名字已填好）", link: { label: "打开", url: NEW_REPO_URL } },
-        { text: "2. 安装 Kerno：选 Only select repositories → kerno-data，点 Install", link: { label: "打开", url: installUrl() } },
-        { text: "3. 回到这里，会自己继续", link: null },
+        // 标题短、细节一行（2026-12-02 用户：长句折行太丑）
+        { text: "建仓库", sub: "名字已填好，点 Create repository", link: { label: "打开 ›", url: NEW_REPO_URL } },
+        { text: "装上 Kerno", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
+        { text: "回到这里", sub: "会自己继续", link: null },
       ],
       wait: true,
       actions: [],
@@ -1263,7 +1265,6 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     connection: connectionCard(state.connection, now),
     repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,
-    importOffer: connected && state.importOffer?.show ? { queued: state.importOffer.queued } : null,
   };
 }
 
@@ -1275,8 +1276,12 @@ function settingsFor(state: PanelState, now: number): SettingsView {
 function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
   // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
   const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
-  if (!connection) return null;
-  return { connection, repoChoice: state.connection.kind === "needsRepo" ? state.connection : null };
+  if (connection) return { connection, repoChoice: state.connection.kind === "needsRepo" ? state.connection : null };
+  // 连上之后的下一步：「有以前的笔记吗？」也是引导整屏（2026-12-02 用户：不放设置页）
+  if (state.connection.kind === "connected" && state.importOffer?.show) {
+    return { connection: null, repoChoice: null, importOffer: { queued: state.importOffer.queued } };
+  }
+  return null;
 }
 
 /**
