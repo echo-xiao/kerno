@@ -1243,9 +1243,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: [
-      // 「复制 prompt」就在这一行：要导入的那一刻才需要它（2026-12-02 用户定）。没连上也能复制，先拿去转
-      { kind: "file", title: "导入题解", disabled: !connected, label: "选文件 ›",
-        note: connected ? IMPORT_NOTE : "先连上数据仓库", prompt: { label: "复制 prompt" } },
+      // 「导入题解」+「复制 prompt」不放设置页（2026-12-02 用户定）：搬进引导流程，连上之后那一步
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,

@@ -59,7 +59,7 @@ describe("设置页照着设计稿的形状", () => {
     // base 是只复习：新题卡不存在，不是空数组
     expect(v.review!.rows[0]!.title).toBe("公司");
     expect(v.fresh).toBe(null);
-    expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "导入题解"]);
+    expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "反馈"]);
   });
 
   it("复习卡的行顺序 = 范围 → 额度 → 节奏", () => {
@@ -83,7 +83,6 @@ describe("设置页照着设计稿的形状", () => {
       "GitHub 仓库",
       "同步状态",
       "回溯历史",
-      "导入题解",
       "反馈",
     ]);
   });
