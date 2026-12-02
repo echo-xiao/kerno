@@ -1,0 +1,100 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { BACKFILL_KEY, backfillState, backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
+import { CATALOG_KEY } from "../../src/background/catalog.js";
+import type { RawSubmission } from "../../src/capture/cursor.js";
+import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
+import type { Coverage, SubmissionRecord } from "../../src/domain/types.js";
+
+let db: KernoDb;
+let n = 0;
+const NOW = 1_800_000_000;
+beforeEach(async () => {
+  db = await openDb(`kerno-backfill-${n++}`);
+});
+
+const sub = (id: string, ts: number, status = "Accepted", slug = "two-sum"): RawSubmission =>
+  ({ id, titleSlug: slug, lang: "python3", statusDisplay: status, timestamp: String(ts) });
+
+function deps(pages: RawSubmission[][] | Error) {
+  let i = 0;
+  const lc = {
+    submissionList: vi.fn(async (_o: number) => {
+      if (pages instanceof Error) throw pages;
+      return pages[i++] ?? [];
+    }),
+    submissionDetail: vi.fn(async (id: string) => ({ problemId: 1, slug: "two-sum", code: `# ${id}`, lang: "python3" })),
+  };
+  let k = 0;
+  return { db, lc, now: () => NOW, newId: (p: string) => `${p}-${k++}`, writerId: "w", sleep: vi.fn(async () => {}) };
+}
+
+async function putKnown(ids: string[]) {
+  const tx = db.transaction("submissions", "readwrite");
+  for (const id of ids) {
+    const r: SubmissionRecord = { submissionId: id, problemId: 1, slug: "two-sum", lang: "py", status: "Accepted", accepted: true, submittedAt: NOW - 10, capturedAt: NOW };
+    await tx.objectStore("submissions").put(r);
+  }
+  await tx.done;
+}
+
+describe("backfillTick", () => {
+  it("没开就什么都不打", async () => {
+    const d = deps([[sub("a", 1)]]);
+    expect(await backfillTick(d)).toEqual({ kind: "skipped", reason: "idle" });
+    expect(d.lc.submissionList).not.toHaveBeenCalled();
+  });
+
+  it("一页：从已知条数往前退一页开始；只给 AC 查详情，每次之前等一下；只归档不记完成", async () => {
+    await putKnown(Array.from({ length: 25 }, (_, i) => `k${i}`));
+    await setKv(db, "coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
+    await setBackfillTarget(db, "all", NOW);
+    const d = deps([[sub("k24", NOW - 50), sub("x1", NOW - 200), sub("x2", NOW - 300, "Wrong Answer")]]);
+    const r = await backfillTick(d);
+    expect(r).toEqual({ kind: "page", archived: 2, requests: 2, reachedEnd: false });
+    expect(d.lc.submissionList).toHaveBeenCalledWith(5);
+    expect(d.lc.submissionDetail).toHaveBeenCalledTimes(1);
+    expect(d.sleep).toHaveBeenCalledTimes(1);
+    const outbox = await db.getAll("outbox");
+    expect(outbox).toHaveLength(1);
+    const kinds = outbox[0]!.ops.map((o) => o.kind);
+    expect(kinds).toEqual(["captured", "captured", "coverage"]);
+    for (const o of outbox[0]!.ops) if (o.kind === "captured") expect(o.event).toBeNull();
+    expect(await db.count("events")).toBe(0);
+    const s = await backfillState(db);
+    expect(s).toMatchObject({ offset: 8, archived: 2, oldestSeen: NOW - 300, status: "running" });
+    expect((await getKv<Coverage>(db, "coverage"))!.oldestCoveredAt).toBe(NOW - 300);
+  });
+
+  it("没进库的题 AC：种子 meta 的标题、难度取本机清单", async () => {
+    await setKv(db, CATALOG_KEY, { fetchedAt: NOW, items: [{ id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false }] });
+    await setBackfillTarget(db, "all", NOW);
+    await backfillTick(deps([[sub("x1", NOW - 200)]]));
+    const op = (await db.getAll("outbox"))[0]!.ops[0]!;
+    expect(op.kind === "captured" && op.metaSeed).toMatchObject({ title: "Two Sum", difficulty: "Easy", problemId: 1 });
+  });
+
+  it("空页 = 补完；全部目标补完时 coverage 不再 incomplete", async () => {
+    await setKv(db, "coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
+    await setBackfillTarget(db, "all", NOW);
+    expect(await backfillTick(deps([[]]))).toMatchObject({ reachedEnd: true });
+    expect((await backfillState(db)).status).toBe("done");
+    expect((await getKv<Coverage>(db, "coverage"))!.incomplete).toBe(false);
+  });
+
+  it("失败：offset 不前进，暂停一小时；暂停中不发请求", async () => {
+    await setBackfillTarget(db, "30", NOW);
+    const d = deps(new Error("LC HTTP 429"));
+    expect(await backfillTick(d)).toEqual({ kind: "failed", error: "LC HTTP 429" });
+    const s = await backfillState(db);
+    expect(s).toMatchObject({ status: "paused", pausedUntil: NOW + 3600, offset: 0 });
+    const d2 = deps([[sub("a", NOW)]]);
+    expect(await backfillTick(d2)).toEqual({ kind: "skipped", reason: "paused" });
+    expect(d2.lc.submissionList).not.toHaveBeenCalled();
+  });
+
+  it("暂停到点了接着翻", async () => {
+    await setKv(db, BACKFILL_KEY, { ...(await setBackfillTarget(db, "all", NOW)), status: "paused", pausedUntil: NOW - 1 });
+    const d = deps([[sub("a", NOW - 5)]]);
+    expect((await backfillTick(d)).kind).toBe("page");
+  });
+});
