@@ -1,4 +1,4 @@
-import { nextRoundNumbers, startRound, type Round } from "../practice/round.js";
+import { nextRoundNumbers, reshapeRound, startRound, type Round } from "../practice/round.js";
 import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
 import type { CivilDate, OutboxOp, UnixSeconds } from "../domain/types.js";
@@ -60,6 +60,15 @@ export async function ensureRound(deps: RoundDeps): Promise<Round | null> {
       const fixed = { ...last, seq: last.number, number: 1 };
       await save(deps, [fixed]);
       return fixed;
+    }
+    // 范围改了：单子立刻按新范围重排，做过的照样算
+    const reshaped = reshapeRound(last, {
+      library: await allLibrary(deps.db), scope: deps.scope, listMembers: deps.listMembers,
+      today: deps.today, timezone: deps.timezone,
+    });
+    if (reshaped) {
+      await save(deps, [reshaped]);
+      return reshaped.status === "active" ? reshaped : null;
     }
     return last;
   }

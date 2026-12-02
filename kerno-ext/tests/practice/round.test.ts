@@ -96,3 +96,25 @@ describe("进度", () => {
     expect(roundProgress(r, known(1, 2))).toEqual({ number: 1, done: 1, total: 3, missing: 1 });
   });
 });
+
+const RI = { scope: ANY_SCOPE, listMembers: null, today: "2026-12-02", timezone: "UTC" };
+describe("reshapeRound：改范围立刻生效", () => {
+  it("单子按新范围重排，做过的照样算；范围改回去进度回来", async () => {
+    const { reshapeRound, roundProgress } = await import("../../src/practice/round.js");
+    const r0 = start([lib(1, 1), lib(2, 2), lib(3, 3)]);
+    const r1 = { ...r0, done: [1, 2] };
+    const narrow = reshapeRound(r1, { ...RI, library: [lib(1, 1), lib(2, 2), lib(3, 3)].slice(1) })!;
+    expect(narrow.order).toEqual([2, 3]);
+    expect(narrow.done).toEqual([1, 2]);
+    expect(roundProgress(narrow, new Set([1, 2, 3]))).toMatchObject({ done: 1, total: 2 });
+    const back = reshapeRound(narrow, { ...RI, library: [lib(1, 1), lib(2, 2), lib(3, 3)] })!;
+    expect(roundProgress(back, new Set([1, 2, 3]))).toMatchObject({ done: 2, total: 3 });
+  });
+  it("没变 → null；新单子全做过 → 做完", async () => {
+    const { reshapeRound } = await import("../../src/practice/round.js");
+    const r0 = start([lib(1, 1), lib(2, 2)]);
+    expect(reshapeRound(r0, { ...RI, library: [lib(1, 1), lib(2, 2)] })).toBeNull();
+    const fin = reshapeRound({ ...r0, done: [1] }, { ...RI, library: [lib(1, 1)] })!;
+    expect(fin).toMatchObject({ status: "finished", endedOn: RI.today });
+  });
+});

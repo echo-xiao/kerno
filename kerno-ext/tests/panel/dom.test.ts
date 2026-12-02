@@ -673,7 +673,7 @@ describe("复习方式：点选项只出预览，应用才落盘（轮次 spec �
     const root = mount([methodRow("interval")], (m) => sent.push(m));
     seg(root, "轮次复习").click();
     expect(sent).toEqual([]);
-    expect(root.querySelector(".policy-preview")!.textContent).toContain("第 1 轮 61 道，每天 20 道，约 4 天过完");
+    expect(root.querySelector(".policy-preview")!.textContent).toContain("一轮 61 道，每天 20 道，约 4 天过完");
     expect(seg(root, "轮次复习").getAttribute("aria-pressed")).toBe("true");
   });
 
@@ -707,19 +707,12 @@ describe("复习方式：点选项只出预览，应用才落盘（轮次 spec �
     expect(seg(root, "阶梯复习").getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("轮次进度的说明看得见；开新一轮发 restartRound", () => {
-    const sent: unknown[] = [];
+  it("本轮进度的说明（读不到几道）看得见", () => {
     const root = mount(
-      [
-        methodRow("round"),
-        { kind: "text", title: "轮次进度", disabled: false, note: "范围改过了，下一轮生效", value: "第 1 轮 · 18 / 61", dot: null },
-        { kind: "link", title: "开新一轮", disabled: false, note: null, label: "按现在的范围开始", action: "restartRound" },
-      ],
-      (m) => sent.push(m),
+      [methodRow("round"), { kind: "text", title: "本轮进度", disabled: false, note: "2 道读不到", value: "18 / 61", dot: null }],
+      () => {},
     );
-    expect(root.textContent).toContain("范围改过了，下一轮生效");
-    ([...root.querySelectorAll("button.link")].find((b) => b.textContent === "按现在的范围开始") as HTMLButtonElement).click();
-    expect(sent).toEqual([{ v: 1, type: "restartRound" }]);
+    expect(root.querySelector(".policy-preview")!.textContent).toBe("2 道读不到");
   });
 });
 

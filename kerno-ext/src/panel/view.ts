@@ -903,9 +903,9 @@ function notesFor(state: PanelState): NoteView[] {
  * 切到轮次前的那一句（轮次 spec 流程 1）。天数向上取整：61 道每天 20 道是 4 天，不是 3.05。
  * 空范围单独说 —— 「第 1 轮 0 道，约 0 天过完」读起来像出了错。
  */
-export function roundPreviewText(size: number, cap: number, number: number): string {
+export function roundPreviewText(size: number, cap: number, _number?: number): string {
   if (size === 0) return "范围里还没有做过的题，这一轮会是空的";
-  return `第 ${number} 轮 ${size} 道，每天 ${cap} 道，约 ${Math.ceil(size / Math.max(cap, 1))} 天过完`;
+  return `一轮 ${size} 道，每天 ${cap} 道，约 ${Math.ceil(size / Math.max(cap, 1))} 天过完`;
 }
 
 const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
@@ -975,17 +975,13 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     // 稿子第 2116 行：`$('#interval-settings').hidden=rounds`。
     ...(state.policy.method === "round"
       ? ([
-          { kind: "text", title: "轮次进度", disabled: false,
-            // 一句话只说一件事，挑最要紧的：读不到的题 > 范围改过（下轮生效）
-            note: !state.round ? null
-              : state.round.missing > 0 ? `${state.round.missing} 道读不到`
-              : state.round.scopeChanged ? "范围改过了，下一轮生效" : null,
+          // 只有进度，不写第几轮；改范围立刻生效，所以也没有「开新一轮」（用户 2026-12-02）
+          { kind: "text", title: "本轮进度", disabled: false,
+            note: state.round && state.round.missing > 0 ? `${state.round.missing} 道读不到` : null,
             value: state.round
-              ? `第 ${state.round.number} 轮 · ${state.round.done} / ${state.round.total}`
-              : "这一轮做完了，明天开下一轮",
+              ? `${state.round.done} / ${state.round.total}`
+              : "这一轮做完了，明天从头再来",
             dot: null },
-          { kind: "link", title: "开新一轮", disabled: !connected,
-            note: connected ? null : NOT_CONNECTED, label: "按现在的范围开始", action: "restartRound" },
         ] as SettingRow[])
       : [{ kind: "pills", title: "间隔阶梯", disabled: !connected,
            note: connected ? null : NOT_CONNECTED,

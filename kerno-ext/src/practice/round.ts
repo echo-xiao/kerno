@@ -1,3 +1,4 @@
+import { canonicalJson } from "./policy.js";
 import { matchesScope, type Scope } from "./candidates.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
@@ -64,15 +65,7 @@ export function nextRoundNumbers(last: Round | null): { number: number; seq: num
  * 没有 AC 时间的排最前（最可能忘），并列按题号 —— 全序，重启不会排出另一份。
  */
 export function startRound(i: StartRoundInput): Round {
-  const ctx = { listMembers: i.listMembers, today: i.today, timezone: i.timezone };
-  const order = i.library
-    .filter((e) => matchesScope(e, i.scope, ctx))
-    .sort(
-      (a, b) =>
-        (a.lastAcceptedAt ?? -Infinity) - (b.lastAcceptedAt ?? -Infinity) ||
-        a.problemId - b.problemId,
-    )
-    .map((e) => e.problemId);
+  const order = orderFor(i);
   return {
     schemaVersion: 1,
     roundId: roundIdFor(i.seq ?? i.number, i.today),
@@ -87,6 +80,41 @@ export function startRound(i: StartRoundInput): Round {
     status: "active",
     endedOn: null,
     done: [],
+  };
+}
+
+function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone">): number[] {
+  const ctx = { listMembers: i.listMembers, today: i.today, timezone: i.timezone };
+  return i.library
+    .filter((e) => matchesScope(e, i.scope, ctx))
+    .sort(
+      (a, b) =>
+        (a.lastAcceptedAt ?? -Infinity) - (b.lastAcceptedAt ?? -Infinity) ||
+        a.problemId - b.problemId,
+    )
+    .map((e) => e.problemId);
+}
+
+/**
+ * 改范围**立刻生效**（用户 2026-12-02 改口，替代「下一轮生效 + 开新一轮」）：
+ * 单子按新范围重排，**done 原样留着** —— 做过的题还在新范围里就照样算做过；
+ * 范围改回去，之前的进度也回来。范围和单子都没变 → null。
+ * 新单子里全做过了 → 这一轮做完（明天从头再来）。
+ */
+export function reshapeRound(
+  round: Round,
+  i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone">,
+): Round | null {
+  const order = orderFor(i);
+  const sameOrder = order.length === round.order.length && order.every((id, k) => id === round.order[k]);
+  if (sameOrder && canonicalJson(i.scope) === canonicalJson(round.scope)) return null;
+  const done = new Set(round.done);
+  const allDone = order.length > 0 && order.every((id) => done.has(id));
+  return {
+    ...round,
+    scope: i.scope,
+    order,
+    ...(allDone ? { status: "finished" as const, endedOn: i.today } : {}),
   };
 }
 
@@ -130,7 +158,8 @@ export function roundProgress(
   const done = new Set(round.done);
   return {
     number: round.number,
-    done: round.done.length,
+    // 只数**还在单子里**的：改范围后 done 里会留着范围外的题（改回去时进度要回来）
+    done: round.order.filter((id) => done.has(id)).length,
     total: round.order.length,
     missing: round.order.filter((id) => !done.has(id) && !known.has(id)).length,
   };

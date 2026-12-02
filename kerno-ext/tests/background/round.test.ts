@@ -88,3 +88,18 @@ describe("restartRound", () => {
     expect(ops.map((o) => (o as { round: Round }).round.status)).toEqual(["active", "stopped", "active"]);
   });
 });
+
+describe("改范围立刻生效（ensureRound）", () => {
+  it("范围变了：同一轮按新范围重排、写一条 round op；做过的照样在 done 里", async () => {
+    await putLibrary(db, [lib(1, 1), { ...lib(2, 2), companies: ["Google"] }]);
+    const r = (await ensureRound(deps()))!;
+    await setKv(db, ROUND_KEY, { ...r, done: [2] });
+    const google = { ...ANY_SCOPE, companies: ["Google"] };
+    const after = await ensureRound(deps({ scope: google }));
+    // 唯一的题已经做过 → 这一轮做完
+    expect(after).toBeNull();
+    const stored = (await getKv<Round>(db, ROUND_KEY))!;
+    expect(stored).toMatchObject({ roundId: r.roundId, order: [2], done: [2], status: "finished" });
+    expect((await roundOps()).length).toBe(2);
+  });
+});

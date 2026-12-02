@@ -549,7 +549,7 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     }
     // 轮次进度那句说明（读不到几道 / 范围改过了）要**看得见**：悬停才出来的话，
     // 「改了范围为什么今天没变」就没人知道答案在哪。
-    if (r.kind === "text" && r.title === "轮次进度" && r.note) {
+    if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
     // 回溯进度同理：「已补到哪天」要看得见（用户 2026-12-02：「进度对用户可见」）

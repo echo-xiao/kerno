@@ -399,18 +399,18 @@ describe("两行互斥：间隔阶梯属于阶梯复习，轮次进度属于轮�
 
   it("阶梯复习：出间隔阶梯，不出轮次进度", () => {
     expect(titles(base)).toContain("间隔阶梯");
-    expect(titles(base)).not.toContain("轮次进度");
+    expect(titles(base)).not.toContain("本轮进度");
   });
 
   it("轮次复习：反过来，长相照稿子是一行字", () => {
-    expect(titles(round)).toContain("轮次进度");
+    expect(titles(round)).toContain("本轮进度");
     expect(titles(round)).not.toContain("间隔阶梯");
-    expect(row(round, "轮次进度").kind).toBe("text");
+    expect(row(round, "本轮进度").kind).toBe("text");
   });
 
   it("不管哪一种，两行都不会同时出现", () => {
     for (const s of [base, round]) {
-      const both = titles(s).filter((t) => t === "间隔阶梯" || t === "轮次进度");
+      const both = titles(s).filter((t) => t === "间隔阶梯" || t === "本轮进度");
       expect(both).toHaveLength(1);
     }
   });
@@ -424,18 +424,18 @@ describe("轮次复习（轮次 spec 界面）", () => {
     round: o === null ? null : { ...progress, ...o },
   });
 
-  it("进度行：第 N 轮 · 做了 / 总数；下面一行开新一轮", () => {
-    expect(row(inRound(), "轮次进度")).toMatchObject({ kind: "text", value: "第 1 轮 · 18 / 61", note: null });
-    expect(row(inRound(), "开新一轮")).toMatchObject({ kind: "link", action: "restartRound", label: "按现在的范围开始" });
+  it("进度行只有「做了 / 总数」：不写第几轮，也没有「开新一轮」（改范围立刻生效）", () => {
+    expect(row(inRound(), "本轮进度")).toMatchObject({ kind: "text", value: "18 / 61", note: null });
+    expect(titles(inRound())).not.toContain("开新一轮");
   });
 
-  it("说明的优先级：读不到 > 范围改过", () => {
-    expect(row(inRound({ missing: 2, scopeChanged: true }), "轮次进度").note).toBe("2 道读不到");
-    expect(row(inRound({ scopeChanged: true }), "轮次进度").note).toBe("范围改过了，下一轮生效");
+  it("说明只剩读不到的", () => {
+    expect(row(inRound({ missing: 2 }), "本轮进度").note).toBe("2 道读不到");
+    expect(row(inRound({ scopeChanged: true }), "本轮进度").note).toBeNull();
   });
 
   it("这一轮做完了在等明天 → 进度行说清楚", () => {
-    expect(row(inRound(null), "轮次进度")).toMatchObject({ value: "这一轮做完了，明天开下一轮" });
+    expect(row(inRound(null), "本轮进度")).toMatchObject({ value: "这一轮做完了，明天从头再来" });
   });
 
   it("复习方式行带着应用要送的完整参数 + 预览要的数", () => {
@@ -446,7 +446,7 @@ describe("轮次复习（轮次 spec 界面）", () => {
   });
 
   it("预览文案：天数向上取整；空范围单独说", () => {
-    expect(roundPreviewText(61, 20, 1)).toBe("第 1 轮 61 道，每天 20 道，约 4 天过完");
+    expect(roundPreviewText(61, 20)).toBe("一轮 61 道，每天 20 道，约 4 天过完");
     expect(roundPreviewText(0, 20, 1)).toBe("范围里还没有做过的题，这一轮会是空的");
   });
 });

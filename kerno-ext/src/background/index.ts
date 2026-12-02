@@ -529,6 +529,8 @@ const contentDeps = (d: KernoDb, problemId: number, slug: string) => {
  * 「改了设置要等明天才生效」。
  */
 const applyAndRebuild = async (d: KernoDb): Promise<void> => {
+  // 轮次方式下改了范围：单子先按新范围重排（ensureRound 里），再重建今天
+  await ensureRound(await roundDepsFor(d));
   const deps = await planDepsFor(d);
   await applySettingChange({
     rebuild: () => rebuildToday(deps),
