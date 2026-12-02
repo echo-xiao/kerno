@@ -17,6 +17,24 @@ describe("matchRecap", () => {
   });
 });
 
+describe("matchRecap 边界", () => {
+  it("文件名题号不在题库 → 退到标题；日期型文件名不当题号", () => {
+    expect(matchRecap("2024 复盘.md", "# 347. 前 K 个高频元素\n正文", known)?.problemId).toBe(347);
+    expect(matchRecap("2024-05-01 复盘.md", "# 1. 两数之和", known)?.problemId).toBe(1);
+    expect(matchRecap("20240501.md", "x", new Map([[20240501 % 100000, "z"]]))).toBeNull();
+  });
+  it("标题只看第一个非空行", () => {
+    expect(matchRecap("Untitled.md", "前言\n\n# 2 Sum", new Map([[2, "x"]]))).toBeNull();
+    expect(matchRecap("Untitled.md", "\n# 2 Sum", new Map([[2, "x"]]))?.problemId).toBe(2);
+  });
+  it("题号后可接 、 : ： 或行尾", () => {
+    expect(matchRecap("347、前K.md", "x", known)?.problemId).toBe(347);
+    expect(matchRecap("347：前K.md", "x", known)?.problemId).toBe(347);
+    expect(matchRecap("a.md", "# 1", known)?.problemId).toBe(1);
+    expect(matchRecap("a.md", "#\n347 foo", known)).toBeNull();
+  });
+});
+
 describe("pickImportFiles / buildImport", () => {
   it("只收 .md，超 200KB 的不要，最多 500 个", () => {
     const list = [

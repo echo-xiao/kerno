@@ -143,9 +143,39 @@ describe("readPaths", () => {
 });
 
 describe("createCommit", () => {
-  it("blob → tree（带 base_tree）→ commit 三步", async () => {
+  it("文本内联进 tree：N 个文件 0 次 blob POST、一次 tree POST", async () => {
+    const { impl, calls } = routed({
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    const files = Array.from({ length: 50 }, (_, i) => ({ path: `f${i}.md`, content: `内容${i}` }));
+    await makeGitClient(cfg(impl)).createCommit({ baseSha: "base1", files, message: "m" });
+    expect(calls.filter((c) => c.url.endsWith("/git/blobs")).length).toBe(0);
+    const trees = calls.filter((c) => c.url.endsWith("/git/trees") && c.init.method === "POST");
+    expect(trees.length).toBe(1);
+    const body = JSON.parse(trees[0]!.init.body as string);
+    expect(body.tree).toHaveLength(50);
+    expect(body.tree[3]).toEqual({ path: "f3.md", mode: "100644", type: "blob", content: "内容3" });
+  });
+
+  it("图（base64）仍单独建 blob", async () => {
     const { impl, calls } = routed({
       "git/blobs": { status: 201, body: { sha: "nb1" } },
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    await makeGitClient(cfg(impl)).createCommit({
+      baseSha: "base1", files: [{ path: "a.png", content: "AAA", encoding: "base64" }], message: "m",
+    });
+    expect(calls.filter((c) => c.url.endsWith("/git/blobs")).length).toBe(1);
+    const t = JSON.parse(calls.find((c) => c.url.endsWith("/git/trees"))!.init.body as string);
+    expect(t.tree[0]).toMatchObject({ path: "a.png", sha: "nb1" });
+  });
+
+  it("单个文件：tree（带 base_tree）→ commit", async () => {
+    const { impl, calls } = routed({
       "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
       "git/trees": { status: 201, body: { sha: "nt1" } },
       "git/commits": [{ status: 201, body: { sha: "nc1" } }],
@@ -164,7 +194,7 @@ describe("createCommit", () => {
       path: "journey.json",
       mode: "100644",
       type: "blob",
-      sha: "nb1",
+      content: "{}",
     });
   });
 });

@@ -266,21 +266,27 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     },
 
     async createCommit({ baseSha, files, message }) {
-      const blobs: { path: string; sha: string }[] = [];
+      // 文本直接内联进 tree（GitHub 会自己建 blob）：一个 commit 的请求数和文件数无关。
+      // 逐文件 POST /git/blobs 在导入几百篇题解时会撞内容创建的二级限流，重试还要再来一遍。
+      // 只有图（base64）才单独建 blob —— tree 的 content 字段只收文本。
+      const entries: Array<Record<string, string>> = [];
       for (const f of files) {
+        if ((f.encoding ?? "utf-8") === "utf-8") {
+          entries.push({ path: f.path, mode: "100644", type: "blob", content: f.content });
+          continue;
+        }
         const blob = await api<{ sha: string }>("/git/blobs", {
           method: "POST",
-          // 图是 base64 —— 按 utf-8 推上去的二进制内容是坏的
-          body: JSON.stringify({ content: f.content, encoding: f.encoding ?? "utf-8" }),
+          body: JSON.stringify({ content: f.content, encoding: f.encoding }),
         });
-        blobs.push({ path: f.path, sha: blob.sha });
+        entries.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
       }
       const tree = await api<{ sha: string }>("/git/trees", {
         method: "POST",
         body: JSON.stringify({
           // 无关文件靠 base_tree 原样留着；我们只列自己改的路径。
           base_tree: await treeShaOf(baseSha),
-          tree: blobs.map((b) => ({ path: b.path, mode: "100644", type: "blob", sha: b.sha })),
+          tree: entries,
         }),
       });
       const commit = await api<{ sha: string }>("/git/commits", {
