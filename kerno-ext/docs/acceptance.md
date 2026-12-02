@@ -966,6 +966,8 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
 
 ### 跨午夜（§7.2 的 origin）
 
+> **2026-12-02 用户：「跨午夜这个不重要了」** —— #64–#65 不再验。代码留着（已提交、单测覆盖），不撤。
+
 - [ ] **#64 23:5x 从今天的队列点开一道题，过了 0 点才 AC** → 事件的 `activityDay`
       是新的一天、`originPlanId` 是前一天的计划、`creditedPlanItems` 里**两项**都在；
       阶段只推进一次、新一天的完成数只 +1。（远端计划文件见上面「已知」。）
