@@ -815,7 +815,7 @@ async function applySettings(
   const journey: Journey = {
     schemaVersion: existing?.schemaVersion ?? 1,
     domain: "leetcode",
-    contentRoot: existing?.contentRoot ?? "problems",
+    contentRoot: existing?.contentRoot ?? "cards",
     createdAt: existing?.createdAt ?? new Date(now() * 1000).toISOString(),
     activeWriterId: writerId,
     captureEpochStartedAt: (await getKv<UnixSeconds>(d, "captureEpochStartedAt")) ?? now(),

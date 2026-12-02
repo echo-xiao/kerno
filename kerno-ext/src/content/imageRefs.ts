@@ -5,7 +5,7 @@ import { parseMarkdown, type Inline } from "./markdown.js";
  *
  * 只收相对路径：http(s) 的图不在仓库里，data: 的已经是图本身。
  * 写进题解的路径是 `assets/<hash>.png`，相对于题目目录 —— GitHub 渲染
- * review.md 时就是这么解析的；面板里不解析的话 `<img src>` 会相对于
+ * card.md 时就是这么解析的；面板里不解析的话 `<img src>` 会相对于
  * chrome-extension://…/ 去找，于是一张都显示不出来（2026-12-02 真机）。
  */
 export function imageRefs(md: string): string[] {

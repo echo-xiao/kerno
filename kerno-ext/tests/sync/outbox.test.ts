@@ -260,7 +260,7 @@ describe("写题解撞上「别人改过了」", () => {
   const depsWith = (existing: Record<string, string | null>) =>
     deps(fakeGit({ readPaths: vi.fn(async () => existing) }));
 
-  const REVIEW = "problems/0001-two-sum/review.md";
+  const REVIEW = "cards/lc-0001-two-sum/card.md";
   const recapEntry = () =>
     entry("op-recap", {
       ops: [

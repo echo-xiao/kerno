@@ -17,16 +17,16 @@ describe("题解里引用了哪些仓库内的图", () => {
 });
 
 describe("相对路径 → 仓库路径", () => {
-  it("相对于题目目录（GitHub 渲染 review.md 时就是这么解析的）", () => {
-    expect(imageRepoPath("problems/0101-symmetric-tree", "assets/a.png")).toBe(
-      "problems/0101-symmetric-tree/assets/a.png",
+  it("相对于题目目录（GitHub 渲染 card.md 时就是这么解析的）", () => {
+    expect(imageRepoPath("cards/lc-0101-symmetric-tree", "assets/a.png")).toBe(
+      "cards/lc-0101-symmetric-tree/assets/a.png",
     );
   });
   it("./ 开头的一样", () => {
-    expect(imageRepoPath("problems/0101-x", "./assets/a.png")).toBe("problems/0101-x/assets/a.png");
+    expect(imageRepoPath("cards/lc-0101-x", "./assets/a.png")).toBe("cards/lc-0101-x/assets/a.png");
   });
   it("往上走出题目目录的（../）不认 —— 不去读题目目录以外的东西", () => {
-    expect(imageRepoPath("problems/0101-x", "../0100-y/assets/a.png")).toBeNull();
+    expect(imageRepoPath("cards/lc-0101-x", "../0100-y/assets/a.png")).toBeNull();
   });
 });
 

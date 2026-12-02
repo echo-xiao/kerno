@@ -208,7 +208,7 @@ async function connectOnce(db: KernoDb, now: () => UnixSeconds): Promise<Connect
   const journey: Journey = {
     schemaVersion: base.schemaVersion ?? 1,
     domain: "leetcode",
-    contentRoot: base.contentRoot ?? "problems",
+    contentRoot: base.contentRoot ?? "cards",
     createdAt: base.createdAt ?? new Date(epoch * 1000).toISOString(),
     activeWriterId: writerId,
     captureEpochStartedAt: epoch,

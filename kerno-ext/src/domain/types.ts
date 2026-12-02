@@ -60,6 +60,9 @@ export interface SolutionEntry {
 /** 索引签名在：迁移写进去的 migratedFrom 等未知字段必须透传，不能被改写丢掉。 */
 export interface ProblemMeta {
   schemaVersion: number;
+  /** 卡片身份（spec 2026-12-02 §3）。旧 meta 没有，读的时候不依赖它 */
+  cardId?: string;
+  kind?: "leetcode" | "custom" | "note";
   domain: "leetcode";
   problemId: number;
   slug: string;
@@ -216,7 +219,7 @@ export type OutboxOp =
       kind: "recap";
       problemId: number;
       slug: string;
-      /** 要写进 review.md 的源文本 */
+      /** 要写进 card.md 的源文本 */
       text: string;
       /**
        * 打开编辑器那一刻那份文件的原文；null = 当时没有这个文件。

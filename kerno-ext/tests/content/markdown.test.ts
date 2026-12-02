@@ -5,7 +5,7 @@ import { parseMarkdown, type Block } from "../../src/content/markdown.js";
 const kinds = (src: string): string[] => parseMarkdown(src).map((b) => b.kind);
 const first = (src: string): Block => parseMarkdown(src)[0]!;
 
-describe("块级结构（种类按 336 份 review.md 的实测排）", () => {
+describe("块级结构（种类按 336 份 card.md 的实测排）", () => {
   it("# 标题 —— 336 份全都以它开头", () => {
     const b = first("# 33. 搜索旋转排序数组 · 复盘");
     expect(b.kind).toBe("heading");

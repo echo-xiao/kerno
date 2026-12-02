@@ -133,7 +133,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
 describe("本题那一屏的当前档（真机上「点了没反应」就出在这里）", () => {
   const withSchedule = (over: Partial<LibraryEntry["schedule"]>): LibraryEntry => ({
     problemId: 33,
-    path: "problems/0033-p33/meta.json",
+    path: "cards/lc-0033-p33/meta.json",
     blobSha: "a",
     slug: "p33",
     title: "33. 搜索旋转排序数组",

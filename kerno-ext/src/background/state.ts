@@ -83,7 +83,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const last = await getKv<ShownProblem>(d, "lastProblem");
   // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
-  // review.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
+  // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
   const shown = shownProblem(problem, last);
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
   const editing = await getKv<{ problemId: number }>(d, "editing");

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import {
   ensureTodayPlan,
+  entryFrom,
   syncLibrary,
   syncLists,
   type LibraryDeps,
@@ -48,8 +49,8 @@ function deps(over: Partial<LibraryDeps> = {}): LibraryDeps {
     db,
     head: async () => "sha1",
     tree: async () => [
-      { path: "problems/0001-p1/meta.json", sha: "m1" },
-      { path: "problems/0002-p2/meta.json", sha: "m2" },
+      { path: "cards/lc-0001-p1/meta.json", sha: "m1" },
+      { path: "cards/lc-0002-p2/meta.json", sha: "m2" },
       { path: "journey.json", sha: "j" },
     ],
     readMetas: vi.fn(async (_sha: string, paths: string[]) =>
@@ -79,8 +80,8 @@ describe("syncLibrary", () => {
     await syncLibrary(d);
     const changed = deps({
       tree: async () => [
-        { path: "problems/0001-p1/meta.json", sha: "m1" },
-        { path: "problems/0002-p2/meta.json", sha: "CHANGED" },
+        { path: "cards/lc-0001-p1/meta.json", sha: "m1" },
+        { path: "cards/lc-0002-p2/meta.json", sha: "CHANGED" },
       ],
       readMetas: d.readMetas,
     });
@@ -102,7 +103,7 @@ describe("syncLibrary", () => {
       }),
     );
     expect(r.read).toBe(1);
-    expect(r.broken).toEqual(["problems/0001-p1/meta.json"]);
+    expect(r.broken).toEqual(["cards/lc-0001-p1/meta.json"]);
   });
 });
 
@@ -283,11 +284,18 @@ describe("companies 收口", () => {
     const deps: LibraryDeps = {
       db,
       head: async () => "c1",
-      tree: async () => [{ path: "problems/0001-x/meta.json", sha: "s1" }],
-      readMetas: async () => ({ "problems/0001-x/meta.json": metaWith(input) }),
+      tree: async () => [{ path: "cards/lc-0001-x/meta.json", sha: "s1" }],
+      readMetas: async () => ({ "cards/lc-0001-x/meta.json": metaWith(input) }),
     };
     await syncLibrary(deps);
     const [entry] = await allLibrary(db);
     expect(entry?.companies).toEqual(expected);
+  });
+});
+
+describe("entryFrom", () => {
+  it("没有数字题号的卡片（自建题 / 笔记）本轮不进题库索引", () => {
+    const raw = JSON.stringify({ cardId: "n-20261201-1501-堆模板", kind: "note" });
+    expect(entryFrom("cards/n-20261201-1501-堆模板/meta.json", "s", raw)).toBeNull();
   });
 });

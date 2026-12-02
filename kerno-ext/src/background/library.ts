@@ -97,7 +97,7 @@ function companiesOf(value: unknown): string[] | null {
   return strings.length === value.length ? strings : null;
 }
 
-function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
+export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   let meta: ProblemMeta;
   try {
     meta = JSON.parse(raw) as ProblemMeta;

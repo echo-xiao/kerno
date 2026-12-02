@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { runCapture, type PipelineDeps } from "../../src/background/pipeline.js";
+import { runCapture, seedMeta, type PipelineDeps } from "../../src/background/pipeline.js";
 import { getKv, knownSubmissionIds, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { Round } from "../../src/practice/round.js";
@@ -661,5 +661,17 @@ describe("「加入今天」的题：没到期也算完成（spec 今天搜索�
     await setKv(db, "dailyPlan", plan("2026-11-28"));
     const r = await runCapture(deps(fakeLc([[raw("s1")], []]), { readMeta: async () => notDue() }));
     expect(r).toMatchObject({ kind: "ran", completions: 0 });
+  });
+});
+
+describe("seedMeta", () => {
+  it("新题的 meta 种子带 cardId、kind，schemaVersion 2", () => {
+    const m = seedMeta(347, "top-k-frequent-elements", {
+      submissionId: "1", problemId: 347, slug: "top-k-frequent-elements", lang: "python3",
+      status: "Accepted", accepted: true, submittedAt: 100, capturedAt: 101,
+    } as never);
+    expect(m.cardId).toBe("lc-0347-top-k-frequent-elements");
+    expect(m.kind).toBe("leetcode");
+    expect(m.schemaVersion).toBe(2);
   });
 });

@@ -89,9 +89,9 @@ describe("从 slug 认出题号", () => {
     { problemId: 1, slug: "two-sum", title: "1. 两数之和" },
   ];
 
-  // 真机现象：打开 33 显示「还没写题解」，而仓库里那份 review.md 有 2103 字节。
+  // 真机现象：打开 33 显示「还没写题解」，而仓库里那份 card.md 有 2103 字节。
   // 原因是题号只从 slugMap 取 —— 那张表是**采集**建的，只有被采到过提交的题才在
-  // 里面。取不到就给 0，于是去读 problems/0000-…/review.md，树里当然没有。
+  // 里面。取不到就给 0，于是去读 cards/lc-0000-…/card.md，树里当然没有。
   it("题库索引里有就用它的题号 —— 414 道全都有 slug 和题号", () => {
     expect(resolveProblem("search-in-rotated-sorted-array", lib, {})).toEqual({
       problemId: 33,
@@ -155,7 +155,7 @@ describe("面板显示哪道题 —— 刷新和渲染必须用同一个答案",
   });
 
   it("**不在题目页时退回上次那道** —— 你可能正开着 GitHub 查东西", () => {
-    // 这一条是真机报回来的那个 bug：人在 GitHub 上改了 review.md，
+    // 这一条是真机报回来的那个 bug：人在 GitHub 上改了 card.md，
     // 面板显示的还是第 33 题（靠 lastProblem 记着），但 tick 里只给
     // 「当前标签页那道题」刷题解 —— 当前标签页是 GitHub，于是整段跳过，
     // 永远不刷。渲染用 `problem ?? last`，刷新只用 `problem`，两处不一致。

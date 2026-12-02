@@ -88,7 +88,7 @@ describe("requiredPaths", () => {
     expect(requiredPaths([captured()], "UTC").sort()).toEqual(
       [
         "activity/submissions/2026-11.jsonl",
-        "problems/0001-two-sum/meta.json",
+        "cards/lc-0001-two-sum/meta.json",
         "reviews/2026-11.jsonl",
       ].sort(),
     );
@@ -146,8 +146,8 @@ describe("JSONL 追加", () => {
 
 describe("meta.json 合并", () => {
   it("写入 schedule、推进 lastAcceptedAt、追加 solutions，其余字段一字不动", () => {
-    const { files } = plan([captured()], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
-    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    const { files } = plan([captured()], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
+    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
     const before = JSON.parse(MIGRATED_RAW) as ProblemMeta;
 
     expect(meta.schedule).toEqual(schedule);
@@ -171,16 +171,16 @@ describe("meta.json 合并", () => {
 
   it("lastAcceptedAt 只前进，不被更早的回填拉回去", () => {
     const { files } = plan([captured({ record: record({ submittedAt: 1 }), event: null, schedule: null })], {
-      "problems/0001-two-sum/meta.json": MIGRATED_RAW,
+      "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW,
     });
-    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
     expect(meta.lastAcceptedAt).toBe((JSON.parse(MIGRATED_RAW) as ProblemMeta).lastAcceptedAt);
     expect(meta.firstAcceptedAt).toBe(1);
   });
 
   it("同一个 submissionId 不会被追加两次", () => {
-    const { files } = plan([captured(), captured()], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
-    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    const { files } = plan([captured(), captured()], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
+    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
     const ids = meta.solutions.map((s) => s.submissionId);
     expect(ids.filter((i) => i === "9001")).toHaveLength(1);
   });
@@ -217,11 +217,11 @@ describe("meta.json 合并", () => {
       metaSeed: seed,
     });
     const { files } = plan([op]);
-    const meta = JSON.parse(files.find((f) => f.path === "problems/3684-maximize-sum/meta.json")!.content) as ProblemMeta;
+    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-3684-maximize-sum/meta.json")!.content) as ProblemMeta;
     expect(meta.promptOrigin).toBeNull();
     expect(meta.firstAcceptedAt).toBe(TS);
     expect(meta.schedule.stage).toBe(0);
-    expect(files.some((f) => f.path === "problems/3684-maximize-sum/solution_9100.py")).toBe(true);
+    expect(files.some((f) => f.path === "cards/lc-3684-maximize-sum/solution_9100.py")).toBe(true);
   });
 
   it("未知语言落 .txt，meta 里记原始 lang 串", () => {
@@ -231,9 +231,9 @@ describe("meta.json 合并", () => {
       event: null,
       schedule: null,
     });
-    const { files } = plan([op], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
-    expect(files.some((f) => f.path === "problems/0001-two-sum/solution_9200.txt")).toBe(true);
-    const meta = JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    const { files } = plan([op], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
+    expect(files.some((f) => f.path === "cards/lc-0001-two-sum/solution_9200.txt")).toBe(true);
+    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
     expect(meta.solutions.at(-1)?.lang).toBe("elixir");
   });
 });
@@ -246,12 +246,12 @@ describe("只归档的提交", () => {
       schedule: null,
       code: null,
     });
-    const { files } = plan([op], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    const { files } = plan([op], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
     expect(files.some((f) => f.path === "reviews/2026-11.jsonl")).toBe(false);
-    expect(files.some((f) => f.path.startsWith("problems/0001-two-sum/solution_"))).toBe(false);
+    expect(files.some((f) => f.path.startsWith("cards/lc-0001-two-sum/solution_"))).toBe(false);
     // 它不改 meta 的任何字段（不是 AC，没有 schedule，没有代码），
     // 所以合并结果和远端一字不差 —— 这个文件根本不该进计划。
-    expect(files.some((f) => f.path === "problems/0001-two-sum/meta.json")).toBe(false);
+    expect(files.some((f) => f.path === "cards/lc-0001-two-sum/meta.json")).toBe(false);
   });
 });
 
@@ -282,7 +282,7 @@ describe("coverage 与 connect", () => {
         {
           schemaVersion: 1,
           domain: "leetcode",
-          contentRoot: "problems",
+          contentRoot: "cards",
           createdAt: "2026-11-29T03:24:38+00:00",
           migratedFrom: "Problems/",
           activeWriterId: null,
@@ -300,7 +300,7 @@ describe("coverage 与 connect", () => {
           journey: {
             schemaVersion: 1,
             domain: "leetcode",
-            contentRoot: "problems",
+            contentRoot: "cards",
             createdAt: "2026-11-29T03:24:38+00:00",
             activeWriterId: "w-1",
             captureEpochStartedAt: TS,
@@ -344,13 +344,13 @@ describe("commit message", () => {
 describe("无关文件", () => {
   it("计划里只有自己要改的路径 —— 其余一概不出现，靠 base_tree 留着", () => {
     const { files } = plan([captured()], {
-      "problems/0001-two-sum/meta.json": MIGRATED_RAW,
-      "problems/0001-two-sum/notes.md": "我自己写的笔记",
-      "problems/0001-two-sum/README.md": "LeetHub 写的题面",
+      "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW,
+      "cards/lc-0001-two-sum/notes.md": "我自己写的笔记",
+      "cards/lc-0001-two-sum/README.md": "LeetHub 写的题面",
     });
     const paths = files.map((f) => f.path);
-    expect(paths).not.toContain("problems/0001-two-sum/notes.md");
-    expect(paths).not.toContain("problems/0001-two-sum/README.md");
+    expect(paths).not.toContain("cards/lc-0001-two-sum/notes.md");
+    expect(paths).not.toContain("cards/lc-0001-two-sum/README.md");
   });
 });
 
@@ -359,7 +359,7 @@ describe("内容没变就不写", () => {
     const journey = {
       schemaVersion: 1 as const,
       domain: "leetcode" as const,
-      contentRoot: "problems",
+      contentRoot: "cards",
       createdAt: "2026-11-29T03:24:38+00:00",
       activeWriterId: "w-1",
       captureEpochStartedAt: TS,
@@ -388,9 +388,9 @@ describe("内容没变就不写", () => {
   it("内容确实变了就照写", () => {
     const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
     const { files } = plan([captured()], {
-      "problems/0001-two-sum/meta.json": JSON.stringify(meta),
+      "cards/lc-0001-two-sum/meta.json": JSON.stringify(meta),
     });
-    expect(files.some((f) => f.path === "problems/0001-two-sum/meta.json")).toBe(true);
+    expect(files.some((f) => f.path === "cards/lc-0001-two-sum/meta.json")).toBe(true);
   });
 });
 
@@ -398,7 +398,7 @@ describe("策略变更进同一个 commit", () => {
   const journey = {
     schemaVersion: 1 as const,
     domain: "leetcode" as const,
-    contentRoot: "problems",
+    contentRoot: "cards",
     createdAt: "2026-11-29T03:24:38+00:00",
     activeWriterId: "w-1",
     captureEpochStartedAt: TS,
@@ -474,10 +474,10 @@ describe("每日计划进同一个 commit（§7）", () => {
     const { files } = plan([
       captured({ event: event({ creditedPlanItems: ["plan-2026-11-29:review:1"] }) }),
       { kind: "plan", plan: dailyPlan, version: planVersion },
-    ], { "problems/0001-two-sum/meta.json": MIGRATED_RAW });
+    ], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
     const paths = files.map((f) => f.path);
     expect(paths).toContain("reviews/2026-11.jsonl");
-    expect(paths).toContain("problems/0001-two-sum/meta.json");
+    expect(paths).toContain("cards/lc-0001-two-sum/meta.json");
     expect(paths).toContain("plans/daily/2026-11-29.json");
     expect(paths).toContain("plans/versions/plan-2026-11-29/1.json");
   });
@@ -521,7 +521,7 @@ describe("每日计划进同一个 commit（§7）", () => {
 describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿得到）", () => {
   const base: ProblemMeta = { ...(JSON.parse(MIGRATED_RAW) as ProblemMeta), companies: null };
   const metaAt = (files: { path: string; content: string }[]) =>
-    JSON.parse(files.find((f) => f.path === "problems/0001-two-sum/meta.json")!.content) as ProblemMeta;
+    JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
 
   const companies = (over: Partial<{ problemId: number; slug: string; companies: string[] }> = {}): OutboxOp => ({
     kind: "companies",
@@ -529,11 +529,11 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
   });
 
   it("要先读到的路径里有这道题的 meta", () => {
-    expect(requiredPaths([companies()], "UTC")).toEqual(["problems/0001-two-sum/meta.json"]);
+    expect(requiredPaths([companies()], "UTC")).toEqual(["cards/lc-0001-two-sum/meta.json"]);
   });
 
   it("写进 companies，别的字段一个不动", () => {
-    const { files } = plan([companies()], { "problems/0001-two-sum/meta.json": jsonFile(base) });
+    const { files } = plan([companies()], { "cards/lc-0001-two-sum/meta.json": jsonFile(base) });
     const m = metaAt(files);
     expect(m.companies).toEqual(["Google", "Amazon"]);
     expect({ ...m, companies: null }).toEqual(base);
@@ -541,19 +541,19 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
 
   it("空数组是「问过了，这题没有公司」—— 和 null 不是一回事，要写下去", () => {
     const { files } = plan([companies({ companies: [] })], {
-      "problems/0001-two-sum/meta.json": jsonFile(base),
+      "cards/lc-0001-two-sum/meta.json": jsonFile(base),
     });
     expect(metaAt(files).companies).toEqual([]);
   });
 
   it("值没变就不写 —— 重试不该产生一个内容相同的 commit", () => {
     const filled = jsonFile({ ...base, companies: ["Google", "Amazon"] });
-    const { files } = plan([companies()], { "problems/0001-two-sum/meta.json": filled });
+    const { files } = plan([companies()], { "cards/lc-0001-two-sum/meta.json": filled });
     expect(files).toEqual([]);
   });
 
   it("远端没有这道题就跳过 —— 不靠一次公司查询凭空造一道题出来", () => {
-    const { files } = plan([companies()], { "problems/0001-two-sum/meta.json": null });
+    const { files } = plan([companies()], { "cards/lc-0001-two-sum/meta.json": null });
     expect(files).toEqual([]);
   });
 
@@ -561,7 +561,7 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
     // 顺序故意反着放：公司在采集之前。planCommit 对公司走第二遍，
     // 所以它不该依赖 ops 的先后。
     const { files } = plan([companies(), captured()], {
-      "problems/0001-two-sum/meta.json": jsonFile(base),
+      "cards/lc-0001-two-sum/meta.json": jsonFile(base),
     });
     const m = metaAt(files);
     expect(m.companies).toEqual(["Google", "Amazon"]);
@@ -577,18 +577,18 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
         { problemId: 2, slug: "add-two-numbers", companies: [] },
       ] }],
       {
-        "problems/0001-two-sum/meta.json": jsonFile(base),
-        "problems/0002-add-two-numbers/meta.json": jsonFile(second),
+        "cards/lc-0001-two-sum/meta.json": jsonFile(base),
+        "cards/lc-0002-add-two-numbers/meta.json": jsonFile(second),
       },
     );
     expect(files.map((f) => f.path).sort()).toEqual([
-      "problems/0001-two-sum/meta.json",
-      "problems/0002-add-two-numbers/meta.json",
+      "cards/lc-0001-two-sum/meta.json",
+      "cards/lc-0002-add-two-numbers/meta.json",
     ]);
   });
 
   it("commit message 说的是公司，不是「归档 0 条提交 · 完成 0 题」", () => {
-    const { message } = plan([companies()], { "problems/0001-two-sum/meta.json": jsonFile(base) });
+    const { message } = plan([companies()], { "cards/lc-0001-two-sum/meta.json": jsonFile(base) });
     expect(message).toContain("公司标签 1 题");
   });
 });
@@ -702,7 +702,7 @@ describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）",
     schedule: newSchedule,
     event: rebased,
   };
-  const META = "problems/0001-two-sum/meta.json";
+  const META = "cards/lc-0001-two-sum/meta.json";
   const REVIEWS = "reviews/2026-11.jsonl";
 
   it("要先读到的路径：那道题的 meta 和当月的 reviews", () => {
@@ -754,7 +754,7 @@ describe("撤销一次完成：重算后的投影和撤销事件进同一个 com
     writerId: "w-1",
   };
   const op: OutboxOp = { kind: "void", problemId: 1, slug: "two-sum", schedule: waiting, event: voided };
-  const META = "problems/0001-two-sum/meta.json";
+  const META = "cards/lc-0001-two-sum/meta.json";
   const REVIEWS = "reviews/2026-11.jsonl";
   const original = JSON.stringify(event()) + "\n";
 
@@ -797,8 +797,8 @@ describe("撤销一次完成：重算后的投影和撤销事件进同一个 com
 });
 
 describe("写题解：写之前先比内容（§10.2 对用户正文的那一半）", () => {
-  const REVIEW = "problems/0001-two-sum/review.md";
-  const IMG = "problems/0001-two-sum/assets/abc123.png";
+  const REVIEW = "cards/lc-0001-two-sum/card.md";
+  const IMG = "cards/lc-0001-two-sum/assets/abc123.png";
   const op = (over: Partial<Extract<OutboxOp, { kind: "recap" }>> = {}): OutboxOp => ({
     kind: "recap",
     problemId: 1,
@@ -809,7 +809,7 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
     ...over,
   });
 
-  it("要先读到的路径：那份 review.md，以及每一张图", () => {
+  it("要先读到的路径：那份 card.md，以及每一张图", () => {
     expect(
       requiredPaths([op({ images: [{ path: IMG, base64: "AAA" }] })], "UTC").sort(),
     ).toEqual([REVIEW, IMG].sort());

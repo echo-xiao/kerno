@@ -274,7 +274,7 @@ export interface RecapState {
 export interface RecapEditorState {
   problemId: number;
   /**
-   * 这道题在仓库里的目录（`problems/0033-search-in-rotated-sorted-array`）。
+   * 这道题在仓库里的目录（`cards/lc-0033-search-in-rotated-sorted-array`）。
    * 粘图时要拼出 `<dir>/assets/<hash>.png` —— **路径由后台算**，面板不自己拼
    * （题号补零那套规则在 domain/paths.ts，复制一份迟早会对不上）。
    */
@@ -375,7 +375,7 @@ export interface RecapView {
   /**
    * 题解里的第一个 `# 标题`，**摘出来放在正文外面**。
    *
-   * 它是文档标题（每份 review.md 都以 `# 33. … · 复盘` 开头），不是章节标题。
+   * 它是文档标题（每份 card.md 都以 `# 33. … · 复盘` 开头），不是章节标题。
    * 留在正文里的话，收起那三行会被它吃掉大半 —— 真机截图上就是「标题 + 一行半，
    * 第三行还被从中间裁开」。稿子的 .recap-body 里只有段落。
    */

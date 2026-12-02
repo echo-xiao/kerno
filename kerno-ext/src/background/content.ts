@@ -6,7 +6,7 @@ import type { UnixSeconds } from "../domain/types.js";
 export interface ProblemContent {
   problemId: number;
   slug: string;
-  /** review.md 的原文；null = 仓库里没有这个文件（414 道里有 78 道还没写） */
+  /** card.md 的原文；null = 仓库里没有这个文件（414 道里有 78 道还没写） */
   recap: string | null;
   /** 读到这份内容时它的 blob SHA。2C-2 的乐观并发检查靠它 */
   recapSha: string | null;

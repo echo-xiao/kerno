@@ -1,3 +1,4 @@
+import { cardIdFor } from "../domain/paths.js";
 import {
   advance,
   buildCoverage,
@@ -361,8 +362,10 @@ function pendingInPlan(plan: DailyPlan | null, problemId: number, at: UnixSecond
 /** 仓库里还没有这道题时的最小 meta。题意留空（promptOrigin: null），阅读链渲染空态。 */
 export function seedMeta(problemId: number, slug: string, record: SubmissionRecord): ProblemMeta {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     domain: "leetcode",
+    cardId: cardIdFor(problemId, slug),
+    kind: "leetcode",
     problemId,
     slug,
     title: slug,

@@ -950,7 +950,7 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
 describe("编辑态（稿子 #recap-editor）", () => {
   const editor = {
     problemId: 33,
-    dir: "problems/0033-p33",
+    dir: "cards/lc-0033-p33",
     text: "原来的正文",
     count: 5,
     stateText: "草稿已保存",
@@ -1320,7 +1320,7 @@ describe("keyed 复用：重画不换节点", () => {
     const root = document.createElement("div");
     const editing: PanelView = {
       ...problemView,
-      recapEditor: { images: {}, problemId: 33, dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
+      recapEditor: { images: {}, problemId: 33, dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
     };
     renderPanel(root, editing, () => {});
     const ta = root.querySelector(".recap-input")!;
@@ -1330,7 +1330,7 @@ describe("keyed 复用：重画不换节点", () => {
 
   it("编辑态下 footer 能更新，而编辑区节点不变", () => {
     const root = document.createElement("div");
-    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    const base = { problemId: 33, dir: "cards/lc-0033-x", text: "正文", tools: [] };
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } }, () => {});
     const ta = root.querySelector(".recap-input")!;
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 7, stateText: "保存中" } }, () => {});
@@ -1341,7 +1341,7 @@ describe("keyed 复用：重画不换节点", () => {
 
   it("**换一道题 → 编辑区节点被换掉**（复用不许跨题）", () => {
     const root = document.createElement("div");
-    const base = { dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
+    const base = { dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 33 } }, () => {});
     const ta = root.querySelector(".recap-input")!;
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 34 } }, () => {});
@@ -1492,7 +1492,7 @@ describe("keyed 复用：重画不换节点", () => {
   it("打字防抖那 500ms 里来了一份新 view → footer 先不动，debounce 完事才补上去（不能被吃掉，review finding 2）", () => {
     vi.useFakeTimers();
     const root = document.createElement("div");
-    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    const base = { problemId: 33, dir: "cards/lc-0033-x", text: "正文", tools: [] };
     renderPanel(
       root,
       { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } },

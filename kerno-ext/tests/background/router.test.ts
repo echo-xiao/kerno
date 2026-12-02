@@ -167,7 +167,7 @@ describe("tick 等不等", () => {
   });
 
   it("getState 会去刷一次 —— 「在 GitHub 上改完切回 Chrome」就是靠这一下", async () => {
-    // tick 里包含「按 tree SHA 增量重读当前这道题的 review.md + 推一声」。
+    // tick 里包含「按 tree SHA 增量重读当前这道题的 card.md + 推一声」。
     // 所以开侧栏、切标签页都会刷，不用等那 5 分钟的心跳。
     // GitHub 没有 webhook 打得到本机，**能做的就是「每次你看它的时候顺手刷一下」**，
     // 不是推送 —— 这条写进验收，免得把「几秒后才变」当成 bug。

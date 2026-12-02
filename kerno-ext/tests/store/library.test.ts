@@ -11,7 +11,7 @@ import {
 
 const entry = (problemId: number, sha = "a"): LibraryEntry => ({
   problemId,
-  path: `problems/${String(problemId).padStart(4, "0")}-x/meta.json`,
+  path: `cards/lc-${String(problemId).padStart(4, "0")}-x/meta.json`,
   blobSha: sha,
   slug: "x",
   title: "题",
@@ -52,7 +52,7 @@ describe("library 表", () => {
 
   it("SHA 表给的是 path → sha，增量比对用它", async () => {
     await putLibrary(db, [entry(1, "a")]);
-    expect(await librarySHAs(db)).toEqual(new Map([["problems/0001-x/meta.json", "a"]]));
+    expect(await librarySHAs(db)).toEqual(new Map([["cards/lc-0001-x/meta.json", "a"]]));
   });
 
   it("空库就是空的 —— 不是 0 道题，是还没灌过", async () => {

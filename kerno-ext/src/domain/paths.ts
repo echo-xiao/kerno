@@ -18,17 +18,26 @@ export function extForLang(lang: string): string {
   return EXT_BY_LANG[lang] ?? ".txt";
 }
 
+/** 卡片的身份（spec 2026-12-02 §3）。LeetCode 卡片由题号 + slug 直接算出，两台电脑结果一样。 */
+export function cardIdFor(problemId: number, slug: string): string {
+  return `lc-${String(problemId).padStart(4, "0")}-${slug}`;
+}
+
+export function cardDir(cardId: string): string {
+  return `cards/${cardId}`;
+}
+
 export function problemDir(problemId: number, slug: string): string {
-  return `problems/${String(problemId).padStart(4, "0")}-${slug}`;
+  return cardDir(cardIdFor(problemId, slug));
 }
 
 export function metaPath(problemId: number, slug: string): string {
   return `${problemDir(problemId, slug)}/meta.json`;
 }
 
-/** 题解正文。UI 上叫「题解」，文件名仍是 review.md —— §2：不增造 solution.md。 */
+/** 复盘正文。UI 上叫「题解」，文件名是 card.md（spec 2026-12-02 §3，原 review.md）。 */
 export function recapPath(problemId: number, slug: string): string {
-  return `${problemDir(problemId, slug)}/review.md`;
+  return `${problemDir(problemId, slug)}/card.md`;
 }
 
 /** 解法文件名，相对题目目录 —— meta.json 的 `solutions[].file` 存的就是这个。 */
