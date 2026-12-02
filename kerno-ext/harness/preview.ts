@@ -157,6 +157,7 @@ const state: PanelState = {
     problemId: 1004,
     slug: "max-consecutive-ones-iii",
     title: "1004. 最大连续1的个数 III",
+    difficulty: "Medium",
     blocks: parseMarkdown(RECAP_SRC),
     source: RECAP_SRC,
     empty: null,

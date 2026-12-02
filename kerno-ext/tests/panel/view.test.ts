@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/content/markdown.js";
-import { shareDailyFor, viewFor, type PanelState } from "../../src/panel/view.js";
+import { shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
@@ -70,7 +70,7 @@ describe("本题 tab 有题解卡时不再列提交记录（2026-12-02 真机：
       todayAc: [ac({ problemId: 22, slug: "generate-parentheses", title: "generate-parentheses", completed: false })],
       recap: {
         problemId: 22, slug: "generate-parentheses", title: "22. 括号生成", blocks: [], empty: null,
-        source: "", images: {}, dueAt: null, nextupDays: [1, 3, 7], nextupCurrent: 3,
+        source: "", images: {}, difficulty: null, dueAt: null, nextupDays: [1, 3, 7], nextupCurrent: 3,
       },
     });
     expect(v.rows).toEqual([]);
@@ -329,6 +329,7 @@ describe("题解卡（稿子 02 屏）", () => {
       problemId: 33,
       slug: "p33",
       title: "33. 搜索旋转排序数组",
+      difficulty: "Medium",
       blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
       source: "# 33 · 复盘\n\n==**分析一，**==三层",
       empty: null,
@@ -396,14 +397,26 @@ describe("题解卡（稿子 02 屏）", () => {
     );
   });
 
-  it("··· 菜单：复制和编辑可用，只有分享还禁着（导出那一片没做）", () => {
+  it("··· 菜单：有题解时三项都能点", () => {
     const v = viewFor(withRecap()).recap!;
-    for (const a of ["copyRecap", "editRecap"] as const) {
+    for (const a of ["shareRecap", "copyRecap", "editRecap"] as const) {
       expect(v.menu.find((m) => m.action === a)!.disabled, a).toBe(false);
     }
-    const share = v.menu.find((m) => m.action === "shareRecap")!;
-    expect(share.disabled).toBe(true);
-    expect(share.note).toBeTruthy();
+  });
+
+  it("没题解 / 读失败：分享禁用，原因就是空态那句话", () => {
+    for (const empty of ["notWritten", "failed"] as const) {
+      const v = viewFor(withRecap({ blocks: null, source: null, empty })).recap!;
+      const share = v.menu.find((m) => m.action === "shareRecap")!;
+      expect(share.disabled, empty).toBe(true);
+      expect(share.note, empty).toBe(v.emptyText);
+    }
+  });
+
+  it("viewFor 只在「本题」上给题解分享卡", () => {
+    expect(viewFor(withRecap()).shareRecap?.fileName).toBe("kerno-33-p33.png");
+    expect(viewFor({ ...withRecap(), tab: "today" }).shareRecap).toBeNull();
+    expect(viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).shareRecap).toBeNull();
   });
 
   it("没题解时「复制」也禁用 —— 没有东西可复制", () => {
@@ -684,5 +697,41 @@ describe("每日清单卡的文字", () => {
     );
     expect(v.name).toBeNull();
     expect(v.rows[0]!.difficulty).toEqual({ label: "未知", cls: "unknown" });
+  });
+});
+
+describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
+  const recap = () => ({
+    problemId: 22,
+    slug: "generate-parentheses",
+    title: "22. 括号生成",
+    blocks: parseMarkdown("# 22. 括号生成 · 复盘\n\n难点在于条件"),
+    images: {},
+    source: "x",
+    empty: null,
+    difficulty: "Medium" as string | null,
+    dueAt: null,
+    nextupDays: [1, 3, 7],
+    nextupCurrent: 3,
+  });
+
+  it("标题摘出来，正文、用户名、难度、URL、文件名", () => {
+    const v = shareRecapFor(recap(), "echo-lc")!;
+    expect(v.heading?.kind).toBe("heading");
+    expect(v.blocks).toHaveLength(1);
+    expect(v.name).toBe("echo-lc");
+    expect(v.difficulty).toEqual({ label: "Med.", cls: "medium" });
+    expect(v.url).toBe("https://leetcode.com/problems/generate-parentheses/");
+    expect(v.fileName).toBe("kerno-22-generate-parentheses.png");
+  });
+
+  it("没有用户名、题库里没难度：两样都是 null，不写「未知」", () => {
+    const v = shareRecapFor({ ...recap(), difficulty: null }, null)!;
+    expect(v.name).toBeNull();
+    expect(v.difficulty).toBeNull();
+  });
+
+  it("没题解就没有卡", () => {
+    expect(shareRecapFor({ ...recap(), blocks: null, empty: "notWritten" }, "echo-lc")).toBeNull();
   });
 });

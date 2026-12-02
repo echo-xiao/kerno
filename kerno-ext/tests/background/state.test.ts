@@ -158,6 +158,13 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
     }),
   };
 
+  it("题解卡带上题库里的难度（分享卡页脚用，零新请求）", async () => {
+    const db = await fresh();
+    await putLibrary(db, [withSchedule({})]);
+    const s = await panelState(db, envOn33);
+    expect(s.recap!.difficulty).toBe("Medium");
+  });
+
   it("到期日正好落在梯子上 → 按下的就是那一档（刚改过期的题）", async () => {
     const db = await fresh();
     // env.now 在 America/Los_Angeles 是 2025-11-30；+14 天 = 12-14

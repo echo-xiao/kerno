@@ -258,6 +258,8 @@ async function recapState(
     problemId: problem.problemId,
     slug: problem.slug,
     title: problem.title,
+    // 分享卡页脚用。entry 上面已经读出来了 —— 零新读
+    difficulty: entry?.difficulty ?? null,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
     images:
       content.recap === null

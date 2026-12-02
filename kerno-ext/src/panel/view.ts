@@ -180,10 +180,12 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
  * 题解卡的视图模型。
  *
  * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
- * 分享和编辑画出来但禁用，各带各的原因（§13、2A 定的规矩）。
+ * 分享要有正文才能点（没正文就没有卡），编辑遇到不支持的写法禁用，各带各的原因。
  */
 export function recapFor(recap: RecapState): RecapView {
   const blocked = unsupportedNote(recap.blocks);
+  const emptyText =
+    recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null;
   // 第一个 heading 是文档标题，摘出来；正文只留其余的块
   const [head, ...rest] = recap.blocks ?? [];
   const heading = head?.kind === "heading" ? head : null;
@@ -197,8 +199,7 @@ export function recapFor(recap: RecapState): RecapView {
     title: recap.title,
     heading,
     blocks: body,
-    emptyText:
-      recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null,
+    emptyText,
     // 必须有预选项：一排没有选中项的按钮就是一个问句，那是我们不做的 Anki 打分条
     nextup: recap.nextupDays.map((days) => ({
       days,
@@ -210,7 +211,13 @@ export function recapFor(recap: RecapState): RecapView {
     write: { label: "写题解", disabled: blocked !== null, note: blocked },
     // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
-      { label: "分享", action: "shareRecap", disabled: true, note: NEEDS_EXPORT },
+      // 有正文才有卡可分享；没有时原因就是空态那句话
+      {
+        label: "分享",
+        action: "shareRecap",
+        disabled: recap.blocks === null,
+        note: recap.blocks === null ? (emptyText ?? NOT_WRITTEN) : null,
+      },
       { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
       // 「复制」照常能用 —— 它只读，不改任何东西
       { label: "复制", action: "copyRecap", disabled: recap.source === null, note: null },
@@ -224,6 +231,8 @@ export interface RecapState {
   /** 「编辑」要把它带回后台 —— 让后台从 problemId 反查会碰一道静默的闸 */
   slug: string;
   title: string;
+  /** 题库里的难度原文；题库没有这道题就是 null。分享卡页脚用 */
+  difficulty: string | null;
   /** 已解析的节点树。面板不解析 markdown —— 业务不在面板 */
   blocks: Block[] | null;
   /** blocks 为 null 时说明为什么 */
@@ -321,6 +330,19 @@ export interface ShareDailyView {
   fileName: string;
 }
 
+/** 单题题解卡（spec 2026-12-02 share-recap）：就是「本题」那张卡，外加一条页脚 */
+export interface ShareRecapView {
+  heading: Block | null;
+  blocks: Block[];
+  images: Record<string, string>;
+  /** LeetCode 用户名；没有就不写 */
+  name: string | null;
+  /** 题库里没有这道题就是 null —— 页脚不写，不写「未知」 */
+  difficulty: { label: string; cls: string } | null;
+  url: string;
+  fileName: string;
+}
+
 export interface RecapView {
   /** 原文，给「复制」用 */
   /**
@@ -375,7 +397,6 @@ function unsupportedNote(blocks: Block[] | null): string | null {
 
 const NOT_WRITTEN = "这道题还没写题解。";
 const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
-const NEEDS_EXPORT = "分享图要等导出那一片";
 const NO_SUBMISSIONS = "今天还没有提交";
 
 export function shareDailyFor(d: DailyList): ShareDailyView {
@@ -391,6 +412,21 @@ export function shareDailyFor(d: DailyList): ShareDailyView {
     doneText: `今天完成 ${d.done} 道题`,
     splitText: `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}`,
     fileName: `kerno-${d.date}.png`,
+  };
+}
+
+export function shareRecapFor(recap: RecapState, account: string | null): ShareRecapView | null {
+  if (recap.blocks === null) return null;
+  const [head, ...rest] = recap.blocks;
+  const heading = head?.kind === "heading" ? head : null;
+  return {
+    heading,
+    blocks: heading ? rest : recap.blocks,
+    images: recap.images,
+    name: account,
+    difficulty: recap.difficulty === null ? null : difficultyOf(recap.difficulty),
+    url: PROBLEM_URL(recap.slug),
+    fileName: `kerno-${recap.problemId}-${recap.slug}.png`,
   };
 }
 
@@ -512,6 +548,8 @@ export interface PanelView {
   todayMenu?: MenuItemView[] | null;
   /** 每日清单卡。今天没有提交、或不在「今天」tab 时是 null */
   shareDaily?: ShareDailyView | null;
+  /** 单题题解卡。不在「本题」、或这道题没题解时是 null */
+  shareRecap?: ShareRecapView | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -1039,6 +1077,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
     todayMenu: state.tab === "today" ? todayMenuFor(state.daily) : null,
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
+    shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
   };
 }
 
