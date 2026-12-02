@@ -166,7 +166,7 @@ describe("预览层的生命周期与 CSS 读取", () => {
 
   it("CSS 读到非 2xx：当失败处理", async () => {
     vi.stubGlobal("chrome", { runtime: { getURL: (p: string) => p } });
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404 })));
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 404, text: async () => "css" })));
     await expect(browserShareDeps(() => undefined).loadCss()).rejects.toThrow();
   });
 });
