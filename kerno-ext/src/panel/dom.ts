@@ -823,10 +823,13 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     for (const step of c.steps) {
       const li = el("li");
       li.append(el("span", undefined, step.text));
-      const b = el("button", "link", step.link.label);
-      b.type = "button";
-      b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: step.link.url }));
-      li.append(b);
+      const link = step.link;
+      if (link) {
+        const b = el("button", "link", link.label);
+        b.type = "button";
+        b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: link.url }));
+        li.append(b);
+      }
       ol.append(li);
     }
     wrap.append(ol);

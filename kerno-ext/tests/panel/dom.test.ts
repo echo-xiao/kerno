@@ -1847,8 +1847,8 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
       renderPanel(root, at({ ...two, watching: true }), send);
       vi.advanceTimersByTime(10_000);
       expect(send).toHaveBeenCalledTimes(3);
-      // 「重新打开 GitHub」再开一次同一个建仓页
-      btn(root, "重新打开 GitHub").click();
+      // 第 1 步右边的「打开」再开一次同一个建仓页
+      root.querySelector<HTMLButtonElement>(".conn-steps li button")!.click();
       expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: NEW_REPO_URL });
     } finally {
       vi.useRealTimers();

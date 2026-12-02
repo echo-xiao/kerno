@@ -589,7 +589,7 @@ export interface ConnectionCardView {
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /** 一个仓库都没有时的两步引导 */
-  steps: Array<{ text: string; link: { label: string; url: string } }> | null;
+  steps: Array<{ text: string; link: { label: string; url: string } | null }> | null;
   actions: ConnectionAction[];
 }
 
@@ -700,9 +700,15 @@ export function repoCard(
       ...base,
       mode: "waitNew",
       title: "去 GitHub 建好仓库",
-      lines: ["建好、装上 Kerno，这里会自己继续"],
+      // 一句「建好、装上」新用户不知道要做两件事、安装时要选对仓库（2026-12-02 用户定）。
+      // 每步右边的链接就是重新打开那一页，所以不再另放「重新打开 GitHub」。
+      steps: [
+        { text: "1. 点「Create repository」（名字已填好）", link: { label: "打开", url: NEW_REPO_URL } },
+        { text: "2. 安装 Kerno：选 Only select repositories → kerno-data，点 Install", link: { label: "打开", url: installUrl() } },
+        { text: "3. 回到这里，会自己继续", link: null },
+      ],
       wait: true,
-      actions: [{ kind: "open", label: "重新打开 GitHub", url: NEW_REPO_URL, primary: false }],
+      actions: [],
     };
   }
   const pick = { ...base, mode: "pick" as const, title: "选一个仓库" };
