@@ -433,28 +433,31 @@ body {
 }
 
 /* ---- 设置页顶部的「连接」卡（spec §五）。没连上时它排最前；连上了就不存在。
-       盒子沿用 .card，正文沿用 .note 的字阶 —— 不为它发明新的一套。 ---- */
-.conn { gap: var(--s2); padding: var(--s3); }
-.conn-title { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); line-height: var(--lh-snug); }
+       版面抄设计稿「迁移」一节的 .mig（first-migration 那段 <style>）：
+       标题 → 一句话 → 选项 / 列表 / 码 → 一整条主按钮 → 文字按钮。
+       稿子的 --s5 / --s6 不在面板的令牌表里，写成字面量 20 / 24。 ---- */
+.conn.mig { gap: var(--s4); padding: 24px 20px 20px; }
+.conn-title { margin: 0; font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); line-height: var(--lh-snug); }
+/* 稿子 .mig .sub */
 .conn-line { margin: 0; font-size: var(--t-meta); color: var(--ink-3); line-height: var(--lh-body); }
 .conn-line:empty { display: none; }
 .conn.bad .conn-line { color: var(--overdue); }
 .conn-hint { color: var(--overdue); }
 
-/* 码：等宽大字，整串一下选全（手选也是一下，不用拖） */
+/* 码：等宽大字，整串一下选全（手选也是一下，不用拖）。稿子 .auth-code：字距 .12em */
 .conn-code {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2);
-  padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--inset);
 }
 .conn-code .code { user-select: all; }
+.conn-code .auth-code { letter-spacing: .12em; }
 .conn-left { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .conn-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s2); }
 .conn-steps li { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-meta); color: var(--ink-2); line-height: var(--lh-body); }
 .conn-steps li .link { flex: none; margin-left: auto; }
 
-/* 仓库一行一个。是按钮不是链接：点了就是「选它」 */
-.conn-repos { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s3)); }
+/* 老形状的仓库列表（点一行就选）。新的选仓库那屏用 .pick */
+.conn-repos { display: flex; flex-direction: column; margin: 0 -20px; }
 .conn-repo {
   width: 100%; text-align: left; cursor: pointer;
   font-family: inherit; font-size: var(--t-body); color: var(--ink);
@@ -464,14 +467,30 @@ body {
   font-style: normal; font-size: var(--t-meta); color: var(--overdue);
 }
 
-.conn-actions { display: flex; align-items: center; gap: var(--s3); }
-/* 主动作借「应用」那张脸（accent-soft + ink），不新发明一种强调 */
-.conn-btn {
-  height: var(--h-ctl); padding: 0 var(--s2);
-  border: 0; border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
-  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+/* 稿子 .pick：一组可压下的大按钮。压下 = 绿框 + 右边一个 ✓ */
+.pick { display: flex; flex-direction: column; gap: var(--s2); }
+.pick button {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: var(--s3); border: 1px solid var(--rule); border-radius: var(--r3);
+  background: var(--card); color: var(--ink);
+  font-family: inherit; font-size: var(--t-body); text-align: left; cursor: pointer;
 }
-.conn-btn:hover { background: var(--accent); color: var(--accent-ink); }
+.pick button[aria-pressed="true"] { border-color: var(--accent); }
+.pick button[aria-pressed="true"]::after { content: "✓"; color: var(--accent-text); }
+.pick small { color: var(--ink-3); font-size: var(--t-meta); margin-left: 8px; }
+.pick small.conn-tag { color: var(--overdue); margin-right: auto; }
+
+/* 稿子 .meter.wait：等新仓库时来回走的那一截。减少动效时停住、压淡 */
+.meter.wait i { width: 30%; animation: meter-wait 1.4s ease-in-out infinite; }
+@keyframes meter-wait { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .meter.wait i { animation: none; width: 100%; opacity: .35; } }
+
+/* 主按钮一整条（.cta），次要的文字按钮排在它下面 */
+.conn-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); }
+.conn-actions .cta { flex: none; width: 100%; }
+.conn-actions .cta:disabled { opacity: .45; cursor: default; }
+.conn-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+.conn-links .link { font-size: var(--t-body); font-weight: var(--w-regular); }
 
 mark { background: var(--hl); color: inherit; }
 

@@ -1,6 +1,15 @@
 import { countChars, extForMime } from "./editor.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
-import { difficultyOf, minutesLeft, roundPreviewText } from "./view.js";
+import {
+  difficultyOf,
+  installUrl,
+  minutesLeft,
+  NEW_REPO_URL,
+  REPO_LOCAL_DEFAULT,
+  repoCard,
+  roundPreviewText,
+  type RepoLocal,
+} from "./view.js";
 import type {
   ConnectionAction,
   ConnectionCardView,
@@ -654,8 +663,10 @@ function ladderPreview(
  * 具体哪几道题。范围筛窄了的反馈由 picker 里每个选项后面的计数给。
  */
 function settings(s: SettingsView, send: Send): HTMLElement[] {
-  // 没连上时连接卡排最前（spec §五）：别的设置都要等它
-  const out: HTMLElement[] = s.connection ? [connectionCard(s.connection, send)] : [];
+  // 没连上时连接卡排最前（spec §五）：别的设置都要等它。
+  // 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
+  const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
+  const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
   out.push(card([s.mode], send));
 
   if (s.review) out.push(card(s.review.rows, send));
@@ -682,7 +693,8 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
  * 两种链接走同一条路更不容易漏。
  */
 function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
-  const wrap = el("div", `card conn${c.bad ? " bad" : ""}`);
+  // 版面照设计稿「迁移」一节的 .mig：标题、一句话、（选项 / 列表 / 码）、一个主按钮
+  const wrap = el("div", `card conn mig${c.bad ? " bad" : ""}`);
   wrap.append(el("p", "conn-title", c.title));
   for (const line of c.lines) wrap.append(el("p", "conn-line", line));
 
@@ -692,11 +704,39 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   if (c.code) {
     const box = el("div", "conn-code");
     // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全
-    box.append(el("span", "code", c.code.text));
+    box.append(el("span", "code auth-code", c.code.text));
     const left = el("span", "conn-left", c.code.left);
     left.dataset.expiresAt = String(c.code.expiresAt);
-    box.append(left);
-    wrap.append(box);
+    if (c.code.label) {
+      // 「等待确认… 还剩 N 分钟」：剩余时间那一截由 tickCountdowns 原地改
+      wrap.append(box);
+      const wait = el("p", "conn-line", `${c.code.label} `);
+      wait.append(left);
+      wrap.append(wait);
+    } else {
+      box.append(left);
+      wrap.append(box);
+    }
+  }
+
+  if (c.options) {
+    const pick = el("div", "pick");
+    for (const o of c.options) {
+      const b = el("button", undefined, o.label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(o.pressed));
+      b.addEventListener("click", () => send({ v: 1, type: "repoAsk", value: o.value }));
+      pick.append(b);
+    }
+    wrap.append(pick);
+  }
+
+  if (c.wait) {
+    const meter = el("div", "meter wait");
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-label", "等仓库出现");
+    meter.append(el("i"));
+    wrap.append(meter);
   }
 
   if (c.steps) {
@@ -713,7 +753,20 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(ol);
   }
 
-  if (c.repos) {
+  if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {
+    // 新形状：点一行 = 本地选中，再点「开始迁移」才发 chooseRepo
+    const pick = el("div", "pick");
+    for (const r of c.repos) {
+      const b = el("button", undefined);
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(r.pressed === true));
+      b.append(el("span", undefined, r.label));
+      if (r.tag) b.append(el("small", "conn-tag", r.tag));
+      b.addEventListener("click", () => send({ v: 1, type: "repoPick", key: `${r.owner}/${r.repo}` }));
+      pick.append(b);
+    }
+    wrap.append(pick);
+  } else if (c.repos) {
     const list = el("div", "conn-repos");
     for (const r of c.repos) {
       const b = el("button", "row conn-repo");
@@ -731,20 +784,33 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   if (c.footnote) wrap.append(el("p", "conn-line conn-foot", c.footnote));
   wrap.append(hint);
   if (c.actions.length > 0) {
+    // 主按钮一整条（.cta），次要的是一排文字按钮跟在下面
     const bar = el("div", "conn-actions");
-    for (const a of c.actions) bar.append(connectionButton(a, send, hint));
+    const links = el("div", "conn-links");
+    for (const a of c.actions) {
+      const b = connectionButton(a, send, hint);
+      if (a.primary) bar.append(b);
+      else links.append(b);
+    }
+    if (links.childElementCount > 0) bar.append(links);
     wrap.append(bar);
   }
   return wrap;
 }
 
 function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): HTMLButtonElement {
-  const b = el("button", a.primary ? "conn-btn" : "link", a.label);
+  const b = el("button", a.primary ? "cta" : "link", a.label);
   b.type = "button";
+  if (a.kind === "choose" && a.repo === null) b.disabled = true;
   b.addEventListener("click", () => {
     switch (a.kind) {
       case "send":
         return send({ v: 1, type: a.type });
+      case "local":
+        return send({ v: 1, type: a.type });
+      case "choose":
+        if (!a.repo) return;
+        return send({ v: 1, type: "chooseRepo", ...a.repo });
       case "open":
         return send({ v: 1, type: "openUrl", url: a.url });
       case "copyOpen": {
@@ -821,11 +887,29 @@ const ui: {
   /** 「反馈」卡开着，和打到一半的字 */
   feedbackOpen: boolean;
   feedback: { title: string; body: string };
+  /**
+   * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
+   * 面板本地：「我正在选」不是业务状态。离开 needsRepo 就回到默认（见 renderPanel）
+   */
+  repo: RepoLocal;
 } = {
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
   feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  repo: { ...REPO_LOCAL_DEFAULT },
 };
+
+/**
+ * 「新建」之后 2 秒补开安装页的那一下。**只开一次**：建好仓库之后 GitHub 那一页上
+ * 有没有「装 App」的入口我们管不了，所以自己补开；开在后面，不抢人正在填的建仓页。
+ */
+let installTimer: ReturnType<typeof setTimeout> | null = null;
+const INSTALL_AFTER_MS = 2000;
+
+function clearInstallTimer(): void {
+  if (installTimer !== null) clearTimeout(installTimer);
+  installTimer = null;
+}
 
 export interface SearchResultsView {
   kind: "searchResults";
@@ -873,6 +957,8 @@ export function resetUiState(): void {
   ui.searchOpen = false;
   ui.feedbackOpen = false;
   ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
+  ui.repo = { ...REPO_LOCAL_DEFAULT };
+  clearInstallTimer();
   dragging = null;
   openPicker = null;
 }
@@ -1421,6 +1507,33 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
       ui.feedbackOpen = true;
       return repaint();
     }
+    if (type === "repoAsk") {
+      ui.repo = { ...ui.repo, ask: msg.value === "existing" ? "existing" : "new" };
+      return repaint();
+    }
+    if (type === "repoPick") {
+      ui.repo = { ...ui.repo, picked: String(msg.key) };
+      return repaint();
+    }
+    if (type === "repoNext") {
+      if (ui.repo.ask === "existing") {
+        // 列表 main.ts 在进 needsRepo 时已经列过一次了（makeRepoLister），这里不再发
+        ui.repo = { ...ui.repo, mode: "existing" };
+        return repaint();
+      }
+      ui.repo = { ...ui.repo, mode: "new" };
+      send({ v: 1, type: "openUrl", url: NEW_REPO_URL });
+      // 回来的状态带 watching，那一次重画就是「去 GitHub 建好仓库」—— 这里不先画：
+      // 先画的话 watching 还没有，会闪一下「选一个仓库」
+      send({ v: 1, type: "watchNewRepo", on: true });
+      if (installTimer === null) {
+        installTimer = setTimeout(() => {
+          installTimer = null;
+          send({ v: 1, type: "openUrl", url: installUrl(), background: true });
+        }, INSTALL_AFTER_MS);
+      }
+      return;
+    }
     send(msg);
   };
 }
@@ -1735,6 +1848,15 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
+
+  // 离开了选仓库（选上了、连不上、授权丢了…）：本地那几屏的进度作废，下次从「题存在哪？」开始。
+  // 还在等新仓库的话发一声停 —— 后台认出来时自己已经停了，这一声是空操作；
+  // 别的原因离开的，靠它停，不白列到 10 分钟。只在设置页上判：别的 tab 上看不出连接走到哪了
+  if (view.settings && !view.settings.repoChoice && ui.repo.mode !== "ask") {
+    if (ui.repo.mode === "new") send({ v: 1, type: "watchNewRepo", on: false });
+    ui.repo = { ...REPO_LOCAL_DEFAULT };
+    clearInstallTimer();
+  }
 
   // 清树之前把滚动位置拿下来（见 ui.ladderScroll）。settings 照旧整块重建,
   // 所以这一对「读回来 / 放回去」还得留着。

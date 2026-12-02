@@ -2,7 +2,16 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
-import type { PanelView, RecapView, ScopeView } from "../../src/panel/view.js";
+import {
+  NEW_REPO_URL,
+  REPO_LOCAL_DEFAULT,
+  installUrl,
+  repoCard,
+  type PanelState,
+  type PanelView,
+  type RecapView,
+  type ScopeView,
+} from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
 
@@ -1738,5 +1747,159 @@ describe("主界面的入口", () => {
     const b = [...root.querySelectorAll("button")].find((x) => x.textContent === "去重新授权")!;
     b.click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "reauth" });
+  });
+});
+
+describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repoMode）", () => {
+  beforeEach(() => resetUiState());
+  type NeedsRepo = Extract<PanelState["connection"], { kind: "needsRepo" }>;
+  const two: NeedsRepo = {
+    kind: "needsRepo",
+    repos: [
+      { owner: "me", repo: "kerno-data", branch: "main", private: true },
+      { owner: "me", repo: "pub", branch: "trunk", private: false },
+    ],
+    listError: null,
+  };
+  const at = (c: NeedsRepo | null, connection = c ? repoCard(c, REPO_LOCAL_DEFAULT) : null): PanelView => ({
+    ...view,
+    tab: "settings",
+    rows: [],
+    notes: [],
+    settings: {
+      first: "connection",
+      scope: emptyScope(),
+      connectionNote: null,
+      connection,
+      repoChoice: c,
+      appearance: "system",
+      mode: modeRow,
+      fresh: null,
+      prefs: [],
+      review: null,
+    },
+  });
+  const btn = (root: HTMLElement, text: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === text)!;
+  const title = (root: HTMLElement) => root.querySelector(".conn-title")!.textContent;
+
+  it("ask：两个选项是 .pick 里的按钮，aria-pressed 跟着点的走；下一步是 .cta", () => {
+    const root = document.createElement("div");
+    renderPanel(root, at(two), () => {});
+    expect(title(root)).toBe("题存在哪？");
+    const opts = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
+    expect(opts.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    opts[1]!.click();
+    expect([...root.querySelectorAll(".conn .pick button")].map((b) => b.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "true",
+    ]);
+    expect(btn(root, "下一步").classList.contains("cta")).toBe(true);
+  });
+
+  it("用已有的 → 下一步：换成「选一个仓库」，不发任何消息（列表 main.ts 早列过了）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    expect(title(root)).toBe("选一个仓库");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("pick：点一行压住它，「开始迁移」从禁用变可点，点了发 chooseRepo", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    expect(btn(root, "开始迁移").disabled).toBe(true);
+    const rows = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
+    expect(rows.map((b) => b.textContent)).toEqual(["kerno-data", "pub公开"]);
+    rows[1]!.click();
+    expect(send).not.toHaveBeenCalled(); // 点一行只是选中
+    expect(root.querySelectorAll('.conn .pick button[aria-pressed="true"]')).toHaveLength(1);
+    btn(root, "开始迁移").click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" });
+  });
+
+  it("新建 → 下一步：开建仓页 + 开始等；2 秒后**只补开一次**安装页（开在后面）", () => {
+    vi.useFakeTimers();
+    try {
+      const root = document.createElement("div");
+      const send = vi.fn();
+      renderPanel(root, at(two), send);
+      btn(root, "下一步").click();
+      expect(send.mock.calls.map((c) => c[0])).toEqual([
+        { v: 1, type: "openUrl", url: NEW_REPO_URL },
+        { v: 1, type: "watchNewRepo", on: true },
+      ]);
+      // 后台回来的状态带 watching → 等待那一屏，带来回走的进度条
+      renderPanel(root, at({ ...two, watching: true }), send);
+      expect(title(root)).toBe("去 GitHub 建好仓库");
+      expect(root.querySelector(".conn .meter.wait")).not.toBeNull();
+      vi.advanceTimersByTime(1999);
+      expect(send).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(1);
+      expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: installUrl(), background: true });
+      renderPanel(root, at({ ...two, watching: true }), send);
+      vi.advanceTimersByTime(10_000);
+      expect(send).toHaveBeenCalledTimes(3);
+      // 「重新打开 GitHub」再开一次同一个建仓页
+      btn(root, "重新打开 GitHub").click();
+      expect(send).toHaveBeenLastCalledWith({ v: 1, type: "openUrl", url: NEW_REPO_URL });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("新建但后台不等了（watching 没了）→ 退到「选一个仓库」", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "下一步").click();
+    renderPanel(root, at({ ...two, watching: true }), send);
+    renderPanel(root, at(two), send);
+    expect(title(root)).toBe("选一个仓库");
+  });
+
+  it("离开选仓库（选上了 / 连不上）再回来 → 从「题存在哪？」重新开始", () => {
+    const root = document.createElement("div");
+    renderPanel(root, at(two), () => {});
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    renderPanel(root, at(null, { title: "连不上仓库", lines: ["x"], bad: true, code: null, footnote: null, repos: null, steps: null, actions: [] }), () => {});
+    renderPanel(root, at(two), () => {});
+    expect(title(root)).toBe("题存在哪？");
+  });
+
+  it("等着等着离开了选仓库（认出来了 / 授权丢了…）→ 发一次 watchNewRepo on:false 兜底", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "下一步").click();
+    renderPanel(root, at({ ...two, watching: true }), send);
+    send.mockClear();
+    renderPanel(root, at(null, { title: "正在连接", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [] }), send);
+    // 后台认出来时自己已经停了，这一声是空操作；授权丢了之类就靠它停 —— 不白列到 10 分钟
+    expect(send.mock.calls.map((c) => c[0])).toEqual([{ v: 1, type: "watchNewRepo", on: false }]);
+    renderPanel(root, at(null, { title: "正在连接", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [] }), send);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("等待确认：码在 .auth-code 里，下面一句「等待确认… 还剩 N 分钟」，主按钮是 .cta", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      at(null, {
+        title: "在 GitHub 输入这串码", lines: [], bad: false, footnote: null, repos: null, steps: null,
+        code: { text: "B93B-7856", expiresAt: 2000, left: "还剩 12 分钟", label: "等待确认…" },
+        actions: [{ kind: "copyOpen", label: "复制", code: "B93B-7856", url: "https://github.com/login/device", primary: true }],
+      }),
+      () => {},
+    );
+    expect(root.querySelector(".conn .auth-code")!.textContent).toBe("B93B-7856");
+    expect(root.querySelector(".conn")!.textContent).toContain("等待确认… 还剩 12 分钟");
+    expect(btn(root, "复制").classList.contains("cta")).toBe(true);
   });
 });

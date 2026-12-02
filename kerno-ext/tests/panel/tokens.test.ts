@@ -296,11 +296,17 @@ describe("连接卡的样式", () => {
   });
 
   it("主动作、仓库行、「公开」标都有自己的规则，颜色走 token", () => {
-    for (const sel of [".conn-btn", ".conn-repo", ".conn-tag"]) {
+    for (const sel of [".conn-actions .cta", ".conn-repo", ".conn-tag"]) {
       const rule = rules.match(new RegExp(`\\${sel}\\s*\\{[^}]*\\}`))?.[0] ?? "";
       expect(rule, sel).not.toBe("");
     }
     expect(rules).toMatch(/\.conn-tag\s*\{[^}]*color:\s*var\(--/);
+  });
+
+  it("引导那几屏抄稿子的 .pick / .meter.wait：压下是绿框，减少动效时不动", () => {
+    expect(rules).toMatch(/\.pick button\[aria-pressed="true"\]\s*\{[^}]*border-color:\s*var\(--accent\)/);
+    expect(rules).toMatch(/\.meter\.wait i\s*\{[^}]*animation:\s*meter-wait/);
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce\)\s*\{\s*\.meter\.wait i\s*\{[^}]*animation:\s*none/);
   });
 });
 

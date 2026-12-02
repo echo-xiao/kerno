@@ -94,6 +94,8 @@ const CONNECTIONS: Record<string, PanelState["connection"]> = {
   listFailed: { kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" },
   checking: { kind: "needsConnect", owner: "echo-xiao", repo: "kerno-data" },
   failed: { kind: "failed", owner: "echo-xiao", repo: "kerno-data", problem: "emptyRepo", detail: "Git Repository is empty." },
+  notInstalled: { kind: "failed", owner: "echo-xiao", repo: "kerno-data", problem: "repoUnreachable", detail: "404" },
+  signed: { kind: "failed", owner: "echo-xiao", repo: "kerno-data", problem: "signedCommitsRequired", detail: "" },
 };
 const connParam = new URLSearchParams(location.search).get("conn");
 
@@ -169,4 +171,24 @@ const state: PanelState = {
   },
 };
 
-renderPanel(document.querySelector("#root") as HTMLElement, viewFor(state, NOW), () => {});
+const root = document.querySelector("#root") as HTMLElement;
+renderPanel(root, viewFor(state, NOW), () => {});
+
+/**
+ * 选仓库那几屏走到哪是面板本地的（dom.ts 的 ui.repo），状态里没有 —— 照真人那样点过去：
+ * ?conn=repos&repo=existing[&pick=1]  →「选一个仓库」（pick=1 再点中第一行）
+ * ?conn=repos&repo=new                →「去 GitHub 建好仓库」（后台回来的状态带 watching）
+ */
+const repoParam = new URLSearchParams(location.search).get("repo");
+const click = (text: string): void =>
+  [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === text)?.click();
+if (repoParam === "existing") {
+  click("用已有的");
+  click("下一步");
+  if (new URLSearchParams(location.search).get("pick") === "1") {
+    root.querySelector<HTMLButtonElement>(".conn .pick button")?.click();
+  }
+} else if (repoParam === "new" && state.connection.kind === "needsRepo") {
+  click("下一步");
+  renderPanel(root, viewFor({ ...state, connection: { ...state.connection, watching: true } }, NOW), () => {});
+}

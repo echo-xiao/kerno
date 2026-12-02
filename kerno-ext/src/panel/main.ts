@@ -1,6 +1,6 @@
 import { acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
-import { FEEDBACK_REQUEST, OPEN_FEEDBACK, STATE_CHANGED } from "../domain/messages.js";
+import { FEEDBACK_REQUEST, OPEN_FEEDBACK, PANEL_PORT, STATE_CHANGED } from "../domain/messages.js";
 import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
 
 const root = document.querySelector("#root") as HTMLElement;
@@ -86,7 +86,27 @@ function show(state: PanelState): void {
   repoLister.sync(state.connection);
 }
 
+/**
+ * 等新仓库期间连着后台的那条长连接（PANEL_PORT）。侧栏一关它就断，后台据此停轮询。
+ * 只在开始等的时候连：别的时候面板和后台之间只有一来一回的消息，不多挂一条连接。
+ * 断了（worker 被杀 / 扩展重载）就扔掉，下次开始等再连。
+ */
+let panelPort: chrome.runtime.Port | null = null;
+function ensurePanelPort(): void {
+  if (panelPort) return;
+  try {
+    panelPort = chrome.runtime.connect({ name: PANEL_PORT });
+    panelPort.onDisconnect.addListener(() => {
+      panelPort = null;
+    });
+  } catch (err) {
+    console.log("[kerno] 连不上后台的长连接:", String(err));
+    panelPort = null;
+  }
+}
+
 const send: Send = (msg) => {
+  if (msg.type === "watchNewRepo" && msg.on === true) ensurePanelPort();
   // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
   //
   // **响应就是新状态，直接用它重画** —— 原先这里扔掉响应又发一次 getState，
@@ -157,6 +177,13 @@ startRemotePolling(
   () => send({ v: 1, type: "pollRemote" }),
   POLL_MS,
 );
+
+// 侧栏看不见了（窗口最小化、切到别的窗口…）→ 停掉等新仓库：没人在看，不白列。
+// 回来时状态里没有 watching 了，面板退到「选一个仓库」，新仓库在列表里点一下就行。
+document.addEventListener("visibilitychange", () => {
+  const c = lastState?.connection;
+  if (document.hidden && c?.kind === "needsRepo" && c.watching) send({ v: 1, type: "watchNewRepo", on: false });
+});
 
 // 后台干完一轮活会推一声「状态变了」（notify.ts），面板自己来拉。
 // 这取代了原先那句「4 秒后再取一次」的将就 —— 定时器猜的是「网络活大概多久」，

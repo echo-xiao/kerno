@@ -462,13 +462,13 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(card({ kind: "needsAuth", reason: "revoked" })!.lines.join("")).toContain("撤销");
   });
 
-  it("authorizing → 码、剩余分钟、公开仓库那句；复制并打开 GitHub + 取消", () => {
+  it("authorizing → 码、剩余分钟；复制（写剪贴板 + 开输码页）+ 取消。公开仓库那句只在注释里", () => {
     const c = card(authorizing());
-    expect(c!.code).toEqual({ text: "WDJB-MJHT", expiresAt: NOW + 720, left: "还剩 12 分钟" });
-    expect(c!.lines.join("")).toContain("在 GitHub 上输入这串码");
-    expect(c!.footnote).toContain("能读你所有公开仓库");
+    expect(c!.code).toEqual({ text: "WDJB-MJHT", expiresAt: NOW + 720, left: "还剩 12 分钟", label: "等待确认…" });
+    expect(c!.title).toBe("在 GitHub 输入这串码");
+    expect(c!.footnote).toBeNull();
     expect(c!.actions).toEqual([
-      { kind: "copyOpen", label: "复制并打开 GitHub", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
+      { kind: "copyOpen", label: "复制", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
       { kind: "send", label: "取消", type: "cancelAuth", primary: false },
     ]);
   });
@@ -487,48 +487,16 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(labels(c)[0]).toBe("重新开始");
   });
 
-  it("needsRepo 列表 → 每行 owner / repo，公开的标「公开」；点一行带三元组", () => {
-    const c = card({
-      kind: "needsRepo",
-      repos: [
-        { owner: "o", repo: "notes", branch: "main", private: true },
-        { owner: "o", repo: "pub", branch: "trunk", private: false },
-      ],
-      listError: null,
-    });
-    expect(c!.repos).toEqual([
-      { owner: "o", repo: "notes", branch: "main", label: "o / notes", tag: null },
-      { owner: "o", repo: "pub", branch: "trunk", label: "o / pub", tag: "公开" },
-    ]);
-  });
-
-  it("needsRepo 恰好一个 → 照样列出来让人点，不自动选", () => {
-    const c = card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null });
-    expect(c!.repos).toHaveLength(1);
-    expect(sends(c)).not.toContain("chooseRepo");
-  });
-
-  it("needsRepo 空 → 两步引导：去建仓库 / 去装 App / 装好了，刷新", () => {
-    const c = card({ kind: "needsRepo", repos: [], listError: null });
-    expect(c!.steps).toHaveLength(2);
-    expect(c!.steps![0]!.text).toContain("私有");
-    expect(c!.steps![0]!.text).toContain("README");
-    expect(c!.steps![0]!.link.url).toBe("https://github.com/new");
-    expect(c!.steps![1]!.link.url).toMatch(/^https:\/\/github\.com\//);
-    expect(c!.actions).toContainEqual({ kind: "send", label: "装好了，刷新", type: "listRepos", primary: true });
-  });
-
-  it("needsRepo 还在列 → 一句「正在列」，没有动作", () => {
-    const c = card({ kind: "needsRepo", repos: null, listError: null });
-    expect(c!.lines.join("")).toContain("正在列");
-    expect(c!.actions).toEqual([]);
-  });
-
-  it("needsRepo 列失败 → 原因 + 重试", () => {
-    const c = card({ kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" });
-    expect(c!.lines.join("")).toContain("断网");
-    expect(c!.bad).toBe(true);
-    expect(c!.actions).toEqual([{ kind: "send", label: "重试", type: "listRepos", primary: true }]);
+  it("needsRepo → 不管列表列没列完，卡都是「题存在哪？」（列表那几屏见 settingsView.test 的 repoCard）", () => {
+    for (const c of [
+      card({ kind: "needsRepo", repos: null, listError: null }),
+      card({ kind: "needsRepo", repos: [], listError: null }),
+      card({ kind: "needsRepo", repos: null, listError: "断网" }),
+      card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null }),
+    ]) {
+      expect(c!.title).toBe("题存在哪？");
+      expect(sends(c)).not.toContain("chooseRepo");
+    }
   });
 
   it("needsConnect → 「正在检查 owner/repo…」", () => {
@@ -536,9 +504,10 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(c!.lines.join("")).toContain("正在检查 o/r");
   });
 
-  it("failed → connectionNote 的说法 + 重试 / 换一个仓库", () => {
-    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "x" });
-    expect(c!.lines.join("")).toContain("仓库是空的");
+  it("failed → 「连不上仓库」+ 一句原因 + 重试 / 换一个仓库", () => {
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "仓库是空的，建 README 被拒" });
+    expect(c!.title).toBe("连不上仓库");
+    expect(c!.lines).toEqual(["仓库是空的，建 README 被拒"]);
     expect(c!.bad).toBe(true);
     expect(sends(c)).toEqual(["connect", "changeRepo"]);
     expect(labels(c)).toEqual(["重试", "换一个仓库"]);

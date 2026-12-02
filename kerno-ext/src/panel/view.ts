@@ -180,6 +180,7 @@ export type PanelAction =
   | "listRepos"
   | "chooseRepo"
   | "changeRepo"
+  | "watchNewRepo"
   | "openUrl"
   | "openEditor"
   | "saveDraft"
@@ -525,6 +526,14 @@ export interface SettingsView {
   connectionNote: string | null;
   /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
   connection: ConnectionCardView | null;
+  /**
+   * 选仓库那几屏的原始状态。不是 needsRepo 时是 null。
+   *
+   * 「题存在哪 → 新建 / 用已有的」走到哪一屏是**面板本地**的事（dom.ts 的 ui.repoMode），
+   * 视图模型不知道 —— 面板拿它和本地模式调 `repoCard` 自己换卡。`connection` 里放的是
+   * 默认（ask）那一张。可选是为了老夹具不用改。
+   */
+  repoChoice?: Extract<ConnectionStatus, { kind: "needsRepo" }> | null;
   appearance: PanelState["appearance"];
 }
 
@@ -536,20 +545,36 @@ export interface SettingsView {
  */
 export type ConnectionAction =
   | { kind: "send"; label: string; type: PanelAction; primary: boolean }
+  /** 面板本地动作：「下一步」（看压着的是新建还是用已有的，见 dom.ts） */
+  | { kind: "local"; label: string; type: "repoNext"; primary: boolean }
+  /** 「开始迁移」：发 chooseRepo。repo 为 null = 还没点哪一个，画成禁用 */
+  | { kind: "choose"; label: string; repo: { owner: string; repo: string; branch: string } | null; primary: boolean }
   | { kind: "copyOpen"; label: string; code: string; url: string; primary: boolean }
   | { kind: "open"; label: string; url: string; primary: boolean };
 
 /** spec §五 那张表，一行一种形状。面板照着画，不再判状态 */
 export interface ConnectionCardView {
+  /** 选仓库那几屏是哪一屏。别的状态没有 */
+  mode?: "ask" | "waitNew" | "pick";
   title: string;
   /** 正文，一段一行 */
   lines: string[];
   /** 失败 / 失效：字是橙的 */
   bad: boolean;
-  /** 授权中那串码。left 是渲染那一刻的剩余时间；面板计时器会按 expiresAt 原地改它 */
-  code: { text: string; expiresAt: number; left: string } | null;
-  /** 选仓库：一行一个，点一行 = 选它（发 chooseRepo 带这三样） */
-  repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null }> | null;
+  /**
+   * 授权中那串码。left 是渲染那一刻的剩余时间；面板计时器会按 expiresAt 原地改它。
+   * label 是码下面那句的前半（「等待确认…」），left 跟在它后面
+   */
+  code: { text: string; expiresAt: number; left: string; label?: string } | null;
+  /**
+   * 选仓库：一行一个。pressed = 本地点中了（再点「开始迁移」才发 chooseRepo）。
+   * 没有 pressed 字段的老形状：点一行就直接选它
+   */
+  repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null; pressed?: boolean }> | null;
+  /** 「题存在哪？」那两个选项 */
+  options?: Array<{ value: "new" | "existing"; label: string; pressed: boolean }> | null;
+  /** 等新仓库时那条来回走的进度条（稿子 .meter.wait） */
+  wait?: boolean;
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /** 一个仓库都没有时的两步引导 */
@@ -601,14 +626,108 @@ export function minutesLeft(expiresAt: number, now: number): string {
  * App 的安装页。slug 从 .env.local 来（构建时注入）；没配就退回「你装过的 App」那一页 ——
  * 从那里找不到 Kerno 的安装入口，但至少不是一个 404。构建时会警告。
  */
-function installUrl(): string {
+export function installUrl(): string {
   return CONFIG.githubAppSlug
     ? `https://github.com/apps/${CONFIG.githubAppSlug}/installations/new`
     : "https://github.com/settings/installations";
 }
 
-const PUBLIC_READ =
-  "授权后 App 能读你所有公开仓库（GitHub 的规则，不是我们要的），写只限你选的那一个。";
+/**
+ * 「新建私有仓库」打开的那一页：名字预填 kerno-data、预选私有。
+ *
+ * 插件不替人建仓库 —— 那要账号级的 Administration 权限，不要。人在 GitHub 上点 Create，
+ * 再把 Kerno 装上去；面板这边等着（后台 repoWatch 每 5 秒列一次），认出来自动选中。
+ * README 不用人勾：空仓库连接时插件自己写一个（Task 6）。
+ */
+export const NEW_REPO_URL = "https://github.com/new?name=kerno-data&visibility=private";
+
+/** 选仓库那几屏的本地状态（dom.ts 的 ui 里那三样）。picked = "owner/repo" */
+export type RepoMode = "ask" | "new" | "existing";
+export interface RepoLocal {
+  mode: RepoMode;
+  /** 「题存在哪？」压着哪一个 */
+  ask: "new" | "existing";
+  picked: string | null;
+}
+export const REPO_LOCAL_DEFAULT: RepoLocal = { mode: "ask", ask: "new", picked: null };
+
+const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.repo}`;
+
+/**
+ * 选仓库那三屏：题存在哪 → 新建（等它出现）/ 用已有的（列表里挑）。
+ * 每屏一句话 + 一个主按钮；解释都在这里的注释里，不上界面。
+ */
+export function repoCard(
+  c: Extract<ConnectionStatus, { kind: "needsRepo" }>,
+  local: RepoLocal,
+): ConnectionCardView {
+  const base: ConnectionCardView = {
+    title: "", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
+  };
+  if (local.mode === "ask") {
+    return {
+      ...base,
+      mode: "ask",
+      title: "题存在哪？",
+      options: [
+        { value: "new", label: "新建私有仓库", pressed: local.ask === "new" },
+        { value: "existing", label: "用已有的", pressed: local.ask === "existing" },
+      ],
+      actions: [{ kind: "local", label: "下一步", type: "repoNext", primary: true }],
+    };
+  }
+  // 新建且后台还在等。不等了（10 分钟到了、新冒出来不止一个、worker 被杀）就退到
+  // 「选一个仓库」—— 列表里有那个新仓库的话人自己点一下就行，不会卡在一屏没有出口的等待里
+  if (local.mode === "new" && c.watching) {
+    return {
+      ...base,
+      mode: "waitNew",
+      title: "去 GitHub 建好仓库",
+      lines: ["建好、装上 Kerno，这里会自己继续"],
+      wait: true,
+      actions: [{ kind: "open", label: "重新打开 GitHub", url: NEW_REPO_URL, primary: false }],
+    };
+  }
+  const pick = { ...base, mode: "pick" as const, title: "选一个仓库" };
+  if (c.listError !== null) {
+    return { ...pick, lines: [c.listError], bad: true, actions: [{ kind: "send", label: "重试", type: "listRepos", primary: true }] };
+  }
+  if (c.repos === null) return { ...pick, lines: ["正在列装了 Kerno 的仓库…"] };
+  const refresh: ConnectionAction = { kind: "send", label: "刷新", type: "listRepos", primary: false };
+  if (c.repos.length === 0) {
+    // 只列装了 Kerno、你能写的仓库（spec §3.3）。一个都没有 = App 还没装到哪儿
+    return {
+      ...pick,
+      lines: ["还没有装了 Kerno 的仓库"],
+      actions: [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, refresh],
+    };
+  }
+  // **不替人预选**，恰好一个也不：选错的代价是往别人的仓库里写东西。点中一行，再点「开始迁移」。
+  const chosen = c.repos.find((r) => repoKey(r) === local.picked) ?? null;
+  return {
+    ...pick,
+    repos: c.repos.map((r) => ({
+      owner: r.owner,
+      repo: r.repo,
+      branch: r.branch,
+      label: r.repo,
+      // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
+      tag: r.private ? null : "公开",
+      pressed: chosen !== null && repoKey(r) === repoKey(chosen),
+    })),
+    actions: [
+      {
+        kind: "choose",
+        label: "开始迁移",
+        repo: chosen ? { owner: chosen.owner, repo: chosen.repo, branch: chosen.branch } : null,
+        primary: true,
+      },
+      // 没看到 = Kerno 没装到那个仓库上：去安装页勾上，回来点「刷新」
+      { kind: "open", label: "没看到？去安装", url: installUrl(), primary: false },
+      refresh,
+    ],
+  };
+}
 
 /** spec §五 那张表。connected → null */
 function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | null {
@@ -654,57 +773,20 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
           actions: [send("换一串码", "startAuth"), cancel],
         });
       }
+      // 码只认这一串（旧授权页输旧码没反应）。「授权后 App 能读你所有公开仓库（GitHub 的规则，
+      // 不是我们要的），写只限你选的那一个」—— 这句原先挂在码下面，按「每屏一句话」挪进注释。
+      // 「复制」= 写剪贴板 + 开输码页（同一下点击里，见 dom.ts 的 copyOpen）
       return shell({
-        title: "授权",
-        lines: ["在 GitHub 上输入这串码"],
-        footnote: PUBLIC_READ,
-        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now) },
+        title: "在 GitHub 输入这串码",
+        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now), label: "等待确认…" },
         actions: [
-          { kind: "copyOpen", label: "复制并打开 GitHub", code: c.userCode, url: c.verificationUri, primary: true },
+          { kind: "copyOpen", label: "复制", code: c.userCode, url: c.verificationUri, primary: true },
           cancel,
         ],
       });
     case "needsRepo":
-      if (c.listError !== null) {
-        return shell({ title: "选一个仓库", lines: [c.listError], bad: true, actions: [send("重试", "listRepos")] });
-      }
-      if (c.repos === null) {
-        return shell({ title: "选一个仓库", lines: ["正在列你装了 Kerno 的仓库…"] });
-      }
-      if (c.repos.length === 0) {
-        return shell({
-          title: "选一个仓库",
-          lines: ["Kerno 还没装到任何一个你能写的仓库上。两步："],
-          steps: [
-            {
-              text: "① 在 GitHub 上建一个私有仓库（随便起名，勾上 Add a README —— 空仓库没有 HEAD，前置检查会挡）",
-              link: { label: "去建仓库", url: "https://github.com/new" },
-            },
-            {
-              text: "② 把 Kerno 的 App 装到这个仓库上，只选这一个",
-              link: { label: "去装 App", url: installUrl() },
-            },
-          ],
-          actions: [send("装好了，刷新", "listRepos")],
-        });
-      }
-      // 恰好一个也列出来让人点，**不自动选**：选错的代价是往别人的仓库里写东西
-      return shell({
-        title: "选一个仓库",
-        lines: ["只列装了 Kerno、你能写的仓库。点一个就连它。"],
-        repos: c.repos.map((r) => ({
-          owner: r.owner,
-          repo: r.repo,
-          branch: r.branch,
-          label: `${r.owner} / ${r.repo}`,
-          // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
-          tag: r.private ? null : "公开",
-        })),
-        actions: [
-          { kind: "open", label: "没看到？去装 App", url: installUrl(), primary: false },
-          send("刷新", "listRepos", false),
-        ],
-      });
+      // 默认那一屏（ask）。走到哪一屏由面板本地决定，面板用 settings.repoChoice 自己换
+      return repoCard(c, REPO_LOCAL_DEFAULT);
     case "needsConnect":
       // 「换一个仓库」在这里也有（spec §3.4）；「重新检查」是兜底 —— worker 在检查
       // 中途被杀的话，没有它这一态就永远停在「正在检查」
@@ -713,13 +795,42 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
         lines: [`正在检查 ${c.owner}/${c.repo}…`],
         actions: [send("重新检查", "connect", false), send("换一个仓库", "changeRepo", false)],
       });
-    case "failed":
+    case "failed": {
+      // 授权成功 ≠ 连上：这里不重走 Device Flow。「换一个仓库」一直在（spec §3.4）
+      const retry = send("重试", "connect", c.problem !== "repoUnreachable");
+      const change = send("换一个仓库", "changeRepo", false);
       return shell({
-        title: `连不上 ${c.owner}/${c.repo}`,
-        lines: [connectionNote(c) ?? ""],
+        title: "连不上仓库",
+        lines: [failedShort(c)],
         bad: true,
-        actions: [send("重试", "connect"), send("换一个仓库", "changeRepo", false)],
+        actions:
+          c.problem === "repoUnreachable"
+            ? [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, retry, change]
+            : [retry, change],
       });
+    }
+  }
+}
+
+/**
+ * 连不上的一句话版本（卡上只放一句）。长解释在这里：
+ * - repoUnreachable：找不到仓库 —— App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）。
+ *   最常见是没装，所以主按钮是「去安装」。
+ * - signedCommitsRequired：分支开了强制签名，扩展写出的 commit 未签名，推不上去。
+ *   要在 GitHub 的分支保护里关掉，或者换一个仓库。
+ * - emptyRepo：仓库是空的，自动建 README 没成功 —— detail 已经是人话（Task 6），原样说。
+ * - unknown：检查本身没做完（断网、GitHub 5xx）。原话在 detail 里，console 里有。
+ */
+function failedShort(c: Extract<ConnectionStatus, { kind: "failed" }>): string {
+  switch (c.problem) {
+    case "repoUnreachable":
+      return "Kerno 还没装到这个仓库";
+    case "signedCommitsRequired":
+      return "分支要求签名提交";
+    case "emptyRepo":
+      return c.detail || "仓库是空的";
+    case "unknown":
+      return "检查没做完";
   }
 }
 
@@ -1067,6 +1178,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     scope: sc,
     connectionNote: connectionNote(state.connection),
     connection: connectionCard(state.connection, now),
+    repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,
   };
 }
