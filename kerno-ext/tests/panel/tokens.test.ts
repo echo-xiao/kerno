@@ -330,6 +330,10 @@ describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
     expect(rules).toMatch(/\.share-overlay\s*\{[^}]*position:\s*fixed[^}]*inset:\s*0/s);
   });
 
+  it("换行的题名：旗标、第一行、难度对齐在同一条基线上", () => {
+    expect(rules).toMatch(/\.share-daily \.q\s*\{[^}]*align-items:\s*baseline[^}]*align-content:\s*center/s);
+  });
+
   it("题目行复用队列行 .q：只改换行和指针，斑马纹照 .q.alt", () => {
     expect(rules).toMatch(/\.share-daily \.qmain > b\s*\{[^}]*white-space:\s*normal/s);
     expect(rules).toMatch(/\.share-daily \.q\s*\{[^}]*cursor:\s*default/s);

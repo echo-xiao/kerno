@@ -1159,7 +1159,8 @@
   /* 题目行就是「今天」队列行 .q（用户 2026-12-02：「跟插件一样」）：旗标、题名、右边难度，
      斑马纹 .alt。只改和图片有关的三处：长题名换行不省略；不是链接；✓ 用强调绿。 */
   .daily-rows { border-top:1px solid var(--rule); }
-  .share-daily .q { cursor:default; padding:var(--s2) 16px; min-height:40px; }
+  /* 长题名换行时 ✓、第一行、难度对齐同一条基线；整行仍在 40 高里居中 */
+  .share-daily .q { cursor:default; padding:var(--s2) 16px; min-height:40px; align-items:baseline; align-content:center; }
   .share-daily .qmain > b { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
   .share-daily .q.ok .flag { color:var(--accent-text); }
   .daily-card-head { display:flex; justify-content:space-between; align-items:center; padding:20px 17px; gap:16px; }

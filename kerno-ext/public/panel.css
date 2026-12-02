@@ -796,7 +796,13 @@ mark { background: var(--hl); color: inherit; }
    旗标、题名、右边难度，斑马纹 .alt。这里只改三处和图片有关的：
    长题名换行不省略（图片里没有悬停看全名）；不是链接，不给指针；✓ 用强调绿。 */
 .daily-rows { border-top: 1px solid var(--rule); }
-.share-daily .q { cursor: default; padding-top: var(--s2); padding-bottom: var(--s2); }
+/* 长题名换行后，✓、第一行题名、难度要在同一条基线上 —— 面板里 align-items: center
+   会把 ✓ 放到两行中间（真机截图 2026-12-02）。baseline 对齐行内三样；align-content
+   把这一行整体放在 40 高的格子正中，单行时和队列行看起来一模一样。 */
+.share-daily .q {
+  cursor: default; padding-top: var(--s2); padding-bottom: var(--s2);
+  align-items: baseline; align-content: center;
+}
 .share-daily .qmain > b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .share-daily .q.ok .flag { color: var(--accent-text); }
 .daily-card-foot {
