@@ -1,5 +1,5 @@
 import { countChars, extForMime } from "./editor.js";
-import { browserLabel, feedbackUrl, FEEDBACK_REPO } from "./feedback.js";
+import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
 import { difficultyOf, minutesLeft, roundPreviewText } from "./view.js";
 import type {
   ConnectionAction,
@@ -795,7 +795,7 @@ const ui: {
 } = {
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, feedback: { title: "", body: "" },
+  feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
 };
 
 export interface SearchResultsView {
@@ -843,7 +843,7 @@ export function resetUiState(): void {
   ui.search = { q: "", results: null };
   ui.searchOpen = false;
   ui.feedbackOpen = false;
-  ui.feedback = { title: "", body: "" };
+  ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
   dragging = null;
   openPicker = null;
 }
@@ -1601,7 +1601,7 @@ function feedbackCard(): HTMLElement {
   const text = el("textarea", "fb-body");
   text.placeholder = "遇到了什么问题，或者想要什么功能";
   text.setAttribute("aria-label", "反馈内容");
-  text.rows = 7;
+  text.rows = 9;
   text.value = ui.feedback.body;
   const note = el("p", "note", `点「去 GitHub 发送」会打开 ${FEEDBACK_REPO} 的新建 issue 页，内容已经填好，在那里点 Submit 就发出去了。会以你的 GitHub 账号公开发布；只附带扩展和浏览器版本。`);
   const actions = el("div", "fb-actions");
@@ -1611,7 +1611,7 @@ function feedbackCard(): HTMLElement {
   cancel.type = "button";
   const sync = (): void => {
     ui.feedback = { title: title.value, body: text.value };
-    go.disabled = title.value.trim() === "" && text.value.trim() === "";
+    go.disabled = !feedbackWritten(title.value, text.value);
   };
   sync();
   title.addEventListener("input", sync);
@@ -1621,7 +1621,7 @@ function feedbackCard(): HTMLElement {
     window.open(feedbackUrl({ ...ui.feedback, version, browser: browserLabel(navigator.userAgent) }), "_blank", "noopener,noreferrer");
     // 跳过去了就收起、清空：没在 GitHub 点 Submit 的话，内容还在那个页面上
     ui.feedbackOpen = false;
-    ui.feedback = { title: "", body: "" };
+    ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
     repaintLatest();
   });
   cancel.addEventListener("click", () => {

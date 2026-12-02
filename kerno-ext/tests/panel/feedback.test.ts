@@ -26,3 +26,13 @@ describe("browserLabel", () => {
     expect(browserLabel("… Chrome/143.0 Safari/537.36 Edg/143.0")).toBe("Edge 143");
   });
 });
+
+describe("模板", () => {
+  it("原样不算写了；改了正文或写了标题算", async () => {
+    const { FEEDBACK_TEMPLATE, feedbackWritten } = await import("../../src/panel/feedback.js");
+    expect(feedbackWritten("", FEEDBACK_TEMPLATE)).toBe(false);
+    expect(feedbackWritten("", "")).toBe(false);
+    expect(feedbackWritten("", FEEDBACK_TEMPLATE + "搜索很慢")).toBe(true);
+    expect(feedbackWritten("搜索慢", FEEDBACK_TEMPLATE)).toBe(true);
+  });
+});

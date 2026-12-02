@@ -7,6 +7,22 @@
  */
 export const FEEDBACK_REPO = "echo-xiao/kerno-feedback";
 
+/**
+ * 反馈框里默认填好的模板（用户 2026-12-02 要的）。原样没改就不让发 ——
+ * 一条只有模板的 issue 什么都没说。
+ */
+export const FEEDBACK_TEMPLATE = `遇到了什么：
+
+怎么出现的（点了哪里、在哪个页面）：
+
+期望是什么样：
+`;
+
+/** 用户写了东西没有：标题不空，或者正文和模板不一样 */
+export function feedbackWritten(title: string, body: string): boolean {
+  return title.trim() !== "" || (body.trim() !== "" && body.trim() !== FEEDBACK_TEMPLATE.trim());
+}
+
 /** 网址太长 GitHub 会拒（414），正文截到这里 */
 const MAX_BODY = 4000;
 

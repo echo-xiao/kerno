@@ -181,6 +181,8 @@ describe("反馈", () => {
     fb.click();
     expect(root.querySelector(".feedback")).not.toBeNull();
     expect(root.querySelector("a.q")).toBeNull();
+    // 默认填好模板；原样不能发
+    expect(root.querySelector<HTMLTextAreaElement>(".fb-body")!.value).toContain("遇到了什么");
     expect(root.querySelector<HTMLButtonElement>(".fb-actions .primary")!.disabled).toBe(true);
   });
   it("写了点发送：打开 kerno-feedback 的预填页，卡收起", () => {
