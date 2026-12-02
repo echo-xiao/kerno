@@ -28,7 +28,7 @@ import type {
   SettingsView,
   Tab,
 } from "./view.js";
-import { renderBlocks, SAFE_HREF } from "./markdownDom.js";
+import { paintTags, renderBlocks, SAFE_HREF } from "./markdownDom.js";
 import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
 import {
@@ -1286,6 +1286,9 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     }
   };
   ta.addEventListener("input", refreshMenu);
+  // #标签 实时上色（不改 DOM，见 paintTags）
+  ta.addEventListener("input", () => paintTags(ta));
+  queueMicrotask(() => paintTags(ta));
   ta.addEventListener("keydown", (e) => {
     if (!menu.hidden && menuItems.length > 0) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {

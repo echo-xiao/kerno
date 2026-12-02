@@ -398,6 +398,8 @@ body {
 
 /* 正文里的 #标签（span.tag，见 markdownDom）：tag-ink 色小字，不要底色方框（2026-12-02 用户定） */
 .tag { color: var(--tag-ink); font-size: var(--t-meta); }
+/* 编辑器里同一个颜色（highlight 只能改颜色，改不了字号） */
+::highlight(kerno-tag) { color: var(--tag-ink); }
 
 .selected-tag {
   display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;

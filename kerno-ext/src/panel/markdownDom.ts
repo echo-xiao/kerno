@@ -28,7 +28,7 @@ function textOf(nodes: Inline[]): string {
  * `#` 前面不能是字母数字、`&`、`/` —— `C#`、`a#b`、`&#39;`、`x.com/#a` 不算（`+1。#组合` 算，真题解里就这么写）；标点结束标签。
  * 代码（行内 / 块）不走这里，所以代码里的 `#` 不会变标签。
  */
-const TAG = /(?<![\w&/])(#[^\s#.,;:!?()\[\]，。；：！？、（）【】「」“”"'`]+)/g;
+export const TAG = /(?<![\w&/])(#[^\s#.,;:!?()\[\]，。；：！？、（）【】「」“”"'`]+)/g;
 
 function appendWithTags(parent: Node, text: string): void {
   let last = 0;
@@ -115,6 +115,30 @@ export type Images = Readonly<Record<string, string>>;
  * `tags: false` 给编辑器用：contenteditable 里回车会把光标所在 span 的样式抄到新行，
  * 标签 span 会变成一个个空壳（2026-12-02 真机）。编辑时 `#组合` 就是普通文字。
  */
+/**
+ * 编辑器里的标签上色：不插 span（回车会抄出空壳），用 CSS Custom Highlight API
+ * 只给那几段文字上色（`::highlight(kerno-tag)`），DOM 一点不动。代码里的 `#` 不算。
+ * 没有这个 API（jsdom、老浏览器）就什么都不做 —— 只是不上色。
+ */
+export function paintTags(root: HTMLElement): void {
+  const reg = (globalThis as { CSS?: { highlights?: Map<string, unknown> } }).CSS?.highlights;
+  const Hl = (globalThis as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
+  if (!reg || !Hl) return;
+  const ranges: Range[] = [];
+  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.parentElement?.closest("code, pre")) continue;
+    const text = n.textContent ?? "";
+    for (const m of text.matchAll(TAG)) {
+      const r = root.ownerDocument.createRange();
+      r.setStart(n, m.index ?? 0);
+      r.setEnd(n, (m.index ?? 0) + (m[1] ?? "").length);
+      ranges.push(r);
+    }
+  }
+  reg.set("kerno-tag", new Hl(...ranges));
+}
+
 export function renderBlocks(
   blocks: Block[],
   images: Images = {},
