@@ -27,6 +27,8 @@ import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
+import { searchFor } from "./catalog.js";
+import { addToToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -155,6 +157,16 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   restartRound: async () => {
     await restartRound(await roundDepsFor(d));
     await applyAndRebuild(d);
+  },
+  searchProblems: (q) => searchFor(d, q, now),
+  addToToday: async (problemId) => {
+    const r = await addToToday(await todayDepsFor(d), problemId);
+    if (r.ok) void flushNow(d);
+    return r;
+  },
+  reorderToday: async (problemIds) => {
+    await reorderToday(await todayDepsFor(d), problemIds);
+    void flushNow(d);
   },
   currentSlug: async () => (await currentProblem(d))?.slug ?? null,
   tick,
@@ -801,6 +813,31 @@ async function currentProblem(
  * 时区和规则版本跟着已启用的规则走，不另起一套默认值。范围和题单在这里取 ——
  * library.ts 和 queue.ts 负责排，不负责决定范围。
  */
+/** 加入今天 / 拖拽排序要的那一套：版本快照里的设置和排计划取的是同一份。 */
+async function todayDepsFor(d: KernoDb): Promise<TodayDeps> {
+  const p = await planDepsFor(d);
+  return {
+    db: d,
+    today: p.today,
+    now,
+    writerId: p.writerId,
+    newId: p.newId,
+    ctx: {
+      createdAt: now(),
+      timezone: p.timezone,
+      policyVersion: p.policyVersion,
+      roundRef: p.round?.roundId ?? null,
+      settings: {
+        mode: p.mode,
+        reviewLimit: p.limits.reviewLimit,
+        newGoal: p.limits.newGoal,
+        scope: p.scope,
+        mainListId: p.mainListId,
+      },
+    },
+  };
+}
+
 /** 开 / 停 / 重开轮次要的那一套。时区、范围、规则版本和排计划取的是同一份。 */
 async function roundDepsFor(d: KernoDb): Promise<RoundDeps> {
   const p = await planDepsFor(d);

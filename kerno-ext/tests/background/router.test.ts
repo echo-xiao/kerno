@@ -31,6 +31,9 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   restartRound: vi.fn(async () => {}),
+  searchProblems: vi.fn(async () => ({ kind: "searchResults", q: "", results: [], source: "local", note: null })),
+  addToToday: vi.fn(async () => ({ ok: true as const })),
+  reorderToday: vi.fn(async () => {}),
   pollRemote: vi.fn(async () => ({ changed: false })),
   ...over,
 });
@@ -461,5 +464,30 @@ describe("openUrl —— 只开 github.com", () => {
       expect(await handleMessage({ v: 1, type: "openUrl", url }, d)).toMatchObject({ ok: false });
       expect(d.openUrl).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("「今天」搜索加题 + 拖拽", () => {
+  it("searchProblems 回搜索结果，不回状态", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "searchProblems", q: "1004" }, d);
+    expect(d.searchProblems).toHaveBeenCalledWith("1004");
+    expect(r).toMatchObject({ kind: "searchResults" });
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("addToToday：成功回状态；被拒回原因；题号不对直接拒", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "addToToday", problemId: 7 }, d)).toEqual({ state: "ok" });
+    const no = deps({ addToToday: vi.fn(async () => ({ ok: false as const, reason: "今天的计划还没排出来" })) });
+    expect(await handleMessage({ v: 1, type: "addToToday", problemId: 7 }, no)).toEqual({ ok: false, reason: "今天的计划还没排出来" });
+    expect(await handleMessage({ v: 1, type: "addToToday", problemId: -1 }, d)).toMatchObject({ ok: false });
+  });
+
+  it("reorderToday：转给后台、回状态；不是整数数组就拒", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "reorderToday", problemIds: [2, 1] }, d);
+    expect(d.reorderToday).toHaveBeenCalledWith([2, 1]);
+    expect(await handleMessage({ v: 1, type: "reorderToday", problemIds: ["x"] } as unknown as Msg, d)).toMatchObject({ ok: false });
   });
 });

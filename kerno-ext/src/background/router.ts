@@ -21,6 +21,11 @@ export type Msg =
   | { v: 1; type: "setTab"; tab: Tab }
   /** 轮次进度下那条「按现在的范围开新一轮」 */
   | { v: 1; type: "restartRound" }
+  /** 「今天」搜索框。回 searchResults，不回状态（打字不该重算全量状态） */
+  | { v: 1; type: "searchProblems"; q: string }
+  | { v: 1; type: "addToToday"; problemId: number }
+  /** 拖拽之后没做完那些的新顺序 */
+  | { v: 1; type: "reorderToday"; problemIds: number[] }
   | { v: 1; type: "setDailyCap"; value: number }
   | { v: 1; type: "setPracticeMode"; value: PracticeMode }
   | { v: 1; type: "setNewGoal"; value: number }
@@ -105,6 +110,10 @@ export interface RouterDeps {
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前轮停掉，按现在的范围开下一轮（今天开始），再重建今天 */
   restartRound: () => Promise<void>;
+  /** 本机搜题（清单缺或过期才拉一次，有闸） */
+  searchProblems: (q: string) => Promise<unknown>;
+  addToToday: (problemId: number) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  reorderToday: (problemIds: number[]) => Promise<void>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
 }
@@ -238,6 +247,21 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     case "restartRound":
       await deps.restartRound();
+      return deps.state();
+    case "searchProblems":
+      // **不回状态**：每停一下打字就来一次
+      return deps.searchProblems(String(msg.q ?? "").slice(0, 100));
+    case "addToToday": {
+      if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: "题号不对" };
+      const r = await deps.addToToday(msg.problemId);
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "reorderToday":
+      if (!Array.isArray(msg.problemIds) || !msg.problemIds.every((x) => Number.isInteger(x))) {
+        return { ok: false, reason: "顺序不对" };
+      }
+      await deps.reorderToday(msg.problemIds);
       return deps.state();
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
