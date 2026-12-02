@@ -75,10 +75,10 @@
 一个函数，只做一件事，和卡的内容无关：
 
 ```ts
-export async function nodeToPng(node: HTMLElement, opts: { scale: number; css: string }): Promise<Blob>
+export async function nodeToPng(node: HTMLElement, opts: { css: string; theme: "light" | "dark"; width?: number; scale?: number }): Promise<Blob>
 ```
 
-1. 克隆节点；量出它**完整**的 `scrollWidth × scrollHeight`（不是预览容器的可视高度）
+1. 克隆节点；放进离屏的 700 宽容器，量出完整高度（不是预览容器的可视高度）
 2. 拼一个 SVG：`<foreignObject>` 里放克隆，前面一个 `<style>` 放 `panel.css` 的全文；
    根元素带上当前的 `data-theme`，深浅色才和面板一致
 3. SVG 序列化成 data URL → `Image` → 画到 `scale` 倍（2×）的 canvas → `canvas.toBlob("image/png")`
@@ -92,9 +92,9 @@ export async function nodeToPng(node: HTMLElement, opts: { scale: number; css: s
 
 | 层 | 文件 | 做什么 |
 |---|---|---|
-| 后台 | `background/state.ts` | 新增 `todaySubmissions`：从本地库算好行和汇总，放进 `PanelState` |
+| 后台 | `background/state.ts` | 新增 `daily`（`DailyList`）：从本地库算好行和汇总，放进 `PanelState` |
 | 纯逻辑 | `practice/dailyList.ts`（新） | 聚合规则：一题一行、最后结果、当日次数、去重 AC 数、按难度分。纯函数，后台调用 |
-| 面板视图 | `panel/view.ts` | `···` 菜单项与禁用原因；把 `todaySubmissions` 转成卡要显示的文字 |
+| 面板视图 | `panel/view.ts` | `···` 菜单项与禁用原因；把 `daily`（`DailyList`）转成卡要显示的文字 |
 | 面板 DOM | `panel/shareDaily.ts`（新） | 卡的 DOM、预览层、三个按钮。不往已经 1300 行的 `dom.ts` 里塞；`dom.ts` 只加 `···` 的接线 |
 | 导出 | `panel/export/png.ts`（新） | 上面那个函数 |
 | 样式 | `public/panel.css` | 从设计稿搬 `.share-daily`、`.share-actions` 那几段 |
