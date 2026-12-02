@@ -803,6 +803,9 @@ function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): H
   b.type = "button";
   if (a.kind === "choose" && a.repo === null) b.disabled = true;
   b.addEventListener("click", () => {
+    // 发给后台的（重试 / 刷新 / 连接 / 开始迁移…）点一下就禁用：回话一来整张卡重画，按钮自己回来。
+    // 连点不该变成连发 —— 每一下都是好几个 GitHub 请求（后台也有一道并发复用，这里是第一道）
+    if (a.kind === "send" || a.kind === "choose") b.disabled = true;
     switch (a.kind) {
       case "send":
         return send({ v: 1, type: a.type });

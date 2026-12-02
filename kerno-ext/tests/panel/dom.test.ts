@@ -1887,6 +1887,21 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("发消息的按钮点一下就禁用，等回话重画（连点不翻倍打 GitHub）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at({ ...two, repos: [] }), send);
+    btn(root, "用已有的").click();
+    btn(root, "下一步").click();
+    btn(root, "刷新").click();
+    expect(btn(root, "刷新").disabled).toBe(true);
+    btn(root, "刷新").click();
+    expect(send.mock.calls.filter((c) => c[0].type === "listRepos")).toHaveLength(1);
+    // 回话来了 → 整张卡重画，按钮回来
+    renderPanel(root, at({ ...two, repos: [] }), send);
+    expect(btn(root, "刷新").disabled).toBe(false);
+  });
+
   it("等待确认：码在 .auth-code 里，下面一句「等待确认… 还剩 N 分钟」，主按钮是 .cta", () => {
     const root = document.createElement("div");
     renderPanel(

@@ -54,6 +54,7 @@ import {
   listRepoChoices,
   refreshRepoListing,
   repoListing,
+  setRepoSuggestion,
   setRepoWatching,
 } from "./repos.js";
 import { makeRepoWatcher, type RepoWatcher } from "./repoWatch.js";
@@ -182,11 +183,20 @@ function watcherFor(d: KernoDb): RepoWatcher {
       return repoListing(d).repos;
     },
     choose: async (r) => {
+      // 已经选了一个（人在这期间自己点了「开始迁移」，或别的窗口选的）→ 不动它
+      if (await getRepo(d)) {
+        console.log(`[kerno] 等新仓库：已经选了仓库，不再自动选 ${r.owner}/${r.repo}`);
+        return;
+      }
       const res = await chooseRepo(d, r, () => routerDeps(d).connect());
       if (!res.ok) console.log("[kerno] 等新仓库：认出来了但没选上：", res.reason);
     },
-    stopped: () => {
+    stopped: (why, suggested) => {
       setRepoWatching(d, false);
+      // 认出来但不够格自动选的那一个：列表里替人压着（「开始迁移」仍要人点）
+      if (why === "ambiguous") {
+        setRepoSuggestion(d, suggested ? { owner: suggested.owner, repo: suggested.repo, branch: suggested.branch } : null);
+      }
       void notifyPanel(chrome.runtime);
     },
   }));
@@ -360,6 +370,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   watchNewRepo: (on) => {
     const w = watcherFor(d);
     if (on) {
+      setRepoSuggestion(d, null);
       w.start();
       setRepoWatching(d, w.watching());
     } else {

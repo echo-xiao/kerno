@@ -40,9 +40,16 @@ export type ConnectionStatus =
     }
   /**
    * repos: null = 还在列 / 列失败（listError 说是哪个）。
-   * watching = 正在等「新建私有仓库」的那个出现（每 5 秒列一次，最长 10 分钟）
+   * watching = 正在等「新建私有仓库」的那个出现（每 5 秒列一次，最长 10 分钟）。
+   * suggested = 等的时候新冒出来、但不够格自动选的那一个（公开的 / 不叫 kerno-data）：列表里压着它
    */
-  | { kind: "needsRepo"; repos: RepoChoice[] | null; listError: string | null; watching?: boolean }
+  | {
+      kind: "needsRepo";
+      repos: RepoChoice[] | null;
+      listError: string | null;
+      watching?: boolean;
+      suggested?: { owner: string; repo: string };
+    }
   /** 选了仓库，前置检查还没过（正在检查） */
   | { kind: "needsConnect"; owner: string; repo: string }
   | { kind: "failed"; owner: string; repo: string; problem: ConnectProblem; detail: string }

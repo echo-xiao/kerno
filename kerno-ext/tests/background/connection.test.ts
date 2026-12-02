@@ -85,3 +85,27 @@ describe("首次连上的回溯默认（onboarding：先迁 3 天，其余后台
     expect((await backfillState(db)).target).toBeNull();
   });
 });
+
+describe("connect 并发复用一个请求（连点「重试」不翻倍打 GitHub）", () => {
+  it("两个同时的 connect → 同一个 promise，前置检查只跑一遍", async () => {
+    const f = respond(404, { message: "Git Repository is empty." });
+    vi.stubGlobal("fetch", f);
+    await connect(db, now);
+    const single = f.mock.calls.length;
+    expect(single).toBeGreaterThan(0);
+
+    const db2 = await openDb(`kerno-conn-${Math.random()}`);
+    await setKv(db2, "tokens", { accessToken: "ghu", expiresAt: 99_999, refreshToken: "r", refreshExpiresAt: 99_999 });
+    await setKv(db2, "repo", { owner: "o", repo: "r", branch: "main" });
+    f.mockClear();
+    const a = connect(db2, now);
+    const b = connect(db2, now);
+    expect(a).toBe(b);
+    await Promise.all([a, b]);
+    expect(f.mock.calls.length).toBe(single);
+    // 跑完了就放开：下一次是新的一轮
+    f.mockClear();
+    await connect(db2, now);
+    expect(f.mock.calls.length).toBe(single);
+  });
+});

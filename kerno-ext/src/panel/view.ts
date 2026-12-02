@@ -703,14 +703,19 @@ export function repoCard(
     };
   }
   // **不替人预选**，恰好一个也不：选错的代价是往别人的仓库里写东西。点中一行，再点「开始迁移」。
-  const chosen = c.repos.find((r) => repoKey(r) === local.picked) ?? null;
+  // 例外是后台等新仓库时认出来、但不够格自动选的那一个（suggested：公开的 / 不叫 kerno-data）——
+  // 压着它省人找一眼，「开始迁移」仍要人点，公开的那个「公开」标也照样在。人自己点过的优先。
+  const want = local.picked ?? (c.suggested ? repoKey(c.suggested) : null);
+  const chosen = c.repos.find((r) => repoKey(r) === want) ?? null;
+  // 稿子只写仓库名；两行同名（不同 owner）时才写 owner / repo，不然分不清
+  const dupName = (name: string): boolean => c.repos!.filter((r) => r.repo === name).length > 1;
   return {
     ...pick,
     repos: c.repos.map((r) => ({
       owner: r.owner,
       repo: r.repo,
       branch: r.branch,
-      label: r.repo,
+      label: dupName(r.repo) ? `${r.owner} / ${r.repo}` : r.repo,
       // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
       tag: r.private ? null : "公开",
       pressed: chosen !== null && repoKey(r) === repoKey(chosen),

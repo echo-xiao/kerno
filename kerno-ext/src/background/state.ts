@@ -14,7 +14,7 @@ import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { getRepo } from "./repo.js";
 import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
-import { LAST_PREFLIGHT_KEY, repoListing, repoWatching, type LastPreflight } from "./repos.js";
+import { LAST_PREFLIGHT_KEY, repoListing, repoSuggestion, repoWatching, type LastPreflight } from "./repos.js";
 import { currentScope, listMembersFor, scopeView } from "./scope.js";
 import { activeRound, ROUND_KEY } from "./round.js";
 import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
@@ -232,7 +232,15 @@ async function connectionOf(
   }
   const repo = await getRepo(d);
   // watching 只在真在等时出现：不等的时候状态和原来一模一样
-  if (!repo) return { kind: "needsRepo", ...repoListing(d), ...(repoWatching(d) ? { watching: true } : {}) };
+  if (!repo) {
+    const suggested = repoSuggestion(d);
+    return {
+      kind: "needsRepo",
+      ...repoListing(d),
+      ...(repoWatching(d) ? { watching: true } : {}),
+      ...(suggested ? { suggested: { owner: suggested.owner, repo: suggested.repo } } : {}),
+    };
+  }
   const last = await getKv<LastPreflight>(d, LAST_PREFLIGHT_KEY);
   if (last && !last.ok) {
     return { kind: "failed", owner: repo.owner, repo: repo.repo, problem: last.problem, detail: last.detail };

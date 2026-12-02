@@ -171,7 +171,21 @@ export interface ConnectResult {
  * 已经连着（有 policy）就不再连：再跑一遍会写新 policy、把 captureEpochStartedAt
  * 重置成现在 —— 等于把采集的起点挪了。
  */
-export async function connect(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
+/**
+ * 正在跑的那一次 connect。连点「重试」、等新仓库认出来那一下、面板的 connect 撞在一起时
+ * 都等同一个 —— 前置检查是好几个 GitHub 请求，不该跟着点击次数翻倍。
+ */
+const connectInFlight = new WeakMap<KernoDb, Promise<ConnectResult>>();
+
+export function connect(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
+  const running = connectInFlight.get(db);
+  if (running) return running;
+  const p = connectUnshared(db, now).finally(() => connectInFlight.delete(db));
+  connectInFlight.set(db, p);
+  return p;
+}
+
+async function connectUnshared(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
   if (await getKv<Policy>(db, "policy")) {
     console.log("[kerno] connect 被拒：已经连着了");
     return { ok: false, problem: "alreadyConnected", detail: "已经连着了" };

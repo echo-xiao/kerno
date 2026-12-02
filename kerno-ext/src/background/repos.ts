@@ -138,7 +138,30 @@ export function clearRepoListing(db: KernoDb): void {
   listings.delete(db);
 }
 
-export async function refreshRepoListing(
+/**
+ * 正在跑的那一次列表。连点「刷新 / 重试」、等新仓库的快照和每一轮、面板进屏时的那次列表
+ * —— 撞在一起时都等同一个，不各发一套请求（用户底线：不让 GitHub 限流）。
+ */
+const listingInFlight = new WeakMap<KernoDb, Promise<void>>();
+
+export function refreshRepoListing(db: KernoDb, list: () => Promise<RepoChoice[]>): Promise<void> {
+  const running = listingInFlight.get(db);
+  if (running) return running;
+  const p = refreshRepoListingOnce(db, list).finally(() => listingInFlight.delete(db));
+  listingInFlight.set(db, p);
+  return p;
+}
+
+/** 正在等新仓库时认出来、但不够格自动选的那一个（公开的 / 不叫 kerno-data）：列表里替人压着它 */
+const suggestions = new WeakMap<KernoDb, RepoRef | null>();
+export function repoSuggestion(db: KernoDb): RepoRef | null {
+  return suggestions.get(db) ?? null;
+}
+export function setRepoSuggestion(db: KernoDb, r: RepoRef | null): void {
+  suggestions.set(db, r);
+}
+
+async function refreshRepoListingOnce(
   db: KernoDb,
   list: () => Promise<RepoChoice[]>,
 ): Promise<void> {
@@ -229,12 +252,20 @@ export function newRepos(before: readonly RepoChoice[], after: readonly RepoChoi
   return after.filter((a) => !before.some((b) => sameRepo(a, b)));
 }
 
+/** 「新建私有仓库」打开的建仓页预填的名字（view.ts 的 NEW_REPO_URL） */
+export const NEW_REPO_NAME = "kerno-data";
+
 /**
  * 「新建私有仓库」那条路：人去 GitHub 建好、装上 Kerno 之后，列表里会多出来一个。
- * **有且只有一个**新的才认它。0 个 = 还没好；不止一个 = 分不清是哪个 ——
- * 选错的代价是往别人的仓库里写东西，所以宁可留给人在列表里挑。
+ *
+ * 自动选要同时满足：**有且只有一个**新的、它是**私有**的、名字是 **kerno-data**（不分大小写）。
+ * 只看「新」不够：第一次用的人「之前」是空列表，而自动开的安装页上他可以把 App 装到
+ * 一个早就有的仓库（可能是公开的）—— 它同样「新出现」，选了就是往那个仓库里写题解。
+ * 不满足的交给人在列表里挑（watcher 会把那一个压着，但「开始迁移」要人点）。
  */
 export function pickNewRepo(before: readonly RepoChoice[], after: readonly RepoChoice[]): RepoChoice | null {
   const fresh = newRepos(before, after);
-  return fresh.length === 1 ? (fresh[0] ?? null) : null;
+  const only = fresh.length === 1 ? (fresh[0] ?? null) : null;
+  if (!only || only.private !== true || only.repo.toLowerCase() !== NEW_REPO_NAME) return null;
+  return only;
 }

@@ -7,6 +7,7 @@ import { newRepos, pickNewRepo, type RepoChoice } from "./repos.js";
  * - 每 5 秒列一次（一次 = `/user/installations` + 每个安装一页仓库，通常 2~3 个请求），
  * - 最长 10 分钟（最多 1 + 120 轮），
  * - 收到 `watchNewRepo on:false`、面板断开、认出了新仓库 → 立刻停，
+ * - 只自动选「恰好一个、私有、叫 kerno-data」的新仓库（pickNewRepo），别的新仓库停下交给人挑，
  * - 同一时刻只有一个循环：再 start 一次是空操作；停了马上再开，旧循环睡醒就退
  *   （靠 gen 代数 —— 旧循环可能正睡在 sleep 里，叫不醒它，只能让它醒来自己走）。
  *
@@ -30,8 +31,11 @@ export interface WatchDeps {
   list: () => Promise<RepoChoice[] | null>;
   /** 认出了那一个：选它 + connect */
   choose: (repo: RepoChoice) => Promise<void>;
-  /** 停了，不管为什么 —— 后台据此推一声，让面板换屏 */
-  stopped: (why: StopReason) => void;
+  /**
+   * 停了，不管为什么 —— 后台据此推一声，让面板换屏。
+   * ambiguous 时带上「恰好新出现的那一个」（没有或不止一个就是 null）：面板列表里压着它
+   */
+  stopped: (why: StopReason, suggested?: RepoChoice | null) => void;
 }
 
 export interface RepoWatcher {
@@ -74,7 +78,15 @@ export function makeRepoWatcher(deps: WatchDeps): RepoWatcher {
         deps.stopped("picked");
         return;
       }
-      if (newRepos(before, after).length > 1) return stop("ambiguous");
+      // 新出现了但不够格自动选（不止一个 / 公开的 / 不叫 kerno-data）→ 停，交给人挑
+      const fresh = newRepos(before, after);
+      if (fresh.length > 0) {
+        running = false;
+        gen++;
+        console.log(`[kerno] 等新仓库：新出现 ${fresh.length} 个，不自动选`);
+        deps.stopped("ambiguous", fresh.length === 1 ? (fresh[0] ?? null) : null);
+        return;
+      }
     }
   }
 

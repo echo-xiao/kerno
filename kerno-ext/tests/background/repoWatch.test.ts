@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { makeRepoWatcher, WATCH_EVERY_MS, WATCH_MAX_MS, type WatchDeps } from "../../src/background/repoWatch.js";
 import type { RepoChoice } from "../../src/background/repos.js";
 
-const r = (repo: string): RepoChoice => ({ owner: "me", repo, branch: "main", private: true });
+const r = (repo: string, priv = true): RepoChoice => ({ owner: "me", repo, branch: "main", private: priv });
 
 /**
  * 假钟 + 假 sleep：sleep 把钟拨过去，再让出一拍。
@@ -66,7 +66,7 @@ describe("repoWatch —— 等新仓库出现（有闸的轮询）", () => {
     w.start();
     await settle();
     expect(deps.choose).not.toHaveBeenCalled();
-    expect(deps.stopped).toHaveBeenCalledWith("ambiguous");
+    expect(deps.stopped).toHaveBeenCalledWith("ambiguous", null);
     expect(w.watching()).toBe(false);
   });
 
@@ -79,10 +79,26 @@ describe("repoWatch —— 等新仓库出现（有闸的轮询）", () => {
   });
 
   it("中途列失败 → 下一轮接着等（仍受 10 分钟管）", async () => {
-    const { deps, w } = rig([[r("a")], null, [r("a"), r("b")]]);
+    const { deps, w } = rig([[r("a")], null, [r("a"), r("kerno-data")]]);
     w.start();
     await settle();
-    expect(deps.choose).toHaveBeenCalledWith(r("b"));
+    expect(deps.choose).toHaveBeenCalledWith(r("kerno-data"));
+  });
+
+  it("新出现一个公开的 → 不选；停下，把它交给列表压着（人点「开始迁移」才算）", async () => {
+    const { deps, w } = rig([[r("a")], [r("a"), r("kerno-data", false)]]);
+    w.start();
+    await settle();
+    expect(deps.choose).not.toHaveBeenCalled();
+    expect(deps.stopped).toHaveBeenCalledWith("ambiguous", r("kerno-data", false));
+  });
+
+  it("新出现一个私有的但不叫 kerno-data → 不选，交给列表压着", async () => {
+    const { deps, w } = rig([[], [r("my-notes")]]);
+    w.start();
+    await settle();
+    expect(deps.choose).not.toHaveBeenCalled();
+    expect(deps.stopped).toHaveBeenCalledWith("ambiguous", r("my-notes"));
   });
 
   /** sleep 由测试手动放行，好在中间插一脚 */

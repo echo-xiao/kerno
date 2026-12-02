@@ -569,6 +569,25 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
     });
   });
 
+  it("后台认出来但不够格自动选的那一个（suggested）→ 列表里压着它，「开始迁移」带它，但要人点", () => {
+    const c = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local({ mode: "new" }));
+    expect(c.mode).toBe("pick");
+    expect(c.repos!.map((r) => r.pressed)).toEqual([false, true]);
+    expect(c.repos![1]!.tag).toBe("公开"); // 公开的警告照样在
+    expect(c.actions[0]).toMatchObject({ kind: "choose", repo: { owner: "me", repo: "pub", branch: "trunk" } });
+    // 人自己点过别的，以人的为准
+    const mine = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local({ mode: "new", picked: "me/kerno-data" }));
+    expect(mine.repos!.map((r) => r.pressed)).toEqual([true, false]);
+  });
+
+  it("两行同名（不同 owner）→ 写成 owner / repo，否则只写名字", () => {
+    const c = repoCard(
+      { ...two, repos: [...two.repos!, { owner: "org", repo: "kerno-data", branch: "main", private: true }] },
+      local({ mode: "existing" }),
+    );
+    expect(c.repos!.map((r) => r.label)).toEqual(["me / kerno-data", "pub", "org / kerno-data"]);
+  });
+
   it("pick 记着的那个已经不在列表里了 → 当没点", () => {
     const c = repoCard(two, local({ mode: "existing", picked: "me/gone" }));
     expect((c.actions[0] as { repo: unknown }).repo).toBeNull();
