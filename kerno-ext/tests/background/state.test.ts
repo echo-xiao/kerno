@@ -344,3 +344,39 @@ describe("连接状态六态 —— 判定顺序（spec §三）", () => {
     expect(await conn(db)).toEqual({ kind: "needsAuth", reason: "revoked" });
   });
 });
+
+describe("每日清单（spec 2026-12-02 share-daily）：全在本地算", () => {
+  const record = (submissionId: string, problemId: number, submittedAt: number, status = "Accepted") => ({
+    submissionId,
+    problemId,
+    slug: `p${problemId}`,
+    lang: "python3",
+    status,
+    accepted: status === "Accepted",
+    submittedAt,
+    capturedAt: submittedAt,
+  });
+
+  it("今天的提交按题并行，标题取题库，账号取 coverage.account", async () => {
+    const db = await fresh();
+    await putLibrary(db, [entry(7)]);
+    await setKv(db, "coverage", { incomplete: false, account: "echo-lc" });
+    // 直接写 submissions：commitCapture 要求一条 outbox 条目，和这里要测的无关
+    for (const r of [record("1", 7, 1_764_499_000, "Wrong Answer"), record("2", 7, 1_764_499_500), record("3", 8, 1_764_499_900)]) {
+      await db.put("submissions", r);
+    }
+    const s = await panelState(db, env);
+    expect(s.daily.date).toBe("2025-11-30");
+    expect(s.daily.account).toBe("echo-lc");
+    expect(s.daily.rows.map((r) => [r.problemId, r.title, r.attempts])).toEqual([
+      [8, "p8", 1],
+      [7, "题 7", 2],
+    ]);
+    expect(s.daily.done).toBe(2);
+  });
+
+  it("从没采集过：没有账号，清单是空的", async () => {
+    const s = await panelState(await fresh(), env);
+    expect(s.daily).toMatchObject({ account: null, rows: [], done: 0 });
+  });
+});

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { viewFor, type PanelState } from "../../src/panel/view.js";
-import { emptyScope } from "./fixtures.js";
+import { emptyDaily, emptyScope } from "./fixtures.js";
 
 const base: PanelState = {
   tab: "settings",
@@ -23,6 +23,7 @@ const base: PanelState = {
   newGoal: 0,
   scope: emptyScope(),
   todayAc: [],
+  daily: emptyDaily(),
   recap: null,
   recapEditor: null,
 };

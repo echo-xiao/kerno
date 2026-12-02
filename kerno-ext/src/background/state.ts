@@ -21,6 +21,7 @@ import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
+import { dailyList } from "../practice/dailyList.js";
 
 /**
  * 面板状态的唯一产地（数据流 §4.3：状态码到此为止）。
@@ -61,7 +62,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   const connection = await connectionOf(d, tokens !== null, policy !== null, env.now());
 
-  const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
+  const coverage = await getKv<{ incomplete: boolean; account?: string }>(d, "coverage");
   const lastLogin = await getKv<string>(d, "lastLoginState");
   const capture: CaptureStatus =
     lastLogin === "signedOut"
@@ -87,7 +88,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
   const events = await validEventsOn(d, today);
   const completedIds = new Set(events.map((e) => e.problemId));
-  const records = (await d.getAll("submissions")).filter(
+  const allRecords = await d.getAll("submissions");
+  const records = allRecords.filter(
     (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,
   );
   const seen = new Set<number>();
@@ -101,6 +103,19 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       completed: completedIds.has(r.problemId as number),
       dueAt: schedules[r.problemId as number]?.dueAt ?? null,
     }));
+
+  // 分享图的清单：一题一行，标题和难度取本地题库。和 todayAc 不同，它收**所有**提交，
+  // 不只 AC —— §12「当地日内有提交的题目」。
+  const titles = new Map(
+    (await allLibrary(d)).map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
+  );
+  const daily = dailyList({
+    records: allRecords,
+    titles,
+    date: today,
+    tz,
+    account: coverage?.account || null,
+  });
 
   const cap = await dailyCapOf(d);
 
@@ -127,6 +142,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     scope: await scopeView(d, today, tz),
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
+    daily,
     recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
     // 「我点了编辑」是一个**显式状态**，不再由「草稿存不存在」反推。
     //

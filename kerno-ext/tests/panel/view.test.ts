@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/content/markdown.js";
 import { viewFor, type PanelState } from "../../src/panel/view.js";
-import { emptyScope } from "./fixtures.js";
+import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
 const base: PanelState = {
@@ -24,6 +24,7 @@ const base: PanelState = {
   scope: emptyScope(),
   queue: { kind: "libraryEmpty" },
   todayAc: [],
+  daily: emptyDaily(),
   recap: null,
   recapEditor: null,
 };

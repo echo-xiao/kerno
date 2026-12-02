@@ -142,6 +142,7 @@ const state: PanelState = {
     progress: { completed: 5, due: 14, cap: 20 },
   },
   todayAc: [],
+  daily: { date: "2026-12-02", account: null, rows: [], done: 0, byDifficulty: { easy: 0, medium: 0, hard: 0 } },
   // ?editor=1 渲染编辑态，给比对脚本量
   recapEditor:
     new URLSearchParams(location.search).get("editor") === "1"

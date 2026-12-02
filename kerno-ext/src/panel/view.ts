@@ -6,6 +6,7 @@ import { CONFIG } from "../config.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
+import type { DailyList } from "../practice/dailyList.js";
 
 export type Tab = "today" | "problem" | "settings";
 
@@ -83,6 +84,8 @@ export interface PanelState {
     completed: boolean;
     dueAt: CivilDate | null;
   }>;
+  /** 今天的提交清单（分享图用）。后台算好，全部来自本地库，零网络 */
+  daily: DailyList;
 }
 
 export interface RowView {
