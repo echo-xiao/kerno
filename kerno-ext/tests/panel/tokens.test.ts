@@ -295,3 +295,19 @@ describe("深色那组 token 出现两处，必须逐字相等", () => {
     expect(media.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/:root\s*\{/);
   });
 });
+
+describe("连接卡的样式", () => {
+  it("授权码走 .code（等宽、display 字阶），整串可选", () => {
+    expect(rules).toMatch(/\.code\s*\{[^}]*font-family:\s*var\(--mono\)/);
+    expect(rules).toMatch(/\.code\s*\{[^}]*font-size:\s*var\(--t-display\)/);
+    expect(rules).toMatch(/\.conn-code \.code\s*\{[^}]*user-select:\s*all/);
+  });
+
+  it("主动作、仓库行、「公开」标都有自己的规则，颜色走 token", () => {
+    for (const sel of [".conn-btn", ".conn-repo", ".conn-tag"]) {
+      const rule = rules.match(new RegExp(`\\${sel}\\s*\\{[^}]*\\}`))?.[0] ?? "";
+      expect(rule, sel).not.toBe("");
+    }
+    expect(rules).toMatch(/\.conn-tag\s*\{[^}]*color:\s*var\(--/);
+  });
+});

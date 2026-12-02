@@ -266,6 +266,10 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   cancelAuth: () => cancelAuth(d),
+  openUrl: async (url: string) => {
+    // chrome.tabs.create 不需要 tabs 权限（不读标签页内容）
+    await chrome.tabs.create({ url });
+  },
   listRepos: () =>
     refreshRepoListing(d, () =>
       listRepoChoices({

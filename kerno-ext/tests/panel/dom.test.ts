@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderPanel, renderPicker, resetUiState, type Send } from "../../src/panel/dom.js";
+import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
 import type { PanelView, RecapView, ScopeView } from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
@@ -113,6 +113,7 @@ describe("renderPanel", () => {
           first: "rules",
           scope: emptyScope(),
           connectionNote: null,
+          connection: null,
           appearance: "system",
           mode: modeRow,
           fresh: null,
@@ -477,6 +478,7 @@ describe("下拉框要真的能用", () => {
           first: "rules",
           scope: emptyScope(),
           connectionNote: null,
+          connection: null,
           appearance: "system",
           mode: modeRow,
           review: { rows: [row] },
@@ -550,6 +552,7 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
           first: "rules",
           scope: emptyScope(),
           connectionNote: null,
+          connection: null,
           appearance: "system",
           mode: modeRow,
           fresh: null,
@@ -864,6 +867,7 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
         first: "rules",
         scope: emptyScope(),
         connectionNote: null,
+        connection: null,
         appearance: "system",
         mode: modeRow,
         fresh: null,
@@ -1281,6 +1285,7 @@ describe("keyed 复用：重画不换节点", () => {
         first: "rules",
         scope,
         connectionNote: null,
+        connection: null,
         appearance: "system",
         mode: modeRow,
         fresh: null,
@@ -1449,5 +1454,168 @@ describe("ui：节点被重建也得活的那两样", () => {
     const to = src.indexOf("function recapCard");
     const fields = new Set([...src.slice(from, to).matchAll(/view\.(\w+)/g)].map((m) => m[1]));
     expect([...fields].sort()).toEqual(["count", "dir", "problemId", "stateText", "text", "tools"]);
+  });
+});
+
+describe("设置页的连接卡", () => {
+  const settingsWith = (connection: NonNullable<PanelView["settings"]>["connection"]): PanelView => ({
+    ...view,
+    tab: "settings",
+    rows: [],
+    notes: [],
+    settings: {
+      first: "connection",
+      scope: emptyScope(),
+      connectionNote: null,
+      connection,
+      appearance: "system",
+      mode: modeRow,
+      fresh: null,
+      prefs: [],
+      review: null,
+    },
+  });
+  const shell = {
+    title: "授权",
+    lines: ["在 GitHub 上输入这串码"],
+    bad: false,
+    code: null,
+    footnote: null,
+    repos: null,
+    steps: null,
+    actions: [],
+  };
+
+  it("小字说在码后面：先看见码", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      settingsWith({ ...shell, footnote: "能读公开仓库", code: { text: "C-1", expiresAt: 2000, left: "x" } }),
+      () => {},
+    );
+    const kids = [...root.querySelector(".conn")!.children].map((n) => n.className);
+    expect(kids.indexOf("conn-code")).toBeLessThan(kids.indexOf("conn-line conn-foot"));
+  });
+
+  it("卡排在设置页最上面", () => {
+    const root = document.createElement("div");
+    renderPanel(root, settingsWith(shell), () => {});
+    expect(root.querySelector(".pbody")!.firstElementChild!.classList.contains("conn")).toBe(true);
+  });
+
+  it("已连接（connection 为 null）→ 没有这张卡", () => {
+    const root = document.createElement("div");
+    renderPanel(root, settingsWith(null), () => {});
+    expect(root.querySelector(".conn")).toBeNull();
+  });
+
+  it("码用等宽的 .code，剩余时间带 data-expires-at，tickCountdowns 原地改它", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      settingsWith({ ...shell, code: { text: "WDJB-MJHT", expiresAt: 2000, left: "还剩 12 分钟" } }),
+      () => {},
+    );
+    expect(root.querySelector(".conn .code")!.textContent).toBe("WDJB-MJHT");
+    const left = root.querySelector<HTMLElement>("[data-expires-at]")!;
+    expect(left.textContent).toBe("还剩 12 分钟");
+    tickCountdowns(root, 2000 - 90);
+    expect(left.textContent).toBe("还剩 2 分钟");
+  });
+
+  it("「复制并打开 GitHub」：写剪贴板 + 发 openUrl（同一次点击里）", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        actions: [
+          { kind: "copyOpen", label: "复制并打开 GitHub", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
+        ],
+      }),
+      send,
+    );
+    (root.querySelector(".conn-actions button") as HTMLButtonElement).click();
+    expect(writeText).toHaveBeenCalledWith("WDJB-MJHT");
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "openUrl", url: "https://github.com/login/device" });
+  });
+
+  it("剪贴板写不进去 → 说一句，标签页照样开", async () => {
+    const writeText = vi.fn(async () => {
+      throw new Error("denied");
+    });
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        code: { text: "WDJB-MJHT", expiresAt: 2000, left: "还剩 12 分钟" },
+        actions: [{ kind: "copyOpen", label: "复制", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true }],
+      }),
+      send,
+    );
+    (root.querySelector(".conn-actions button") as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(send).toHaveBeenCalled();
+    expect(root.querySelector(".conn")!.textContent).toContain("没复制上");
+  });
+
+  it("选仓库：点一行发 chooseRepo 带三元组；公开的有「公开」标", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        repos: [
+          { owner: "o", repo: "notes", branch: "main", label: "o / notes", tag: null },
+          { owner: "o", repo: "pub", branch: "trunk", label: "o / pub", tag: "公开" },
+        ],
+      }),
+      send,
+    );
+    const rows = root.querySelectorAll<HTMLButtonElement>(".conn-repo");
+    expect(rows).toHaveLength(2);
+    expect(rows[1]!.textContent).toContain("公开");
+    rows[1]!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "o", repo: "pub", branch: "trunk" });
+  });
+
+  it("send 动作发它那条消息；open 动作发 openUrl；引导里的链接也是 openUrl", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      settingsWith({
+        ...shell,
+        steps: [{ text: "① 建一个私有仓库", link: { label: "去建仓库", url: "https://github.com/new" } }],
+        actions: [
+          { kind: "send", label: "装好了，刷新", type: "listRepos", primary: true },
+          { kind: "open", label: "去装 App", url: "https://github.com/apps/kerno/installations/new", primary: false },
+        ],
+      }),
+      send,
+    );
+    (root.querySelector(".conn-steps button") as HTMLButtonElement).click();
+    const [refresh, install] = root.querySelectorAll<HTMLButtonElement>(".conn-actions button");
+    refresh!.click();
+    install!.click();
+    expect(send.mock.calls.map((c) => c[0])).toEqual([
+      { v: 1, type: "openUrl", url: "https://github.com/new" },
+      { v: 1, type: "listRepos" },
+      { v: 1, type: "openUrl", url: "https://github.com/apps/kerno/installations/new" },
+    ]);
+  });
+
+  it("有连接卡时，底下不再另挂一条 connectionNote（同一句话不说两遍）", () => {
+    const root = document.createElement("div");
+    const v = settingsWith({ ...shell, lines: ["仓库是空的"], bad: true });
+    renderPanel(root, { ...v, settings: { ...v.settings!, connectionNote: "仓库是空的" } }, () => {});
+    expect(root.textContent!.match(/仓库是空的/g)).toHaveLength(1);
   });
 });

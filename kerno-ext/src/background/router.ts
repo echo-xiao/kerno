@@ -42,6 +42,8 @@ export type Msg =
   | { v: 1; type: "pollAuth" }
   | { v: 1; type: "cancelAuth" }
   | { v: 1; type: "listRepos" }
+  /** 连接卡上那几个链接（输码页、建仓库、装 App）。后台开标签页 —— 不是网络请求 */
+  | { v: 1; type: "openUrl"; url: string }
   | { v: 1; type: "chooseRepo"; owner: string; repo: string; branch: string }
   | { v: 1; type: "changeRepo" }
   /** 主界面那条「去重新授权」：切到设置 + 开始授权，一条消息做两件事 */
@@ -78,6 +80,8 @@ export interface RouterDeps {
   cancelAuth: () => Promise<void>;
   /** 列能选的仓库，结果放内存缓存（状态从那里读） */
   listRepos: () => Promise<void>;
+  /** 开一个新标签页。只放行 github.com 的（见 isGithubUrl） */
+  openUrl: (url: string) => Promise<void>;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
@@ -134,6 +138,17 @@ async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } 
   return null;
 }
 
+/** https 且主机正好是 github.com（不认 github.com.evil.example 这种） */
+export function isGithubUrl(url: unknown): boolean {
+  if (typeof url !== "string") return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "github.com";
+  } catch {
+    return false;
+  }
+}
+
 export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown> {
   const d = deps.db;
   /** 改范围的三条路由共用：先挡轮次，再整组替换，最后重建。 */
@@ -161,6 +176,17 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "listRepos":
       await deps.listRepos();
       return deps.state();
+    case "openUrl":
+      // 消息可能从别处来（isTrusted 只认扩展 id，不认是哪一页发的）。只开 github.com：
+      // 这条路的全部用途就是输码页、建仓库、装 App 那三个链接。
+      if (!isGithubUrl(msg.url)) {
+        const reason = `不开这个地址：${String(msg.url).slice(0, 80)}`;
+        console.log("[kerno] openUrl 被拒：", reason);
+        return { ok: false, reason };
+      }
+      await deps.openUrl(msg.url);
+      // **不回状态**：开个标签页，面板没什么可重画的
+      return { ok: true };
     case "chooseRepo": {
       const r = await chooseRepo(
         d,

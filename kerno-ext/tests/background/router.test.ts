@@ -21,6 +21,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   pollAuth: vi.fn(async () => ({ kind: "pending" as const })),
   cancelAuth: vi.fn(async () => {}),
   listRepos: vi.fn(async () => {}),
+  openUrl: vi.fn(async () => {}),
   previewPolicy: vi.fn(async () => ({ changes: [] })),
   currentSlug: vi.fn(async () => null),
   openEditor: vi.fn(async () => {}),
@@ -443,5 +444,29 @@ describe("选仓库的四条", () => {
     const d = deps();
     expect(await handleMessage({ v: 1, type: "connect" }, d)).toEqual({ state: "ok" });
     expect(d.connect).toHaveBeenCalled();
+  });
+});
+
+describe("openUrl —— 只开 github.com", () => {
+  it("github.com 的 https 链接 → 开，回 { ok: true }（不回状态）", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "openUrl", url: "https://github.com/login/device" }, d);
+    expect(r).toEqual({ ok: true });
+    expect(d.openUrl).toHaveBeenCalledWith("https://github.com/login/device");
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("别的地址一律不开，明说", async () => {
+    for (const url of [
+      "http://github.com/login/device",
+      "https://github.com.evil.example/x",
+      "https://evil.example/?https://github.com/",
+      "javascript:alert(1)",
+      "chrome://settings",
+    ]) {
+      const d = deps();
+      expect(await handleMessage({ v: 1, type: "openUrl", url }, d)).toMatchObject({ ok: false });
+      expect(d.openUrl).not.toHaveBeenCalled();
+    }
   });
 });

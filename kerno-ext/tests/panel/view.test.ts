@@ -408,3 +408,125 @@ it("notice 落成面板上的一条 note", () => {
     expect.arrayContaining([{ text: "打不开编辑器：认不出这道题", bad: true, actions: [] }]),
   );
 });
+
+describe("设置页的连接卡（spec §五 那张表）", () => {
+  const NOW = 1_800_000_000;
+  const card = (connection: PanelState["connection"]) =>
+    viewFor({ ...base, tab: "settings", connection }, NOW).settings!.connection;
+  const sends = (c: ReturnType<typeof card>) =>
+    c!.actions.flatMap((a) => (a.kind === "send" ? [a.type] : []));
+  const labels = (c: ReturnType<typeof card>) => c!.actions.map((a) => a.label);
+  const authorizing = (over: Record<string, unknown> = {}) =>
+    ({
+      kind: "authorizing",
+      userCode: "WDJB-MJHT",
+      verificationUri: "https://github.com/login/device",
+      expiresAt: NOW + 12 * 60,
+      interval: 5,
+      error: null,
+      ...over,
+    }) as PanelState["connection"];
+
+  it("connected → 没有卡（仓库 / 同步状态那两行照旧）", () => {
+    expect(card({ kind: "connected", owner: "o", repo: "r" })).toBeNull();
+  });
+
+  it("needsAuth never → 「连上你的 GitHub 数据仓库…」+ 连接 GitHub", () => {
+    const c = card({ kind: "needsAuth", reason: "never" });
+    expect(c!.lines.join("")).toContain("连上你的 GitHub 数据仓库");
+    expect(c!.actions).toEqual([{ kind: "send", label: "连接 GitHub", type: "startAuth", primary: true }]);
+  });
+
+  it("needsAuth expired / revoked → 说清是哪种 + 「仓库不变」+ 重新授权", () => {
+    const e = card({ kind: "needsAuth", reason: "expired" });
+    expect(e!.lines.join("")).toContain("过期");
+    expect(e!.lines.join("")).toContain("仓库不变");
+    expect(e!.bad).toBe(true);
+    expect(labels(e)).toEqual(["重新授权"]);
+    expect(sends(e)).toEqual(["startAuth"]);
+    expect(card({ kind: "needsAuth", reason: "revoked" })!.lines.join("")).toContain("撤销");
+  });
+
+  it("authorizing → 码、剩余分钟、公开仓库那句；复制并打开 GitHub + 取消", () => {
+    const c = card(authorizing());
+    expect(c!.code).toEqual({ text: "WDJB-MJHT", expiresAt: NOW + 720, left: "还剩 12 分钟" });
+    expect(c!.lines.join("")).toContain("在 GitHub 上输入这串码");
+    expect(c!.footnote).toContain("能读你所有公开仓库");
+    expect(c!.actions).toEqual([
+      { kind: "copyOpen", label: "复制并打开 GitHub", code: "WDJB-MJHT", url: "https://github.com/login/device", primary: true },
+      { kind: "send", label: "取消", type: "cancelAuth", primary: false },
+    ]);
+  });
+
+  it("authorizing + expired → 「这串码过期了」+ 换一串码，不再显示那串死码", () => {
+    const c = card(authorizing({ error: "expired" }));
+    expect(c!.lines.join("")).toContain("这串码过期了");
+    expect(c!.code).toBeNull();
+    expect(labels(c)[0]).toBe("换一串码");
+    expect(sends(c)[0]).toBe("startAuth");
+  });
+
+  it("authorizing + denied → 「你在 GitHub 上点了拒绝」+ 重新开始", () => {
+    const c = card(authorizing({ error: "denied" }));
+    expect(c!.lines.join("")).toContain("点了拒绝");
+    expect(labels(c)[0]).toBe("重新开始");
+  });
+
+  it("needsRepo 列表 → 每行 owner / repo，公开的标「公开」；点一行带三元组", () => {
+    const c = card({
+      kind: "needsRepo",
+      repos: [
+        { owner: "o", repo: "notes", branch: "main", private: true },
+        { owner: "o", repo: "pub", branch: "trunk", private: false },
+      ],
+      listError: null,
+    });
+    expect(c!.repos).toEqual([
+      { owner: "o", repo: "notes", branch: "main", label: "o / notes", tag: null },
+      { owner: "o", repo: "pub", branch: "trunk", label: "o / pub", tag: "公开" },
+    ]);
+  });
+
+  it("needsRepo 恰好一个 → 照样列出来让人点，不自动选", () => {
+    const c = card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null });
+    expect(c!.repos).toHaveLength(1);
+    expect(sends(c)).not.toContain("chooseRepo");
+  });
+
+  it("needsRepo 空 → 两步引导：去建仓库 / 去装 App / 装好了，刷新", () => {
+    const c = card({ kind: "needsRepo", repos: [], listError: null });
+    expect(c!.steps).toHaveLength(2);
+    expect(c!.steps![0]!.text).toContain("私有");
+    expect(c!.steps![0]!.text).toContain("README");
+    expect(c!.steps![0]!.link.url).toBe("https://github.com/new");
+    expect(c!.steps![1]!.link.url).toMatch(/^https:\/\/github\.com\//);
+    expect(c!.actions).toContainEqual({ kind: "send", label: "装好了，刷新", type: "listRepos", primary: true });
+  });
+
+  it("needsRepo 还在列 → 一句「正在列」，没有动作", () => {
+    const c = card({ kind: "needsRepo", repos: null, listError: null });
+    expect(c!.lines.join("")).toContain("正在列");
+    expect(c!.actions).toEqual([]);
+  });
+
+  it("needsRepo 列失败 → 原因 + 重试", () => {
+    const c = card({ kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" });
+    expect(c!.lines.join("")).toContain("断网");
+    expect(c!.bad).toBe(true);
+    expect(c!.actions).toEqual([{ kind: "send", label: "重试", type: "listRepos", primary: true }]);
+  });
+
+  it("needsConnect → 「正在检查 owner/repo…」", () => {
+    const c = card({ kind: "needsConnect", owner: "o", repo: "r" });
+    expect(c!.lines.join("")).toContain("正在检查 o/r");
+  });
+
+  it("failed → connectionNote 的说法 + 重试 / 换一个仓库", () => {
+    const c = card({ kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "x" });
+    expect(c!.lines.join("")).toContain("仓库是空的");
+    expect(c!.bad).toBe(true);
+    expect(sends(c)).toEqual(["connect", "changeRepo"]);
+    expect(labels(c)).toEqual(["重试", "换一个仓库"]);
+  });
+
+});

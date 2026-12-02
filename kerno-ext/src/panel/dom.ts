@@ -1,5 +1,8 @@
 import { countChars, extForMime, prefixLines, wrap } from "./editor.js";
+import { minutesLeft } from "./view.js";
 import type {
+  ConnectionAction,
+  ConnectionCardView,
   PanelView,
   RecapAction,
   RecapEditorView,
@@ -490,7 +493,9 @@ function ladderPreview(
  * 具体哪几道题。范围筛窄了的反馈由 picker 里每个选项后面的计数给。
  */
 function settings(s: SettingsView, send: Send): HTMLElement[] {
-  const out: HTMLElement[] = [card([s.mode], send)];
+  // 没连上时连接卡排最前（spec §五）：别的设置都要等它
+  const out: HTMLElement[] = s.connection ? [connectionCard(s.connection, send)] : [];
+  out.push(card([s.mode], send));
 
   if (s.review) out.push(card(s.review.rows, send));
   if (s.fresh) {
@@ -499,12 +504,119 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   }
   for (const group of s.prefs) out.push(card(group.rows, send));
 
-  if (s.connectionNote) {
+  // 连接卡在的时候它已经把这句话说了（failed 那一态的正文就是它）—— 不说两遍
+  if (s.connectionNote && !s.connection) {
     const note = el("p", "note bad");
     note.append(el("span", undefined, s.connectionNote));
     out.push(note);
   }
   return out;
+}
+
+/**
+ * 设置页顶部那张「连接」卡（spec §五）。形状全由视图模型给，这里只画。
+ *
+ * 链接都走 `openUrl` 让后台开标签页，不用 `<a target=_blank>`：后台那边只放行
+ * github.com，一条路好守；而且 `copyOpen` 要在同一次点击里先写剪贴板再开页，
+ * 两种链接走同一条路更不容易漏。
+ */
+function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
+  const wrap = el("div", `card conn${c.bad ? " bad" : ""}`);
+  wrap.append(el("p", "conn-title", c.title));
+  for (const line of c.lines) wrap.append(el("p", "conn-line", line));
+
+  // 剪贴板失败时说一句的地方。平时是空的
+  const hint = el("p", "conn-line conn-hint");
+
+  if (c.code) {
+    const box = el("div", "conn-code");
+    // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全
+    box.append(el("span", "code", c.code.text));
+    const left = el("span", "conn-left", c.code.left);
+    left.dataset.expiresAt = String(c.code.expiresAt);
+    box.append(left);
+    wrap.append(box);
+  }
+
+  if (c.steps) {
+    const ol = el("ol", "conn-steps");
+    for (const step of c.steps) {
+      const li = el("li");
+      li.append(el("span", undefined, step.text));
+      const b = el("button", "link", step.link.label);
+      b.type = "button";
+      b.addEventListener("click", () => send({ v: 1, type: "openUrl", url: step.link.url }));
+      li.append(b);
+      ol.append(li);
+    }
+    wrap.append(ol);
+  }
+
+  if (c.repos) {
+    const list = el("div", "conn-repos");
+    for (const r of c.repos) {
+      const b = el("button", "row conn-repo");
+      b.type = "button";
+      b.append(el("span", "ttl", r.label));
+      if (r.tag) b.append(el("em", "conn-tag", r.tag));
+      b.addEventListener("click", () =>
+        send({ v: 1, type: "chooseRepo", owner: r.owner, repo: r.repo, branch: r.branch }),
+      );
+      list.append(b);
+    }
+    wrap.append(list);
+  }
+
+  if (c.footnote) wrap.append(el("p", "conn-line conn-foot", c.footnote));
+  wrap.append(hint);
+  if (c.actions.length > 0) {
+    const bar = el("div", "conn-actions");
+    for (const a of c.actions) bar.append(connectionButton(a, send, hint));
+    wrap.append(bar);
+  }
+  return wrap;
+}
+
+function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): HTMLButtonElement {
+  const b = el("button", a.primary ? "conn-btn" : "link", a.label);
+  b.type = "button";
+  b.addEventListener("click", () => {
+    switch (a.kind) {
+      case "send":
+        return send({ v: 1, type: a.type });
+      case "open":
+        return send({ v: 1, type: "openUrl", url: a.url });
+      case "copyOpen": {
+        // 剪贴板要用户手势 —— 所以就在这一下点击里写，不经后台。
+        // 写不进去不拦着开页：码就摆在卡上，照着输也行；但要说一句，
+        // 否则人在 GitHub 上粘贴出一串别的东西，不知道是哪儿错了。
+        const failed = (err: unknown): void => {
+          console.log("[kerno] 复制授权码失败:", String(err));
+          hint.textContent = "没复制上 —— 照着上面那串码手输。";
+        };
+        try {
+          const clip = navigator.clipboard;
+          if (!clip) failed("navigator.clipboard 不可用");
+          else void clip.writeText(a.code).catch(failed);
+        } catch (err) {
+          failed(err);
+        }
+        return send({ v: 1, type: "openUrl", url: a.url });
+      }
+    }
+  });
+  return b;
+}
+
+/**
+ * 把卡上「还剩 N 分钟」原地改掉。面板的授权轮询表每跳一次调它。
+ *
+ * 不整屏重画：人可能正用鼠标选着那串码，重画一次选区就没了。
+ */
+export function tickCountdowns(root: ParentNode, now: number): void {
+  for (const node of root.querySelectorAll<HTMLElement>("[data-expires-at]")) {
+    node.textContent = minutesLeft(Number(node.dataset.expiresAt), now);
+  }
 }
 
 /**

@@ -2,6 +2,7 @@ import type { CivilDate, UnixSeconds } from "../domain/types.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
 import type { Block } from "../content/markdown.js";
 import { countChars } from "./editor.js";
+import { CONFIG } from "../config.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
@@ -146,6 +147,12 @@ export type PanelAction =
   | "connect"
   | "startAuth"
   | "pollAuth"
+  | "cancelAuth"
+  | "reauth"
+  | "listRepos"
+  | "chooseRepo"
+  | "changeRepo"
+  | "openUrl"
   | "openEditor"
   | "saveDraft"
   | "saveRecap"
@@ -364,7 +371,38 @@ export interface SettingsView {
   /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
   scope: ScopeView;
   connectionNote: string | null;
+  /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
+  connection: ConnectionCardView | null;
   appearance: PanelState["appearance"];
+}
+
+/**
+ * 连接卡上的一个动作。
+ *
+ * 三种不是一种：`copyOpen` 要在面板里先写剪贴板（必须在点击的那一下里做 ——
+ * 剪贴板要用户手势），再让后台开标签页；`open` 只开标签页。都不是网络请求（D7）。
+ */
+export type ConnectionAction =
+  | { kind: "send"; label: string; type: PanelAction; primary: boolean }
+  | { kind: "copyOpen"; label: string; code: string; url: string; primary: boolean }
+  | { kind: "open"; label: string; url: string; primary: boolean };
+
+/** spec §五 那张表，一行一种形状。面板照着画，不再判状态 */
+export interface ConnectionCardView {
+  title: string;
+  /** 正文，一段一行 */
+  lines: string[];
+  /** 失败 / 失效：字是橙的 */
+  bad: boolean;
+  /** 授权中那串码。left 是渲染那一刻的剩余时间；面板计时器会按 expiresAt 原地改它 */
+  code: { text: string; expiresAt: number; left: string } | null;
+  /** 选仓库：一行一个，点一行 = 选它（发 chooseRepo 带这三样） */
+  repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null }> | null;
+  /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
+  footnote: string | null;
+  /** 一个仓库都没有时的两步引导 */
+  steps: Array<{ text: string; link: { label: string; url: string } }> | null;
+  actions: ConnectionAction[];
 }
 
 export interface PanelView {
@@ -385,6 +423,140 @@ export interface PanelView {
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
+
+/** 剩余时间，按分钟说。不到一分钟就说「马上」—— 说「还剩 0 分钟」像是已经没了 */
+export function minutesLeft(expiresAt: number, now: number): string {
+  const s = expiresAt - now;
+  if (s <= 0) return "已经过期";
+  if (s < 60) return "马上过期";
+  return `还剩 ${Math.ceil(s / 60)} 分钟`;
+}
+
+/**
+ * App 的安装页。slug 从 .env.local 来（构建时注入）；没配就退回「你装过的 App」那一页 ——
+ * 从那里找不到 Kerno 的安装入口，但至少不是一个 404。构建时会警告。
+ */
+function installUrl(): string {
+  return CONFIG.githubAppSlug
+    ? `https://github.com/apps/${CONFIG.githubAppSlug}/installations/new`
+    : "https://github.com/settings/installations";
+}
+
+const PUBLIC_READ =
+  "授权后 App 能读你所有公开仓库（GitHub 的规则，不是我们要的），写只限你选的那一个。";
+
+/** spec §五 那张表。connected → null */
+function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | null {
+  const shell = (over: Partial<ConnectionCardView>): ConnectionCardView => ({
+    title: "连接 GitHub", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null,
+    actions: [],
+    ...over,
+  });
+  const send = (label: string, type: PanelAction, primary = true): ConnectionAction =>
+    ({ kind: "send", label, type, primary });
+  const cancel = send("取消", "cancelAuth", false);
+
+  switch (c.kind) {
+    case "connected":
+      return null;
+    case "needsAuth":
+      if (c.reason === "never") {
+        return shell({
+          lines: ["连上你的 GitHub 数据仓库，做过的题和题解存在那里。"],
+          actions: [send("连接 GitHub", "startAuth")],
+        });
+      }
+      return shell({
+        title: "GitHub 授权失效了",
+        lines: [
+          `GitHub 授权失效了（${c.reason === "expired" ? "过期了" : "被撤销了"}），重新授权一次，仓库不变。`,
+        ],
+        bad: true,
+        actions: [send("重新授权", "startAuth")],
+      });
+    case "authorizing":
+      // 码死了就别再摆出来：照着一串死码去输，GitHub 只会说「码不对」
+      if (c.error === "expired") {
+        return shell({ lines: ["这串码过期了。"], bad: true, actions: [send("换一串码", "startAuth"), cancel] });
+      }
+      if (c.error === "denied") {
+        return shell({ lines: ["你在 GitHub 上点了拒绝。"], bad: true, actions: [send("重新开始", "startAuth"), cancel] });
+      }
+      if (c.error === "failed") {
+        return shell({
+          lines: ["GitHub 没让这次授权完成，换一串码再试一次。"],
+          bad: true,
+          actions: [send("换一串码", "startAuth"), cancel],
+        });
+      }
+      return shell({
+        title: "授权",
+        lines: ["在 GitHub 上输入这串码"],
+        footnote: PUBLIC_READ,
+        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now) },
+        actions: [
+          { kind: "copyOpen", label: "复制并打开 GitHub", code: c.userCode, url: c.verificationUri, primary: true },
+          cancel,
+        ],
+      });
+    case "needsRepo":
+      if (c.listError !== null) {
+        return shell({ title: "选一个仓库", lines: [c.listError], bad: true, actions: [send("重试", "listRepos")] });
+      }
+      if (c.repos === null) {
+        return shell({ title: "选一个仓库", lines: ["正在列你装了 Kerno 的仓库…"] });
+      }
+      if (c.repos.length === 0) {
+        return shell({
+          title: "选一个仓库",
+          lines: ["Kerno 还没装到任何一个你能写的仓库上。两步："],
+          steps: [
+            {
+              text: "① 在 GitHub 上建一个私有仓库（随便起名，勾上 Add a README —— 空仓库没有 HEAD，前置检查会挡）",
+              link: { label: "去建仓库", url: "https://github.com/new" },
+            },
+            {
+              text: "② 把 Kerno 的 App 装到这个仓库上，只选这一个",
+              link: { label: "去装 App", url: installUrl() },
+            },
+          ],
+          actions: [send("装好了，刷新", "listRepos")],
+        });
+      }
+      // 恰好一个也列出来让人点，**不自动选**：选错的代价是往别人的仓库里写东西
+      return shell({
+        title: "选一个仓库",
+        lines: ["只列装了 Kerno、你能写的仓库。点一个就连它。"],
+        repos: c.repos.map((r) => ({
+          owner: r.owner,
+          repo: r.repo,
+          branch: r.branch,
+          label: `${r.owner} / ${r.repo}`,
+          // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
+          tag: r.private ? null : "公开",
+        })),
+        actions: [
+          { kind: "open", label: "没看到？去装 App", url: installUrl(), primary: false },
+          send("刷新", "listRepos", false),
+        ],
+      });
+    case "needsConnect":
+      // 「换一个仓库」在这里也有（spec §3.4）；「重新检查」是兜底 —— worker 在检查
+      // 中途被杀的话，没有它这一态就永远停在「正在检查」
+      return shell({
+        title: "正在连接",
+        lines: [`正在检查 ${c.owner}/${c.repo}…`],
+        actions: [send("重新检查", "connect", false), send("换一个仓库", "changeRepo", false)],
+      });
+    case "failed":
+      return shell({
+        title: `连不上 ${c.owner}/${c.repo}`,
+        lines: [connectionNote(c) ?? ""],
+        bad: true,
+        actions: [send("重试", "connect"), send("换一个仓库", "changeRepo", false)],
+      });
+  }
+}
 
 /** 连接失败的三种形状，逐条说清楚 —— GitHub 自己分不出前两种。 */
 function connectionNote(c: ConnectionStatus): string | null {
@@ -589,7 +761,7 @@ function timeLabel(time: ScopeTime): string {
 }
 
 
-function settingsFor(state: PanelState): SettingsView {
+function settingsFor(state: PanelState, now: number): SettingsView {
   const connected = state.connection.kind === "connected";
   const sc = state.scope;
 
@@ -713,6 +885,7 @@ function settingsFor(state: PanelState): SettingsView {
     prefs: [{ rows: prefs }, { rows: repo }],
     scope: sc,
     connectionNote: connectionNote(state.connection),
+    connection: connectionCard(state.connection, now),
     appearance: state.appearance,
   };
 }
@@ -727,7 +900,10 @@ function syncLabel(sync: PanelState["sync"]): string {
   }
 }
 
-export function viewFor(state: PanelState): PanelView {
+/**
+ * `now` 只用来算授权码还剩几分钟。默认取钟 —— 测试传一个固定值。
+ */
+export function viewFor(state: PanelState, now: number = Math.floor(Date.now() / 1000)): PanelView {
   const rows = state.tab === "settings" ? [] : rowsFor(state);
   return {
     tab: state.tab,
@@ -741,7 +917,7 @@ export function viewFor(state: PanelState): PanelView {
         ? null
         : emptyFor(state, rows.length),
     notes: notesFor(state),
-    settings: state.tab === "settings" ? settingsFor(state) : null,
+    settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,

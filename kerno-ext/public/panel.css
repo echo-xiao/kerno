@@ -410,6 +410,47 @@ body {
   color: var(--ink);
 }
 
+/* ---- 设置页顶部的「连接」卡（spec §五）。没连上时它排最前；连上了就不存在。
+       盒子沿用 .card，正文沿用 .note 的字阶 —— 不为它发明新的一套。 ---- */
+.conn { gap: var(--s2); padding: var(--s3); }
+.conn-title { margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink); line-height: var(--lh-snug); }
+.conn-line { margin: 0; font-size: var(--t-meta); color: var(--ink-3); line-height: var(--lh-body); }
+.conn-line:empty { display: none; }
+.conn.bad .conn-line { color: var(--overdue); }
+.conn-hint { color: var(--overdue); }
+
+/* 码：等宽大字，整串一下选全（手选也是一下，不用拖） */
+.conn-code {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2);
+  padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--inset);
+}
+.conn-code .code { user-select: all; }
+.conn-left { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.conn-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s2); }
+.conn-steps li { display: flex; align-items: flex-start; gap: var(--s2); font-size: var(--t-meta); color: var(--ink-2); line-height: var(--lh-body); }
+.conn-steps li .link { flex: none; margin-left: auto; }
+
+/* 仓库一行一个。是按钮不是链接：点了就是「选它」 */
+.conn-repos { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s3)); }
+.conn-repo {
+  width: 100%; text-align: left; cursor: pointer;
+  font-family: inherit; font-size: var(--t-body); color: var(--ink);
+}
+.conn-repo:hover { background: var(--inset); }
+.conn-tag {
+  font-style: normal; font-size: var(--t-meta); color: var(--overdue);
+}
+
+.conn-actions { display: flex; align-items: center; gap: var(--s3); }
+/* 主动作借「应用」那张脸（accent-soft + ink），不新发明一种强调 */
+.conn-btn {
+  height: var(--h-ctl); padding: 0 var(--s2);
+  border: 0; border-radius: var(--r1); background: var(--accent-soft); color: var(--ink);
+  font-size: var(--t-meta); font-weight: var(--w-semi); cursor: pointer;
+}
+.conn-btn:hover { background: var(--accent); color: var(--accent-ink); }
+
 mark { background: var(--hl); color: inherit; }
 
 /* ---- 复习范围的多选页（§7）。每个数都是 headless 量设计稿量出来的，

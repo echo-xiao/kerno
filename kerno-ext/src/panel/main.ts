@@ -1,7 +1,7 @@
-import { renderPanel, type Send } from "./dom.js";
+import { renderPanel, tickCountdowns, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
 import { STATE_CHANGED } from "../domain/messages.js";
-import { startRemotePolling } from "./poll.js";
+import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
 
 const root = document.querySelector("#root") as HTMLElement;
 
@@ -60,7 +60,31 @@ function failed(err: unknown): void {
  * 不列在这里的话，`send` 看回应里没有 `tab` 就退回去拉一次 —— 那比回全量
  * 更糟（又一次全量 + 一次重画）。而轮询会把这件事乘上 12 次/分钟。
  */
-const QUIET = new Set(["saveDraft", "pollRemote", "openedFromQueue"]);
+const QUIET = new Set(["saveDraft", "pollRemote", "openedFromQueue", "pollAuth", "openUrl"]);
+
+/**
+ * 授权中按 interval 问一次（spec §3.2）。每跳一下顺带把卡上「还剩 N 分钟」原地改掉 ——
+ * 不整屏重画，人可能正选着那串码。真有结果（成功 / 出错 / 放慢）后台会推一声。
+ */
+const authPoller = makeAuthPoller(
+  {
+    setInterval: (fn, ms) => setInterval(fn, ms) as unknown as number,
+    clearInterval: (id) => clearInterval(id),
+  },
+  () => {
+    send({ v: 1, type: "pollAuth" });
+    tickCountdowns(root, Math.floor(Date.now() / 1000));
+  },
+);
+const repoLister = makeRepoLister(() => send({ v: 1, type: "listRepos" }));
+
+/** 拿到一份新状态：画出来，再让两张表对一下「现在该不该跑」 */
+function show(state: PanelState): void {
+  lastState = state;
+  renderPanel(root, viewFor(state), send);
+  authPoller.sync(state.connection);
+  repoLister.sync(state.connection);
+}
 
 const send: Send = (msg) => {
   // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
@@ -68,7 +92,7 @@ const send: Send = (msg) => {
   // **响应就是新状态，直接用它重画** —— 原先这里扔掉响应又发一次 getState，
   // 于是点一下算两遍全量状态（每遍要读 414 条题库、数一遍各维候选值的计数…）。
   // 真机上的表现是「切 tab 有点卡」。
-  // 少数几条消息回的不是状态（connect / startAuth / pollAuth / previewPolicy…），
+  // 少数几条消息回的不是状态（previewPolicy、被拒时的 { ok: false, reason }…），
   // 那时候退回去拉一次。
   void chrome.runtime
     .sendMessage(msg)
@@ -78,8 +102,7 @@ const send: Send = (msg) => {
         return;
       }
       if (res && typeof res === "object" && "tab" in res) {
-        lastState = res as PanelState;
-        renderPanel(root, viewFor(res as PanelState), send);
+        show(res as PanelState);
         return;
       }
       if (QUIET.has(String(msg.type))) return;
@@ -95,8 +118,7 @@ async function paint(): Promise<void> {
       failed((res as { error: unknown }).error);
       return;
     }
-    lastState = res as PanelState;
-    renderPanel(root, viewFor(res as PanelState), send);
+    show(res as PanelState);
   } catch (err) {
     // 这里才是真的「通道断了」：连回应都没拿到（扩展重载、worker 还没起来）
     disconnected(err);

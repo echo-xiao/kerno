@@ -60,11 +60,48 @@ const RECAP_SRC = [
   "```",
 ].join("\n");
 
+/**
+ * ?conn=<名字> 渲染设置页那张连接卡的某一态（spec §五 那张表），给截图看。
+ * 不带就是已连接 —— 比对脚本量的那一屏不受影响。
+ */
+const NOW = 1_800_000_000;
+const CONNECTIONS: Record<string, PanelState["connection"]> = {
+  never: { kind: "needsAuth", reason: "never" },
+  expired: { kind: "needsAuth", reason: "expired" },
+  revoked: { kind: "needsAuth", reason: "revoked" },
+  authorizing: {
+    kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+    expiresAt: NOW + 12 * 60, interval: 5, error: null,
+  },
+  codeExpired: {
+    kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+    expiresAt: NOW - 1, interval: 5, error: "expired",
+  },
+  denied: {
+    kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+    expiresAt: NOW + 600, interval: 5, error: "denied",
+  },
+  listing: { kind: "needsRepo", repos: null, listError: null },
+  repos: {
+    kind: "needsRepo",
+    repos: [
+      { owner: "echo-xiao", repo: "kerno-data", branch: "main", private: true },
+      { owner: "echo-xiao", repo: "notes", branch: "main", private: false },
+    ],
+    listError: null,
+  },
+  noRepos: { kind: "needsRepo", repos: [], listError: null },
+  listFailed: { kind: "needsRepo", repos: null, listError: "连不上 GitHub —— 断网了？" },
+  checking: { kind: "needsConnect", owner: "echo-xiao", repo: "kerno-data" },
+  failed: { kind: "failed", owner: "echo-xiao", repo: "kerno-data", problem: "emptyRepo", detail: "Git Repository is empty." },
+};
+const connParam = new URLSearchParams(location.search).get("conn");
+
 const state: PanelState = {
   tab: (new URLSearchParams(location.search).get("tab") as PanelState["tab"]) ?? "today",
   notice: null,
   currentProblem: { problemId: 1004, slug: "max-consecutive-ones-iii", title: "1004. 最大连续1的个数 III" },
-  connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
+  connection: (connParam && CONNECTIONS[connParam]) || { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 },
   capture: { kind: "ok" },
   policy: { method: "interval", intervals: [1, 3, 7, 14, 30, 60], dailyCap: 20, timezone: "America/Los_Angeles", policyVersion: "pol-d21f07f9c942" },
@@ -128,4 +165,4 @@ const state: PanelState = {
   },
 };
 
-renderPanel(document.querySelector("#root") as HTMLElement, viewFor(state), () => {});
+renderPanel(document.querySelector("#root") as HTMLElement, viewFor(state, NOW), () => {});
