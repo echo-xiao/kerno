@@ -46,12 +46,13 @@ import {
 import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
-import { migrateRepo, requireRepo } from "./repo.js";
+import { getRepo, migrateRepo, requireRepo } from "./repo.js";
 import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
 import { cacheImages } from "./images.js";
+import { tabsToReload } from "./githubTabs.js";
 import { runCapture } from "./pipeline.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
@@ -567,6 +568,25 @@ async function doFlush(d: KernoDb): Promise<void> {
       await clearDraft(d, r.problemId);
       await setKv(d, "editing", null);
       console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.problemId}`);
+    }
+  }
+  // 开着的 GitHub 页面不会自己刷新 —— 推上去了那一页还是旧的。
+  // 只刷正好在看这几个文件的 blob 页，编辑页绝不碰（见 githubTabs.ts）。
+  if (tally.pushedRecaps.length > 0) {
+    try {
+      const repo = await getRepo(d);
+      if (repo) {
+        const tabs = await chrome.tabs.query({ url: "https://github.com/*" });
+        const ids = tabsToReload(
+          tabs,
+          repo,
+          tally.pushedRecaps.map((r) => recapPath(r.problemId, r.slug)),
+        );
+        for (const id of ids) await chrome.tabs.reload(id);
+        if (ids.length > 0) console.log(`[kerno] 推完刷新了 ${ids.length} 个 GitHub 标签页`);
+      }
+    } catch (err) {
+      console.log("[kerno] 刷新 GitHub 标签页失败:", String(err));
     }
   }
   for (const e of await d.getAll("outbox")) {
