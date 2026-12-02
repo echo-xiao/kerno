@@ -1724,6 +1724,9 @@
           <!-- 先说今天练什么，再说有多少。三档决定下面哪张卡出现 ——
                点哪一档，看到的就只有那一档用得上的设置。 -->
           <div class="lists">
+            <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
+                 选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。 -->
+            <div class="row"><span class="ttl">平台</span><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">deep-ml</button><button type="button" aria-pressed="false">笔记</button></div></div>
             <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
           </div>
           <!-- 复习框。框内顺序跟着 planToday 的管道走：范围（从 414 道里挑哪些）
