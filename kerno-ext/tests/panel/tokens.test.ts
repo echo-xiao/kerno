@@ -330,9 +330,10 @@ describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
     expect(rules).toMatch(/\.share-overlay\s*\{[^}]*position:\s*fixed[^}]*inset:\s*0/s);
   });
 
-  it("斑马纹用 nth-child，两档底色都是 token", () => {
-    expect(rules).toMatch(/\.daily-submissions tbody tr:nth-child\(odd\)\s*\{[^}]*background:\s*var\(--card\)/s);
-    expect(rules).toMatch(/\.daily-submissions tbody tr:nth-child\(even\)\s*\{[^}]*background:\s*var\(--inset\)/s);
+  it("题目行复用队列行 .q：只改换行和指针，斑马纹照 .q.alt", () => {
+    expect(rules).toMatch(/\.share-daily \.qmain > b\s*\{[^}]*white-space:\s*normal/s);
+    expect(rules).toMatch(/\.share-daily \.q\s*\{[^}]*cursor:\s*default/s);
+    expect(rules).toMatch(/\.q\.alt\s*\{[^}]*background:\s*var\(--inset\)/s);
   });
 
   it("主动作是淡绿底墨字，和 .conn-btn 一个长相 —— 实心绿配白字已经禁了", () => {

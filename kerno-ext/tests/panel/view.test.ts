@@ -678,6 +678,7 @@ describe("每日清单卡的文字", () => {
           id: "2909",
           title: "2909. Minimum Sum of Mountain Triplets II",
           difficulty: { label: "Med.", cls: "medium" },
+          accepted: false,
         },
       ],
       doneText: "今天完成 10 道题",

@@ -324,6 +324,8 @@ export interface ShareDailyView {
     id: string;
     title: string;
     difficulty: { label: string; cls: string };
+    /** 最后一次提交是不是 AC：✓ 还是 ·，和「今天」队列行的旗标一个意思 */
+    accepted: boolean;
   }>;
   doneText: string;
   splitText: string;
@@ -408,6 +410,7 @@ export function shareDailyFor(d: DailyList): ShareDailyView {
       id: String(r.problemId),
       title: `${r.problemId}. ${r.title}`,
       difficulty: difficultyOf(r.difficulty),
+      accepted: r.accepted,
     })),
     doneText: `今天完成 ${d.done} 道题`,
     splitText: `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}`,

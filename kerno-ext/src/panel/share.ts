@@ -5,7 +5,7 @@ import { EXPORT_WIDTH, nodeToPng, type ExportTheme } from "./export/png.js";
  * 每日清单卡（§12 第 2 种）和它的预览层。
  *
  * 卡的 DOM 照设计稿 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
- * 一列：难度 + 题名、卡尾。预览层盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」。
+ * 和「今天」队列行同一套的题目行、卡尾。预览层盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」。
  *
  * 外部能力（读 CSS、出图、下载、剪贴板、关）全部从 `ShareDeps` 进来 ——
  * 测试里换成假的，生产里是 `browserShareDeps`。
@@ -45,26 +45,27 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
   mark.setAttribute("aria-label", "Kerno");
   head.append(who, mark);
 
-  // 一列「难度 + 题名」（spec 2026-12-02 share-recap）。没有表头 ——「题目」两个字不带信息；
-  // 也没有 ✓：过没过由卡尾「完成 N 道」交代
-  const table = h("table", "daily-submissions");
-  const tbody = h("tbody");
-  for (const r of v.rows) {
-    const tr = h("tr");
-    tr.dataset.id = r.id;
-    const cell = h("td", "daily-problem-cell");
-    const q = h("div", "daily-question");
-    q.append(h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label), h("b", undefined, r.title));
-    cell.append(q);
-    tr.append(cell);
-    tbody.append(tr);
-  }
-  table.append(tbody);
+  // 行和「今天」队列行（dom.ts 的 list）同一套结构和 CSS：旗标、题名、右边难度，
+  // 斑马纹 .alt（spec 2026-12-02 share-recap，用户：「跟插件一样」）。
+  // 不是 <a>：图片里点不了。旗标 ✓ = 最后一次 AC，· = 没过
+  const list = h("div", "daily-rows");
+  v.rows.forEach((r, i) => {
+    const row = h("div", `q${r.accepted ? " ok" : ""}${i % 2 === 1 ? " alt" : ""}`);
+    row.dataset.id = r.id;
+    const flag = h("span", "flag", r.accepted ? "✓" : "·");
+    flag.setAttribute("aria-label", r.accepted ? "已通过" : "未通过");
+    const main = h("div", "qmain");
+    const sub = h("span", "qsub");
+    sub.append(h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    main.append(h("b", undefined, r.title), sub);
+    row.append(flag, main);
+    list.append(row);
+  });
 
   const foot = h("div", "daily-card-foot");
   foot.append(h("span", undefined, v.doneText), h("span", undefined, v.splitText));
 
-  card.append(head, table, foot);
+  card.append(head, list, foot);
   return card;
 }
 

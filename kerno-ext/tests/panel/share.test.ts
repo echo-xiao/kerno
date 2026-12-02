@@ -9,8 +9,8 @@ const card: ShareDailyView = {
   name: "echo-lc",
   dateLabel: "2026.12.02 · 今天的练习",
   rows: [
-    { id: "42", title: "42. Trapping Rain Water", difficulty: { label: "Hard", cls: "hard" } },
-    { id: "2909", title: "2909. Minimum Sum of Mountain Triplets II", difficulty: { label: "Med.", cls: "medium" } },
+    { id: "42", title: "42. Trapping Rain Water", difficulty: { label: "Hard", cls: "hard" }, accepted: true },
+    { id: "2909", title: "2909. Minimum Sum of Mountain Triplets II", difficulty: { label: "Med.", cls: "medium" }, accepted: false },
   ],
   doneText: "今天完成 1 道题",
   splitText: "Easy 0 · Medium 0 · Hard 1",
@@ -37,22 +37,21 @@ describe("每日清单卡", () => {
     expect(anon.querySelector(".daily-card-head span")!.textContent).toBe("2026.12.02 · 今天的练习");
   });
 
-  it("没有表头；一题一行，难度在题名前", () => {
+  it("行和「今天」队列行同一套：旗标、题名、右边难度；斑马纹用 .alt", () => {
     const c = dailyCard(card);
-    expect(c.querySelector("thead")).toBeNull();
-    const rows = [...c.querySelectorAll("tbody tr")];
-    expect(rows.map((r) => [...r.querySelectorAll(".daily-question > *")].map((n) => n.textContent))).toEqual([
-      ["Hard", "42. Trapping Rain Water"],
-      ["Med.", "2909. Minimum Sum of Mountain Triplets II"],
+    expect(c.querySelector("table, thead")).toBeNull();
+    const rows = [...c.querySelectorAll(".q")];
+    expect(rows.map((r) => [r.querySelector(".flag")!.textContent, r.querySelector(".qmain > b")!.textContent, r.querySelector(".qsub")!.textContent])).toEqual([
+      ["✓", "42. Trapping Rain Water", "Hard"],
+      ["·", "2909. Minimum Sum of Mountain Triplets II", "Med."],
     ]);
+    expect(rows.map((r) => r.classList.contains("alt"))).toEqual([false, true]);
+    expect(rows.map((r) => r.classList.contains("ok"))).toEqual([true, false]);
     expect(rows[1]!.querySelector(".difficulty")!.className).toBe("difficulty medium");
   });
 
-  it("不再有 ✓、提交时刻、结果、次数", () => {
-    const c = dailyCard(card);
-    for (const sel of [".daily-check", ".daily-time", ".daily-accepted", ".daily-attempts", "colgroup"]) {
-      expect(c.querySelector(sel), sel).toBeNull();
-    }
+  it("行不是链接 —— 图片里点不了", () => {
+    expect(dailyCard(card).querySelector("a")).toBeNull();
   });
 
   it("卡尾：完成数和按难度分", () => {
@@ -147,7 +146,7 @@ describe("预览层", () => {
     const o = sharePreview(card, deps());
     const save = o.querySelector(".share-actions .primary");
     updateSharePreview(o, { ...card, rows: card.rows.slice(0, 1) });
-    expect(o.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(o.querySelectorAll(".share-daily .q")).toHaveLength(1);
     expect(o.querySelector(".share-actions .primary")).toBe(save);
   });
 });
@@ -255,7 +254,7 @@ describe("dom 接线：「今天」的 ··· → 分享 → 预览", () => {
     const overlay = root.querySelector(".share-overlay");
     renderPanel(root, todayView({ shareDaily: { ...card, rows: card.rows.slice(0, 1) } }), () => undefined);
     expect(root.querySelector(".share-overlay")).toBe(overlay);
-    expect(root.querySelectorAll(".share-overlay tbody tr")).toHaveLength(1);
+    expect(root.querySelectorAll(".share-overlay .share-daily .q")).toHaveLength(1);
     root.remove();
   });
 

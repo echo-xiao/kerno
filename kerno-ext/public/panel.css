@@ -775,22 +775,13 @@ mark { background: var(--hl); color: inherit; }
 .daily-card-head span { font-size: var(--t-meta); color: var(--ink-3); }
 .share-mark { flex: none; width: 48px; height: 18px; background: var(--wordmark) center / contain no-repeat; }
 
-/* 一列：难度 + 题名（spec 2026-12-02 share-recap）。没有表头，卡头下那条线由表格自己画。
-   行照「今天」队列行 .q：行高 --h-row，左右 --s4；长题名换行时靠上下 --s2 撑开。
-   难度和题名同一档字号，只靠颜色和字重分开（设计系统 §3.7-4）。 */
-.daily-submissions {
-  width: 100%; border-collapse: collapse; table-layout: fixed;
-  border-top: 1px solid var(--rule);
-}
-.daily-submissions td {
-  height: var(--h-row); box-sizing: border-box; padding: var(--s2) var(--s4);
-  vertical-align: middle; font-size: var(--t-body); line-height: var(--lh-snug);
-}
-.daily-submissions tbody tr:nth-child(odd) { background: var(--card); }
-.daily-submissions tbody tr:nth-child(even) { background: var(--inset); }
-.daily-question { display: flex; align-items: baseline; gap: var(--s2); min-width: 0; }
-.daily-question .difficulty { flex: none; width: 3.6em; font-weight: var(--w-regular); }
-.daily-question > b { flex: 1; min-width: 0; font-weight: var(--w-semi); color: var(--ink); overflow-wrap: anywhere; }
+/* 题目行就是「今天」队列行 .q（spec 2026-12-02 share-recap，用户：「跟插件一样」）：
+   旗标、题名、右边难度，斑马纹 .alt。这里只改三处和图片有关的：
+   长题名换行不省略（图片里没有悬停看全名）；不是链接，不给指针；✓ 用强调绿。 */
+.daily-rows { border-top: 1px solid var(--rule); }
+.share-daily .q { cursor: default; padding-top: var(--s2); padding-bottom: var(--s2); }
+.share-daily .qmain > b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.share-daily .q.ok .flag { color: var(--accent-text); }
 .daily-card-foot {
   display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s4);
   font-size: var(--t-meta); color: var(--ink-3); border-top: 1px solid var(--rule);
