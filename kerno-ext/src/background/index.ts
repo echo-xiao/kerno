@@ -1,7 +1,13 @@
 import { CONFIG } from "../config.js";
 import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
 import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
-import { resolveProblem, slugFromUrl, tabFor } from "./activeProblem.js";
+import {
+  resolveProblem,
+  shownProblem,
+  slugFromUrl,
+  tabFor,
+  type ShownProblem,
+} from "./activeProblem.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
@@ -493,9 +499,11 @@ async function tick(reason: string): Promise<void> {
     }
   }
 
-  // 当前这道题的题解：跟着心跳刷，不挂在面板的重画路径上（那条必须零网络）。
+  // 面板上那道题的题解：跟着心跳刷，不挂在面板的重画路径上（那条必须零网络）。
+  // **问的是和渲染同一个函数** —— 原先这里只看当前标签页，于是人一开 GitHub
+  // 就再也不刷（而那恰恰是「在 GitHub 上改完想切回来看看」的场景）。
   try {
-    const cur = await currentProblem(d);
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
     if (cur) await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
   } catch (err) {
     console.log("[kerno] 题解刷新失败:", String(err));

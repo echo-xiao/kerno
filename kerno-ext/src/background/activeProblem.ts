@@ -104,3 +104,29 @@ export function resolveProblem(
   if (entry) return { problemId: entry.problemId, slug, title: entry.title };
   return { problemId: slugMap[slug] ?? 0, slug, title: pageTitle ?? slug };
 }
+
+/** 面板上「本题」那一屏显示的是哪道题 */
+export interface ShownProblem {
+  problemId: number;
+  slug: string;
+  title: string;
+}
+
+/**
+ * 面板显示哪道题。**渲染和刷新必须问同一个函数。**
+ *
+ * 当前标签页在题目页上就是那道题；不在就退回上次看过的那道 ——
+ * 「切到别的标签页时『本题』继续显示它，你可能正要去查点东西」（2C-1 定的）。
+ *
+ * 为什么要抽出来：真机上报过一个 bug —— 人在 GitHub 网页上改了 `review.md`，
+ * 面板显示的还是第 33 题（靠 `lastProblem` 记着），但心跳里只给「当前标签页
+ * 那道题」刷题解，而当前标签页是 GitHub，于是整段跳过，**永远不刷**。
+ * 渲染那边写的是 `problem ?? last`，刷新那边只写了 `problem` —— 两处各算各的，
+ * 迟早对不上。现在只有一处。
+ */
+export function shownProblem(
+  current: ShownProblem | null,
+  last: ShownProblem | null,
+): ShownProblem | null {
+  return current ?? last ?? null;
+}

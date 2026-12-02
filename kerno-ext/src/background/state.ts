@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.js";
-import { normalizeManual, tabFor } from "./activeProblem.js";
+import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
@@ -73,8 +73,11 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   const problem = await env.currentProblem();
   // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
-  const last = await getKv<{ problemId: number; slug: string; title: string }>(d, "lastProblem");
-  const shown = problem ?? last ?? null;
+  const last = await getKv<ShownProblem>(d, "lastProblem");
+  // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
+  // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
+  // review.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
+  const shown = shownProblem(problem, last);
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。

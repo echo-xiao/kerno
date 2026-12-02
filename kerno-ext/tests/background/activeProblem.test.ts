@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { normalizeManual, resolveProblem, slugFromUrl, tabFor } from "../../src/background/activeProblem.js";
+import {
+  normalizeManual,
+  resolveProblem,
+  shownProblem,
+  slugFromUrl,
+  tabFor,
+} from "../../src/background/activeProblem.js";
 
 describe("slugFromUrl", () => {
   it("认得题目页", () => {
@@ -136,5 +142,26 @@ describe("旧形状的 manualTab 要收口（真机上「在 LC 页面切不走�
     const manual = normalizeManual("today");
     expect(tabFor({ slug: "two-sum", lastSlug: null }, manual)).toBe("problem");
     expect(tabFor({ slug: null, lastSlug: null }, manual)).toBe("today");
+  });
+});
+
+describe("面板显示哪道题 —— 刷新和渲染必须用同一个答案", () => {
+  const p33 = { problemId: 33, slug: "p33", title: "33" };
+  const p1 = { problemId: 1, slug: "p1", title: "1" };
+
+  it("在题目页上就是那道题", () => {
+    expect(shownProblem(p1, p33)).toEqual(p1);
+  });
+
+  it("**不在题目页时退回上次那道** —— 你可能正开着 GitHub 查东西", () => {
+    // 这一条是真机报回来的那个 bug：人在 GitHub 上改了 review.md，
+    // 面板显示的还是第 33 题（靠 lastProblem 记着），但 tick 里只给
+    // 「当前标签页那道题」刷题解 —— 当前标签页是 GitHub，于是整段跳过，
+    // 永远不刷。渲染用 `problem ?? last`，刷新只用 `problem`，两处不一致。
+    expect(shownProblem(null, p33)).toEqual(p33);
+  });
+
+  it("两个都没有就是没有", () => {
+    expect(shownProblem(null, null)).toBeNull();
   });
 });
