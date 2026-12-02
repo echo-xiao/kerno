@@ -1021,3 +1021,9 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-sett
 
 - [ ] **#76 码等 15 分钟不输** →「这串码过期了」+ 换一串码
       观测：
+
+## 未决：推完题解，GitHub 页面自己刷新（2026-12-02，`6d806a8`）
+
+- [ ] **真机没生效**：「还是要刷新，算了，先这样吧」。原因没查。下次先看两样：
+      当时跑的是不是新包（build + ↻）；开着的 GitHub 页面地址是不是
+      `…/blob/main/problems/<目录>/review.md`（`/tree/` 和仓库首页不认）。
