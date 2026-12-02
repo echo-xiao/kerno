@@ -125,6 +125,15 @@ export function repoListing(db: KernoDb): RepoListing {
   return listings.get(db) ?? { repos: null, listError: null };
 }
 
+/** 正在等新仓库（repoWatch）。和列表一样只放内存：worker 被杀，循环也没了，这里跟着回到 false */
+const watchingFlags = new WeakMap<KernoDb, boolean>();
+export function repoWatching(db: KernoDb): boolean {
+  return watchingFlags.get(db) ?? false;
+}
+export function setRepoWatching(db: KernoDb, on: boolean): void {
+  watchingFlags.set(db, on);
+}
+
 export function clearRepoListing(db: KernoDb): void {
   listings.delete(db);
 }
@@ -210,4 +219,22 @@ export async function changeRepo(db: KernoDb): Promise<{ ok: true } | Refusal> {
   clearRepoListing(db);
   console.log(`[kerno] 换一个仓库：放下 ${was ? `${was.owner}/${was.repo}` : "（没选过）"}`);
   return { ok: true };
+}
+
+const sameRepo = (a: RepoRef, b: RepoRef): boolean =>
+  a.owner.toLowerCase() === b.owner.toLowerCase() && a.repo.toLowerCase() === b.repo.toLowerCase();
+
+/** `after` 里 `before` 没有的那些（按 owner+repo 比，分支 / 可见性变了不算新） */
+export function newRepos(before: readonly RepoChoice[], after: readonly RepoChoice[]): RepoChoice[] {
+  return after.filter((a) => !before.some((b) => sameRepo(a, b)));
+}
+
+/**
+ * 「新建私有仓库」那条路：人去 GitHub 建好、装上 Kerno 之后，列表里会多出来一个。
+ * **有且只有一个**新的才认它。0 个 = 还没好；不止一个 = 分不清是哪个 ——
+ * 选错的代价是往别人的仓库里写东西，所以宁可留给人在列表里挑。
+ */
+export function pickNewRepo(before: readonly RepoChoice[], after: readonly RepoChoice[]): RepoChoice | null {
+  const fresh = newRepos(before, after);
+  return fresh.length === 1 ? (fresh[0] ?? null) : null;
 }

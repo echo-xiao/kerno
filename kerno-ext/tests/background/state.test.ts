@@ -3,7 +3,7 @@ import { dailyCapOf, panelState, type StateEnv } from "../../src/background/stat
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { putDraft } from "../../src/background/draft.js";
-import { clearRepoListing, refreshRepoListing } from "../../src/background/repos.js";
+import { clearRepoListing, refreshRepoListing, setRepoWatching } from "../../src/background/repos.js";
 
 // 这个文件存在本身就是 Task 7 的产物：2B-2 时 state() 还在 index.ts 里，
 // 而 index.ts 模块级就调 chrome.runtime.onInstalled，import 它直接崩。
@@ -328,6 +328,15 @@ describe("连接状态六态 —— 判定顺序（spec §三）", () => {
       listError: null,
     });
     clearRepoListing(db);
+  });
+
+  it("正在等新仓库 → needsRepo 带 watching: true（不等时不带这个字段）", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    setRepoWatching(db, true);
+    expect(await conn(db)).toMatchObject({ kind: "needsRepo", watching: true });
+    setRepoWatching(db, false);
+    expect(await conn(db)).toEqual({ kind: "needsRepo", repos: null, listError: null });
   });
 
   it("lastPreflight 失败 → failed，带仓库名", async () => {

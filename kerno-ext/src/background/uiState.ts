@@ -38,8 +38,11 @@ export type ConnectionStatus =
       /** 上一次轮询的结果是错误时说一句（码过期、你点了拒绝、别的） */
       error: AuthError | null;
     }
-  /** repos: null = 还在列 / 列失败（listError 说是哪个） */
-  | { kind: "needsRepo"; repos: RepoChoice[] | null; listError: string | null }
+  /**
+   * repos: null = 还在列 / 列失败（listError 说是哪个）。
+   * watching = 正在等「新建私有仓库」的那个出现（每 5 秒列一次，最长 10 分钟）
+   */
+  | { kind: "needsRepo"; repos: RepoChoice[] | null; listError: string | null; watching?: boolean }
   /** 选了仓库，前置检查还没过（正在检查） */
   | { kind: "needsConnect"; owner: string; repo: string }
   | { kind: "failed"; owner: string; repo: string; problem: ConnectProblem; detail: string }

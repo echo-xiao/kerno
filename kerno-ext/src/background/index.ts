@@ -48,7 +48,16 @@ import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
 import { getRepo, migrateRepo, requireRepo } from "./repo.js";
-import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
+import {
+  chooseRepo,
+  clearRepoListing,
+  listRepoChoices,
+  refreshRepoListing,
+  repoListing,
+  setRepoWatching,
+} from "./repos.js";
+import { makeRepoWatcher, type RepoWatcher } from "./repoWatch.js";
+import { PANEL_PORT } from "../domain/messages.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { installFeedbackMenu, onFeedbackMenuClick } from "./feedbackMenu.js";
 import { notifyPanel } from "./notify.js";
@@ -156,6 +165,45 @@ chrome.tabs.onActivated.addListener(() => {
 chrome.tabs.onUpdated.addListener((_id, info) => {
   // 只认地址变化：标题、favicon、loading 状态都不影响「在哪道题上」
   if (info.url !== undefined) void db().then(notifyIfShownChanged);
+});
+
+/**
+ * 等新仓库的那个循环（repoWatch.ts）。全扩展只有一个 —— 同一时刻只该有一轮在列仓库。
+ * 在 worker 内存里：worker 被杀，循环和「之前的列表」一起没了，watching 回到 false，
+ * 面板退到「选一个仓库」。
+ */
+let repoWatcher: RepoWatcher | null = null;
+function watcherFor(d: KernoDb): RepoWatcher {
+  return (repoWatcher ??= makeRepoWatcher({
+    now: () => Date.now(),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    list: async () => {
+      await routerDeps(d).listRepos();
+      return repoListing(d).repos;
+    },
+    choose: async (r) => {
+      const res = await chooseRepo(d, r, () => routerDeps(d).connect());
+      if (!res.ok) console.log("[kerno] 等新仓库：认出来了但没选上：", res.reason);
+    },
+    stopped: () => {
+      setRepoWatching(d, false);
+      void notifyPanel(chrome.runtime);
+    },
+  }));
+}
+
+/**
+ * 面板只在开始等新仓库时连这条（PANEL_PORT）。断了 = 侧栏关了（或重载了），
+ * 还开着的连接一条都不剩就停：没人在看，列下去是白花 GitHub 配额。
+ */
+let panelPorts = 0;
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== PANEL_PORT || port.sender?.id !== chrome.runtime.id) return;
+  panelPorts++;
+  port.onDisconnect.addListener(() => {
+    panelPorts = Math.max(0, panelPorts - 1);
+    if (panelPorts === 0 && repoWatcher?.watching()) repoWatcher.stop("panelClosed");
+  });
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -305,9 +353,18 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   cancelAuth: () => cancelAuth(d),
-  openUrl: async (url: string) => {
+  openUrl: async (url, opts) => {
     // chrome.tabs.create 不需要 tabs 权限（不读标签页内容）
-    await chrome.tabs.create({ url });
+    await chrome.tabs.create({ url, active: !opts?.background });
+  },
+  watchNewRepo: (on) => {
+    const w = watcherFor(d);
+    if (on) {
+      w.start();
+      setRepoWatching(d, w.watching());
+    } else {
+      w.stop("off");
+    }
   },
   listRepos: () =>
     refreshRepoListing(d, () =>

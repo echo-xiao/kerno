@@ -36,6 +36,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   reorderToday: vi.fn(async () => {}),
   removeFromToday: vi.fn(async () => {}),
   pollRemote: vi.fn(async () => ({ changed: false })),
+  watchNewRepo: vi.fn(),
   ...over,
 });
 
@@ -465,6 +466,33 @@ describe("openUrl —— 只开 github.com", () => {
       expect(await handleMessage({ v: 1, type: "openUrl", url }, d)).toMatchObject({ ok: false });
       expect(d.openUrl).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe("watchNewRepo —— 开 / 停等新仓库", () => {
+  it("on:true → 开始等，回状态（状态里 watching 为真，面板据此换屏）", async () => {
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "watchNewRepo", on: true }, d);
+    expect(d.watchNewRepo).toHaveBeenCalledWith(true);
+    expect(r).toEqual({ state: "ok" });
+  });
+  it("on:false → 停", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "watchNewRepo", on: false }, d);
+    expect(d.watchNewRepo).toHaveBeenCalledWith(false);
+  });
+  it("on 不是 true 一律当停（宁可少一轮请求）", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "watchNewRepo", on: "yes" } as unknown as Msg, d);
+    expect(d.watchNewRepo).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("openUrl 的 background —— 后开的那页不抢前台", () => {
+  it("background:true 透传给 openUrl", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "openUrl", url: "https://github.com/apps/x/installations/new", background: true }, d);
+    expect(d.openUrl).toHaveBeenCalledWith("https://github.com/apps/x/installations/new", { background: true });
   });
 });
 

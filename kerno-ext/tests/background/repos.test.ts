@@ -4,6 +4,8 @@ import {
   changeRepo,
   chooseRepo,
   listRepoChoices,
+  newRepos,
+  pickNewRepo,
   refreshRepoListing,
   repoListing,
 } from "../../src/background/repos.js";
@@ -216,5 +218,23 @@ describe("chooseRepo / changeRepo", () => {
     await setKv(db, "policy", { policyVersion: "p" });
     expect((await changeRepo(db)).ok).toBe(false);
     expect(await getKv(db, "repo")).toEqual(pick);
+  });
+});
+
+describe("pickNewRepo —— 新建后自动认出那一个", () => {
+  const r = (repo: string, owner = "me") => ({ owner, repo, branch: "main", private: true });
+  it("新出现恰好一个仓库 → 选它", () => {
+    expect(pickNewRepo([r("a")], [r("a"), r("kerno-data")])?.repo).toBe("kerno-data");
+  });
+  it("没新增或新增不止一个 → 不自动选（选错就是往别人仓库写东西）", () => {
+    expect(pickNewRepo([r("a")], [r("a")])).toBeNull();
+    expect(pickNewRepo([], [r("x"), r("y")])).toBeNull();
+  });
+  it("按 owner+repo 比：同名不同 owner 是新的；分支 / 可见性变了不算新", () => {
+    expect(pickNewRepo([r("a")], [r("a"), r("a", "org")])).toEqual(r("a", "org"));
+    expect(pickNewRepo([r("a")], [{ ...r("a"), branch: "trunk", private: false }])).toBeNull();
+  });
+  it("newRepos 列出全部新增（给「新增不止一个就停」用）", () => {
+    expect(newRepos([r("a")], [r("a"), r("b"), r("c")]).map((x) => x.repo)).toEqual(["b", "c"]);
   });
 });

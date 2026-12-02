@@ -55,8 +55,16 @@ export type Msg =
   | { v: 1; type: "pollAuth" }
   | { v: 1; type: "cancelAuth" }
   | { v: 1; type: "listRepos" }
-  /** 连接卡上那几个链接（输码页、建仓库、装 App）。后台开标签页 —— 不是网络请求 */
-  | { v: 1; type: "openUrl"; url: string }
+  /**
+   * 连接卡上那几个链接（输码页、建仓库、装 App）。后台开标签页 —— 不是网络请求。
+   * background = 开在后面、不抢前台（「新建」之后 2 秒补开的安装页：人正在建仓库那一页上填表）
+   */
+  | { v: 1; type: "openUrl"; url: string; background?: boolean }
+  /**
+   * 「新建私有仓库」之后等那个仓库出现（repoWatch.ts）。on:true 开始，on:false 停。
+   * 「之前的列表」由后台在开始那一刻自己列 —— 不从面板带：面板手里那份可能是旧的。
+   */
+  | { v: 1; type: "watchNewRepo"; on: boolean }
   | { v: 1; type: "chooseRepo"; owner: string; repo: string; branch: string }
   | { v: 1; type: "changeRepo" }
   /** 主界面那条「去重新授权」：切到设置 + 开始授权，一条消息做两件事 */
@@ -93,7 +101,9 @@ export interface RouterDeps {
   /** 列能选的仓库，结果放内存缓存（状态从那里读） */
   listRepos: () => Promise<void>;
   /** 开一个新标签页。只放行 github.com 的（见 isGithubUrl） */
-  openUrl: (url: string) => Promise<void>;
+  openUrl: (url: string, opts?: { background: boolean }) => Promise<void>;
+  /** 开 / 停等新仓库。同步：开始只是起一个循环，不等它 */
+  watchNewRepo: (on: boolean) => void;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
@@ -201,7 +211,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         console.log("[kerno] openUrl 被拒：", reason);
         return { ok: false, reason };
       }
-      await deps.openUrl(msg.url);
+      if (msg.background === true) await deps.openUrl(msg.url, { background: true });
+      else await deps.openUrl(msg.url);
       // **不回状态**：开个标签页，面板没什么可重画的
       return { ok: true };
     case "chooseRepo": {
@@ -215,6 +226,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       if (!r.ok) return r;
       return deps.state();
     }
+    case "watchNewRepo":
+      // **回状态**：开始之后 needsRepo 带 watching，面板据此画「去 GitHub 建好仓库」那一屏。
+      // on 不是 true 一律当停 —— 宁可少一轮请求
+      deps.watchNewRepo(msg.on === true);
+      return deps.state();
     case "changeRepo": {
       const r = await changeRepo(d);
       if (!r.ok) return r;
