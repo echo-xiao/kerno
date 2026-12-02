@@ -235,27 +235,32 @@ describe("设置页的「反馈」", () => {
   });
 });
 
-describe("导入题解那一行的「复制 prompt」", () => {
-  it("点它把 prompt 写进剪贴板、按钮说「已复制」，不发消息", async () => {
+describe("导入卡的 prompt 页", () => {
+  it("点「看 prompt」打开那一页：全文 + 「复制」写进剪贴板；‹ 设置 回去；不发消息", async () => {
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     const base = view();
-    mount({
+    const v = {
       ...base,
       tab: "settings",
       settings: {
         first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
         mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
-        fresh: null, review: null,
-        prefs: [{ rows: [{ kind: "file", title: "导入题解", disabled: false, note: "规则", label: "选文件 ›", prompt: { label: "复制 prompt" } }] }],
+        fresh: null, review: null, prefs: [], importOffer: { queued: 0 },
       },
-    } as unknown as PanelView);
-    const b = [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((x) => x.textContent === "复制 prompt")!;
-    b.click();
+    } as unknown as PanelView;
+    mount(v);
+    [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((x) => x.textContent === "看 prompt，给 AI 转")!.click();
+    expect(root.querySelector(".prompt-text")!.textContent).toBe(IMPORT_PROMPT);
+    const copy = root.querySelector<HTMLButtonElement>(".prompt-page .cta")!;
+    copy.click();
     await Promise.resolve();
     await Promise.resolve();
     expect(writeText).toHaveBeenCalledWith(IMPORT_PROMPT);
-    expect(b.textContent).toBe("已复制");
+    expect(copy.textContent).toBe("已复制");
+    root.querySelector<HTMLButtonElement>(".prompt-page .picker-head .link")!.click();
+    expect(root.querySelector(".prompt-page")).toBeNull();
+    expect(root.querySelector(".import-offer")).not.toBeNull();
     expect(sent).toEqual([]);
   });
 });

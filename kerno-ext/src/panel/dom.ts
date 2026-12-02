@@ -74,8 +74,9 @@ function nav(view: PanelView, send: Send): HTMLElement {
     // 点 tab 不在本地切 —— 该显示哪个 tab 由后台算（它要看当前标签页）。
     if (t.id === view.tab) b.setAttribute("aria-current", "true");
     b.addEventListener("click", () => {
-      // 点 tab = 离开反馈 / 搜索
+      // 点 tab = 离开反馈 / prompt 页 / 搜索
       ui.feedbackOpen = false;
+      ui.promptOpen = false;
       ui.searchOpen = false;
       ui.search = { q: "", results: null };
       send({ v: 1, type: "setTab", tab: t.id });
@@ -138,6 +139,7 @@ function magButton(view: PanelView, send: Send): HTMLElement {
   b.addEventListener("click", () => {
     ui.searchOpen = true;
     ui.feedbackOpen = false;
+    ui.promptOpen = false;
     if (view.tab !== "today") send({ v: 1, type: "setTab", tab: "today" });
     else repaintLatest();
   });
@@ -763,9 +765,13 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
   const pick = el("button", "cta", "选文件导入");
   pick.type = "button";
   pick.addEventListener("click", () => input.click());
-  const copy = el("button", "link", "复制 prompt 给 AI 转");
+  // 点开一页看全文再复制（2026-12-02 用户：直接看到 prompt 那页）
+  const copy = el("button", "link", "看 prompt，给 AI 转");
   copy.type = "button";
-  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt 给 AI 转"));
+  copy.addEventListener("click", () => {
+    ui.promptOpen = true;
+    repaintLatest();
+  });
   // 导过之后这个钮是「完成」：收起卡片；没导过是「跳过」：以后不再问
   const done = el("button", "link", ui.importNote ? "完成" : "跳过");
   done.type = "button";
@@ -782,7 +788,27 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
   return wrap;
 }
 
-/** 导入题解那一行的「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
+/** 「转换用的 prompt」那一页：全文摆出来，看清楚再复制。纯本地，不发消息 */
+function promptPage(): HTMLElement {
+  const c = el("div", "card prompt-page");
+  const head = el("div", "picker-head");
+  const back = el("button", "link", "‹ 设置");
+  back.type = "button";
+  back.addEventListener("click", () => {
+    ui.promptOpen = false;
+    repaintLatest();
+  });
+  head.append(back, el("h3", undefined, "转换用的 prompt"));
+  const hint = el("p", "note", "复制这段，连同你的笔记交给 ChatGPT / Claude；转好的 .md 回来点「选文件导入」。Kerno 不调用 AI。");
+  const text = el("pre", "prompt-text", IMPORT_PROMPT);
+  const copy = el("button", "cta", "复制");
+  copy.type = "button";
+  copy.addEventListener("click", () => copyPrompt(copy, "复制"));
+  c.append(head, hint, text, copy);
+  return c;
+}
+
+/** 「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
 function copyPrompt(b: HTMLButtonElement, label: string): void {
   const show = (text: string): void => {
     b.textContent = text;
@@ -1041,6 +1067,8 @@ const ui: {
   searchOpen: boolean;
   /** 「反馈」卡开着，和打到一半的字 */
   feedbackOpen: boolean;
+  /** 「转换用的 prompt」那一页开着（导入卡上点开，‹ 设置 回去） */
+  promptOpen: boolean;
   feedback: { title: string; body: string };
   /**
    * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
@@ -1055,7 +1083,7 @@ const ui: {
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  feedbackOpen: false, promptOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
   repo: { ...REPO_LOCAL_DEFAULT },
 };
 
@@ -1140,6 +1168,7 @@ export function resetUiState(): void {
   ui.search = { q: "", results: null };
   ui.searchOpen = false;
   ui.feedbackOpen = false;
+  ui.promptOpen = false;
   ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
   ui.repo = { ...REPO_LOCAL_DEFAULT };
   clearInstallTimer();
@@ -1898,6 +1927,7 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
     // 反馈开着：内容区只放这张卡。有 update：重画时节点不换，打到一半的字都在
     return [{ key: "feedback", build: () => feedbackCard(), update: () => undefined }];
   }
+  if (ui.promptOpen) return [{ key: "prompt", build: () => promptPage() }];
   const searching = view.search === true && ui.searchOpen && ui.search.q.trim() !== "";
   if (searching) {
     out.push({ key: `results:${ui.search.results?.q ?? ""}`, build: () => searchResults(send) });
