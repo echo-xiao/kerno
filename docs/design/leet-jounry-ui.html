@@ -1230,7 +1230,9 @@
   #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
   .picker-head { display:flex; align-items:center; gap:15px; padding-bottom:18px; }
   .picker-head h3 { font:600 var(--t-meta) var(--sans); color:var(--ink); margin:0; }
-  .picker-search { display:flex; align-items:center; gap:8px; border:0; border-radius:var(--r3); background:var(--inset); padding:9px 12px; color:var(--ink-3); }
+  /* 2026-12-02 真机：picker 底和 --inset 几乎同色，框看不见 —— 白卡底 + 细边框，放大镜和标题栏同款 */
+  .picker-search { display:flex; align-items:center; gap:8px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); padding:9px 12px; color:var(--ink-3); }
+  .picker-search svg { flex:none; }
   .picker-search input { width:100%; border:0; outline:none; background:none; color:var(--ink); font-size:var(--t-body); min-width:0; }
   .picker-search input::placeholder { color:var(--ink-3); }
   /* 标题栏（2026-12-02）：「K」换成放大镜（Chrome 侧栏自己的标题栏已经写着 Kerno），右边 ···。「反馈」在设置最底下一行，以及工具栏 Kerno 图标的右键菜单里，不在标题栏 */
@@ -1789,7 +1791,7 @@
         </div>
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
             <div class="picker-head"><button class="text-button" id="picker-back">‹ 复习范围</button><h3 id="picker-title">选择标签</h3></div>
-            <label class="picker-search"><span aria-hidden="true">⌕</span><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
             <p class="picker-hint">已选项置顶 · 支持多选</p>
             <div id="picker-options" class="picker-options"></div>
             <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
@@ -2126,7 +2128,7 @@
           <div class="pbar"><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div>
           <div class="pbody">
             <div class="picker-head"><button class="text-button" type="button">‹ 设置</button><h3>平台</h3></div>
-            <label class="picker-search"><input type="search" placeholder="搜索平台" aria-label="搜索平台"></label>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input type="search" placeholder="搜索平台" aria-label="搜索平台"></label>
             <p class="picker-hint">勾选 = 今天从这些平台出题 · 点名字改名 · 同名算一个</p>
             <div class="picker-options plat-options">
               <label class="picker-option"><input type="checkbox" checked><span><b class="pname">LeetCode</b><em>leetcode.com</em></span><small>449</small></label>
