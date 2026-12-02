@@ -170,6 +170,15 @@ contenteditable，所以源文本是我偏离稿子」—— **看岔了**。稿
 `getState` → 又触发一次 tick。
 
 所以「开侧栏」「切到另一道题」「每 5 分钟」三条路都会刷，延迟是秒级不是分钟级。
+
+> **改口（2026-12-01）：漏了最常见的一种。** 当前标签页根本不在 LeetCode 上 ——
+> `activeProblem.ts` 只认 `leetcode.com/problems/`，而人在 GitHub 网页上改完
+> 题解、想回侧栏看看，恰好就是这个场景。那时三条路里「切到另一道题」不会发生，
+> 「开侧栏」只在重开时才走，剩下的只有 5 分钟心跳。上面那句「延迟是秒级」
+> 在这个场景下不成立（真机报的「还是很慢」就是它）。
+> 修法见 `2026-12-01-kerno-live-sync-and-panel-response-design.md` 的 B 那一片：
+> 面板开着时每 5 秒发一次条件请求问 HEAD（304 免费），变了用 contents 接口
+> 一个请求读回当前那道题；渲染和刷新问的是同一道题（`shownProblem`）。
 **这一片在这里只做一件事：把它钉住**（`router.test.ts`：getState 必须触发
 tick("panel")；`content.test.ts`：远端 SHA 变了下一次刷新就读回新的那份）——
 原先这条链一条用例都没有，哪天谁把那行 `void deps.tick` 删了也不会有人知道。

@@ -1,6 +1,9 @@
 # 三处即时同步，与面板为什么不跟手
 
-**日期**：2026-12-01（第二稿：A-2 从「全量重建 + 第四条豁免」改口成 keyed 复用，见 §A-2）
+**日期**：2026-12-01（第二稿：A-2 从「全量重建 + 第四条豁免」改口成 keyed 复用，见 §A-2；
+第三稿：对着代码核了一遍引用，三处要补 —— keyed 复用漏了 `pbody` 和 `bar` 两层容器
+（§A-2a；`···` 菜单在 `bar` 里，第二稿把它记在题解卡名下，照原样实现修不掉那个症状），
+`recapEditor` 改由 `editing` 决定时漏了一道闸（§A-4）；另外多量一件事（§五之二））
 **上游**：
 - 架构规格 `docs/2026-11-16-leet-jounry-architecture-spec.md` §2、§6.3、§9、§10、§13
 - 数据流与契约 `docs/2026-11-17-kerno-data-flow-and-contracts.md` §4.3、§5.1、**D7（面板不发网络请求）**
@@ -77,6 +80,9 @@ LeetCode 上（`activeProblem.ts:15` 只认 `leetcode.com/problems/`），而那
 
 ### 五、还没量的那个数 —— 它决定 B-2 的常量
 
+（**第三稿加一条**：还没量的其实是两件事，第二件在「五之二」。
+第一件定 B-2 的常量，第二件定 B-2 到底省不省电。）
+
 上面三张表量的全是**成本**（耗时、配额）。B-2 承诺的「立马」靠的是另一个数：
 **远端改完之后，带 `If-None-Match` 的那个请求多久才开始返 200。**
 GitHub 的 REST 这一侧是有缓存的，这个传播延迟不是 0，而且它直接加在端到端上。
@@ -85,9 +91,32 @@ GitHub 的 REST 这一侧是有缓存的，这个传播延迟不是 0，而且�
 
 - 「5 秒轮询 → 最坏 5.5 秒」这句话在量到它之前是**估**，不是结论
 - B-2 的 5 秒间隔也该由它定 —— 如果传播本身要 3 秒，把轮询压到 2 秒是白耗电
-- 量法写在验收 #23a：`git push` 之后立刻起一个秒级的条件请求循环，记下第一次 200 的时刻
+- 量法写在验收 #30a：`git push` 之后立刻起一个秒级的条件请求循环，记下第一次 200 的时刻
 
 这一条排在 B 的所有实现之前（见「顺序与理由」）。
+
+### 五之二、侧栏到底报不报 `document.hidden`
+
+B-2 的两条承诺 ——「切到别的窗口就停表」「关掉侧栏就停表」—— 机制不是同一个：
+
+- **关掉侧栏**：文档被销毁，表跟着没了。这条不靠任何 API，是白得的
+- **切到别的窗口 / 侧栏被折叠**：靠 `document.hidden` 和 `visibilitychange`。
+  **而 Chrome 的 Side Panel 文档在这两种情形下报不报 hidden，没量过**
+
+侧栏是**每个窗口一份**的（见 B-2 副作用 2），切到另一个窗口时这一份并没有被关掉。
+如果它不报 hidden，那么：
+
+- 「面板 `document.hidden` 时停表」是一句空话，三个窗口就是常驻 36 次/分钟
+- 验收 #27 的前提不成立 —— 那条用例在 jsdom 里会过，真机上盖不到
+- #33（切回来立刻是新的）仍然成立，因为表根本没停过 —— **它测不出这件事**
+
+配额上无所谓（304 免费），要的是别把「不看的时候不耗电」写成结论。
+量法写在验收 #30b，和 #30a 一起做，半小时两件事一起有答案。
+
+**量完如果发现不报 hidden**：退路是现成的 ——
+`chrome.windows.onFocusChanged` 在后台一侧就能知道哪个窗口在前台，
+由后台决定理不理这条 `pollRemote`，而不是让面板自己停表。
+但这是**量完才决定要不要做的东西**，不要先写进实现。
 
 ---
 
@@ -173,6 +202,13 @@ function reconcile(parent: HTMLElement, blocks: Block[]): void {
     if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null);
   });
   for (const stale of have.values()) stale.remove();
+  // 没有 data-key 的陌生节点也要清 —— **第一版漏了这一条**（实现时 TDD 抓到的）。
+  // 它进不了 have，所以上面那一行永远清不到它。不是假想的情形：
+  // `main.ts` 的 `disconnected()` 会 `root.textContent = ""` 然后塞两个裸 <p>,
+  // 下一次 paint 成功时那两行会留在恢复出来的面板上面。
+  for (const n of [...parent.children]) {
+    if ((n as HTMLElement).dataset.key === undefined) n.remove();
+  }
 }
 ```
 
@@ -180,23 +216,81 @@ function reconcile(parent: HTMLElement, blocks: Block[]): void {
 只有「这一块声明了自己有瞬时状态」时才保节点。于是风险面还是那三块，
 但**规矩只有一条，写在一个地方**，不是散在四个 `if` 里。
 
-| key | `update` 做什么 | 保的是什么 |
-|---|---|---|
-| `bar` | — （重建） | — |
-| `settings` | — （重建） | 里面的梯子靠 `ui`，见 A-2b |
-| `picker:<dim>` | **什么都不做** | 勾选草稿只在 DOM 里（§7：点完成才提交） |
-| `recap:<problemId>` | 菜单项的 disabled / title、同步文案、药丸按下态 | `···` 菜单开没开 |
-| `editor:<problemId>` | **只有 footer**：字数、状态文案、工具条 | 光标、选区、撤销栈、输入法组合 |
-| `list` / `notes` | — （重建） | — |
+##### A-2a　reconcile 要跑两层，因为 `pbody` 每次都是新的
+
+**这一条是实现前必须落进稿子的**：`dom.ts:938` 每次重画都 `const body = el("div", "pbody")`
+—— 一个全新容器。只删掉 `dom.ts:922` 那句 `root.textContent = ""` 是不够的：
+老 `body` 会被整块换掉，里面的编辑区节点一样没了，**光标照样回开头**。
+（第二稿那张 key 表把 `bar` 和 `recap:` / `list` / `notes` 并排列在一起，
+而前者是 `root` 的孩子、后者是 `body` 的孩子 —— 混层了。）
+
+所以：
+
+- `root` 上 `reconcile(root, [bar, body])`
+- `body` **自己就是一个声明了 `update` 的块**，key 恒为 `"body"`，
+  它的 `update` 就是对自己的孩子再跑一次 `reconcile`
+- 同一个函数跑两遍，不需要第二套机制 —— 这正是「规矩只有一条」要的那个性质
+
+**`···` 菜单不在题解卡里，它在 `bar` 里。** 第二稿那张表把「菜单开没开」记在
+`recap:<problemId>` 名下、而 `bar` 标成「重建」—— **照那样实现，「点 ··· 点不到编辑」
+一点都修不掉。** `dom.ts:51` 是
+`pbar.append(view.recap ? recapMenu(view.recap, send) : el("span", "pslot"))`，
+菜单的开合是那一棵里的 `menu.hidden`（`dom.ts:838`）。所以 `bar` 也得有 `update`，
+而且它的 `update` 同样是「对孩子再跑一次 `reconcile`」—— 第三处用同一个函数。
+
+| 挂在哪 | key | `update` 做什么 | 保的是什么 |
+|---|---|---|---|
+| `root` | `bar` | **对孩子再跑一次 `reconcile`** | 右槽那棵（菜单）的节点 |
+| `root` | `body` | **对孩子再跑一次 `reconcile`** | 下面这几块的节点 |
+| `bar` | `logo` / `nav` | — （重建） | — （`aria-current` 跟着重建就对了） |
+| `bar` | `menu:<problemId>` | **把处理器整套重挂一遍**（不是抄 disabled / title 那两个字段） | **`···` 菜单开没开**（`menu.hidden`） |
+| `bar` | `slot` | — （重建） | — （不在题目页时的占位） |
+| `body` | `settings` | — （重建） | 里面的梯子靠 `ui`，见 A-2b |
+| `body` | `picker:<dim>` | **什么都不做** | 勾选草稿只在 DOM 里（§7：点完成才提交） |
+| `body` | `recap:<problemId>` | — （重建） | — （菜单搬到 `bar` 之后它一样瞬时状态都没有：药丸是 `aria-pressed`、正文是渲染出来的，重建就对了） |
+| `body` | `editor:<problemId>` | **只有 footer**：字数、状态文案、工具条 | 光标、选区、撤销栈、输入法组合 |
+| `body` | `list` / `notes` | — （重建） | — |
+
+`menu:<problemId>` 和 `slot` 是**两个不同的 key**，这是故意的：从题目页切走时
+key 从 `menu:33` 变成 `slot`，老那棵连同它开着的菜单一起被清掉 —— 正是想要的。
+
+**菜单那一块的 `update` 要整套重挂处理器，不许逐项抄字段。**（第三稿写的是
+「菜单项的 disabled / title」两行，**实现时复审抓到那是错的、而且是这一片
+自己造出来的回归**：`recapMenu` 的两个监听器是**按 build 时的状态有条件挂上**的，
+而且捕获了 build 时的数据 —— `copyRecap` 捕获 `recap.source` 的内容。
+于是节点一复用就有两个静默后果：改两个字保存之后「复制」复制的是**改之前**那一版；
+而没写题解时「复制」建出来是禁用的、**压根没挂监听器**，写完保存后 `update` 把它
+`disabled = false` → 按钮能点了，点下去什么都不发生 —— 正是 `dom.ts:890-893`
+那条注释说「这一片在修的那个毛病（画了但没接线）」。）
+
+**为什么不是加宽 key。** 考虑过 `menu:<id>:<source 空吗>:<blocked>`，否了：
+复制捕获的是 `source` 的**内容**不是它空不空，改两个字保存之后这个 key 一样不变。
+要让 key 反映内容就得把题解正文（或它的 hash）塞进 `data-key`，而 key 是会落到
+DOM 属性上的，不能塞几 KB 进去。
+
+**为什么整套重挂没有「得记着写一遍」那个腐烂风险**：它不列字段，它重跑
+挂处理器的那段代码本身。以后往菜单里加任何东西，加在那段代码里就自动被覆盖。
+这也是风险 1 那条「列不清的就不要声明 `update`」的正解 —— **列不清就别列，
+整套重来**。`menuListeners` 那个 `AbortController` 由此从「防监听堆积」
+变成这条路的正式机制，更不能删了。
+
+picker 开着时 `body` 的孩子是 `[picker:<dim>]` 一个，别的都不在 —— 和今天
+`dom.ts:926-935` 那条「picker 盖住整个 pbody」提前 return 的路等价，
+只是换成了「这一轮的 blocks 就只有它」。
 
 **key 里带 problemId 不是装饰，它是安全条件。** 换一道题 → key 变 → 老老实实重建，
 不会把上一道题的编辑框留在屏幕上。由此还得到一条**审计得了的规矩**：
 
-> **声明了 `update` 的块，它的事件处理器只许闭包捕获 key 里的东西。**
+> **声明了 `update` 的块，它的事件处理器只许闭包捕获 key，或 key 推导得出的值。**
 
-今天编辑区恰好就满足（`dirty`、`save`、keydown 捕获的是 `view.problemId`，
-正文走 `domToMarkdown(ta)` 从 DOM 现读 —— `dom.ts:578`）。写明这条，
-下一个人往里塞一个捕获 `view.text` 的处理器时，审计会红。
+（原话是「只许捕获 key 里的东西」，**核代码时改口**：那样说的话今天就已经不满足了 ——
+`dom.ts:692` 那个粘贴处理器捕获的是 `view.dir`，而 `dir` 是 `problemDir(problemId, slug)`
+算出来的。它跟着 key 走，所以实际无害；但规矩写死成「key 里的东西」，
+审计第一次跑就会红在一处本来对的代码上，于是下一个人会去改审计而不是改代码。）
+
+这么写，今天的编辑区满足：`dirty`、`save`、keydown 捕获 `view.problemId`，
+粘贴捕获 `view.dir`（key 推导得出），正文走 `domToMarkdown(ta)` 从 DOM 现读
+（`dom.ts:578`）。而下一个人往里塞一个捕获 `view.text` 的处理器时，审计会红。
 
 **顺带删掉四样东西**，这是「换机制」和「加豁免」的区别所在：
 
@@ -204,8 +298,10 @@ function reconcile(parent: HTMLElement, blocks: Block[]): void {
   （这个项目有先例：`markdownDom.ts` 盯 innerHTML、`settingsView.test.ts` 盯接线）
 - `dom.ts:919` 「picker 开着就 return」—— 删，picker 变成一个 `update` 为空的块
 - `main.ts:101-107` 里 `if (document.querySelector("#scope-picker")) return` —— 删，同上
-- `recapMenu` 里那个 `menuListeners.abort()`（`dom.ts:828-833`）—— 留着仍然正确，
-  但它防的那个「一天挂几百个监听」现在根本不会发生了：卡不重建，`recapMenu` 就不重跑
+- `recapMenu` 里那个 `menuListeners.abort()`（`dom.ts:828-833`）—— **不但不删，
+  它升级成了这条路的正式机制**：菜单那一块的 `update` 要靠它 abort 掉旧的一套、
+  按新的 `recap` 整套重挂（见上）。它原来防的是「一天挂几百个监听」，
+  现在还兼着「处理器不许留在上一版状态上」
 
 **为什么不引 diff / 虚拟 DOM 库**：要的不是「任意树的最小编辑距离」，是
 「这一块我自己管」。上面那个函数没有 vdom、没有 props 比对、没有生命周期，
@@ -248,7 +344,14 @@ keyed 复用保的是**节点**。还有两样东西是「节点被重建了也�
 #### A-4　`editing` 成为显式状态
 
 - kv 里存 `editing: { problemId } | null`，和草稿同生命周期（worker 被杀也活）
-- `recapEditor` 由它决定，不再由「草稿存不存在」反推（`state.ts:131`）
+- `recapEditor` 由它决定，不再由「草稿存不存在」反推（`state.ts:131`）。
+  **但那道 `shown` 的闸要留着**：今天是
+  `shown ? await editorState(d, shown.problemId) : null`（`state.ts:132`），
+  闸在**面板显示哪道题**上。改成只看 `editing` 的话 ——
+  编辑 A → 打开 B 的题目页 → 面板显示 B，而编辑器是 A 的那一份。
+  所以条件是 `editing && editing.problemId === shown?.problemId`，
+  不是 `editing`。这和 A-2 那条「key 里带 problemId 是安全条件」是同一句话，
+  只是一个在渲染侧、一个在状态侧，两边都要有
 - `tabFor` 认 `editing`：**它只压过「自动切换」和「不在题目页时的 lastManual」，
   不压过手动点的那一下** —— 见下面那条
 - `openEditor` 不再从 problemId 反查 slug —— 面板明明知道自己在哪道题上，
@@ -275,7 +378,7 @@ keyed 复用保的是**节点**。还有两样东西是「节点被重建了也�
 
 | 方向 | 现状 | 改成 |
 |---|---|---|
-| Chrome → GitHub | 保存 → outbox → `flushNow`，秒级（已验 `9814826`） | **不动** |
+| Chrome → GitHub | 保存 → outbox → `flushNow`，秒级（已验 `kerno-data` 的 `9814826`） | **不动** |
 | GitHub → Chrome | 只在 `getState` / 5 分钟心跳；一次四个往返 | 可见时 5 秒条件轮询 + 单请求读 |
 | Chrome A → Chrome B | 同上 | 同上（同一条路，白得的） |
 | GitHub → iOS | app 还不存在 | 只定契约，不实现（见下） |
@@ -324,7 +427,9 @@ HEAD 变了之后还要刷的另外两样 ——
 `pollRemote` 消息，后台去发那个条件请求。D7 保住，而「什么时候该问」这件事
 归那个真的有人在看的文档管。
 
-- 面板 `document.hidden` 时停表（切到别的窗口、侧栏被折叠）
+- 面板 `document.hidden` 时停表（切到别的窗口、侧栏被折叠）——
+  **这一条是否真的生效取决于 §五之二那次实测**，先按它写，量完再决定要不要换成
+  后台一侧的 `windows.onFocusChanged`
 - 面板 `visibilitychange` 回到可见时**立刻问一次**，不等下一个 5 秒
 - 后台收到 `pollRemote`：304 → 回 `{ changed: false }`，**不回状态**（否则踩 A-1 的坑）；
   200 且 sha 变了 → `readOne` 当前这道题（ref 用这个 sha）+ 刷一次整棵树给题库索引 →
@@ -415,7 +520,10 @@ refEtag: string | null                   // /git/ref/heads/{branch} 的 ETag
 
 // GitClient 新增
 readOne(ref: string, path: string): Promise<{ sha: string; text: string } | null>
-headIfChanged(etag: string | null): Promise<{ sha: string; etag: string } | "unchanged">
+// etag 是 `string | null` 而不是 `string`：真机上 GitHub 这个接口一定给，
+// 但类型上不该假设 —— 给不出来时的正确行为是「下次不带 If-None-Match」
+// （退化成一次正常请求，扣 1 配额），不是崩
+headIfChanged(etag: string | null): Promise<{ sha: string; etag: string | null } | "unchanged">
 
 // 面板渲染（dom.ts，不出面板）
 interface Block { key: string; build: () => HTMLElement; update?: (n: HTMLElement) => void }
@@ -432,15 +540,16 @@ interface Block { key: string; build: () => HTMLElement; update?: (n: HTMLElemen
 
 ## 顺序与理由
 
-1. **A-2 + A-2b（keyed 复用）** —— **地基，排第一。** 它一条就修掉「光标回开头」
+1. **A-2 + A-2a + A-2b（keyed 复用）** —— **地基，排第一。** 它一条就修掉「光标回开头」
    和「菜单被关掉」，而且把四条豁免收成一条规矩。先做它，后面每一条都变简单：
    A-1 从「正确性」降级成「省开销」，B-2 的推送不再是个会抖的东西
 2. **A-4（`editing` + slug 从面板来 + 静默 return 出声）** —— 修「从 GitHub 切回来
    点编辑」那整个流程。连同 `setTab` 清 `editing` 那条一起做，不要分开
 3. **A-1、A-3（不回全量、不推废状态）** —— 省开销。**仍然必须排在 B 之前**：
    轮询会把每一次无意义的全量状态乘上 12 次/分钟
-4. **§五那次实测（传播延迟）** —— 一个数，半小时。它定 B-2 的常量，
-   也决定端到端那句话怎么写。排在 B-2 之前，不是之后
+4. **§五 + §五之二那次实测（传播延迟 + 侧栏报不报 hidden）** —— 两件事，半小时，
+   一起量。前者定 B-2 的常量，也决定端到端那句话怎么写；后者决定「不看的时候不耗电」
+   是结论还是空话。排在 B-2 之前，不是之后
 5. **B-1（`readOne`）** —— 把那一下从 1.3s 压到 220ms
 6. **B-2（条件轮询）** —— 要的那个「立马」。连同「HEAD 变了刷一次树」一起
 7. **B-3（编辑中远端变了说一句）** —— 它只在 B-2 之后才有机会发生
@@ -456,21 +565,33 @@ interface Block { key: string; build: () => HTMLElement; update?: (n: HTMLElemen
 **A-2（keyed 复用）**
 1. 连着跑两次 `renderPanel`，同一个 `PanelState` → **顶层节点一个都没被换**
    （按 `dataset.key` 收集，比对节点同一性）
+1a. **`.pbody` 那个容器本身也没被换**（同一个节点）—— 这是 A-2a 那条。
+    不单独钉它的话，`pbody` 每轮重建会让下面所有 `update` 白写，
+    而症状和今天一模一样（光标回开头），查起来会以为是 reconcile 没生效
 2. 打字 → 推进 500ms → 发了 `saveDraft`，**且 `.recap-input` 还是同一个节点**
    （节点同一性 + `document.activeElement` 没变）
 3. `saveDraft` 的回应回来之后，编辑区节点仍然是同一个
 4. 菜单点开 → 跑一次 `renderPanel` → **还开着**
+4a. **`source` 变了（同一道题）→ 点「复制」复制的是新那一版**，不是旧的
+4b. **建出来是禁用的那一项，`update` 之后能点了 → 点下去真的发消息**
+    （不是「画了但没接线」）。4a / 4b 是「整套重挂」那条的回归测试 ——
+    逐项抄字段的写法会在这两条上红
 5. 编辑态下 footer 能更新（字数、同步文案），而编辑区节点不变
 6. **换一道题** → `editor:<id>` 的 key 变 → 编辑区节点**被换掉**（复用不许跨题）
 7. picker 开着 → 跑 `renderPanel` → 勾选照旧（现有行为不许退），
    且**不再依赖** `dom.ts:919` 那条 return（那行已经删了）
 8. 梯子的 `scrollLeft`、拧了没应用的草稿在重画后照旧还原（`ui` 那条路）
 9. 一条 grep 审计：`dom.ts` 里不许再出现 `root.textContent = ""` 这种全树清空
-10. 一条审计：声明了 `update` 的块，其事件处理器不许捕获 key 以外的 view 字段
-    （至少先钉住编辑区那几个：`dirty` / `save` / keydown 只用 `problemId`）
+10. 一条审计：声明了 `update` 的块，其事件处理器只许捕获 key 或 key 推导得出的值
+    （先钉住编辑区那几个：`dirty` / `save` / keydown 只用 `problemId`，
+    粘贴只用 `problemId` 和 `dir`。**`dir` 要在白名单里**，它是
+    `problemDir(problemId, slug)` 算出来的 —— 见 A-2 那条改口）
 
 **A-4**
 11. `editing` 非空时 `tabFor` 返回 `"problem"`，哪怕自动切换算出来不是
+11a. **`editing` 是 A 而面板显示的是 B → `recapEditor` 是 null**（出 B 的阅读态卡，
+     不是 A 的编辑器）。这是 A-4 那道 `shown` 闸的回归测试 ——
+     只看 `editing` 的那个写法会在这条上红
 12. **`setTab("settings")` 之后 `editing` 是 null，而 tab 真的是 settings**
     —— 这条就是那个「新造的点了没反应」的回归测试
 13. 同上之后草稿**一个字没动**；再 `openEditor` 还是那一份
@@ -487,7 +608,11 @@ interface Block { key: string; build: () => HTMLElement; update?: (n: HTMLElemen
 20. `readOne` 收到的 `ref` 是**刚轮到的那个 commit sha**，不是 `"main"`（用假 client 看参数）
 21. 内容为空（>1MB，接口不给 content）→ 退回老路，不是「读不出来」
 22. `refreshRecap` 只发**一个**请求（用假 client 数调用次数）
-23. sha 没变 → 一个字节都不读
+23. sha 没变 → **不落盘、`readAt` 不动、不推送，而且只发了一个请求**。
+    （原话是「一个字节都不读」。**改口**：`readOne` 之后那句不成立了 ——
+    contents 接口一次给齐 sha 和内容，省掉的是**请求数**（四个 → 一个）
+    不是字节数。真正「一个字节都不读」的那一层在 B-2：304 的时候
+    `refreshRecap` 根本不会被调到。）
 
 **B-2 / B-3**
 24. `headIfChanged` 拿到 304 → 返回 `"unchanged"`，**不抛**、不写盘、不推送
@@ -499,8 +624,17 @@ interface Block { key: string; build: () => HTMLElement; update?: (n: HTMLElemen
 
 ### 真浏览器 + 真仓库（手工，结果写进 `kerno-ext/docs/acceptance.md`）
 
-30. **§五那个数**：`git push` 之后立刻起一个 1 秒一次的条件请求循环，
-    **记下第一次返 200 的时刻**。这是 B-2 常量的依据，先量它
+**编号的事**：下面这些号是**本片内部的序号**。`acceptance.md` 里已经用到 #45，
+往那个文件里记的时候**接着 #46 编**，不要照抄下面的号 —— 那个文件里 #30 是
+「草稿在三种死法下都活着」、#38–#45 是所见即所得那一片，照抄就撞上了。
+（这个文件已经有过一次重号：「写题解」和「应用之前仓库一个字没变」都挂在 #33。）
+
+30a. **§五那个数**：`git push` 之后立刻起一个 1 秒一次的条件请求循环，
+     **记下第一次返 200 的时刻**。这是 B-2 常量的依据，先量它
+30b. **§五之二那件事**：侧栏开着 → 切到另一个 Chrome 窗口 →
+     在侧栏的 console 里看 `document.hidden` 和 `visibilitychange` 有没有来；
+     折叠侧栏再看一次。**报不报，决定 B-2 的停表写法**（面板自己停，
+     还是退到后台的 `windows.onFocusChanged`）
 31. **GitHub → Chrome**：在 GitHub 网页上改一句 → 不动侧栏 → **记下实际等了多久**
     （期望 < 6 秒 + 上面那个数）
 32. 同上，但当前标签页是 GitHub 而不是 LeetCode（这是今天坏掉的那个流程）
