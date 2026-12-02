@@ -140,7 +140,7 @@ describe("能用的那几行拿到真值", () => {
   });
 
   it("没连上仓库时它还是禁的 —— 改规则要产生一条推得上去的事件", () => {
-    const r = row({ ...base, connection: { kind: "needsConnect" } }, "间隔阶梯");
+    const r = row({ ...base, connection: { kind: "needsConnect", owner: "o", repo: "r" } }, "间隔阶梯");
     expect(r.disabled).toBe(true);
     expect(r.note).toContain("数据仓库");
   });

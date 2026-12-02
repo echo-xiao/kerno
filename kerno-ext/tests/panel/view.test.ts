@@ -67,7 +67,7 @@ describe("今天 tab 的空态有优先级", () => {
   });
 
   it("没连上仓库时，空态先说这个 —— 它比队列更靠前", () => {
-    const v = viewFor({ ...base, connection: { kind: "needsAuth" } });
+    const v = viewFor({ ...base, connection: { kind: "needsAuth", reason: "never" } });
     expect(v.empty).toContain("数据仓库");
   });
 });
@@ -112,7 +112,7 @@ describe("同步状态文案", () => {
 
 describe("设置", () => {
   it("没连上时设置页先给连接，不先给规则", () => {
-    const v = viewFor({ ...base, tab: "settings", connection: { kind: "needsAuth" } });
+    const v = viewFor({ ...base, tab: "settings", connection: { kind: "needsAuth", reason: "never" } });
     expect(v.settings!.first).toBe("connection");
   });
 
@@ -132,9 +132,18 @@ describe("设置", () => {
     const v = viewFor({
       ...base,
       tab: "settings",
-      connection: { kind: "failed", problem: "repoUnreachable", detail: "GitHub 404: Not Found" },
+      connection: { kind: "failed", owner: "o", repo: "r", problem: "repoUnreachable", detail: "GitHub 404: Not Found" },
     });
     expect(v.settings!.connectionNote).toContain("没装到这个仓库");
+  });
+
+  it("检查本身没做完（unknown）→ 把原话带上，不冒充成那三种", () => {
+    const v = viewFor({
+      ...base,
+      tab: "settings",
+      connection: { kind: "failed", owner: "o", repo: "r", problem: "unknown", detail: "TypeError: Failed to fetch" },
+    });
+    expect(v.settings!.connectionNote).toContain("Failed to fetch");
   });
 });
 

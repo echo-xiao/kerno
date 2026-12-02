@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dailyCapOf, panelState, type StateEnv } from "../../src/background/state.js";
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import { putDraft } from "../../src/background/draft.js";
+import { clearRepoListing, refreshRepoListing } from "../../src/background/repos.js";
 
 // 这个文件存在本身就是 Task 7 的产物：2B-2 时 state() 还在 index.ts 里，
 // 而 index.ts 模块级就调 chrome.runtime.onInstalled，import 它直接崩。
@@ -225,5 +226,121 @@ describe("editing 决定编辑器开没开", () => {
     await setKv(db, "editing", { problemId: 33 });
     const s = await panelState(db, on(33));
     expect(s.recapEditor).toBeNull();
+  });
+});
+
+describe("连接状态六态 —— 判定顺序（spec §三）", () => {
+  const NOW = env.now();
+  const TOKENS = { accessToken: "ghu_secret", expiresAt: 9e9, refreshToken: "ghr_secret", refreshExpiresAt: 9e9 };
+  const REPO = { owner: "o", repo: "r", branch: "main" };
+  const PENDING = {
+    deviceCode: "dc-secret",
+    userCode: "WDJB-MJHT",
+    verificationUri: "https://github.com/login/device",
+    interval: 5,
+    expiresAt: NOW + 600,
+    error: null,
+  };
+  const conn = async (db: Awaited<ReturnType<typeof fresh>>) => (await panelState(db, env)).connection;
+
+  it("没 token、没 authLost → needsAuth never", async () => {
+    expect(await conn(await fresh())).toEqual({ kind: "needsAuth", reason: "never" });
+  });
+
+  it("没 token、authLost = revoked / expired → needsAuth 带那个原因", async () => {
+    for (const reason of ["revoked", "expired"]) {
+      const db = await fresh();
+      await setKv(db, "authLost", reason);
+      expect(await conn(db)).toEqual({ kind: "needsAuth", reason });
+    }
+  });
+
+  it("pendingAuth 压过有 token（重新授权时 token 还在，但人正在输码）", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    await setKv(db, "repo", REPO);
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
+    await setKv(db, "pendingAuth", PENDING);
+    expect(await conn(db)).toEqual({
+      kind: "authorizing",
+      userCode: "WDJB-MJHT",
+      verificationUri: "https://github.com/login/device",
+      expiresAt: NOW + 600,
+      interval: 5,
+      error: null,
+    });
+  });
+
+  it("authorizing 的状态里**没有 deviceCode**，也没有 token", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    await setKv(db, "pendingAuth", PENDING);
+    const json = JSON.stringify(await panelState(db, env));
+    expect(json).not.toContain("dc-secret");
+    expect(json).not.toContain("ghu_secret");
+    expect(json).not.toContain("ghr_secret");
+  });
+
+  it("码过期了、还没 token → authorizing + error expired（「这串码过期了」+ 换一串码）", async () => {
+    const db = await fresh();
+    await setKv(db, "pendingAuth", { ...PENDING, expiresAt: NOW - 1 });
+    expect(await conn(db)).toMatchObject({ kind: "authorizing", error: "expired" });
+  });
+
+  it("码被拒了 → authorizing + error denied", async () => {
+    const db = await fresh();
+    await setKv(db, "pendingAuth", { ...PENDING, error: "denied" });
+    expect(await conn(db)).toMatchObject({ kind: "authorizing", error: "denied" });
+  });
+
+  it("死掉的码 + token 还在 → 不挡着已连接（那串码是放弃了的重新授权）", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    await setKv(db, "repo", REPO);
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
+    await setKv(db, "pendingAuth", { ...PENDING, expiresAt: NOW - 1 });
+    expect((await conn(db)).kind).toBe("connected");
+  });
+
+  it("有 token 没 repo → needsRepo，repos 来自内存缓存（还没列 → null）", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    expect(await conn(db)).toEqual({ kind: "needsRepo", repos: null, listError: null });
+    await refreshRepoListing(db, async () => [{ ...REPO, private: false }]);
+    expect(await conn(db)).toEqual({
+      kind: "needsRepo",
+      repos: [{ ...REPO, private: false }],
+      listError: null,
+    });
+    clearRepoListing(db);
+  });
+
+  it("lastPreflight 失败 → failed，带仓库名", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    await setKv(db, "repo", REPO);
+    await setKv(db, "lastPreflight", { ok: false, problem: "emptyRepo", detail: "empty" });
+    expect(await conn(db)).toEqual({
+      kind: "failed",
+      owner: "o",
+      repo: "r",
+      problem: "emptyRepo",
+      detail: "empty",
+    });
+  });
+
+  it("有 repo 没 policy、没失败记录 → needsConnect（正在检查）", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", TOKENS);
+    await setKv(db, "repo", REPO);
+    expect(await conn(db)).toEqual({ kind: "needsConnect", owner: "o", repo: "r" });
+  });
+
+  it("授权失效但仓库和规则都在 → needsAuth（不是 needsRepo：仓库不变）", async () => {
+    const db = await fresh();
+    await setKv(db, "authLost", "revoked");
+    await setKv(db, "repo", REPO);
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
+    expect(await conn(db)).toEqual({ kind: "needsAuth", reason: "revoked" });
   });
 });

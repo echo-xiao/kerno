@@ -396,6 +396,9 @@ function connectionNote(c: ConnectionStatus): string | null {
       return "仓库是空的：一个 commit 都没有的仓库没有 HEAD，先在 GitHub 上建个 README";
     case "signedCommitsRequired":
       return "分支开了强制签名，而扩展写出的 commit 未签名，推不上去";
+    case "unknown":
+      // 检查本身没做完（断网、GitHub 5xx）。把原话带上 —— 编一个原因是在骗人
+      return `检查没做完：${c.detail}`;
   }
 }
 

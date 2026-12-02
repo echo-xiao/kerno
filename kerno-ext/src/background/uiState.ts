@@ -1,6 +1,7 @@
 import type { OutboxEntry } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
-import type { PreflightProblem } from "../auth/deviceFlow.js";
+import type { AuthError, AuthLost } from "./auth.js";
+import type { ConnectProblem, RepoChoice } from "./repos.js";
 import type { Overwrote } from "../sync/outbox.js";
 
 export type SyncStatus =
@@ -17,11 +18,32 @@ export type SyncStatus =
    */
   | { kind: "overwroteRemote"; problemId: number };
 
+/**
+ * 连接状态。由后台算（数据流 §4.3：业务不在面板），面板只渲染。
+ * 判定顺序见 state.ts 的 connectionOf（spec §三）。
+ */
 export type ConnectionStatus =
-  | { kind: "connected"; owner: string; repo: string }
-  | { kind: "needsAuth" }
-  | { kind: "needsConnect" }
-  | { kind: "failed"; problem: PreflightProblem; detail: string };
+  /** never = 从来没授权过；expired / revoked = 授权丢了（refresh 过期 / 被撤销），仓库不变 */
+  | { kind: "needsAuth"; reason: "never" | AuthLost }
+  | {
+      kind: "authorizing";
+      userCode: string;
+      verificationUri: string;
+      expiresAt: UnixSeconds;
+      /**
+       * 面板按它起轮询的表。spec 的形状里没有这个字段 —— 但 slow_down 之后
+       * 「面板下一轮按新的 interval 起表」要求面板知道它
+       */
+      interval: number;
+      /** 上一次轮询的结果是错误时说一句（码过期、你点了拒绝、别的） */
+      error: AuthError | null;
+    }
+  /** repos: null = 还在列 / 列失败（listError 说是哪个） */
+  | { kind: "needsRepo"; repos: RepoChoice[] | null; listError: string | null }
+  /** 选了仓库，前置检查还没过（正在检查） */
+  | { kind: "needsConnect"; owner: string; repo: string }
+  | { kind: "failed"; owner: string; repo: string; problem: ConnectProblem; detail: string }
+  | { kind: "connected"; owner: string; repo: string };
 
 export type CaptureStatus =
   | { kind: "ok" }

@@ -10,6 +10,8 @@ import { OVERWROTE_KEY, type Overwrote } from "../sync/outbox.js";
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { getRepo } from "./repo.js";
+import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
+import { LAST_PREFLIGHT_KEY, repoListing, type LastPreflight } from "./repos.js";
 import { scopeView } from "./scope.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
@@ -56,12 +58,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const outbox = await d.getAll("outbox");
   const lastSyncedAt = await getKv<UnixSeconds>(d, "lastSyncedAt");
 
-  const repo = await getRepo(d);
-  const connection: ConnectionStatus = !tokens
-    ? { kind: "needsAuth" }
-    : !policy || !repo
-      ? { kind: "needsConnect" }
-      : { kind: "connected", owner: repo.owner, repo: repo.repo };
+  const connection = await connectionOf(d, tokens !== null, policy !== null, env.now());
 
   const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
   const lastLogin = await getKv<string>(d, "lastLoginState");
@@ -147,6 +144,54 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
         : null,
     notice: await recentNotice(d, env.now()),
   };
+}
+
+/**
+ * 连接状态的判定顺序（spec §三）：
+ *
+ * 1. 在授权 → authorizing（**排最前**：重新授权时 token 可能还在，但人正在输码，
+ *    界面得显示那串码）
+ * 2. 没 token → needsAuth（原因由 authLost 定）
+ * 3. 没 repo → needsRepo
+ * 4. 前置检查失败过 → failed
+ * 5. 没 policy → needsConnect
+ * 6. 否则 connected
+ *
+ * 第 1 条的「在授权」：码还活着，**或者**码死了（过期 / 被拒）而 token 不在 ——
+ * 后者要显示「这串码过期了」+ 换一串码。码死了而 token 还在，那是一次放弃了的
+ * 重新授权，不该挡着「已连接」（今天那屏的队列会被空态盖掉）。
+ */
+async function connectionOf(
+  d: KernoDb,
+  hasTokens: boolean,
+  hasPolicy: boolean,
+  now: UnixSeconds,
+): Promise<ConnectionStatus> {
+  const pending = await getPendingAuth(d);
+  if (pending) {
+    const error = pending.error ?? (pending.expiresAt <= now ? "expired" : null);
+    if (error === null || !hasTokens) {
+      return {
+        kind: "authorizing",
+        userCode: pending.userCode,
+        verificationUri: pending.verificationUri,
+        expiresAt: pending.expiresAt,
+        interval: pending.interval,
+        error,
+      };
+    }
+  }
+  if (!hasTokens) {
+    return { kind: "needsAuth", reason: (await getKv<AuthLost>(d, AUTH_LOST_KEY)) ?? "never" };
+  }
+  const repo = await getRepo(d);
+  if (!repo) return { kind: "needsRepo", ...repoListing(d) };
+  const last = await getKv<LastPreflight>(d, LAST_PREFLIGHT_KEY);
+  if (last && !last.ok) {
+    return { kind: "failed", owner: repo.owner, repo: repo.repo, problem: last.problem, detail: last.detail };
+  }
+  if (!hasPolicy) return { kind: "needsConnect", owner: repo.owner, repo: repo.repo };
+  return { kind: "connected", owner: repo.owner, repo: repo.repo };
 }
 
 async function editorState(d: KernoDb, problemId: number): Promise<PanelState["recapEditor"]> {
