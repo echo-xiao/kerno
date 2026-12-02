@@ -168,7 +168,8 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 - 和 LeetCode 卡片同一套排期：`schedule` 的 `lastCompletedAt` + `stage` → `dueAt`，间隔随 `stage` 拉长。
 - **笔记的「完成时间」= 最后一次修改时间**，对应 LeetCode 的最后一次 AC：改了它（App 或 Chrome 里保存 `card.md`）就算完成一次，往上走一级、从修改时间起排下一次。**不打分**，没有「忘了 / 模糊 / 记得」。
 - 到期只看不改：也算完成一次（否则不想改的卡片会每天堆在「今天」里）；以「看完」的时间排下一次。
-- 只有 `review: true` 的卡片排期；笔记默认 `false`，打开「加入复习」才开始。
+- 只有 `review: true` 的卡片排期；笔记默认 `false`，打开「加入复习」才开始。单张卡片随时开关。
+- **默认值在设置里改**：设置页按来源各一个开关「新卡片默认复习」（LeetCode：开；笔记 / 网页：关；以后的平台各一行）。只影响之后新建的卡片，不批量改已有的。存在 `journey.json` 的 `reviewDefaults: { "<kind 或平台>": boolean }`，两台电脑一致。
 - 想重来：卡片上「重新开始」把 `stage` 归零（以后做，非必须）。
 
 以后单独设计：新建卡片输入框、`#` 补全、「先看题面 → 看答案 → 看完了」复习界面、标签浏览、从 flomo 导入。
