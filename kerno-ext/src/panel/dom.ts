@@ -494,27 +494,27 @@ let openPicker: PickerDimension | null = null;
 const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
 
 /**
- * 正在拧、还没应用的那条梯子。**纯界面状态**，和 picker 的勾选同一个道理。
+ * 面板本地的瞬时状态，收在一处。
  *
- * 带着 `base`（拧之前那条规则）而不只是结果：规则在底下换掉了
- * （应用成功、或者别处改了推过来），这份草稿就**作废**——
- * 它是「相对那一版规则的改动」，不是一条独立的梯子。
+ * 规矩：**重画只负责从 `PanelState + ui` 还原。任何既不在 `ui`、
+ * 又不在某个声明了 `update` 的块里的瞬时状态，都是 bug。**
+ *
+ * - `ladderDraft`：拧了还没应用的那条规则。和节点无关，所以不靠 reconcile。
+ *   带着 `base`（拧之前那条规则）而不只是结果：规则在底下换掉了
+ *   （应用成功、或者别处改了推过来），这份草稿就**作废**——
+ *   它是「相对那一版规则的改动」，不是一条独立的梯子。
+ * - `ladderScroll`：那一行横向滚到哪儿了。`settings` 那一块没有 `update`，
+ *   照旧整块重建，新那个 `.pills` 的 `scrollLeft` 自然是 0 —— 真机上表现为
+ *   「滑得动，但一点药丸就溜回最左边」。12 档在 330px 的面板里只露得出
+ *   5 档半，所以这不是锦上添花：不记着它，右边那几档点一次就得重新滑一次。
+ *   **在重画前当场读，不靠 scroll 事件**（scroll 事件是异步派发的，下一帧
+ *   才到，「滑一下紧接着点一下」这个序列里它可能根本还没来得及跑 ——
+ *   那正是要救的那个序列，见 renderPanel）。
  */
-let ladderDraft: { base: number[]; steps: number[] } | null = null;
-
-/**
- * 那一行横向滚到哪儿了。
- *
- * settings 那一块没有 `update`，照旧整块重建，新那个 `.pills` 的 `scrollLeft`
- * 自然是 0 —— 真机上表现为「滑得动，但一点药丸就溜回最左边」。
- * 12 档在 330px 的面板里只露得出 5 档半，所以这不是锦上添花：不记着它，
- * 右边那几档点一次就得重新滑一次。
- *
- * **在重画前当场读，不靠 scroll 事件。** scroll 事件是异步派发的（下一帧），
- * 「滑一下紧接着点一下」这个序列里它可能根本还没来得及跑 —— 那正是
- * 要救的那个序列。
- */
-let ladderScroll = 0;
+const ui: {
+  ladderDraft: { base: number[]; steps: number[] } | null;
+  ladderScroll: number;
+} = { ladderDraft: null, ladderScroll: 0 };
 
 const LADDER_ACTION = /^toggleLadder:(\d+)$/;
 
@@ -526,14 +526,14 @@ const sameLadder = (a: number[], b: number[]): boolean =>
  * 没有「上一个用例留下的草稿」这种事；但在一个进程里连跑几十个用例就有。
  */
 export function resetUiState(): void {
-  ladderDraft = null;
-  ladderScroll = 0;
+  ui.ladderDraft = null;
+  ui.ladderScroll = 0;
   openPicker = null;
 }
 
 function ladderOf(current: number[]): number[] {
-  if (ladderDraft && !sameLadder(ladderDraft.base, current)) ladderDraft = null;
-  return ladderDraft?.steps ?? current;
+  if (ui.ladderDraft && !sameLadder(ui.ladderDraft.base, current)) ui.ladderDraft = null;
+  return ui.ladderDraft?.steps ?? current;
 }
 
 /** 工具按钮按下去插什么。和 editor.ts 的纯函数对上。 */
@@ -1022,12 +1022,12 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
     if (step) {
       const current = ladderIn(view);
       if (current) {
-        ladderDraft = { base: current, steps: toggleStep(ladderOf(current), Number(step[1])) };
+        ui.ladderDraft = { base: current, steps: toggleStep(ladderOf(current), Number(step[1])) };
       }
       return repaint();
     }
     if (type === "resetLadder") {
-      ladderDraft = null;
+      ui.ladderDraft = null;
       return repaint();
     }
     send(msg);
@@ -1168,10 +1168,10 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
 
-  // 清树之前把滚动位置拿下来（见 ladderScroll）。settings 照旧整块重建,
+  // 清树之前把滚动位置拿下来（见 ui.ladderScroll）。settings 照旧整块重建,
   // 所以这一对「读回来 / 放回去」还得留着。
   const before = root.querySelector<HTMLElement>(".pills:not(.nextup)");
-  if (before) ladderScroll = before.scrollLeft;
+  if (before) ui.ladderScroll = before.scrollLeft;
 
   const repaint = (): void => renderPanel(root, view, send);
   reconcile(root, [
@@ -1186,5 +1186,5 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   // 滚动位置要在**进了文档之后**才放得回去：对一个还没布局的节点写
   // scrollLeft，浏览器会把它夹回 0。
   const ladder = root.querySelector<HTMLElement>(".pills:not(.nextup)");
-  if (ladder) ladder.scrollLeft = ladderScroll;
+  if (ladder) ladder.scrollLeft = ui.ladderScroll;
 }

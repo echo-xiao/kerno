@@ -1370,3 +1370,19 @@ describe("keyed 复用：重画不换节点", () => {
     expect(src).not.toMatch(/textContent\s*=\s*""/);
   });
 });
+
+describe("ui：节点被重建也得活的那两样", () => {
+  it("一条审计：编辑区只碰这几个 view 字段 —— 多一个就得想清楚它该不该进 update", () => {
+    // 这条审计不保证「处理器没捕获不该捕获的东西」（那要做数据流分析）。
+    // 它保证的是：**往编辑区里引一个新的 view 字段，必须经过一次人的判断。**
+    // 规矩是「只许捕获 key，或 key 推导得出的值」—— dir 在名单里，因为它是
+    // problemDir(problemId, slug) 算出来的，跟着 key 走。
+    // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
+    // （同文件 389 行那条审计一样的理由）
+    const src = readFileSync("src/panel/dom.ts", "utf8");
+    const from = src.indexOf("function recapEditorCard");
+    const to = src.indexOf("function recapCard");
+    const fields = new Set([...src.slice(from, to).matchAll(/view\.(\w+)/g)].map((m) => m[1]));
+    expect([...fields].sort()).toEqual(["count", "dir", "problemId", "stateText", "text", "tools"]);
+  });
+});
