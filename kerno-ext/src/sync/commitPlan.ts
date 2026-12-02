@@ -58,7 +58,7 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       paths.add(recapPath(op.problemId, op.slug));
       // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
       for (const img of op.images) paths.add(img.path);
-    } else if (op.kind === "reschedule") {
+    } else if (op.kind === "reschedule" || op.kind === "void") {
       paths.add(metaPath(op.problemId, op.slug));
       paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
     }
@@ -100,6 +100,7 @@ export function planCommit(input: CommitInput): {
   let archived = 0;
   let completed = 0;
   let recapCount = 0;
+  let voidCount = 0;
 
   const idsIn = (path: string, field: "submissionId" | "eventId"): Set<string> => {
     const raw = existing[path];
@@ -211,6 +212,22 @@ export function planCommit(input: CommitInput): {
       recapCount += 1;
       continue;
     }
+    if (op.kind === "void") {
+      // 照 reschedule 那一支：投影和产生它的事件进同一个 commit（§5.3 b）。
+      // 原来那条完成事件**一个字不动** —— 撤销是追加的事实，不是删一行（§8）。
+      const key = metaPath(op.problemId, op.slug);
+      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      // 远端没有这道题：一次撤销不构成「新建一道题」的理由
+      if (base) metas.set(key, { ...base, schedule: op.schedule });
+      appendOnce(
+        reviewsPath(monthKey(op.event.occurredAt, timezone)),
+        "eventId",
+        op.event.eventId,
+        JSON.stringify(op.event),
+      );
+      voidCount += 1;
+      continue;
+    }
     if (op.kind === "reschedule") {
       const key = metaPath(op.problemId, op.slug);
       const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
@@ -280,8 +297,16 @@ export function planCommit(input: CommitInput): {
   // 等于在 git log 里留一排看不出干了什么的提交。
   const companySegment = companyCount > 0 ? ` · 公司标签 ${companyCount} 题` : "";
   const recapSegment = recapCount > 0 ? ` · 题解 ${recapCount} 题` : "";
+  // 只有撤销的那一笔不报「归档 0 条 · 完成 0 题」—— 在 git log 里它读起来像
+  // 「什么都没干」，而它干的恰恰是把一次完成收回去。
+  const voidSegment = voidCount > 0 ? `撤销 ${voidCount} 次完成` : "";
+  const head =
+    voidCount > 0 && archived === 0 && completed === 0
+      ? `${voidSegment}${companySegment}${recapSegment}`
+      : `归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment}${recapSegment}` +
+        (voidCount > 0 ? ` · ${voidSegment}` : "");
   const message =
-    `kerno: 归档 ${archived} 条提交 · 完成 ${completed} 题${companySegment}${recapSegment} · ${input.today}\n\n` +
+    `kerno: ${head} · ${input.today}\n\n` +
     `Kerno-Op-Id: ${input.opId}\n` +
     `Kerno-Writer: ${input.writerId}\n`;
 

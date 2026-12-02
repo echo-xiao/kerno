@@ -93,6 +93,35 @@ describe("todayQueue", () => {
     if (r.kind !== "ready") throw new Error("应当 ready");
     expect(r.items.map((i) => i.problemId)).toEqual([1]);
   });
+
+  it("撤销过的完成不算 —— 不画 ✓、不占完成数（§7.1：有效、未撤销的）", async () => {
+    await putLibrary(db, [entry(1, "2026-11-29")]);
+    await setKv(db, "dailyPlan", plan);
+    await db.put("events", {
+      eventId: "evt-1",
+      type: "ReviewCompleted",
+      occurredAt: 1,
+      recordedAt: 1,
+      problemId: 1,
+      slug: "p1",
+      submissionId: "1",
+      source: "free",
+      attemptId: null,
+      originPlanId: null,
+      creditedPlanItems: [],
+      policyVersion: "pol-x",
+      timezone: "UTC",
+      activityDay: "2026-11-29",
+      writerId: "w-1",
+    });
+    const before = await todayQueue({ db, today: "2026-11-29", cap: 20 });
+    expect(before.kind === "ready" && before.progress.completed).toBe(1);
+    await setKv(db, "voidedEvents", ["evt-1"]);
+    const r = await todayQueue({ db, today: "2026-11-29", cap: 20 });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.progress.completed).toBe(0);
+    expect(r.items[0]!.done).toBe(false);
+  });
 });
 
 describe("rebuildToday", () => {

@@ -12,7 +12,7 @@ import { getTokens } from "./connection.js";
 import { scopeView } from "./scope.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
-import { allLibrary, getKv, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState, Tab } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
@@ -85,7 +85,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =
     (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
-  const events = await d.getAllFromIndex("events", "byDay", today);
+  const events = await validEventsOn(d, today);
   const completedIds = new Set(events.map((e) => e.problemId));
   const records = (await d.getAll("submissions")).filter(
     (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,

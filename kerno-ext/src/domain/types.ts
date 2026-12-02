@@ -201,6 +201,14 @@ export type OutboxOp =
       event: ScheduleRebased;
     }
   | {
+      /** 撤销一次完成：重算后的投影 + CompletionVoided，同一笔（和 reschedule 同一个形状） */
+      kind: "void";
+      problemId: number;
+      slug: string;
+      schedule: Schedule;
+      event: VoidedEvent;
+    }
+  | {
       kind: "recap";
       problemId: number;
       slug: string;

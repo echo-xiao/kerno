@@ -28,6 +28,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   pollRemote: vi.fn(async () => ({ changed: false })),
+  undoCompletion: vi.fn(async () => ({ ok: true as const })),
   ...over,
 });
 
@@ -306,5 +307,24 @@ describe("pollRemote", () => {
     const d = deps({ pollRemote: vi.fn(async () => ({ changed: false })) });
     expect(await handleMessage({ v: 1, type: "pollRemote" }, d)).toEqual({ changed: false });
     expect(d.state).not.toHaveBeenCalled();
+  });
+});
+
+describe("撤销一次完成（§6.3）", () => {
+  it("undoCompletion 交给后台排 void op，成功后回最新状态", async () => {
+    const undoCompletion = vi.fn(async () => ({ ok: true as const }));
+    const d = deps({ undoCompletion });
+    const r = await handleMessage({ v: 1, type: "undoCompletion", problemId: 33, eventId: "e1" }, d);
+    expect(undoCompletion).toHaveBeenCalledWith(33, "e1");
+    expect(r).toEqual({ state: "ok" });
+  });
+
+  it("撤一条不存在的 → 路由明确回 { ok: false, reason }，不静默", async () => {
+    const undoCompletion = vi.fn(async () => ({ ok: false as const, reason: "本机没有这条完成记录" }));
+    const r = await handleMessage(
+      { v: 1, type: "undoCompletion", problemId: 33, eventId: "nope" },
+      deps({ undoCompletion }),
+    );
+    expect(r).toEqual({ ok: false, reason: "本机没有这条完成记录" });
   });
 });

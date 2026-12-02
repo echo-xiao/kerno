@@ -34,6 +34,7 @@ import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
 import { putNotice, remoteChangedWhileEditing, REMOTE_CHANGED_TEXT } from "./notice.js";
 import { reschedule } from "../practice/reschedule.js";
+import { undoCompletion } from "./undo.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
   applySettingChange,
@@ -380,6 +381,18 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     console.log(`[kerno] 改期 -> ${problemId} ${entry.schedule.dueAt ?? "未排"} → ${schedule.dueAt}（${days} 天）`);
     // 改期会让这道题进出「今天」那屏的队列，所以走和改设置同一条路
     await applyAndRebuild(d);
+  },
+  undoCompletion: async (problemId: number, eventId: string) => {
+    const r = await undoCompletion(
+      { db: d, now, writerId: await getWriterId(d), newId: (p) => `${p}-${crypto.randomUUID()}` },
+      problemId,
+      eventId,
+    );
+    // 撤销会让这道题回到今天的队列（它的到期日回到了撤销之前），
+    // 但**不走 applyAndRebuild**：被抵扣的那一项已经翻回 pending，名额也随之空出来，
+    // 重建一次只会多推一个 revision。直接推 outbox。
+    if (r.ok) void flushNow(d);
+    return r;
   },
   previewPolicy: async (params) => {
     const policy = await getKv<Policy>(d, "policy");

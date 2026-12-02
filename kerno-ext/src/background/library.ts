@@ -10,6 +10,7 @@ import {
   putLibrary,
   setKv,
   commitCapture,
+  validEventsOn,
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
@@ -183,7 +184,7 @@ export async function ensureTodayPlan(deps: PlanDeps): Promise<DailyPlan | null>
   const library = await allLibrary(deps.db);
   if (library.length === 0) return null;
 
-  const events = await deps.db.getAllFromIndex("events", "byDay", deps.today);
+  const events = await validEventsOn(deps.db, deps.today);
   const { plan, version } = planToday({
     library,
     events,

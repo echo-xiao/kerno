@@ -2,7 +2,7 @@ import { queueView, type NewProblemMeta, type QueueState } from "../practice/que
 import type { StoredList } from "./library.js";
 import { rebuild } from "../practice/rebuild.js";
 import type { Scope } from "../practice/candidates.js";
-import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
+import { allLibrary, commitCapture, getKv, setKv, validEventsOn, type KernoDb } from "../store/db.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import type { Limits } from "../practice/quota.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
@@ -22,7 +22,7 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
   return queueView({
     plan: (await getKv<DailyPlan>(deps.db, "dailyPlan")) ?? null,
     library: await allLibrary(deps.db),
-    events: await deps.db.getAllFromIndex("events", "byDay", deps.today),
+    events: await validEventsOn(deps.db, deps.today),
     today: deps.today,
     cap: deps.cap,
     newMeta: await newProblemMeta(deps.db),
@@ -78,7 +78,7 @@ export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null>
 
   const { plan, version } = rebuild(current, {
     library: await allLibrary(deps.db),
-    events: await deps.db.getAllFromIndex("events", "byDay", deps.today),
+    events: await validEventsOn(deps.db, deps.today),
     mode: deps.mode,
     limits: deps.limits,
     mainList: deps.mainList,

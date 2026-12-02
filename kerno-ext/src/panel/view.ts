@@ -139,7 +139,8 @@ export type PanelAction =
   | "openEditor"
   | "saveDraft"
   | "saveRecap"
-  | "discardDraft";
+  | "discardDraft"
+  | "undoCompletion";
 
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;

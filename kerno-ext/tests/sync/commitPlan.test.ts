@@ -717,6 +717,62 @@ describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）",
   });
 });
 
+describe("撤销一次完成：重算后的投影和撤销事件进同一个 commit（§5.3 b）", () => {
+  const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+  const completed = { ...meta, schedule };
+  const waiting: Schedule = { ...meta.schedule, timezone: null, policyVersion: null } as Schedule;
+  const voided = {
+    eventId: "evt-v1",
+    type: "CompletionVoided" as const,
+    voidsEventId: "evt-1",
+    problemId: 1,
+    occurredAt: TS + 3600,
+    activityDay: "2026-11-29",
+    writerId: "w-1",
+  };
+  const op: OutboxOp = { kind: "void", problemId: 1, slug: "two-sum", schedule: waiting, event: voided };
+  const META = "problems/0001-two-sum/meta.json";
+  const REVIEWS = "reviews/2026-11.jsonl";
+  const original = JSON.stringify(event()) + "\n";
+
+  it("要先读到的路径：那道题的 meta 和撤销发生那个月的 reviews", () => {
+    expect(requiredPaths([op], "UTC").sort()).toEqual([META, REVIEWS].sort());
+  });
+
+  it("void op 写 meta.json 的 schedule + 往 reviews 追加事件，在同一个 commit", () => {
+    const { files } = plan([op], { [META]: jsonFile(completed), [REVIEWS]: original });
+    expect(files.map((f) => f.path).sort()).toEqual([META, REVIEWS].sort());
+    const after = JSON.parse(files.find((f) => f.path === META)!.content) as ProblemMeta;
+    expect(after.schedule).toEqual(waiting);
+    expect({ ...after, schedule: completed.schedule }).toEqual(completed);
+  });
+
+  it("原事件**还在** —— 撤销是追加，不是删一行", () => {
+    const { files } = plan([op], { [META]: jsonFile(completed), [REVIEWS]: original });
+    const lines = files.find((f) => f.path === REVIEWS)!.content.trim().split("\n").map((l) => JSON.parse(l));
+    expect(lines).toEqual([event(), voided]);
+  });
+
+  it("重试不补第二份：远端已经有这条撤销、meta 也一致 → 什么都不写", () => {
+    const { files } = plan([op], {
+      [META]: jsonFile({ ...meta, schedule: waiting }),
+      [REVIEWS]: original + JSON.stringify(voided) + "\n",
+    });
+    expect(files).toEqual([]);
+  });
+
+  it("远端没有这道题 → 不新建（一次撤销不构成「新建一道题」的理由）", () => {
+    const { files } = plan([op], { [META]: null });
+    expect(files.some((f) => f.path === META)).toBe(false);
+  });
+
+  it("commit message 说的是撤销，不是「归档 0 条提交 · 完成 0 题」", () => {
+    const { message } = plan([op], { [META]: jsonFile(completed) });
+    expect(message).toContain("撤销 1 次完成");
+    expect(message).not.toContain("归档 0 条提交");
+  });
+});
+
 describe("写题解：写之前先比内容（§10.2 对用户正文的那一半）", () => {
   const REVIEW = "problems/0001-two-sum/review.md";
   const IMG = "problems/0001-two-sum/assets/abc123.png";
