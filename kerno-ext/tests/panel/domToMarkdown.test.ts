@@ -138,3 +138,24 @@ describe("最外层的行内节点（execCommand 插图时就长这样）", () =
     ).toBe("一\n\n![](assets/a.png)\n\n二");
   });
 });
+
+describe("回车留下的空行不写进文件（2026-12-02 真机：0022 多出 4 个空行）", () => {
+  const md = (html: string) => {
+    const h = document.createElement("div");
+    // 只在测试里用 innerHTML 造 Chrome 回车后的真实形状
+    h.innerHTML = html;
+    return domToMarkdown(h);
+  };
+
+  it("<div><br></div> 是一行空行，不是一段 —— 不产生任何东西", () => {
+    expect(md("<p>一</p><div><br></div><div><br></div><p>二</p>")).toBe("一\n\n二");
+  });
+
+  it("段末的 <br> 不带进文件", () => {
+    expect(md("<div>一<br></div>")).toBe("一");
+  });
+
+  it("段中的 <br> 是软换行，保留", () => {
+    expect(md("<div>一<br>二</div>")).toBe("一\n二");
+  });
+});

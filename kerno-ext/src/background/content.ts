@@ -103,6 +103,11 @@ export async function refreshRecap(
     const extra = imagesFetched > 0 ? { imagesFetched } : {};
     if (cached && cached.recapSha === got.sha) return { ...cached, ...extra };
 
+    // 刚保存、还在 outbox 里没推上去：远端读到的必然是旧版，不许覆盖本地这份。
+    // 保存不再等推送（2026-12-02），推上去之前这几秒里来一次刷新就会闪回旧内容。
+    // 推成功之后 doFlush 会把缓存写成推上去的那份，下一次刷新再按远端对齐。
+    if (cached && (await hasUnpushedRecap(deps.db, deps.problemId))) return { ...cached, ...extra };
+
     const fresh: ProblemContent = {
       problemId: deps.problemId,
       slug: deps.slug,
@@ -124,4 +129,13 @@ export async function refreshRecap(
       }
     );
   }
+}
+
+
+/** outbox 里还有没推上去的、这道题的题解改动吗 */
+async function hasUnpushedRecap(db: KernoDb, problemId: number): Promise<boolean> {
+  const entries = await db.getAll("outbox");
+  return entries.some(
+    (e) => e.status !== "synced" && e.ops.some((op) => op.kind === "recap" && op.problemId === problemId),
+  );
 }

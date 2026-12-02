@@ -311,3 +311,12 @@ describe("连接卡的样式", () => {
     expect(rules).toMatch(/\.conn-tag\s*\{[^}]*color:\s*var\(--/);
   });
 });
+
+describe("编辑区里的图不撑破编辑框（2026-12-02 真机：粘进去的图太大）", () => {
+  it("编辑区和阅读区一样限宽到 100%，高度跟着比例走", () => {
+    const css = readFileSync("public/panel.css", "utf8");
+    const rule = css.match(/\.recap-input img\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toMatch(/max-width:\s*100%/);
+    expect(rule).toMatch(/height:\s*auto/);
+  });
+});

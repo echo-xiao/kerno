@@ -5,7 +5,7 @@ import {
   refreshRecap,
   type ProblemContent,
 } from "../../src/background/content.js";
-import { getKv, openDb, type KernoDb } from "../../src/store/db.js";
+import { commitCapture, getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 
 let db: KernoDb;
 let n = 0;
@@ -187,5 +187,34 @@ describe("题解里的图跟着题解一起读", () => {
   it("imagesFetched 不落盘 —— 它说的是这一次，不是这份题解", async () => {
     await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary: vi.fn(async () => "B") }));
     expect(await getKv<Record<string, unknown>>(db, "recap:33")).not.toHaveProperty("imagesFetched");
+  });
+});
+
+
+describe("刚保存、还没推上去的题解，不被远端旧版覆盖", () => {
+  const pending = async (status: "pending" | "synced") =>
+    commitCapture(db, {
+      records: [], events: [], advances: [],
+      entry: {
+        opId: "op-1", writerId: "w", status, attempts: 0, nextAttemptAt: null, lastError: null, createdAt: 1,
+        ops: [{ kind: "recap", problemId: 33, slug: "p33", text: "新写的", baseText: "旧的", images: [] }],
+      },
+    });
+
+  it("**outbox 里还压着这道题的题解 → 远端读到的（旧版）不写进缓存**", async () => {
+    // 保存不再等推送（2026-12-02：点保存要等 3 秒）。推上去之前那几秒里
+    // 心跳 / 打开面板去读远端，读到的是旧版 —— 写进缓存的话面板会闪回旧内容。
+    await setKv(db, "recap:33", { problemId: 33, slug: "p33", recap: "新写的", recapSha: null, readAt: 900 });
+    await pending("pending");
+    const got = await refreshRecap(deps({ readOne: vi.fn(async () => ({ sha: "old", text: "旧的" })) }));
+    expect(got.recap).toBe("新写的");
+    expect((await getKv<{ recap: string }>(db, "recap:33"))!.recap).toBe("新写的");
+  });
+
+  it("推上去了（synced）→ 照常按远端刷新", async () => {
+    await setKv(db, "recap:33", { problemId: 33, slug: "p33", recap: "新写的", recapSha: null, readAt: 900 });
+    await pending("synced");
+    const got = await refreshRecap(deps({ readOne: vi.fn(async () => ({ sha: "new", text: "新写的v2" })) }));
+    expect(got.recap).toBe("新写的v2");
   });
 });

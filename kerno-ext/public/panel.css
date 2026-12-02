@@ -614,6 +614,7 @@ mark { background: var(--hl); color: inherit; }
 }
 /* 面板宽度是硬的，点图在新标签页看原图（§6.3），不在面板内放大 */
 .recap-body img { max-width: 100%; border-radius: var(--r1); cursor: pointer; }
+.recap-body img[data-src] { cursor: default; }
 .recap-more { align-self: flex-start; }
 
 /* ··· 菜单。它占的是标题栏右槽，位置固定 —— 否则切 tab 时导航会跳。 */
@@ -700,6 +701,8 @@ mark { background: var(--hl); color: inherit; }
   overflow-wrap: break-word;
 }
 .recap-input:focus { outline: none; }
+/* 粘进来的图按原尺寸插，不限宽就撑破 330px 的编辑框（2026-12-02 真机）。和阅读区那条一致 */
+.recap-input img { max-width: 100%; height: auto; border-radius: var(--r1); }
 /* 编辑区里的块元素间距跟阅读态一致 —— 两态共用同一套渲染，长相就不该有差 */
 /* 编辑区里的标题同理 —— 所见即所得，所以它必须和阅读态长得一模一样 */
 .recap-input h1, .recap-input h2, .recap-input h3 {

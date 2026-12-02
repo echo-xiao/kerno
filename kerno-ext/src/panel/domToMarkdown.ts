@@ -74,8 +74,14 @@ function blockOf(node: ChildNode): string | null {
         .join("\n");
     }
     // 浏览器按回车插进来的就是 DIV。当段落 —— 它确实是用户眼里的一段。
-    default:
-      return inlineOf(node);
+    //
+    // 段末的 <br> 不带进文件：Chrome 回车留下的空行是 <div><br></div>，
+    // 原先它被写成一个只有 "\n" 的段落，每按一次回车文件里多出两三个空行
+    // （2026-12-02 真机：0022 的末尾多了 4 个）。只剩空白的段落直接不要。
+    default: {
+      const md = inlineOf(node).replace(/\n+$/, "");
+      return md.trim() === "" ? null : md;
+    }
   }
 }
 

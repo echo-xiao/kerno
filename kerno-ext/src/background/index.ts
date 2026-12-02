@@ -365,8 +365,24 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
         createdAt: now(),
       },
     });
-    // 草稿**先不清** —— 推成功之前它是唯一一份。清在 flush 成功之后（见 tick）。
-    await flushNow(d);
+    // **不等推送**（2026-12-02 真机：点保存要等 3 秒才关）。推一次是好几个
+    // GitHub 往返；本地这一步（outbox 落盘）一完成，这份题解就丢不了了，
+    // 编辑器没有理由陪着网络等。
+    //
+    // 1. 缓存当场换成新写的这份 —— 编辑器一关，阅读态显示的就是它。
+    //    推上去之前远端刷新不会把它冲掉（content.ts 的 hasUnpushedRecap）
+    // 2. editing 清掉 —— 编辑器关上
+    // 3. 草稿**先不清**：推成功之前它是唯一一份。清在 flush 成功之后（doFlush）
+    // 4. 推送在后台跑，推完推一声，同步状态那一行跟着变
+    const cached = await cachedRecap(d, problemId, draft.slug);
+    await setKv(d, recapKey(problemId), {
+      ...cached,
+      recap: draft.text,
+      recapSha: null,
+      readAt: now(),
+    });
+    await setKv(d, "editing", null);
+    void flushNow(d).then(() => notifyPanel(chrome.runtime));
   },
 
   discardDraft: async (problemId: number) => {
