@@ -12,6 +12,14 @@ const html = (src: string): string => {
 };
 
 describe("渲染", () => {
+  it("#标签 显示成小标签；C#、行内代码里的 # 不算", () => {
+    expect(html("选择了就+1。#组合")).toContain('+1。<span class="chip tag">#组合</span>');
+    expect(html("#面试/字节 #堆，结束")).toBe('<p><span class="chip tag">#面试/字节</span> <span class="chip tag">#堆</span>，结束</p>');
+    expect(html("用 C# 写")).not.toContain("chip");
+    expect(html("`a #b`")).not.toContain("chip");
+    expect(html("见 x.com/#a 和 a#b")).not.toContain("chip");
+  });
+
   it("标题的标签跟着层级走 —— 字阶只有一档是 CSS 的事，不该由标记承担", () => {
     // 原先一律渲染成 h3，于是层级丢在 DOM 里，而 domToMarkdown 要靠标签名
     // 把 `# / ## / ###` 还原回去 —— 丢了就往返不相等。

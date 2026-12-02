@@ -25,6 +25,7 @@ describe("往返逐字节相等", () => {
     "`行内代码`",
     "[文字](https://example.com)",
     "![](assets/abc.png)",
+    "选择了就+1。#组合 #面试/字节",
     "# 标题\n\n正文<mark>高亮</mark>结束\n\n---\n\n- 甲\n- 乙",
   ])("%s", (md) => {
     expect(trip(md)).toBe(md);

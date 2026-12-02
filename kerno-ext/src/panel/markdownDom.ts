@@ -22,11 +22,34 @@ function textOf(nodes: Inline[]): string {
     .join("");
 }
 
+/**
+ * 正文里的 `#标签`（spec §3：`#` 后跟非空白，`/` 分层）显示成小标签，和顶上平台名同一套 .chip 样式。
+ * 只改显示：span 里的字原样是 `#组合`，domToMarkdown 认不出 span 就取里面的字，写回去不变。
+ * `#` 前面不能是字母数字、`&`、`/` —— `C#`、`a#b`、`&#39;`、`x.com/#a` 不算（`+1。#组合` 算，真题解里就这么写）；标点结束标签。
+ * 代码（行内 / 块）不走这里，所以代码里的 `#` 不会变标签。
+ */
+const TAG = /(?<![\w&/])(#[^\s#.,;:!?()\[\]，。；：！？、（）【】「」“”"'`]+)/g;
+
+function appendWithTags(parent: Node, text: string): void {
+  let last = 0;
+  for (const m of text.matchAll(TAG)) {
+    const start = m.index ?? 0;
+    const name = m[1] ?? "";
+    if (start > last) parent.appendChild(document.createTextNode(text.slice(last, start)));
+    const tag = document.createElement("span");
+    tag.className = "chip tag";
+    tag.textContent = name;
+    parent.appendChild(tag);
+    last = start + name.length;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+
 function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
   for (const n of nodes) {
     switch (n.kind) {
       case "text":
-        parent.appendChild(document.createTextNode(n.text));
+        appendWithTags(parent, n.text);
         break;
       case "strong": {
         const el = document.createElement("strong");
