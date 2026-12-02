@@ -111,9 +111,14 @@ const send: Send = (msg) => {
     .catch(disconnected);
 };
 
-async function paint(): Promise<void> {
+/**
+ * 拉一次状态重画。`refresh` 只在面板**刚打开**时为 true —— 那一下后台会顺手
+ * 刷一轮（采集、题解）。别的拉取（收到「变了」、消息回的不是状态）只取状态：
+ * 后台每轮刷完都会推一声「变了」，那时再要求刷一轮就是自激环（见 router）。
+ */
+async function paint(refresh = false): Promise<void> {
   try {
-    const res: unknown = await chrome.runtime.sendMessage({ v: 1, type: "getState" });
+    const res: unknown = await chrome.runtime.sendMessage({ v: 1, type: "getState", refresh });
     if (res && typeof res === "object" && "error" in res) {
       failed((res as { error: unknown }).error);
       return;
@@ -125,7 +130,7 @@ async function paint(): Promise<void> {
   }
 }
 
-void paint();
+void paint(true);
 
 /**
  * 远端变了没有，每 POLL_MS 问一次 —— 面板只计时，请求由后台发（D7）。

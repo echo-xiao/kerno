@@ -165,7 +165,7 @@ describe("tick 等不等", () => {
     // 约 975ms）、公司回填后面才轮到 —— 「在 GitHub 上改完切回来」要等好几秒。
     // 慢在排队不在网络：单独读一个文件就是 getHead + 一次 tree。
     const d = deps();
-    await handleMessage({ v: 1, type: "getState" }, d);
+    await handleMessage({ v: 1, type: "getState", refresh: true }, d);
     expect(d.refreshShownRecap).toHaveBeenCalledOnce();
   });
 
@@ -175,14 +175,24 @@ describe("tick 等不等", () => {
     // GitHub 没有 webhook 打得到本机，**能做的就是「每次你看它的时候顺手刷一下」**，
     // 不是推送 —— 这条写进验收，免得把「几秒后才变」当成 bug。
     const d = deps();
-    await handleMessage({ v: 1, type: "getState" }, d);
+    await handleMessage({ v: 1, type: "getState", refresh: true }, d);
     expect(d.tick).toHaveBeenCalledWith("panel");
+  });
+
+  it("**不带 refresh 的 getState 不刷** —— 否则 tick 尾巴上那一声通知会再拉一次 getState，自激成环", async () => {
+    // 2026-12-02 真机：侧栏开着点队列里的题，LeetCode 回 429。
+    // 环是：paint → getState → tick（采集打 LeetCode）→ notifyPanel → paint → …
+    // 每一圈一整轮采集，只要侧栏开着就不停。收到「变了」之后的那次拉取只是取状态。
+    const d = deps();
+    await handleMessage({ v: 1, type: "getState" }, d);
+    expect(d.tick).not.toHaveBeenCalled();
+    expect(d.refreshShownRecap).not.toHaveBeenCalled();
   });
 
   it("getState 不等采集 —— 第一帧不能被网络挡住", async () => {
     let done = false;
     const d = deps({ tick: vi.fn(async () => { await new Promise((r) => setTimeout(r, 20)); done = true; }) });
-    await handleMessage({ v: 1, type: "getState" }, d);
+    await handleMessage({ v: 1, type: "getState", refresh: true }, d);
     expect(d.tick).toHaveBeenCalledWith("panel");
     expect(done).toBe(false); // 没等
   });

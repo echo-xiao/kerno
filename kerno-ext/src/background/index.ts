@@ -50,6 +50,7 @@ import { migrateRepo, requireRepo } from "./repo.js";
 import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { notifyPanel } from "./notify.js";
+import { makeTickGate } from "./tickGate.js";
 import { runCapture } from "./pipeline.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
@@ -582,7 +583,16 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   return { changed: r.read > 0 || l.read > 0 };
 }
 
-async function tick(reason: string): Promise<void> {
+/** 采集的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */
+const MIN_CAPTURE_GAP = 60;
+const tickGate = makeTickGate(now, MIN_CAPTURE_GAP);
+
+/** 所有触发源都走这里：同一时刻只跑一轮，采集受最小间隔限制（见 tickGate）。 */
+function tick(reason: string): Promise<void> {
+  return tickGate.run(reason, (capture) => tickBody(reason, capture));
+}
+
+async function tickBody(reason: string, capture: boolean): Promise<void> {
   const d = await db();
   if (!(await getTokens(d))) return; // 没授权就什么都不做
   const policy = await getKv<Policy>(d, "policy");
@@ -606,7 +616,10 @@ async function tick(reason: string): Promise<void> {
   }
 
   const git = gitFor(d, now);
-  if (reason !== "startup") {
+  if (reason !== "startup" && !capture) {
+    console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
+  }
+  if (reason !== "startup" && capture) {
     const r = await runCapture({
       db: d,
       lc: makeLcClient(),
@@ -662,7 +675,8 @@ async function tick(reason: string): Promise<void> {
   // 公司标签回填（§7 的公司维度，探针结果见 docs/acceptance.md 2B-3 #27）。
   // 一轮 40 道，心跳每响一次补一批，填完了自己停（pendingCompanies 返回空）。
   // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
-  if ((await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+  // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
+  if (capture && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
     try {
       const r = await backfillCompanies({
         db: d,

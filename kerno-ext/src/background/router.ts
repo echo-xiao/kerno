@@ -16,7 +16,8 @@ import type { PanelAction, Tab } from "../panel/view.js";
  * 一条单测都没有（2B-2 和 2B-3 #18 欠的是同一笔账）。
  */
 export type Msg =
-  | { v: 1; type: "getState" }
+  /** refresh = 面板刚打开（要顺手刷一轮）。收到「变了」之后的那次拉取不带它 */
+  | { v: 1; type: "getState"; refresh?: boolean }
   | { v: 1; type: "setTab"; tab: Tab }
   | { v: 1; type: "setMethod"; method: "interval" | "round" }
   | { v: 1; type: "setDailyCap"; value: number }
@@ -160,13 +161,16 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
 
   switch (msg.type) {
     case "getState":
-      // §1.3：面板打开时请求一次刷新。刷新是「采集 + 推送」，不是只推送 ——
-      // 只推的话，面板永远只显示上一次心跳的结果。
-      // 不等它完成：走网络的活挡在第一帧前面，比晚一秒看到新数字糟糕得多。
-      void deps.tick("panel");
-      // 题解单开一条快路，不排在 tick 后面（见 refreshShownRecap 的注释）。
-      // 同样**不 await** —— 回应不等网络，变了它自己会推一声。
-      void deps.refreshShownRecap();
+      // §1.3：面板打开时请求一次刷新（采集 + 推送 + 题解快路），不等它完成。
+      //
+      // **只在 refresh 时刷。** 收到「状态变了」之后面板也会来拉 getState，
+      // 而 tick 的最后一行就是推一声「变了」—— 那次拉取再起一轮 tick 的话，
+      // 就是 paint → getState → tick → notifyPanel → paint 的自激环：侧栏开着
+      // 就一轮接一轮地打 LeetCode。2026-12-02 真机上的 429 就是它。
+      if (msg.refresh) {
+        void deps.tick("panel");
+        void deps.refreshShownRecap();
+      }
       return deps.state();
     case "connect":
       // 重试前置检查。结果 connect 自己落在 lastPreflight 里，状态从那里读 ——
