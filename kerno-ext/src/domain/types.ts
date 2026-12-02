@@ -97,7 +97,8 @@ export interface Journey {
 }
 
 export interface PolicyParams {
-  method: "interval";
+  /** 轮次复习也走阶梯推进阶段（轮次 spec）；method 只决定「今天排哪些」 */
+  method: "interval" | "round";
   intervals: number[];
   lastStageRepeats: boolean;
   overdueResetsStage: boolean;

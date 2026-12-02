@@ -120,3 +120,25 @@ describe("每日复习上限不属于策略（架构规格 §8.1）", () => {
     expect(r.dailyCap).toBe(30);
   });
 });
+
+describe("复习方式", () => {
+  it("切到轮次：changed 有「复习方式」，版本号换新", async () => {
+    const cur = await buildPolicy("UTC", 1);
+    const p = await previewPolicy({ policy: cur, dailyCap: 20 }, { ...INPUT, intervals: cur.intervals, method: "round" });
+    expect(p.changed).toEqual(["复习方式"]);
+    expect(p.policyVersion).not.toBe(cur.policyVersion);
+  });
+
+  it("应用后策略里 method 是 round", async () => {
+    const cur = await buildPolicy("UTC", 1);
+    const { policy } = await applyPolicy({ policy: cur, dailyCap: 20 }, { ...INPUT, intervals: cur.intervals, method: "round" },
+      { eventId: "e", now: 2, writerId: "w" });
+    expect(policy.method).toBe("round");
+  });
+
+  it("阶梯方式的版本号和以前一模一样（默认策略哈希不能变）", async () => {
+    const cur = await buildPolicy("UTC", 1);
+    const p = await previewPolicy({ policy: cur, dailyCap: 20 }, { ...INPUT, intervals: cur.intervals });
+    expect(p.policyVersion).toBe(cur.policyVersion);
+  });
+});

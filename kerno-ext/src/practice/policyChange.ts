@@ -2,7 +2,7 @@ import { defaultPolicyParams, policyVersionOf } from "./policy.js";
 import type { Policy, PolicyParams, UnixSeconds } from "../domain/types.js";
 
 export interface PolicyParamsInput {
-  method: "interval";
+  method: "interval" | "round";
   intervals: number[];
   /**
    * 每日复习上限**不属于策略**（架构规格 §8.1）：策略管「怎么算下次日期」，
@@ -31,7 +31,7 @@ export interface PolicyPreview {
 
 /** 完整快照，不是 diff（§8.1）。 */
 function paramsOf(input: PolicyParamsInput): PolicyParams {
-  return { ...defaultPolicyParams(input.timezone), intervals: input.intervals };
+  return { ...defaultPolicyParams(input.timezone), method: input.method, intervals: input.intervals };
 }
 
 export async function previewPolicy(
@@ -39,6 +39,7 @@ export async function previewPolicy(
   input: PolicyParamsInput,
 ): Promise<PolicyPreview> {
   const changed: string[] = [];
+  if ((current.policy.method ?? "interval") !== input.method) changed.push("复习方式");
   if (JSON.stringify(current.policy.intervals) !== JSON.stringify(input.intervals)) {
     changed.push("间隔阶梯");
   }
