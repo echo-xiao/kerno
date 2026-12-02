@@ -156,7 +156,7 @@ body {
   display: flex; align-items: center; gap: var(--s2);
   min-height: var(--h-bar); padding: 0 var(--s3);
   background: var(--inset);
-  border-bottom: 1px solid var(--rule);
+  /* 不画底线：设计稿的标题栏只靠底色和内容区分开（用户 2026-12-02：「去掉中间这个灰色的线」） */
 }
 
 /* 左边放大镜（原来「K」的位置 —— Chrome 侧栏自己的标题栏已经写着 Kerno）。
