@@ -1654,8 +1654,10 @@
           <div class="pbar"><span class="pnav"><b>今天</b><b>本题</b><b class="here">设置</b></span></div>
           <div class="pbody">
             <div class="lists">
-              <div class="row"><span class="ttl">迁移历史 <span class="pg">312 / 500</span></span><button class="text-button" type="button">暂停</button></div>
-              <div style="padding:0 10px 10px"><div class="meter"><i style="width:62%"></i></div></div>
+              <!-- 2026-12-02 用户定：不另起「迁移历史」行，进度写在原来的「回溯历史」下面；不要暂停按钮——选「3天」就是停 -->
+              <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
+              <div class="row"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
+              <p class="backfill-progress">已迁移 312 / 500 道 · 正在补</p>
             </div>
           </div>
         </div>
@@ -1808,7 +1810,7 @@
             <!-- 2026-12-02 回溯历史（spec history-backfill）：首次只采最近 3 天，这里往回补，
                  每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
             <div class="row"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
-            <p class="backfill-progress">已补到 2025-03-14 · 新归档 1,234 条 · 正在补</p>
+            <p class="backfill-progress">已迁移 312 / 500 道 · 正在补</p>
           </div>
           <!-- 2026-12-02 反馈放设置最底下：点「写反馈 ›」内容区换成反馈卡，写完跳到 GitHub 预填好的 issue 页（工具栏图标右键「反馈…」也能进） -->
           <div class="lists">
