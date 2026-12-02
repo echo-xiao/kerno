@@ -205,3 +205,29 @@ describe("跨午夜归属（§7.2 那个例子）", () => {
     expect(r.event.activityDay).toBe("2026-11-17");
   });
 });
+
+describe("轮次方式（§6 表格：本轮未完成的题自动抵扣）", () => {
+  const notDue = (): ProblemMeta => ({
+    ...(migrated as unknown as ProblemMeta),
+    schedule: { ...(migrated as unknown as ProblemMeta).schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
+  });
+
+  it("没到期但在本轮没做 → 完成，阶段照常推进", () => {
+    const out = classify(input({ meta: notDue(), roundPending: true }));
+    expect(out.kind).toBe("completion");
+    if (out.kind === "completion") {
+      expect(out.event.type).toBe("ReviewCompleted");
+      expect(out.schedule.stage).toBe(3);
+    }
+  });
+
+  it("不在本轮 / 本轮已做 → 照旧 notDue", () => {
+    expect(classify(input({ meta: notDue(), roundPending: false }))).toEqual({ kind: "activityOnly", reason: "notDue" });
+  });
+
+  it("同日去重压过轮次", () => {
+    const day = "2023-11-15";
+    expect(classify(input({ meta: notDue(), roundPending: true, alreadyAdvancedOn: day })))
+      .toEqual({ kind: "activityOnly", reason: "sameDayAlreadyAdvanced" });
+  });
+});
