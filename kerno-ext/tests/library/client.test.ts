@@ -24,8 +24,7 @@ const ok = (n: number) => ({
 
 const client = (f: ReturnType<typeof stub>) =>
   makeLibraryClient({
-    owner: "o",
-    repo: "r",
+    repo: async () => ({ owner: "o", repo: "r", branch: "main" }),
     token: async () => "t",
     fetchImpl: f as unknown as typeof fetch,
   });
@@ -63,6 +62,13 @@ describe("readMetas", () => {
     await client(f).readMetas("deadbeef", ["a/meta.json"]);
     const body = JSON.parse((f.mock.calls[0] as Call)[1]!.body as string);
     expect(body.query).toContain("deadbeef:a/meta.json");
+  });
+
+  it("仓库由 provider 给 —— 不是写死的那个", async () => {
+    const f = stub([ok(1)]);
+    await client(f).readMetas("sha", ["a/meta.json"]);
+    const body = JSON.parse((f.mock.calls[0] as Call)[1]!.body as string);
+    expect(body.query).toContain('repository(owner: "o", name: "r")');
   });
 
   it("空列表不发请求", async () => {

@@ -9,6 +9,7 @@ import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState
 import { OVERWROTE_KEY, type Overwrote } from "../sync/outbox.js";
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
+import { getRepo } from "./repo.js";
 import { scopeView } from "./scope.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
@@ -55,11 +56,12 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const outbox = await d.getAll("outbox");
   const lastSyncedAt = await getKv<UnixSeconds>(d, "lastSyncedAt");
 
+  const repo = await getRepo(d);
   const connection: ConnectionStatus = !tokens
     ? { kind: "needsAuth" }
-    : !policy
+    : !policy || !repo
       ? { kind: "needsConnect" }
-      : { kind: "connected", owner: CONFIG.repo.owner, repo: CONFIG.repo.repo };
+      : { kind: "connected", owner: repo.owner, repo: repo.repo };
 
   const coverage = await getKv<{ incomplete: boolean }>(d, "coverage");
   const lastLogin = await getKv<string>(d, "lastLoginState");

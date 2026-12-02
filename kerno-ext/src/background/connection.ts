@@ -4,6 +4,7 @@ import { buildPolicy } from "../practice/policy.js";
 import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
 import type { Journey, Policy, UnixSeconds } from "../domain/types.js";
+import { requireRepo } from "./repo.js";
 
 export async function getWriterId(db: KernoDb): Promise<string> {
   const existing = await getKv<string>(db, "writerId");
@@ -34,7 +35,7 @@ export function tokenProvider(db: KernoDb, now: () => UnixSeconds): () => Promis
 }
 
 export function gitFor(db: KernoDb, now: () => UnixSeconds): GitClient {
-  return makeGitClient({ ...CONFIG.repo, token: tokenProvider(db, now) });
+  return makeGitClient({ repo: () => requireRepo(db), token: tokenProvider(db, now) });
 }
 
 /** 分支是否强制签名。没权限查就返回 null —— 不假装查过了。 */
@@ -44,8 +45,9 @@ export function signedCommitProbe(
 ): () => Promise<boolean | null> {
   return async () => {
     try {
+      const repo = await requireRepo(db);
       const res = await fetch(
-        `https://api.github.com/repos/${CONFIG.repo.owner}/${CONFIG.repo.repo}/branches/${CONFIG.repo.branch}/protection/required_signatures`,
+        `https://api.github.com/repos/${repo.owner}/${repo.repo}/branches/${repo.branch}/protection/required_signatures`,
         {
           headers: {
             Authorization: `Bearer ${await tokenProvider(db, now)()}`,

@@ -47,17 +47,30 @@ export interface GitClient {
   findCommitByOpId(opId: string): Promise<string | null>;
 }
 
-export interface GitConfig {
+/** 连的是哪个仓库、写哪个分支。 */
+export interface RepoRef {
   owner: string;
   repo: string;
   branch: string;
+}
+
+export interface GitConfig {
+  /**
+   * 仓库是**异步来源**（kv 里的 `repo`），和 token 同一个形状：每个请求前取一次。
+   * 这样 `gitFor(db, now)` 仍然是同步的，调用方不用都改成 `await gitFor(...)`。
+   */
+  repo: () => Promise<RepoRef>;
   token: () => Promise<string>;
   fetchImpl?: typeof fetch;
 }
 
 export function makeGitClient(cfg: GitConfig): GitClient {
   const fetchImpl = cfg.fetchImpl ?? fetch;
-  const base = `https://api.github.com/repos/${cfg.owner}/${cfg.repo}`;
+  const base = async (): Promise<string> => {
+    const r = await cfg.repo();
+    return `https://api.github.com/repos/${r.owner}/${r.repo}`;
+  };
+  const branch = async (): Promise<string> => (await cfg.repo()).branch;
 
   function kindOf(res: Response, text: string): GitErrorKind {
     const rateLimited =
@@ -83,9 +96,11 @@ export function makeGitClient(cfg: GitConfig): GitClient {
   }
 
   async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
+    // 先取仓库：没选仓库时它抛 notFound，一个请求都不发
+    const url = `${await base()}${path}`;
     let res: Response;
     try {
-      res = await fetchImpl(`${base}${path}`, {
+      res = await fetchImpl(url, {
         ...init,
         headers: await headers(init.headers as Record<string, string> | undefined),
       });
@@ -109,9 +124,10 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     path: string,
     etag: string | null,
   ): Promise<{ status: 200; body: T; etag: string | null } | { status: 304 }> {
+    const url = `${await base()}${path}`;
     let res: Response;
     try {
-      res = await fetchImpl(`${base}${path}`, {
+      res = await fetchImpl(url, {
         headers: await headers(etag ? { "If-None-Match": etag } : undefined),
       });
     } catch (err) {
@@ -173,13 +189,13 @@ export function makeGitClient(cfg: GitConfig): GitClient {
 
   return {
     async getHead(): Promise<string> {
-      const ref = await api<{ object: { sha: string } }>(`/git/ref/heads/${cfg.branch}`);
+      const ref = await api<{ object: { sha: string } }>(`/git/ref/heads/${await branch()}`);
       return ref.object.sha;
     },
 
     async headIfChanged(etag) {
       const res = await conditional<{ object: { sha: string } }>(
-        `/git/ref/heads/${cfg.branch}`,
+        `/git/ref/heads/${await branch()}`,
         etag,
       );
       if (res.status === 304) return "unchanged";
@@ -237,7 +253,7 @@ export function makeGitClient(cfg: GitConfig): GitClient {
 
     async updateRef(commitSha) {
       // force 永远 false：这是唯一可靠的并发闸。
-      await api<unknown>(`/git/refs/heads/${cfg.branch}`, {
+      await api<unknown>(`/git/refs/heads/${await branch()}`, {
         method: "PATCH",
         body: JSON.stringify({ sha: commitSha, force: false }),
       });
@@ -245,7 +261,7 @@ export function makeGitClient(cfg: GitConfig): GitClient {
 
     async findCommitByOpId(opId) {
       const commits = await api<{ sha: string; commit: { message: string } }[]>(
-        `/commits?sha=${cfg.branch}&per_page=30`,
+        `/commits?sha=${await branch()}&per_page=30`,
       );
       return commits.find((c) => c.commit.message.includes(`Kerno-Op-Id: ${opId}`))?.sha ?? null;
     },

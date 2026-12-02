@@ -22,11 +22,35 @@ function routed(routes: Record<string, Route | Route[]>) {
 }
 
 const cfg = (impl: typeof fetch) => ({
-  owner: "echo-xiao",
-  repo: "kerno-data",
-  branch: "main",
+  repo: async () => ({ owner: "echo-xiao", repo: "kerno-data", branch: "main" }),
   token: async () => "tok",
   fetchImpl: impl,
+});
+
+describe("仓库由 provider 给（2026-12-01 起不再写死在 CONFIG 里）", () => {
+  it("请求 URL 用 provider 给的 owner/repo，getHead 读它给的分支", async () => {
+    const { impl, calls } = routed({ "git/ref/heads/dev": { status: 200, body: { object: { sha: "d1" } } } });
+    const git = makeGitClient({
+      repo: async () => ({ owner: "a", repo: "b", branch: "dev" }),
+      token: async () => "tok",
+      fetchImpl: impl,
+    });
+    expect(await git.getHead()).toBe("d1");
+    expect(calls[0]!.url).toContain("/repos/a/b/git/ref/heads/dev");
+  });
+
+  it("provider 抛（还没选仓库）→ 一个请求都不发", async () => {
+    const { impl, calls } = routed({});
+    const git = makeGitClient({
+      repo: async () => {
+        throw new GitError("notFound", 404, "还没选仓库");
+      },
+      token: async () => "tok",
+      fetchImpl: impl,
+    });
+    await expect(git.getHead()).rejects.toMatchObject({ kind: "notFound" });
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe("getHead", () => {

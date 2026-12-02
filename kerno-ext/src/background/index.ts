@@ -46,6 +46,7 @@ import {
 import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { tokenProvider } from "./connection.js";
+import { migrateRepo, requireRepo } from "./repo.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { notifyPanel } from "./notify.js";
 import { runCapture } from "./pipeline.js";
@@ -56,7 +57,19 @@ import { ANY_SCOPE } from "../practice/candidates.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
-const db = (): Promise<KernoDb> => (dbPromise ??= openDb());
+/**
+ * 打开库的同时跑一遍旧状态降级（`migrateRepo`）。
+ *
+ * 放在这里而不是只挂 onInstalled：**任何**读仓库的路径都要先经过 db()，
+ * 于是不管 worker 是被安装、启动、alarm 还是面板消息唤醒的，降级都排在最前。
+ * 只挂 onInstalled 的话，升级之后第一次唤醒若不是 onInstalled，那一瞬间
+ * 面板会说「选一个仓库」。
+ */
+const db = (): Promise<KernoDb> =>
+  (dbPromise ??= openDb().then(async (d) => {
+    await migrateRepo(d);
+    return d;
+  }));
 
 const ALARM = "kerno-heartbeat";
 
@@ -528,8 +541,7 @@ async function doFlush(d: KernoDb): Promise<void> {
 async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boolean }> {
   const git = gitFor(d, now);
   const lib = makeLibraryClient({
-    owner: CONFIG.repo.owner,
-    repo: CONFIG.repo.repo,
+    repo: () => requireRepo(d),
     token: tokenProvider(d, now),
   });
   const libraryDeps = {

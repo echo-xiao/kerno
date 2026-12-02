@@ -9,6 +9,8 @@
  * 进本地索引，不进仓库。
  */
 
+import type { RepoRef } from "../sync/gitClient.js";
+
 export const GRAPHQL = "https://api.github.com/graphql";
 /** 一批 20 个。这个数就是实测用的那个批次大小。 */
 export const BATCH = 20;
@@ -19,8 +21,8 @@ export interface LibraryClient {
 }
 
 export interface LibraryClientConfig {
-  owner: string;
-  repo: string;
+  /** 和 gitClient 同一个形状：仓库从 kv 来，每批请求前取一次 */
+  repo: () => Promise<RepoRef>;
   token: () => Promise<string>;
   fetchImpl?: typeof fetch;
   batchSize?: number;
@@ -37,6 +39,7 @@ export function makeLibraryClient(cfg: LibraryClientConfig): LibraryClient {
       .map((p, i) => `f${i}: object(expression: ${JSON.stringify(`${commitSha}:${p}`)}) { ... on Blob { text } }`)
       .join("\n");
 
+    const { owner, repo: name } = await cfg.repo();
     const res = await fetchImpl(GRAPHQL, {
       method: "POST",
       headers: {
@@ -44,7 +47,7 @@ export function makeLibraryClient(cfg: LibraryClientConfig): LibraryClient {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        query: `query { repository(owner: ${JSON.stringify(cfg.owner)}, name: ${JSON.stringify(cfg.repo)}) {\n${fields}\n} }`,
+        query: `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {\n${fields}\n} }`,
       }),
     });
     if (!res.ok) throw new Error(`GraphQL HTTP ${res.status}`);

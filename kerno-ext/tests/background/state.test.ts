@@ -49,6 +49,15 @@ describe("面板状态", () => {
     expect(s.connection.kind).toBe("needsAuth");
   });
 
+  it("connected 的 owner/repo 来自 kv，不是写死的那个", async () => {
+    const db = await fresh();
+    await setKv(db, "tokens", { accessToken: "a", expiresAt: 9e9, refreshToken: "r", refreshExpiresAt: 9e9 });
+    await setKv(db, "policy", { policyVersion: "p1", intervals: [1, 3], timezone: "UTC" });
+    await setKv(db, "repo", { owner: "someone", repo: "notes", branch: "main" });
+    const s = await panelState(db, env);
+    expect(s.connection).toEqual({ kind: "connected", owner: "someone", repo: "notes" });
+  });
+
   it("题库为空时队列是 libraryEmpty —— 和「今天没事做」分开说", async () => {
     const s = await panelState(await fresh(), env);
     expect(s.queue.kind).toBe("libraryEmpty");
