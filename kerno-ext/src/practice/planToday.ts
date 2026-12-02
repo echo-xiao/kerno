@@ -14,6 +14,8 @@ export interface PlanItem {
   status: "pending" | "done";
   /** 抵扣它的那条完成事件；跨午夜时标在原计划项上（§7.2） */
   creditedBy: string | null;
+  /** 「加入今天」加的：不占额度，改设置重建时一个不动，AC 就算完成（不看到期） */
+  added?: true;
 }
 
 export type DailyPlan = {
@@ -24,6 +26,8 @@ export type DailyPlan = {
   date: CivilDate;
   timezone: string;
   items: PlanItem[];
+  /** 今天的顺序被人排过（拖拽 / 加题）：队列按计划顺序显示，不再按逾期分组。只管今天 */
+  manualOrder?: true;
 };
 
 /**
