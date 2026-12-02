@@ -1230,7 +1230,7 @@
   .picker-search { display:flex; align-items:center; gap:8px; border:0; border-radius:var(--r3); background:var(--inset); padding:9px 12px; color:var(--ink-3); }
   .picker-search input { width:100%; border:0; outline:none; background:none; color:var(--ink); font-size:var(--t-body); min-width:0; }
   .picker-search input::placeholder { color:var(--ink-3); }
-  /* 标题栏（2026-12-02）：「K」换成放大镜（Chrome 侧栏自己的标题栏已经写着 Kerno），右边 ···。「反馈」在 Chrome 工具栏 Kerno 图标的右键菜单里（「反馈…」→ 侧栏打开反馈卡），不在标题栏 */
+  /* 标题栏（2026-12-02）：「K」换成放大镜（Chrome 侧栏自己的标题栏已经写着 Kerno），右边 ···。「反馈」在设置最底下一行，以及工具栏 Kerno 图标的右键菜单里，不在标题栏 */
   .pbar .mag { flex:none; display:grid; place-items:center; width:24px; height:24px; margin-left:-4px; padding:0; border:0; border-radius:var(--r2); background:none; color:var(--ink-3); cursor:pointer; }
   .pbar .mag:hover { background:var(--accent-soft); color:var(--ink); }
   /* 回溯进度（2026-12-02）：一句话，看得见，不藏在悬停里 */
@@ -1703,6 +1703,10 @@
                  每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
             <div class="row"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
             <p class="backfill-progress">已补到 2025-03-14 · 新归档 1,234 条 · 正在补</p>
+          </div>
+          <!-- 2026-12-02 反馈放设置最底下：点「写反馈 ›」内容区换成反馈卡，写完跳到 GitHub 预填好的 issue 页（工具栏图标右键「反馈…」也能进） -->
+          <div class="lists">
+            <div class="row"><span class="ttl">反馈</span><button class="link" type="button">写反馈 ›</button></div>
           </div>
         </div>
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>

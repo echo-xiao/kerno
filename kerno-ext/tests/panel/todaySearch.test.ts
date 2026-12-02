@@ -209,3 +209,26 @@ describe("反馈", () => {
     expect(root.querySelector(".feedback")).toBeNull();
   });
 });
+
+describe("设置页的「反馈」", () => {
+  it("点「写反馈 ›」打开反馈卡，不发消息；取消回到设置", () => {
+    const base = view();
+    const settingsView = {
+      ...base,
+      tab: "settings",
+      settings: {
+        first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
+        mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
+        fresh: null, review: null,
+        prefs: [{ rows: [{ kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" }] }],
+      },
+    } as unknown as PanelView;
+    mount(settingsView);
+    const link = [...root.querySelectorAll<HTMLButtonElement>("button.link")].find((b) => b.textContent === "写反馈 ›")!;
+    link.click();
+    expect(root.querySelector(".feedback")).not.toBeNull();
+    expect(sent).toEqual([]);
+    root.querySelector<HTMLButtonElement>(".fb-actions button:not(.primary)")!.click();
+    expect(root.querySelector(".feedback")).toBeNull();
+  });
+});

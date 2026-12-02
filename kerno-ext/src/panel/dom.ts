@@ -1388,6 +1388,10 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
       ui.methodDraft = null;
       return repaint();
     }
+    if (type === "openFeedback") {
+      ui.feedbackOpen = true;
+      return repaint();
+    }
     send(msg);
   };
 }

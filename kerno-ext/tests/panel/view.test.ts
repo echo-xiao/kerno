@@ -145,7 +145,7 @@ describe("设置", () => {
     const v = viewFor({ ...base, tab: "settings" }).settings!;
     expect(v.mode.title).toBe("练习内容");
     expect(v.review).not.toBe(null);
-    expect(v.prefs).toHaveLength(2);
+    expect(v.prefs).toHaveLength(3);
   });
 
   it("连接失败时把原因摆出来", () => {

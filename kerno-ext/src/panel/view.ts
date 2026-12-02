@@ -179,6 +179,8 @@ export type PanelAction =
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
 export type MethodAction = "pickMethod";
+/** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
+export type FeedbackAction = "openFeedback";
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /**
@@ -481,7 +483,7 @@ export type SettingRow =
       apply: { dailyCap: number; timezone: string } }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: PickerAction }
-  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction }
+  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null };
 
@@ -1055,7 +1057,10 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       state.practiceMode === "review"
         ? null
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
-    prefs: [{ rows: prefs }, { rows: repo }],
+    // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
+    prefs: [{ rows: prefs }, { rows: repo }, { rows: [
+      { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
+    ] }],
     scope: sc,
     connectionNote: connectionNote(state.connection),
     connection: connectionCard(state.connection, now),
