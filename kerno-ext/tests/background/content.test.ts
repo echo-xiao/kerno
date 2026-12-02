@@ -19,8 +19,10 @@ const deps = (over: Partial<Parameters<typeof refreshRecap>[0]> = {}) => ({
   problemId: 33,
   slug: "p33",
   head: vi.fn(async () => "HEAD1"),
-  tree: vi.fn(async () => [{ path: PATH, sha: "sha-1" }]),
-  readText: vi.fn(async () => ({ [PATH]: "# 33\n\n正文" })),
+  readOne: vi.fn(async (_ref: string, _path: string) => ({ sha: "sha-1", text: "# 33\n\n正文" }) as {
+    sha: string;
+    text: string;
+  } | null),
   now: () => 1000,
   ...over,
 });
@@ -38,11 +40,10 @@ describe("按需读题解", () => {
     expect(await getKv<ProblemContent>(db, recapKey(33))).toEqual(got);
   });
 
-  it("SHA 没变：一个字节都不读（这就是 SHA 当缓存键的全部意义）", async () => {
+  it("SHA 没变：不落盘、readAt 不动、返回缓存那一份", async () => {
     await refreshRecap(deps());
     const d = deps({ now: () => 2000 });
     const got = await refreshRecap(d);
-    expect(d.readText).not.toHaveBeenCalled();
     expect(got.recap).toBe("# 33\n\n正文");
     // 还是上次读到的时刻，不是现在 —— 面板要说得出「这份是什么时候的」
     expect(got.readAt).toBe(1000);
@@ -51,16 +52,15 @@ describe("按需读题解", () => {
   it("SHA 变了：重读", async () => {
     await refreshRecap(deps());
     const d = deps({
-      tree: vi.fn(async () => [{ path: PATH, sha: "sha-2" }]),
-      readText: vi.fn(async () => ({ [PATH]: "改过了" })),
+      readOne: vi.fn(async () => ({ sha: "sha-2", text: "改过了" })),
       now: () => 3000,
     });
     expect((await refreshRecap(d)).recap).toBe("改过了");
-    expect(d.readText).toHaveBeenCalledOnce();
+    expect(d.readOne).toHaveBeenCalledOnce();
   });
 
   it("仓库里没有这个文件：recap 和 recapSha 都是 null，不是空字符串", async () => {
-    const got = await refreshRecap(deps({ tree: vi.fn(async () => []) }));
+    const got = await refreshRecap(deps({ readOne: vi.fn(async () => null) }));
     expect(got.recap).toBeNull();
     expect(got.recapSha).toBeNull();
   });
@@ -90,17 +90,36 @@ describe("按需读题解", () => {
     expect(got.recap).toBeNull();
   });
 
-  it("读失败（树里有、取文本时抛）也回退到缓存 —— 旧的比没有强", async () => {
+  it("读失败（head 拿到了、readOne 抛）也回退到缓存 —— 旧的比没有强", async () => {
     await refreshRecap(deps());
     const got = await refreshRecap(
       deps({
-        tree: vi.fn(async () => [{ path: PATH, sha: "sha-2" }]),
-        readText: vi.fn(async () => {
+        readOne: vi.fn(async () => {
           throw new Error("500");
         }),
       }),
     );
     expect(got.recap).toBe("# 33\n\n正文");
+  });
+
+  it("只发**一个**请求", async () => {
+    const d = deps();
+    await refreshRecap(d);
+    expect(d.readOne).toHaveBeenCalledTimes(1);
+    expect(d.head).toHaveBeenCalledTimes(1);
+  });
+
+  it("传了 ref 就不问 head —— B-2 已经知道快照是哪个了", async () => {
+    const d = deps();
+    await refreshRecap(d, "c0ffee");
+    expect(d.head).not.toHaveBeenCalled();
+    expect(d.readOne).toHaveBeenCalledWith("c0ffee", PATH);
+  });
+
+  it("不传 ref 时用 head 问到的那个 commit sha，不是分支名", async () => {
+    const d = deps();
+    await refreshRecap(d);
+    expect(d.readOne).toHaveBeenCalledWith("HEAD1", PATH);
   });
 });
 
@@ -129,8 +148,7 @@ describe("GitHub 上改了，Chrome 这边看得见", () => {
     await refreshRecap(deps());
     const after = await refreshRecap(
       deps({
-        tree: vi.fn(async () => [{ path: PATH, sha: "sha-github" }]),
-        readText: vi.fn(async () => ({ [PATH]: "# 33\n\n在 GitHub 网页上改的" })),
+        readOne: vi.fn(async () => ({ sha: "sha-github", text: "# 33\n\n在 GitHub 网页上改的" })),
         now: () => 5000,
       }),
     );

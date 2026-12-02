@@ -18,8 +18,7 @@ export interface ContentDeps {
   problemId: number;
   slug: string;
   head: () => Promise<string>;
-  tree: (sha: string) => Promise<Array<{ path: string; sha: string }>>;
-  readText: (sha: string, paths: string[]) => Promise<Record<string, string | null>>;
+  readOne: (ref: string, path: string) => Promise<{ sha: string; text: string } | null>;
   now: () => UnixSeconds;
 }
 
@@ -49,18 +48,26 @@ export async function cachedRecap(
  *
  * 任何一步失败都回退到本地缓存：**旧的比没有强**。§2 说「离线可用指已经下载的
  * 内容可阅读」，这条回退路径就是它的实现，不是容错的附带品。
+ *
+ * `ref` 传进来 = 「我已经知道快照是哪个了」（B-2 的轮询刚拿到 HEAD）。
+ * 不传就自己问一次 head。
+ *
+ * **注意「sha 没变就一个字节都不读」这句话在 readOne 之后不成立了**：contents
+ * 接口一次给齐 sha 和内容，省掉的是请求数（四个 → 一个）不是字节数。
+ * 没变的时候省掉的是落盘和推送；而真正「一个字节都不读」的那一层在 B-2 ——
+ * 304 的时候这个函数根本不会被调到。
  */
-export async function refreshRecap(deps: ContentDeps): Promise<ProblemContent> {
+export async function refreshRecap(deps: ContentDeps, ref?: string): Promise<ProblemContent> {
   const cached = await getKv<ProblemContent>(deps.db, recapKey(deps.problemId));
   const path = recapPath(deps.problemId, deps.slug);
 
   try {
-    const head = await deps.head();
-    const sha = (await deps.tree(head)).find((e) => e.path === path)?.sha ?? null;
+    const at = ref ?? (await deps.head());
+    const got = await deps.readOne(at, path);
 
-    // 文件不在树里 = 这道题还没写题解。null 和空字符串不是一回事：
+    // 文件不在仓库里 = 这道题还没写题解。null 和空字符串不是一回事：
     // 空字符串会让面板渲染出一张空白的卡，而不是「还没写」的空态。
-    if (sha === null) {
+    if (!got) {
       const fresh: ProblemContent = {
         problemId: deps.problemId,
         slug: deps.slug,
@@ -72,14 +79,15 @@ export async function refreshRecap(deps: ContentDeps): Promise<ProblemContent> {
       return fresh;
     }
 
-    if (cached && cached.recapSha === sha) return cached;
+    // 还是上次那一版：什么都不做。readAt 也不动 —— 面板要说得出
+    // 「这份是什么时候的」，而那说的是内容的年纪不是请求的年纪。
+    if (cached && cached.recapSha === got.sha) return cached;
 
-    const got = await deps.readText(head, [path]);
     const fresh: ProblemContent = {
       problemId: deps.problemId,
       slug: deps.slug,
-      recap: got[path] ?? null,
-      recapSha: sha,
+      recap: got.text,
+      recapSha: got.sha,
       readAt: deps.now(),
     };
     await setKv(deps.db, recapKey(deps.problemId), fresh);

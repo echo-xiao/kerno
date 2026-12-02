@@ -192,3 +192,72 @@ describe("findCommitByOpId", () => {
     expect(await git.findCommitByOpId("op-9")).toBeNull();
   });
 });
+
+describe("readOne", () => {
+  it("一个请求拿齐 sha 和内容", async () => {
+    const { impl, calls } = routed({
+      "contents/problems/0033-x/review.md": {
+        status: 200,
+        body: { sha: "blob1", size: 7, encoding: "base64", content: btoa("# 33\n") },
+      },
+    });
+    const got = await makeGitClient(cfg(impl)).readOne("c1", "problems/0033-x/review.md");
+    expect(got).toEqual({ sha: "blob1", text: "# 33\n" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("**ref 原样进 query**，不是 main —— 传分支名会读到下一个 commit", async () => {
+    const { impl, calls } = routed({
+      contents: { status: 200, body: { sha: "b", size: 1, encoding: "base64", content: btoa("x") } },
+    });
+    await makeGitClient(cfg(impl)).readOne("c0ffee", "a/review.md");
+    expect(calls[0]!.url).toContain("?ref=c0ffee");
+    expect(calls[0]!.url).not.toContain("ref=main");
+  });
+
+  it("文件不存在（404）→ null，不抛", async () => {
+    const { impl } = routed({ contents: { status: 404, body: { message: "Not Found" } } });
+    expect(await makeGitClient(cfg(impl)).readOne("c1", "nope/review.md")).toBeNull();
+  });
+
+  it("别的错照样抛 —— 401 不能被当成「文件不存在」", async () => {
+    const { impl } = routed({ contents: { status: 401, body: { message: "Bad credentials" } } });
+    await expect(makeGitClient(cfg(impl)).readOne("c1", "a/review.md")).rejects.toMatchObject({
+      kind: "auth",
+    });
+  });
+
+  it(">1MB：contents 不给内容 → 退回整棵树 + blob，不是「读不出来」", async () => {
+    const { impl } = routed({
+      contents: { status: 200, body: { sha: "big1", size: 2_000_000, encoding: "none", content: "" } },
+      "git/commits/c1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees/t1": {
+        status: 200,
+        body: { truncated: false, tree: [{ path: "a/review.md", type: "blob", sha: "big1" }] },
+      },
+      "git/blobs/big1": {
+        status: 200,
+        body: { encoding: "base64", content: btoa(String.fromCharCode(...new TextEncoder().encode("好大一份"))) },
+      },
+    });
+    expect(await makeGitClient(cfg(impl)).readOne("c1", "a/review.md")).toEqual({
+      sha: "big1",
+      text: "好大一份",
+    });
+  });
+
+  it("readOne 的 sha 和 treeEntries 给同一个文件的 sha 一致（两条路要对得上）", async () => {
+    const { impl } = routed({
+      contents: { status: 200, body: { sha: "same", size: 2, encoding: "base64", content: btoa("hi") } },
+      "git/commits/c1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees/t1": {
+        status: 200,
+        body: { truncated: false, tree: [{ path: "a/review.md", type: "blob", sha: "same" }] },
+      },
+    });
+    const git = makeGitClient(cfg(impl));
+    const one = await git.readOne("c1", "a/review.md");
+    const entries = await git.treeEntries("c1");
+    expect(one!.sha).toBe(entries.find((e) => e.path === "a/review.md")!.sha);
+  });
+});

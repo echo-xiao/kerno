@@ -341,22 +341,18 @@ const stateOf = (d: KernoDb) =>
     loadRecap: (problemId, slug) => cachedRecap(d, problemId, slug),
   });
 
-/** 读题解要的那一套：钉一个 HEAD、拿树里的 blob SHA、按 SHA 决定读不读文本。 */
+/**
+ * 读题解要的那一套：钉一个 HEAD，contents 接口一个请求拿齐 sha 和内容。
+ * 整棵树那条路（treeEntries）留给题库索引 —— 它要的就是整棵树。
+ */
 const contentDeps = (d: KernoDb, problemId: number, slug: string) => {
   const git = gitFor(d, now);
-  const lib = makeLibraryClient({
-    owner: CONFIG.repo.owner,
-    repo: CONFIG.repo.repo,
-    token: tokenProvider(d, now),
-  });
   return {
     db: d,
     problemId,
     slug,
     head: () => git.getHead(),
-    tree: (sha: string) => git.treeEntries(sha),
-    // readMetas 读的是任意路径的文本，不只是 meta.json —— 同一个批量查询
-    readText: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
+    readOne: (ref: string, path: string) => git.readOne(ref, path),
     now,
   };
 };

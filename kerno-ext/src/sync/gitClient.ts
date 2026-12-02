@@ -25,6 +25,18 @@ export interface GitClient {
   /** 整棵树的 path + blob sha。和 readPaths 共用同一次请求（按 commit 缓存）。 */
   treeEntries(commitSha: string): Promise<Array<{ path: string; sha: string }>>;
   readPaths(commitSha: string, paths: string[]): Promise<Record<string, string | null>>;
+  /**
+   * 一个请求拿齐 sha 和内容（contents 接口，实测 ~220ms）。
+   * 代替 getHead + commits + trees + blobs 那四个往返（~1.3s）。
+   *
+   * `ref` **传 commit sha，不传分支名** —— 传 main 读到的快照可能已经是下一个
+   * commit 了，于是 recapSha 记的是 Y 的 blob 而我们以为自己停在 X。
+   * 参数顺序和 readPaths(commitSha, paths) 对齐，让「忘了传快照」
+   * 变成编译错误而不是一个安静的 main。
+   *
+   * null = 文件不存在（404）。
+   */
+  readOne(ref: string, path: string): Promise<{ sha: string; text: string } | null>;
   createCommit(input: { baseSha: string; files: RepoFile[]; message: string }): Promise<string>;
   updateRef(commitSha: string): Promise<void>;
   findCommitByOpId(opId: string): Promise<string | null>;
@@ -103,6 +115,25 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     return map;
   }
 
+  // 提成具名函数：readOne 遇到 >1MB 的文件要退回这条路。
+  async function readPathsImpl(
+    commitSha: string,
+    paths: string[],
+  ): Promise<Record<string, string | null>> {
+    const bySha = await blobShaByPath(commitSha);
+    const out: Record<string, string | null> = {};
+    for (const path of paths) {
+      const sha = bySha.get(path);
+      if (!sha) {
+        out[path] = null;
+        continue;
+      }
+      const blob = await api<{ content: string; encoding: string }>(`/git/blobs/${sha}`);
+      out[path] = blob.encoding === "base64" ? decodeBase64(blob.content) : blob.content;
+    }
+    return out;
+  }
+
   return {
     async getHead(): Promise<string> {
       const ref = await api<{ object: { sha: string } }>(`/git/ref/heads/${cfg.branch}`);
@@ -113,19 +144,24 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       return [...(await blobShaByPath(commitSha))].map(([path, sha]) => ({ path, sha }));
     },
 
-    async readPaths(commitSha, paths) {
-      const bySha = await blobShaByPath(commitSha);
-      const out: Record<string, string | null> = {};
-      for (const path of paths) {
-        const sha = bySha.get(path);
-        if (!sha) {
-          out[path] = null;
-          continue;
-        }
-        const blob = await api<{ content: string; encoding: string }>(`/git/blobs/${sha}`);
-        out[path] = blob.encoding === "base64" ? decodeBase64(blob.content) : blob.content;
+    readPaths: readPathsImpl,
+
+    async readOne(ref, path) {
+      let meta: { sha: string; size: number; encoding?: string; content?: string };
+      try {
+        meta = await api(`/contents/${path}?ref=${ref}`);
+      } catch (err) {
+        // 404 = 这道题还没写题解，是常态不是故障。别的错照样抛。
+        if (err instanceof GitError && err.kind === "notFound") return null;
+        throw err;
       }
-      return out;
+      if (meta.encoding === "base64" && meta.content) {
+        return { sha: meta.sha, text: decodeBase64(meta.content) };
+      }
+      // contents 接口对 >1MB 的文件**不返回内容**（只给元数据）。退回老路 ——
+      // 一份超大题解不能变成「读不出来」。元数据里的 sha 是对的，直接用。
+      const text = (await readPathsImpl(ref, [path]))[path];
+      return text === null || text === undefined ? null : { sha: meta.sha, text };
     },
 
     async createCommit({ baseSha, files, message }) {

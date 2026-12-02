@@ -675,6 +675,12 @@ describe("题解卡渲染（稿子 02 屏）", () => {
 
   it("··· 菜单一条消息都不发 —— 三项要么是本地动作要么禁着", () => {
     const sent: Record<string, unknown>[] = [];
+    // jsdom 没有 navigator.clipboard：不垫一个，点「复制」就是一个未捕获的异常
+    // （vitest 会让整轮退出码非零），而这条测的只是「不发消息」。
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async () => {} },
+      configurable: true,
+    });
     const host = mountRecap({}, (m) => sent.push(m));
     const byAction = (a: string) =>
       host.querySelector(`.recap-actions button[data-action="${a}"]`) as HTMLButtonElement;
