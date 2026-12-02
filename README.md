@@ -15,7 +15,7 @@ Problems/104_maximum-depth-of-binary-tree/
 ```
 
 The slots in `elements.md` are maintained per problem pattern (18 patterns, defined in
-`lc_review/element_essentials.py`); the answers are filled in per problem. For example,
+`lc_review/build/element_essentials.py`); the answers are filled in per problem. For example,
 the four slots for binary-tree problems are: function definition, base case, per-level
 body, and code position.
 
@@ -179,7 +179,7 @@ Retrospectives are written in two Notion pages as running logs:
 - medium page: `3、LC 1004 <problem title>：<body>`, split into sections by
   `--- Day N | <topic> ---`
 
-`lc_review/fupan.py` parses them. Orange highlights are extracted separately — those
+`lc_review/exports/fupan.py` parses them. Orange highlights are extracted separately — those
 are the tricky spots I marked myself. When written to markdown they become
 `==highlighted text==` (GitHub renders a yellow background); when written back to
 Notion they are restored to orange.
@@ -187,17 +187,17 @@ Notion they are restored to orange.
 ## Layout
 
 ```
-lc_review/          all the logic
-  cli.py            command entry point
-  leetcode_api.py   LeetCode scraping + Claude-generated analysis
-  fupan.py          retrospective page parser
-  notion_api.py     Notion REST client
-  notion_pages.py   flattens Notion pages back into text the parser understands
-  sync_new.py       new problems -> Problems/ + Notion rows
-  sync_review_md.py retrospectives -> review.md
-  sync_fupan.py     retrospectives -> Notion retrospective column
-  elements_*.py     element answer generation and rendering
-  element_essentials.py  element definitions for the 18 patterns (single source of truth)
-tests/              pytest
-Problems/           one folder per problem
+lc_review/            the old daily pipeline (Python)
+  cli.py              command entry point
+  paths.py, config.py every path and secret, defined once
+  sources/            LeetCode, Notion and problem-statement clients
+  collect/            new problems, changed solutions, AC times -> Problems/
+  build/              element definitions (element_essentials.py) and answers
+  exports/            review.md, Notion retrospectives, Anki, app/content.json
+  data_elements/      generated element answers and tag maps
+tests/                pytest
+kerno-ext/            the Chrome extension (TypeScript); see kerno-ext/README.md
+app/ios/              the iOS reader (SwiftUI)
+docs/                 architecture spec, design system, plans
+Problems/             one folder per problem
 ```
