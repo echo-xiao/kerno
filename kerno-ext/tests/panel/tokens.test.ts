@@ -320,3 +320,28 @@ describe("编辑区里的图不撑破编辑框（2026-12-02 真机：粘进去�
     expect(rule).toMatch(/height:\s*auto/);
   });
 });
+
+describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
+  it("卡按导出宽度 700 排版", () => {
+    expect(rules).toMatch(/\.share-daily\s*\{[^}]*width:\s*700px/s);
+  });
+
+  it("预览盖住整个面板", () => {
+    expect(rules).toMatch(/\.share-overlay\s*\{[^}]*position:\s*fixed[^}]*inset:\s*0/s);
+  });
+
+  it("斑马纹用 nth-child，两档底色都是 token", () => {
+    expect(rules).toMatch(/\.daily-submissions tbody tr:nth-child\(odd\)\s*\{[^}]*background:\s*var\(--card\)/s);
+    expect(rules).toMatch(/\.daily-submissions tbody tr:nth-child\(even\)\s*\{[^}]*background:\s*var\(--inset\)/s);
+  });
+
+  it("主动作是淡绿底墨字，和 .conn-btn 一个长相 —— 实心绿配白字已经禁了", () => {
+    const m = rules.match(/\.share-actions button\.primary\s*\{([^}]*)\}/);
+    expect(m?.[1]).toMatch(/background:\s*var\(--accent-soft\)/);
+  });
+
+  it("品牌标走 --wordmark token，token 在主题指派里只定义一次", () => {
+    expect(rules).toMatch(/\.share-mark\s*\{[^}]*background:\s*var\(--wordmark\)/s);
+    expect(css.match(/--wordmark:/g)).toHaveLength(1);
+  });
+});
