@@ -60,7 +60,7 @@ describe("backfillLabel", () => {
   const tz = "UTC";
   it("各种状态的一句话", () => {
     expect(backfillLabel(IDLE, NOW, tz)).toBe("只采了最近 3 天");
-    expect(backfillLabel({ ...retarget(IDLE, "30", NOW) }, NOW, tz)).toBe("正在补 · 每 5 分钟一页");
+    expect(backfillLabel({ ...retarget(IDLE, "30", NOW) }, NOW, tz)).toBe("等第一页 · 每 5 分钟补一页，第一页最多等 5 分钟");
     expect(backfillLabel({ ...retarget(IDLE, "30", NOW), oldestSeen: Date.UTC(2025, 2, 14) / 1000, archived: 1234 }, NOW, tz))
       .toBe("已补到 2025-03-14 · 新归档 1,234 条 · 正在补");
     expect(backfillLabel({ ...retarget(IDLE, "all", NOW), status: "done", archived: 9, oldestSeen: Date.UTC(2024, 0, 2) / 1000 }, NOW, tz))

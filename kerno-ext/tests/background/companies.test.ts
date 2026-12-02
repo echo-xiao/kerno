@@ -129,3 +129,17 @@ describe("backfillCompanies", () => {
     expect(await db.getAll("outbox")).toEqual([]);
   });
 });
+
+describe("问失败的题 24 小时内不再问", () => {
+  it("第二轮不再问它；过了 24 小时再问", async () => {
+    await putLibrary(db, [entry(1, null)]);
+    let t = 1000;
+    const companyTags = vi.fn(async (_: string): Promise<string[]> => { throw new Error("LC 查不到"); });
+    const run = () => backfillCompanies({ db, companyTags, writerId: "w", now: () => t, newId: (p) => `${p}-${t}`, limit: 40 });
+    expect((await run()).asked).toBe(1);
+    expect((await run()).asked).toBe(0);
+    t += 86_400;
+    expect((await run()).asked).toBe(1);
+    expect(companyTags).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,6 +1,8 @@
 import {
   allLibrary,
   commitCapture,
+  getKv,
+  setKv,
   putLibrary,
   type KernoDb,
   type LibraryEntry,
@@ -13,6 +15,13 @@ import type { CompanyUpdate, UnixSeconds } from "../domain/types.js";
  * 一次打完既容易撞限流，也会让一次心跳卡在那里。按批走，心跳每响一次补一批。
  */
 export const COMPANY_BATCH = 40;
+/**
+ * 问失败的题：题号 → 失败时刻。24 小时内不再问。
+ * 不这样的话，一道总问不到的题（会员题、改了 slug 的题）每次心跳都被重问一遍 ——
+ * 白打请求，而且回溯历史会因为「这一轮问过 LeetCode 了」被永远挡住（2026-12-02）。
+ */
+export const COMPANY_FAILED_KEY = "companyFailedAt";
+const RETRY_AFTER = 86_400;
 
 export interface BackfillDeps {
   db: KernoDb;
@@ -50,7 +59,12 @@ export async function backfillCompanies(
   deps: BackfillDeps,
 ): Promise<{ asked: number; failed: number; remaining: number }> {
   const all = await allLibrary(deps.db);
-  const batch = pendingCompanies(all, deps.limit);
+  const failedAt = (await getKv<Record<number, UnixSeconds>>(deps.db, COMPANY_FAILED_KEY)) ?? {};
+  const resting = (e: LibraryEntry): boolean => {
+    const at = failedAt[e.problemId];
+    return at !== undefined && deps.now() - at < RETRY_AFTER;
+  };
+  const batch = pendingCompanies(all.filter((e) => !resting(e)), deps.limit);
   if (batch.length === 0) return { asked: 0, failed: 0, remaining: 0 };
 
   const updates: CompanyUpdate[] = [];
@@ -63,9 +77,11 @@ export async function backfillCompanies(
       filled.push({ ...e, companies });
     } catch (err) {
       failed += 1;
-      console.log("[kerno] 公司标签没问到:", e.slug, String(err));
+      failedAt[e.problemId] = deps.now();
+      console.log("[kerno] 公司标签没问到（24 小时内不再问）:", e.slug, String(err));
     }
   }
+  if (failed > 0) await setKv(deps.db, COMPANY_FAILED_KEY, failedAt);
 
   const pendingAfter = all.filter((e) => e.companies == null).length - updates.length;
 

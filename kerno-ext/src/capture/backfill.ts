@@ -112,5 +112,5 @@ export function backfillLabel(s: BackfillState, now: UnixSeconds, tz: string): s
     return [...progress, `暂停到 ${localTime(s.pausedUntil, tz)}（${why}）`].join(" · ");
   }
   if (s.target === null) return progress.length ? [...progress, "已停"].join(" · ") : "只采了最近 3 天";
-  return progress.length ? [...progress, "正在补"].join(" · ") : "正在补 · 每 5 分钟一页";
+  return progress.length ? [...progress, "正在补"].join(" · ") : "等第一页 · 每 5 分钟补一页，第一页最多等 5 分钟";
 }
