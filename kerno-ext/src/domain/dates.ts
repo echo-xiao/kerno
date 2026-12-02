@@ -55,3 +55,24 @@ export function daysBetween(a: CivilDate, b: CivilDate): number {
   const ms = Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`);
   return Math.round(ms / 86_400_000);
 }
+
+const timeFmtCache = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * 当地时刻 `HH:mm`，24 小时制。分享图上写的就是它 —— 图是静态的，
+ * 「2 小时前」过一会儿就错了，所以只写绝对时刻。
+ * `hourCycle: "h23"`：不写的话有的 locale 会把午夜写成 `24:05`。
+ */
+export function localTime(ts: UnixSeconds, tz: string): string {
+  let f = timeFmtCache.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-GB", {
+      timeZone: tz,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    timeFmtCache.set(tz, f);
+  }
+  return f.format(new Date(ts * 1000));
+}

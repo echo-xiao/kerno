@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activityDay, addDaysLocal, daysAgo, daysBetween, isOnOrBefore, monthKey } from "../../src/domain/dates.js";
+import { activityDay, addDaysLocal, daysAgo, daysBetween, isOnOrBefore, localTime, monthKey } from "../../src/domain/dates.js";
 
 const LA = "America/Los_Angeles";
 
@@ -78,5 +78,18 @@ describe("daysBetween", () => {
 
   it("反向是负数", () => {
     expect(daysBetween("2026-11-29", "2026-11-26")).toBe(-3);
+  });
+});
+
+describe("localTime", () => {
+  it("按时区折成当地 24 小时制 HH:mm", () => {
+    // 2026-12-02 05:43 UTC = 洛杉矶 12-01 21:43
+    expect(localTime(1796190180, LA)).toBe("21:43");
+    expect(localTime(1796190180, "UTC")).toBe("05:43");
+  });
+
+  it("午夜写 00，不写 24", () => {
+    // 2026-12-02 08:05 UTC = 洛杉矶 12-02 00:05
+    expect(localTime(1796198700, LA)).toBe("00:05");
   });
 });
