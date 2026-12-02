@@ -2038,3 +2038,82 @@ describe("引导是独立整屏：没连上 / 首次采集时只有 K 顶栏和�
     expect(root.classList.contains("onboarding")).toBe(false);
   });
 });
+
+describe("连上过的用户授权失效：不出整屏，照旧主界面", () => {
+  beforeEach(() => resetUiState());
+  it("今天 tab：三个 tab + 「去重新授权」，没有 K", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      viewFor({ ...settingsBase(), tab: "today", connectedBefore: true, connection: { kind: "needsAuth", reason: "expired" } }, 1000),
+      send,
+    );
+    expect(root.querySelectorAll(".pnav button")).toHaveLength(3);
+    expect(root.querySelector(".plogo")).toBeNull();
+    [...root.querySelectorAll<HTMLButtonElement>(".note button")].find((b) => b.textContent === "去重新授权")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "reauth" });
+  });
+});
+
+describe("回溯历史：分段 + 底下一行进度", () => {
+  it("小字在分段下面；点 30天 发 setBackfill 30", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      viewFor({ ...settingsBase(), backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 500, status: "running" } }, 1000),
+      send,
+    );
+    expect(root.querySelector(".backfill-progress")!.textContent).toBe("已迁移 312 / 500 道 · 正在补");
+    expect(root.querySelector(".meter")).toBeNull();
+    const seg = [...root.querySelectorAll(".row")].find((r) => r.querySelector(".ttl")!.textContent === "回溯历史")!;
+    [...seg.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "30天")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "setBackfill", value: "30" });
+  });
+});
+
+describe("授权码：点码本身就复制（不开 GitHub），下面那行闪一下「已复制」", () => {
+  const authorizing = (): PanelView =>
+    viewFor(
+      {
+        ...settingsBase(),
+        connection: { kind: "authorizing", userCode: "B93B-7856", verificationUri: "https://github.com/login/device", expiresAt: 1000 + 720, interval: 5, error: null },
+      },
+      1000,
+    );
+  it("写剪贴板、不发消息；1.5 秒内是「已复制」，之后回到「等待确认… 还剩 N 分钟」", async () => {
+    vi.useFakeTimers();
+    try {
+      const writeText = vi.fn(async () => {});
+      Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+      const root = document.createElement("div");
+      const send = vi.fn();
+      renderPanel(root, authorizing(), send);
+      const code = root.querySelector<HTMLElement>(".conn .auth-code")!;
+      expect(code.title).toBe("点一下复制");
+      const status = root.querySelector<HTMLElement>(".conn-wait")!;
+      expect(status.textContent).toBe("等待确认… 还剩 12 分钟");
+      code.click();
+      expect(writeText).toHaveBeenCalledWith("B93B-7856");
+      expect(send).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(status.textContent).toBe("已复制");
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(status.textContent).toBe("等待确认… 还剩 12 分钟");
+      // 倒计时那一截还是原来那个节点，tickCountdowns 照样改得到
+      tickCountdowns(root, 1000 + 90);
+      expect(status.textContent).toBe("等待确认… 还剩 11 分钟");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("写不进去 → 说一句「没复制上」", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(async () => { throw new Error("x"); }) }, configurable: true });
+    const root = document.createElement("div");
+    renderPanel(root, authorizing(), () => {});
+    root.querySelector<HTMLElement>(".conn .auth-code")!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(root.querySelector(".conn")!.textContent).toContain("没复制上");
+  });
+});

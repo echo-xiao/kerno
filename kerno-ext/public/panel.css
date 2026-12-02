@@ -342,10 +342,9 @@ body {
    先预览、由人应用），所以设置页的默认形态和稿子一模一样。
    盒子沿用 .note：一句话 + 右边一组动作，和「同步失败 · 重试」同构。 */
 .policy-preview, .backfill-progress { padding: 0 10px 8px; }
-/* 进度条，抄设计稿 .meter。放进 .backfill-progress 时用 margin 代替 padding，条本身才有高度 */
+/* 进度条，抄设计稿 .meter（引导卡：最近 3 天、等新仓库） */
 .meter { height: 6px; border-radius: 3px; background: var(--rule); overflow: hidden; }
 .meter i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
-.meter.backfill-progress { margin: 0 10px 8px; padding: 0; }
 /* 「应用」是这行里肯定的那个，借用按下态同一张脸（accent-soft + ink）——
    不新发明一种强调色。 */
 .policy-preview .apply {
@@ -459,7 +458,10 @@ body {
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2);
 }
 .conn-code .code { user-select: all; }
-.conn-code .auth-code { letter-spacing: .12em; }
+.conn-code .auth-code { letter-spacing: .12em; cursor: copy; }
+/* 授权中：码和下面那句「等待确认…」都居中（稿子 .auth-code / .auth-code + .sub） */
+.conn-code.solo { justify-content: center; }
+.conn-wait { text-align: center; }
 .conn-left { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .conn-steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s2); }
@@ -503,7 +505,8 @@ body {
 .conn-actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--s3); }
 .conn-actions .cta { flex: none; width: 100%; }
 .conn-actions .cta:disabled { opacity: .45; cursor: default; }
-.conn-links { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s4); }
+/* 文字按钮居中，照稿子 .mig 里的 .text-button（重新打开 GitHub、没看到？去安装…） */
+.conn-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s4); }
 .conn-links .link { font-size: var(--t-body); font-weight: var(--w-regular); }
 
 mark { background: var(--hl); color: inherit; }

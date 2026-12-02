@@ -164,6 +164,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     },
     round,
     backfill: await backfillView(d, env.now(), tz),
+    // policy 只由 connect 成功写出、之后不删：有它就是连上过（整屏引导只给新用户）
+    connectedBefore: policy !== null,
     firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
@@ -312,7 +314,7 @@ async function recapState(
   };
 }
 
-/** 设置页「迁移历史」那一行的数据：目标、已迁题数、总数、状态。纯本地 */
+/** 设置页「回溯历史」那一行的数据：目标、已迁题数、总数、状态（进度写在它下面那行小字里）。纯本地 */
 async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<NonNullable<PanelState["backfill"]>> {
   const s = await backfillState(d);
   return {

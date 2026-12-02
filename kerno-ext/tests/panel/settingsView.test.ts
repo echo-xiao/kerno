@@ -81,7 +81,7 @@ describe("设置页照着设计稿的形状", () => {
       "外观",
       "GitHub 仓库",
       "同步状态",
-      "迁移历史",
+      "回溯历史",
       "导入题解",
       "反馈",
     ]);
@@ -460,29 +460,36 @@ describe("轮次复习（轮次 spec 界面）", () => {
   });
 });
 
-describe("迁移历史那一行", () => {
+describe("回溯历史那一行（2026-12-02 新稿：不另起迁移历史行、没有暂停）", () => {
   const bf = (over: Partial<NonNullable<PanelState["backfill"]>> = {}): PanelState =>
     ({ ...base, backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 414, status: "running", ...over } });
-  it("进行中：x / 总数 + 进度条 + 暂停", () => {
-    expect(row(bf(), "迁移历史")).toMatchObject({
-      kind: "text", value: "312 / 414", meter: 75, action: "pauseBackfill", actionLabel: "暂停",
+  it("是 3天 / 30天 / 90天 / 全部 的分段，发 setBackfill；3天 = off", () => {
+    const r = row(bf(), "回溯历史");
+    expect(r).toMatchObject({ kind: "seg", action: "setBackfill", current: "all" });
+    expect((r as { options: Array<{ value: string; label: string }> }).options.map((o) => [o.value, o.label])).toEqual([
+      ["off", "3天"], ["30", "30天"], ["90", "90天"], ["all", "全部"],
+    ]);
+  });
+  it("进行中：小字「已迁移 x / 总数 道 · 正在补」", () => {
+    expect(row(bf(), "回溯历史").note).toBe("已迁移 312 / 414 道 · 正在补");
+  });
+  it("总数还不知道：「已迁移 x 道 · 正在补」", () => {
+    expect(row(bf({ solvedTotal: null }), "回溯历史").note).toBe("已迁移 312 道 · 正在补");
+  });
+  it("补完：「已迁移 x 道 · 已补完」", () => {
+    expect(row(bf({ status: "done" }), "回溯历史").note).toBe("已迁移 312 道 · 已补完");
+  });
+  it("选了 3天（停）：「… · 已停」", () => {
+    expect(row(bf({ target: "off", status: "idle" }), "回溯历史")).toMatchObject({
+      current: "off", note: "已迁移 312 / 414 道 · 已停",
     });
   });
-  it("暂停（目标关掉）：动作是继续", () => {
-    expect(row(bf({ target: "off", status: "idle" }), "迁移历史")).toMatchObject({
-      value: "312 / 414", action: "resumeBackfill", actionLabel: "继续",
-    });
+  it("退避等待：保留那句「暂停到 …（原因）」", () => {
+    const r = row(bf({ status: "paused", label: "已补到 2025-03-14 · 暂停到 13:05（LeetCode 说太频繁了）" }), "回溯历史");
+    expect(r.note).toBe("已迁移 312 / 414 道 · 暂停到 13:05（LeetCode 说太频繁了）");
   });
-  it("总数还不知道：只写 x 道，没有进度条", () => {
-    const r = row(bf({ solvedTotal: null }), "迁移历史");
-    expect(r).toMatchObject({ value: "312 道", meter: null });
-  });
-  it("补完：已补完，没有动作", () => {
-    const r = row(bf({ status: "done" }), "迁移历史");
-    expect(r).toMatchObject({ value: "已补完", meter: 100, action: null });
-  });
-  it("没开过（缺 backfill）：0 道、继续", () => {
-    expect(row(base, "迁移历史")).toMatchObject({ value: "0 道", action: "resumeBackfill" });
+  it("没有「迁移历史」行", () => {
+    expect(row(bf(), "迁移历史")).toBeUndefined();
   });
 });
 

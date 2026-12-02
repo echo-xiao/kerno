@@ -376,6 +376,15 @@ describe("连接状态六态 —— 判定顺序（spec §三）", () => {
     await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
     expect(await conn(db)).toEqual({ kind: "needsAuth", reason: "revoked" });
   });
+
+  it("connectedBefore：有 policy（连上过一次才会写）→ true；新装 → false", async () => {
+    expect((await panelState(await fresh(), env)).connectedBefore).toBe(false);
+    const db = await fresh();
+    await setKv(db, "authLost", "expired");
+    await setKv(db, "repo", REPO);
+    await setKv(db, "policy", { policyVersion: "p", intervals: [1], timezone: "UTC" });
+    expect((await panelState(db, env)).connectedBefore).toBe(true);
+  });
 });
 
 describe("每日清单（spec 2026-12-02 share-daily）：全在本地算", () => {

@@ -72,6 +72,12 @@ export interface PanelState {
   appearance: "system" | "light" | "dark";
   /** 首轮采集「最近 3 天」的进度（pipeline 写）。null / 缺 = 没有或已点过「去今天」 */
   firstCapture?: { total: number; done: number; finished: boolean } | null;
+  /**
+   * 连上过至少一次（kv 里有 policy —— 只有 connect 成功才写，之后不删）。
+   * 整屏引导只给 false 的新用户；连上过的人授权失效 / 重连失败照旧走主界面的
+   * 「去重新授权」「去设置」。缺 = false（老夹具）
+   */
+  connectedBefore?: boolean;
   /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
   backfill?: {
     target: "off" | "30" | "90" | "all";
@@ -169,8 +175,7 @@ export type PanelAction =
   | "clearScope"
   | "setNextDue"
   | "setAppearance"
-  | "pauseBackfill"
-  | "resumeBackfill"
+  | "setBackfill"
   | "dismissFirstCapture"
   | "previewPolicy"
   | "applyPolicy"
@@ -514,12 +519,7 @@ export type SettingRow =
   /** 「导入题解 · 选文件 ›」：藏着一个 <input type=file>，选完由面板读文件发 importRecaps */
   | { kind: "file"; title: string; disabled: boolean; note: string | null; label: string }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
-      value: string; dot: "ok" | "bad" | null;
-      /** 进度条 0–100；缺 / null = 不画 */
-      meter?: number | null;
-      /** 行尾那个小按钮；缺 / null = 没有 */
-      action?: "pauseBackfill" | "resumeBackfill" | null;
-      actionLabel?: string };
+      value: string; dot: "ok" | "bad" | null };
 
 /**
  * 设置页。版面按「一份计划怎么生出来」排：一条队列一张卡，卡内从上到下是
@@ -1201,7 +1201,17 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       dot: null },
     { kind: "text", title: "同步状态", disabled: false, note: null,
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
-    migrateRow(state.backfill, connected),
+    // 回溯历史：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
+    // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
+    { kind: "seg", title: "回溯历史", disabled: !connected,
+      note: connected ? backfillNote(state.backfill) : null,
+      current: state.backfill?.target ?? "off", action: "setBackfill",
+      options: [
+        { value: "off", label: "3天", disabled: !connected },
+        { value: "30", label: "30天", disabled: !connected },
+        { value: "90", label: "90天", disabled: !connected },
+        { value: "all", label: "全部", disabled: !connected },
+      ] },
   ];
 
   // 用不上的那张卡**不存在**，不是压暗：压暗的意思是「能改但今天不生效」，
@@ -1243,12 +1253,13 @@ function firstCaptureFor(state: PanelState): SettingsView["firstCapture"] {
 }
 
 /**
- * 引导整屏（设计稿 first-migration）：没连上，或首次采集还没点「去今天」。
+ * 引导整屏（设计稿 first-migration）：从没连上过的新用户还没连上，或首次采集还没点「去今天」。
  * 这时面板只画 K 顶栏 + 这一张卡，不管当前 tab —— 别的设置都要等它。
  * 连接卡和「最近 3 天」不会同时有：后者要先连上。
  */
 function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
-  const connection = connectionCard(state.connection, now);
+  // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
+  const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
   const firstCapture = firstCaptureFor(state);
   if (!connection && !firstCapture) return null;
   return {
@@ -1259,25 +1270,20 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
 }
 
 /**
- * 「迁移历史」：x / 总数 + 进度条 + 暂停 / 继续。
- * x = 已在仓库里的题数，总数 = 目录里的 num_solved（还没拉到就只写 x 道）。
- * 暂停 = 目标关掉，进度留着；继续 = 目标全部。退避等待（status paused）时
- * 才多一句原因，平时不放文字。
+ * 「回溯历史」下面那行小字（稿子 .backfill-progress）：「已迁移 x / 总数 道 · 正在补」。
+ * x = 已在仓库里的题数（library 条数），总数 = 目录里的 num_solved（还没拉到就只写 x 道）。
+ * 补完写「已补完」；选了 3天写「已停」；退避等待时带上后台那句「暂停到 …（原因）」——
+ * 它是 backfillLabel 的最后一段。
  */
-function migrateRow(bf: PanelState["backfill"], connected: boolean): SettingRow {
+function backfillNote(bf: PanelState["backfill"]): string {
   const x = bf?.inRepo ?? 0;
   const total = bf?.solvedTotal ?? null;
-  const done = bf?.status === "done";
-  const on = (bf?.target ?? "off") !== "off";
-  return {
-    kind: "text", title: "迁移历史", disabled: !connected,
-    note: connected && bf?.status === "paused" && on ? bf.label : null,
-    value: done ? "已补完" : total !== null ? `${x} / ${total}` : `${x} 道`,
-    dot: null,
-    meter: done ? 100 : total !== null && total > 0 ? Math.min(100, Math.round((x / total) * 100)) : null,
-    action: !connected || done ? null : on ? "pauseBackfill" : "resumeBackfill",
-    actionLabel: on ? "暂停" : "继续",
-  };
+  if (bf?.status === "done") return `已迁移 ${x} 道 · 已补完`;
+  const head = total !== null ? `已迁移 ${x} / ${total} 道` : `已迁移 ${x} 道`;
+  if ((bf?.target ?? "off") === "off") return `${head} · 已停`;
+  const last = bf?.label.split(" · ").pop() ?? "";
+  if (bf?.status === "paused" && last.startsWith("暂停到")) return `${head} · ${last}`;
+  return `${head} · 正在补`;
 }
 
 function syncLabel(sync: PanelState["sync"]): string {

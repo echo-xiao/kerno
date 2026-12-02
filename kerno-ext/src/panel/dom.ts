@@ -411,12 +411,6 @@ function control(r: SettingRow, send: Send): HTMLElement {
       const wrap = el("span", "val");
       if (r.dot) wrap.append(el("i", `dot ${r.dot}`));
       wrap.append(el("span", undefined, r.value));
-      if (r.action) {
-        const act = r.action;
-        const b = el("button", "link", r.actionLabel ?? "");
-        b.addEventListener("click", () => send({ v: 1, type: act }));
-        wrap.append(b);
-      }
       return wrap;
     }
   }
@@ -597,16 +591,9 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
-    // 迁移历史：进度条 + 退避时那一句原因（用户 2026-12-02：「进度对用户可见」）
-    if (r.kind === "text" && r.title === "迁移历史") {
-      if (typeof r.meter === "number") {
-        const m = el("div", "meter backfill-progress");
-        const bar = el("i");
-        bar.style.width = `${r.meter}%`;
-        m.append(bar);
-        c.append(m);
-      }
-      if (r.note) c.append(el("p", "note backfill-progress", r.note));
+    // 回溯进度：「已迁移 x / 总数 道 · 正在补」写在分段下面（稿子 .backfill-progress）
+    if (r.kind === "seg" && r.action === "setBackfill" && r.note) {
+      c.append(el("p", "note backfill-progress", r.note));
     }
   }
   return c;
@@ -756,6 +743,34 @@ function firstCaptureCard(f: NonNullable<SettingsView["firstCapture"]>, send: Se
 }
 
 /**
+ * 点授权码复制。成功：状态行换成「已复制」1.5 秒再原样放回（倒计时那个节点不换，
+ * tickCountdowns 照样改得到它）。失败：和「复制」按钮同一句。
+ */
+function copyCode(text: string, status: HTMLElement, hint: HTMLElement): void {
+  const failed = (err: unknown): void => {
+    console.log("[kerno] 复制授权码失败:", String(err));
+    hint.textContent = "没复制上 —— 照着上面那串码手输。";
+  };
+  const ok = (): void => {
+    if (status.dataset.copied === "1") return;
+    status.dataset.copied = "1";
+    const kids = [...status.childNodes];
+    status.textContent = "已复制";
+    setTimeout(() => {
+      status.replaceChildren(...kids);
+      delete status.dataset.copied;
+    }, 1500);
+  };
+  try {
+    const clip = navigator.clipboard;
+    if (!clip) failed("navigator.clipboard 不可用");
+    else void clip.writeText(text).then(ok, failed);
+  } catch (err) {
+    failed(err);
+  }
+}
+
+/**
  * 设置页顶部那张「连接」卡（spec §五）。形状全由视图模型给，这里只画。
  *
  * 链接都走 `openUrl` 让后台开标签页，不用 `<a target=_blank>`：后台那边只放行
@@ -772,18 +787,24 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   const hint = el("p", "conn-line conn-hint");
 
   if (c.code) {
-    const box = el("div", "conn-code");
-    // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全
-    box.append(el("span", "code auth-code", c.code.text));
+    const box = el("div", c.code.label ? "conn-code solo" : "conn-code");
+    // 等宽、整串可选（user-select: all）：复制按钮之外，手选也要一下就选全；
+    // 点码本身也复制（只复制，不开 GitHub —— 稿子 .auth-code 的 cursor: copy）
+    const text = c.code.text;
+    const codeEl = el("span", "code auth-code", text);
+    codeEl.title = "点一下复制";
+    box.append(codeEl);
     const left = el("span", "conn-left", c.code.left);
     left.dataset.expiresAt = String(c.code.expiresAt);
     if (c.code.label) {
       // 「等待确认… 还剩 N 分钟」：剩余时间那一截由 tickCountdowns 原地改
       wrap.append(box);
-      const wait = el("p", "conn-line", `${c.code.label} `);
+      const wait = el("p", "conn-line conn-wait", `${c.code.label} `);
       wait.append(left);
       wrap.append(wait);
+      codeEl.addEventListener("click", () => copyCode(text, wait, hint));
     } else {
+      codeEl.addEventListener("click", () => copyCode(text, hint, hint));
       box.append(left);
       wrap.append(box);
     }

@@ -745,3 +745,26 @@ describe("onboarding：没连上 / 首次采集没点「去今天」→ 独立�
     expect(viewFor({ ...base, firstCapture: { total: 0, done: 0, finished: true } }, 1000).onboarding ?? null).toBeNull();
   });
 });
+
+describe("整屏引导只给从没连上的新用户（connectedBefore）", () => {
+  const back = { ...base, connectedBefore: true };
+  it("连上过、授权失效 / 授权中 / 重连失败 → 没有 onboarding，照旧主界面 + 去重新授权", () => {
+    const expired = viewFor({ ...back, connection: { kind: "needsAuth", reason: "expired" } }, 1000);
+    expect(expired.onboarding ?? null).toBeNull();
+    expect(expired.notes.some((n) => n.actions.some((a) => a.type === "reauth"))).toBe(true);
+    const authorizing = viewFor({
+      ...back,
+      connection: { kind: "authorizing", userCode: "C", verificationUri: "https://github.com/login/device", expiresAt: 9e9, interval: 5, error: null },
+    }, 1000);
+    expect(authorizing.onboarding ?? null).toBeNull();
+    const failed = viewFor({ ...back, connection: { kind: "failed", owner: "o", repo: "r", problem: "unknown", detail: "x" } }, 1000);
+    expect(failed.onboarding ?? null).toBeNull();
+    // 设置页上那张连接卡还在（老路径）
+    expect(viewFor({ ...back, tab: "settings", connection: { kind: "needsAuth", reason: "revoked" } }, 1000).settings!.connection?.title)
+      .toBe("GitHub 授权失效了");
+  });
+  it("从没连上过：第一次连失败也是整屏", () => {
+    const v = viewFor({ ...base, connectedBefore: false, connection: { kind: "failed", owner: "o", repo: "r", problem: "emptyRepo", detail: "" } }, 1000);
+    expect(v.onboarding?.connection?.title).toBe("连不上仓库");
+  });
+});

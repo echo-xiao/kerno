@@ -522,17 +522,16 @@ describe("「今天」搜索加题 + 拖拽", () => {
   });
 });
 
-describe("pauseBackfill / resumeBackfill", () => {
-  it("暂停 = 目标关掉（进度留着）；继续 = 目标全部", async () => {
+describe("setBackfill（回溯历史 3天 / 30天 / 90天 / 全部）", () => {
+  it("off = 目标关掉（只最近 3 天）；30 / 90 / all 照存；别的值拒绝", async () => {
     const d = deps();
     const { backfillState } = await import("../../src/background/backfill.js");
-    await handleMessage({ v: 1, type: "resumeBackfill" }, d);
+    await handleMessage({ v: 1, type: "setBackfill", value: "90" }, d);
     expect(d.state).toHaveBeenCalled();
-    expect((await backfillState(db)).target).toBe("all");
-    await handleMessage({ v: 1, type: "pauseBackfill" }, d);
-    const s = await backfillState(db);
-    expect(s.target).toBeNull();
-    expect(s.status).toBe("idle");
+    expect((await backfillState(db)).target).toBe("90");
+    await handleMessage({ v: 1, type: "setBackfill", value: "off" }, d);
+    expect((await backfillState(db)).target).toBeNull();
+    expect(await handleMessage({ v: 1, type: "setBackfill", value: "7" } as unknown as Msg, d)).toMatchObject({ ok: false });
   });
 });
 
