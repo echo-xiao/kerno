@@ -1619,3 +1619,31 @@ describe("设置页的连接卡", () => {
     expect(root.textContent!.match(/仓库是空的/g)).toHaveLength(1);
   });
 });
+
+describe("主界面的入口", () => {
+  it("空态上的「去设置」发 setTab settings（带 payload）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      { ...view, rows: [], empty: "还没连上数据仓库", emptyAction: { label: "去设置", type: "setTab", payload: { tab: "settings" } } },
+      send,
+    );
+    const b = [...root.querySelectorAll("button")].find((x) => x.textContent === "去设置")!;
+    b.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "setTab", tab: "settings" });
+  });
+
+  it("note 上的「去重新授权」发一条 reauth", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      { ...view, notes: [{ text: "GitHub 授权失效了", bad: true, actions: [{ label: "去重新授权", type: "reauth" }] }] },
+      send,
+    );
+    const b = [...root.querySelectorAll("button")].find((x) => x.textContent === "去重新授权")!;
+    b.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "reauth" });
+  });
+});

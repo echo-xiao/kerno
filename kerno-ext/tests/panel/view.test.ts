@@ -88,7 +88,8 @@ describe("同步状态文案", () => {
     const n = v.notes.find((x) => x.bad)!;
     expect(n.text).toContain("授权失效");
     expect(n.text).not.toMatch(/\d{3}/);
-    expect(n.actions).toEqual([{ label: "重新授权", type: "startAuth" }]);
+    // 原先是「重新授权」发 startAuth —— 回来的码被面板扔掉（spec §一 第 2 条）
+    expect(n.actions).toEqual([{ label: "去重新授权", type: "reauth" }]);
   });
 
   it("可重试的失败给重试按钮", () => {
@@ -529,4 +530,55 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(labels(c)).toEqual(["重试", "换一个仓库"]);
   });
 
+});
+
+describe("主界面只留入口（spec §五）", () => {
+  it("没连上 + 空态 → 带一个「去设置」（setTab settings）", () => {
+    const v = viewFor({ ...base, connection: { kind: "needsAuth", reason: "never" } });
+    expect(v.emptyAction).toEqual({ label: "去设置", type: "setTab", payload: { tab: "settings" } });
+  });
+
+  it("连上了 → 空态没有这个按钮", () => {
+    expect(viewFor(base).emptyAction ?? null).toBeNull();
+  });
+
+  it("主界面不出现任何连接 UI：授权中也只是空态 + 去设置", () => {
+    const v = viewFor({
+      ...base,
+      connection: {
+        kind: "authorizing", userCode: "WDJB-MJHT", verificationUri: "https://github.com/login/device",
+        expiresAt: 9e9, interval: 5, error: null,
+      },
+    });
+    expect(JSON.stringify(v)).not.toContain("WDJB-MJHT");
+    expect(v.emptyAction?.type).toBe("setTab");
+  });
+
+  it("授权失效（expired / revoked）→ 今天那屏一条 note + 去重新授权，**即使 outbox 是空的**", () => {
+    for (const reason of ["expired", "revoked"] as const) {
+      const v = viewFor({ ...base, sync: { kind: "synced", at: 1 }, connection: { kind: "needsAuth", reason } });
+      const n = v.notes.find((x) => x.text.includes("GitHub 授权失效了"))!;
+      expect(n.bad).toBe(true);
+      expect(n.actions).toEqual([{ label: "去重新授权", type: "reauth" }]);
+    }
+  });
+
+  it("从没授权过（never）→ 没有这条 note（那是空态的事）", () => {
+    const v = viewFor({ ...base, connection: { kind: "needsAuth", reason: "never" } });
+    expect(v.notes.some((x) => x.text.includes("授权失效"))).toBe(false);
+  });
+
+  it("授权失效 + 同步也因此失败 → 只说一遍（不两条都挂「去重新授权」）", () => {
+    const v = viewFor({
+      ...base,
+      sync: { kind: "failed", reason: "GitHub 授权失效了", action: "reauth" },
+      connection: { kind: "needsAuth", reason: "revoked" },
+    });
+    expect(v.notes.filter((x) => x.actions.some((a) => a.type === "reauth"))).toHaveLength(1);
+  });
+
+  it("设置页上不挂这条 note —— 卡上已经说了", () => {
+    const v = viewFor({ ...base, tab: "settings", connection: { kind: "needsAuth", reason: "revoked" } });
+    expect(v.notes.some((x) => x.text.includes("授权失效了（"))).toBe(false);
+  });
 });

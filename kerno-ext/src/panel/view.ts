@@ -116,7 +116,17 @@ export interface NoteView {
    * （看远端的 / 用我的覆盖），而一个 `action | null` 装不下第二个。
    * 空数组 = 只是一句话。
    */
-  actions: Array<{ label: string; type: PanelAction }>;
+  actions: NoteAction[];
+}
+
+/**
+ * note / 空态上的一个按钮。`payload` 是消息里除 `v`、`type` 之外的字段 ——
+ * 「去设置」要带 `tab`，而原先这里只能发一个光秃秃的 type。
+ */
+export interface NoteAction {
+  label: string;
+  type: PanelAction;
+  payload?: Record<string, unknown>;
 }
 
 /**
@@ -414,6 +424,11 @@ export interface PanelView {
   appearance: PanelState["appearance"];
   rows: RowView[];
   empty: string | null;
+  /**
+   * 空态底下的那个按钮。现在只有一种：没连上时的「去设置」。
+   * 可选 —— 老夹具和大多数空态都没有它。
+   */
+  emptyAction?: NoteAction | null;
   notes: NoteView[];
   settings: SettingsView | null;
   /** 「本题」那一屏的题解卡。其它 tab 上是 null */
@@ -685,6 +700,19 @@ function emptyFor(state: PanelState, rowCount: number): string | null {
 function notesFor(state: PanelState): NoteView[] {
   const notes: NoteView[] = [];
 
+  // 授权丢了：主界面说一句 + 给入口，**即使 outbox 是空的** —— 否则没东西要推的那几个
+  // 小时里，人不知道下一次做的题已经推不上去了。设置页上不说：那里的卡已经说了。
+  const c = state.connection;
+  const authLost = c.kind === "needsAuth" && c.reason !== "never" && state.tab !== "settings";
+  if (authLost) {
+    notes.push({
+      // 比设置页那句短：这里一行要和按钮挤在 330px 里
+      text: `GitHub 授权失效了（${c.reason === "expired" ? "过期了" : "被撤销了"}），仓库不变。`,
+      bad: true,
+      actions: [{ label: "去重新授权", type: "reauth" }],
+    });
+  }
+
   switch (state.sync.kind) {
     case "pending":
       // 本地落盘和进 GitHub 是两件事，合成一个「已保存」是在骗人（§1.2 链路 B）。
@@ -704,12 +732,16 @@ function notesFor(state: PanelState): NoteView[] {
       });
       break;
     case "failed":
+      // 同一件事不挂两个「去重新授权」：授权丢了那条已经说了
+      if (authLost && state.sync.action === "reauth") break;
       notes.push({
         text: `同步失败：${state.sync.reason}`,
         bad: true,
         actions: [
+          // 「去重新授权」= 切到设置 + 开始授权，**一条消息**（后台的 reauth 做两件事）。
+          // 原先是「重新授权」发 startAuth：回来的码被面板扔掉，点了没反应（spec §一）。
           state.sync.action === "reauth"
-            ? { label: "重新授权", type: "startAuth" as const }
+            ? { label: "去重新授权", type: "reauth" as const }
             : { label: "重试", type: "retry" as const },
         ],
       });
@@ -916,6 +948,13 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
       state.tab === "settings" || (state.tab === "problem" && state.recap)
         ? null
         : emptyFor(state, rows.length),
+    emptyAction:
+      state.tab !== "settings" &&
+      !(state.tab === "problem" && state.recap) &&
+      rows.length === 0 &&
+      state.connection.kind !== "connected"
+        ? { label: "去设置", type: "setTab", payload: { tab: "settings" } }
+        : null,
     notes: notesFor(state),
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,

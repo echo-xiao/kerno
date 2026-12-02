@@ -397,9 +397,11 @@ body {
 }
 
 .note.bad { color: var(--overdue); }
-.note button { margin-left: auto; }
+/* 按钮不折行、不被挤：「去重新授权」折成两行时像两个按钮 */
+.note button { margin-left: auto; flex: none; white-space: nowrap; }
 
 .empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--lh-body); }
+.empty .link { margin-left: var(--s2); }
 
 .code {
   font-family: var(--mono);

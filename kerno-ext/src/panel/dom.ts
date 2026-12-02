@@ -160,7 +160,7 @@ function notes(view: PanelView, send: Send): HTMLElement[] {
     p.append(el("span", undefined, n.text));
     for (const a of n.actions) {
       const b = el("button", "link", a.label);
-      b.addEventListener("click", () => send({ v: 1, type: a.type }));
+      b.addEventListener("click", () => send({ ...a.payload, v: 1, type: a.type }));
       p.append(b);
     }
     return p;
@@ -1223,7 +1223,21 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
   if (view.rows.length > 0) out.push({ key: "list", build: () => list(view, send) });
   if (view.empty) {
     const text = view.empty;
-    out.push({ key: "empty", build: () => el("p", "empty", text) });
+    const action = view.emptyAction ?? null;
+    out.push({
+      key: "empty",
+      build: () => {
+        const p = el("p", "empty", text);
+        // 没连上时的「去设置」。主界面不再有任何连接 UI，只留这一个入口（spec §五）
+        if (action) {
+          const b = el("button", "link", action.label);
+          b.type = "button";
+          b.addEventListener("click", () => send({ ...action.payload, v: 1, type: action.type }));
+          p.append(b);
+        }
+        return p;
+      },
+    });
   }
   notes(view, send).forEach((node, i) => out.push({ key: `notes:${i}`, build: () => node }));
   return out;
