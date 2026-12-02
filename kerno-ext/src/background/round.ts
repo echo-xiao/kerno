@@ -1,4 +1,4 @@
-import { startRound, type Round } from "../practice/round.js";
+import { nextRoundNumbers, startRound, type Round } from "../practice/round.js";
 import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
 import type { CivilDate, OutboxOp, UnixSeconds } from "../domain/types.js";
@@ -38,10 +38,11 @@ async function save(deps: WriteDeps, rounds: Round[]): Promise<void> {
   await setKv(deps.db, ROUND_KEY, rounds[rounds.length - 1]);
 }
 
-async function open(deps: RoundDeps, number: number): Promise<Round> {
+async function open(deps: RoundDeps, last: Round | null): Promise<Round> {
+  const { number, seq } = nextRoundNumbers(last);
   return startRound({
     library: await allLibrary(deps.db), scope: deps.scope, listMembers: deps.listMembers,
-    number, today: deps.today, timezone: deps.timezone,
+    number, seq, today: deps.today, timezone: deps.timezone,
     policyVersion: deps.policyVersion, createdAt: deps.now(),
   });
 }
@@ -53,11 +54,19 @@ async function open(deps: RoundDeps, number: number): Promise<Round> {
 export async function ensureRound(deps: RoundDeps): Promise<Round | null> {
   if (deps.method !== "round") return null;
   const last = await getKv<Round>(deps.db, ROUND_KEY);
-  if (last?.status === "active") return last;
+  if (last?.status === "active") {
+    // 旧数据：来回切出来的「第 9 轮」，一题没做 —— 就是第 1 遍。改一次编号，文件名不动
+    if (last.seq === undefined && last.number > 1 && last.done.length === 0) {
+      const fixed = { ...last, seq: last.number, number: 1 };
+      await save(deps, [fixed]);
+      return fixed;
+    }
+    return last;
+  }
   if (last?.status === "finished" && last.endedOn !== null && last.endedOn >= deps.today) {
     return null;
   }
-  const next = await open(deps, (last?.number ?? 0) + 1);
+  const next = await open(deps, last ?? null);
   await save(deps, [next]);
   return next;
 }
@@ -65,7 +74,7 @@ export async function ensureRound(deps: RoundDeps): Promise<Round | null> {
 /** 「按现在的范围开新一轮」（spec 流程 5）。旧轮 stopped，文件原样留着。 */
 export async function restartRound(deps: RoundDeps): Promise<Round> {
   const last = await getKv<Round>(deps.db, ROUND_KEY);
-  const next = await open(deps, (last?.number ?? 0) + 1);
+  const next = await open(deps, last ?? null);
   await save(deps, last?.status === "active" ? [{ ...last, status: "stopped", endedOn: deps.today }, next] : [next]);
   return next;
 }

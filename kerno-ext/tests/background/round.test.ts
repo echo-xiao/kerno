@@ -53,21 +53,37 @@ describe("ensureRound", () => {
     expect(await ensureRound(deps({ today: "2026-12-03" }))).toMatchObject({ number: 2, startedOn: "2026-12-03" });
   });
 
-  it("stopped（切回过阶梯）→ 再切回来开新一轮", async () => {
+  it("一题没做就切回阶梯 → 再切回来：还是第 1 轮（新文件）", async () => {
     await putLibrary(db, [lib(1, 1)]);
     await ensureRound(deps());
     await stopRound(deps());
     expect((await getKv<Round>(db, ROUND_KEY))!.status).toBe("stopped");
+    expect(await ensureRound(deps())).toMatchObject({ number: 1, seq: 2, roundId: "round-2-2026-12-02" });
+  });
+
+  it("做过几道再停 → 再切回来：第 2 轮", async () => {
+    await putLibrary(db, [lib(1, 1), lib(2, 2)]);
+    const r = (await ensureRound(deps()))!;
+    await setKv(db, ROUND_KEY, { ...r, done: [1] });
+    await stopRound(deps());
     expect(await ensureRound(deps())).toMatchObject({ number: 2 });
+  });
+
+  it("旧数据：来回切出来的「第 9 轮」一题没做 → 改回第 1 轮，文件名不动", async () => {
+    await putLibrary(db, [lib(1, 1)]);
+    const r = (await ensureRound(deps()))!;
+    const { seq: _s, ...legacy } = { ...r, number: 9, roundId: "round-9-2026-12-02" };
+    await setKv(db, ROUND_KEY, legacy);
+    expect(await ensureRound(deps())).toMatchObject({ number: 1, seq: 9, roundId: "round-9-2026-12-02" });
   });
 });
 
 describe("restartRound", () => {
-  it("当前轮 stopped，新一轮 number+1 用传进来的范围；两条 round op", async () => {
+  it("当前轮 stopped，开新的（一题没做 = 还是第 1 遍，文件名不撞）；两条 round op", async () => {
     await putLibrary(db, [lib(1, 1)]);
     await ensureRound(deps());
     const r = await restartRound(deps());
-    expect(r).toMatchObject({ number: 2, status: "active", roundId: "round-2-2026-12-02" });
+    expect(r).toMatchObject({ number: 1, seq: 2, status: "active", roundId: "round-2-2026-12-02" });
     const ops = await roundOps();
     expect(ops.map((o) => (o as { round: Round }).round.status)).toEqual(["active", "stopped", "active"]);
   });

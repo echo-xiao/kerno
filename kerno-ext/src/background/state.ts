@@ -16,8 +16,8 @@ import { getRepo } from "./repo.js";
 import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
 import { LAST_PREFLIGHT_KEY, repoListing, type LastPreflight } from "./repos.js";
 import { currentScope, listMembersFor, scopeView } from "./scope.js";
-import { activeRound } from "./round.js";
-import { roundProgress, startRound } from "../practice/round.js";
+import { activeRound, ROUND_KEY } from "./round.js";
+import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
@@ -159,6 +159,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       timezone: tz,
       policyVersion: policy?.policyVersion ?? "",
       roundSize,
+      // 切到轮次的预览「第 N 轮」：和真开出来的那一轮同一个算法
+      nextRoundNumber: nextRoundNumbers((await getKv<Round>(d, ROUND_KEY)) ?? null).number,
     },
     round,
     backfill: await backfillView(d, env.now(), tz),

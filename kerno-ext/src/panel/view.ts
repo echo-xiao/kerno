@@ -64,6 +64,8 @@ export interface PanelState {
     policyVersion: string;
     /** 现在的范围开一轮会有几道 —— 切到轮次前的预览用（纯本地） */
     roundSize: number;
+    /** 现在切到轮次会是第几轮（缺 = 旧状态，按 round.number + 1） */
+    nextRoundNumber?: number;
   };
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
@@ -964,7 +966,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       current: state.policy.method, action: "pickMethod",
       apply: { intervals: state.policy.intervals, dailyCap: state.policy.dailyCap,
                timezone: state.policy.timezone, roundSize: state.policy.roundSize,
-               nextNumber: (state.round?.number ?? 0) + 1 },
+               nextNumber: state.policy.nextRoundNumber ?? (state.round?.number ?? 0) + 1 },
       options: [
         { value: "interval", label: "阶梯复习", disabled: false },
         { value: "round", label: "轮次复习", disabled: false },

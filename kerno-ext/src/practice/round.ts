@@ -9,7 +9,14 @@ import type { LibraryEntry } from "../store/db.js";
 export interface Round {
   schemaVersion: 1;
   roundId: string;
+  /**
+   * 第几轮 = 第几遍过这份题（用户看到的数）。只有上一轮**做完**才 +1；
+   * 中途停掉 / 切走 / 按新范围重开的，还是同一遍（真机 2026-12-02：来回切了几次
+   * 复习方式就成了「第 9 轮 · 0 / 414」）。
+   */
   number: number;
+  /** 开过几次轮（只管 roundId 不撞车）。旧数据没有这个字段 */
+  seq?: number;
   startedOn: CivilDate;
   timezone: string;
   createdAt: UnixSeconds;
@@ -26,6 +33,8 @@ export interface StartRoundInput {
   scope: Scope;
   listMembers: ReadonlySet<number> | null;
   number: number;
+  /** 缺省 = number（旧调用） */
+  seq?: number;
   today: CivilDate;
   timezone: string;
   policyVersion: string;
@@ -33,8 +42,21 @@ export interface StartRoundInput {
 }
 
 /** 不含随机数、不含时间戳：完成事件引用它，重放时要对得上。 */
-export function roundIdFor(number: number, startedOn: CivilDate): string {
-  return `round-${number}-${startedOn}`;
+export function roundIdFor(seq: number, startedOn: CivilDate): string {
+  return `round-${seq}-${startedOn}`;
+}
+
+/**
+ * 下一轮的编号和序号。一题没做就停掉的不算一遍：编号不变，序号照加（文件名不撞）。
+ * 旧数据（没有 seq）里没做完的那些编号是来回切出来的，从 1 算。
+ */
+export function nextRoundNumbers(last: Round | null): { number: number; seq: number } {
+  if (!last) return { number: 1, seq: 1 };
+  const seq = (last.seq ?? last.number) + 1;
+  // 做完了、或者做过几道再停 / 重开：算新的一遍
+  if (last.status === "finished" || last.done.length > 0) return { number: last.number + 1, seq };
+  // 一题没做就停了：还是这一遍
+  return { number: last.seq === undefined ? 1 : last.number, seq };
 }
 
 /**
@@ -53,8 +75,9 @@ export function startRound(i: StartRoundInput): Round {
     .map((e) => e.problemId);
   return {
     schemaVersion: 1,
-    roundId: roundIdFor(i.number, i.today),
+    roundId: roundIdFor(i.seq ?? i.number, i.today),
     number: i.number,
+    seq: i.seq ?? i.number,
     startedOn: i.today,
     timezone: i.timezone,
     createdAt: i.createdAt,
