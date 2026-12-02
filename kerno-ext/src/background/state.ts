@@ -1,4 +1,6 @@
 import { CONFIG } from "../config.js";
+import { backfillState } from "./backfill.js";
+import { backfillLabel } from "../capture/backfill.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
 import { recentNotice } from "./notice.js";
@@ -159,6 +161,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       roundSize,
     },
     round,
+    backfill: await backfillView(d, env.now(), tz),
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
@@ -295,4 +298,10 @@ async function recapState(
     nextupDays: nextupWindow(intervals, currentDays),
     nextupCurrent: currentDays,
   };
+}
+
+/** 设置页「回溯历史」那一行：选了哪档 + 进度一句话。纯本地 */
+async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<{ target: "off" | "30" | "90" | "all"; label: string }> {
+  const s = await backfillState(d);
+  return { target: s.target ?? "off", label: backfillLabel(s, now, tz) };
 }

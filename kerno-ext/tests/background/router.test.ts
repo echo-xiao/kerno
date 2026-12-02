@@ -491,3 +491,16 @@ describe("「今天」搜索加题 + 拖拽", () => {
     expect(await handleMessage({ v: 1, type: "reorderToday", problemIds: ["x"] } as unknown as Msg, d)).toMatchObject({ ok: false });
   });
 });
+
+describe("setBackfill", () => {
+  it("存目标、回状态；不认的值拒绝", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "setBackfill", value: "90" }, d);
+    expect(d.state).toHaveBeenCalled();
+    const { backfillState } = await import("../../src/background/backfill.js");
+    expect((await backfillState(db)).target).toBe("90");
+    await handleMessage({ v: 1, type: "setBackfill", value: "off" }, d);
+    expect((await backfillState(db)).status).toBe("idle");
+    expect(await handleMessage({ v: 1, type: "setBackfill", value: "7" } as never, d)).toMatchObject({ ok: false });
+  });
+});

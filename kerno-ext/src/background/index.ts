@@ -30,6 +30,7 @@ import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } fro
 import { searchFor } from "./catalog.js";
 import { addToToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
+import { backfillTick } from "./backfill.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
@@ -724,6 +725,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 一轮 40 道，心跳每响一次补一批，填完了自己停（pendingCompanies 返回空）。
   // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
+  let companiesAsked = 0;
   if (capture && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
     try {
       const r = await backfillCompanies({
@@ -734,10 +736,35 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
         newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
         limit: COMPANY_BATCH,
       });
+      companiesAsked = r.asked;
       if (r.asked > 0) console.log("[kerno] companies ->", r);
     } catch (err) {
       // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] 公司回填失败:", String(err));
+    }
+  }
+
+  // 回溯历史（spec 2026-12-02 history-backfill）：一次最多一页。
+  // 闸：只在**定时心跳**里（开面板、发消息不补）；受同一道采集间隔闸；
+  // 这一轮公司回填问过 LeetCode 就不补 —— 两件事不叠在一起打；登出了不补。
+  if (
+    reason === "alarm" &&
+    capture &&
+    companiesAsked === 0 &&
+    (await getKv<string>(d, "lastLoginState")) === "ok"
+  ) {
+    try {
+      const r = await backfillTick({
+        db: d,
+        lc: makeLcClient(),
+        now,
+        newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+        writerId: await getWriterId(d),
+        sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+      });
+      if (r.kind !== "skipped") console.log("[kerno] 回溯 ->", r);
+    } catch (err) {
+      console.log("[kerno] 回溯失败:", String(err));
     }
   }
 

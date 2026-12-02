@@ -68,6 +68,8 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
+  /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
+  backfill?: { target: "off" | "30" | "90" | "all"; label: string };
   /** 练习内容（§5.1）。没有主线题单时只能是 review */
   practiceMode: PracticeMode;
   /** 每天新题目标。没有主线题单时是 0 */
@@ -155,6 +157,7 @@ export type PanelAction =
   | "clearScope"
   | "setNextDue"
   | "setAppearance"
+  | "setBackfill"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -1030,6 +1033,16 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       dot: null },
     { kind: "text", title: "同步状态", disabled: false, note: null,
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
+    // 回溯历史：首次只采最近 3 天，这里往回补。慢慢补（每 5 分钟一页），所以下面写进度
+    { kind: "seg", title: "回溯历史", disabled: !connected,
+      note: connected ? (state.backfill?.label ?? "只采了最近 3 天") : null,
+      current: state.backfill?.target ?? "off", action: "setBackfill",
+      options: [
+        { value: "off", label: "3天", disabled: !connected },
+        { value: "30", label: "30天", disabled: !connected },
+        { value: "90", label: "90天", disabled: !connected },
+        { value: "all", label: "全部", disabled: !connected },
+      ] },
   ];
 
   // 用不上的那张卡**不存在**，不是压暗：压暗的意思是「能改但今天不生效」，

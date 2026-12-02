@@ -73,6 +73,7 @@ describe("设置页照着设计稿的形状", () => {
       "外观",
       "GitHub 仓库",
       "同步状态",
+      "回溯历史",
     ]);
   });
 
@@ -446,5 +447,17 @@ describe("轮次复习（轮次 spec 界面）", () => {
   it("预览文案：天数向上取整；空范围单独说", () => {
     expect(roundPreviewText(61, 20, 1)).toBe("第 1 轮 61 道，每天 20 道，约 4 天过完");
     expect(roundPreviewText(0, 20, 1)).toBe("范围里还没有做过的题，这一轮会是空的");
+  });
+});
+
+describe("回溯历史那一行", () => {
+  it("没开：选中 3天，说明是「只采了最近 3 天」", () => {
+    const r = row(base, "回溯历史");
+    expect(r).toMatchObject({ kind: "seg", current: "off", action: "setBackfill", note: "只采了最近 3 天" });
+    expect(r.kind === "seg" && r.options.map((o) => o.label)).toEqual(["3天", "30天", "90天", "全部"]);
+  });
+  it("开了：选中那档，说明是进度", () => {
+    const r = row({ ...base, backfill: { target: "all", label: "已补到 2025-03-14 · 正在补" } }, "回溯历史");
+    expect(r).toMatchObject({ current: "all", note: "已补到 2025-03-14 · 正在补" });
   });
 });
