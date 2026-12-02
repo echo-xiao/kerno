@@ -108,6 +108,8 @@ export interface RowView {
    * 只在「今天」那屏、还没完成的行上有。
    */
   opened?: { problemId: number; date: string } | null;
+  /** 能拖（「今天」里还没做完的行）：题号。已完成的行不能拖、也不能当落点 */
+  drag?: number | null;
 }
 
 export interface NoteView {
@@ -560,6 +562,8 @@ export interface PanelView {
   shareDaily?: ShareDailyView | null;
   /** 单题题解卡。不在「本题」、或这道题没题解时是 null */
   shareRecap?: ShareRecapView | null;
+  /** 「今天」顶上的搜索框（今天的计划排出来了才有：加题要加进计划里） */
+  search?: boolean;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -721,7 +725,7 @@ const DIFFICULTY: Record<string, { label: string; cls: string }> = {
   Hard: { label: "Hard", cls: "hard" },
 };
 
-function difficultyOf(d: string | null): { label: string; cls: string } {
+export function difficultyOf(d: string | null): { label: string; cls: string } {
   return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "未知", cls: "unknown" };
 }
 
@@ -754,6 +758,7 @@ function queueRows(items: readonly QueueItem[], date: string): RowView[] {
       // 斑马纹按最终顺序连续打，跨组不重新计数。
       alt: idx % 2 === 1,
       opened: i.done ? null : { problemId: i.problemId, date },
+      drag: i.done ? null : i.problemId,
     };
   });
 }
@@ -1089,6 +1094,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     todayMenu: state.tab === "today" ? todayMenuFor(state.daily) : null,
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
+    search: state.tab === "today" && state.queue.kind === "ready",
   };
 }
 

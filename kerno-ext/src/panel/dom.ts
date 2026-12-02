@@ -1,5 +1,5 @@
 import { countChars, extForMime } from "./editor.js";
-import { minutesLeft, roundPreviewText } from "./view.js";
+import { difficultyOf, minutesLeft, roundPreviewText } from "./view.js";
 import type {
   ConnectionAction,
   ConnectionCardView,
@@ -9,6 +9,7 @@ import type {
   RecapEditorView,
   ToolMark,
   RecapView,
+  RowView,
   ScopeListRef,
   ScopeView,
   SettingRow,
@@ -127,9 +128,68 @@ function list(view: PanelView, send: Send): HTMLElement {
 
     a.append(main);
 
+    if (r.drag != null) makeDraggable(a, r.drag, view.rows, send);
+    // 已完成的行：链接默认是能拖的（拖出去一个 URL），在这个能拖拽排序的列表里
+    // 看着像能排却排不了 —— 关掉
+    else if (r.drag === null) a.draggable = false;
     wrap.append(a);
   }
   return wrap;
+}
+
+/**
+ * 「今天」里没做完的行可以拖（spec 今天搜索加题：只管今天）。
+ *
+ * 落点只认同样能拖的行；放在目标行的上半 = 插到它前面，下半 = 插到它后面。
+ * 发出去的是**没做完的全部题号**的新顺序 —— 后台对着自己手上的计划排，
+ * 拖的那一下刚好被抵扣掉的项它自己会处理（todayEdit.reorderPlan）。
+ */
+let dragging: number | null = null;
+
+function makeDraggable(a: HTMLElement, id: number, rows: readonly RowView[], send: Send): void {
+  a.draggable = true;
+  a.dataset.drag = String(id);
+  const clear = (): void => {
+    for (const n of a.parentElement?.querySelectorAll(".drop-before, .drop-after") ?? []) {
+      n.classList.remove("drop-before", "drop-after");
+    }
+  };
+  const before = (e: MouseEvent): boolean => {
+    const box = a.getBoundingClientRect();
+    return e.clientY < box.top + box.height / 2;
+  };
+  a.addEventListener("dragstart", (e) => {
+    dragging = id;
+    const dt = (e as DragEvent).dataTransfer;
+    if (dt) {
+      dt.effectAllowed = "move";
+      dt.setData("text/plain", String(id));
+    }
+    a.classList.add("dragging");
+  });
+  a.addEventListener("dragend", () => {
+    dragging = null;
+    a.classList.remove("dragging");
+    clear();
+  });
+  a.addEventListener("dragover", (e) => {
+    if (dragging === null || dragging === id) return;
+    e.preventDefault(); // 不拦就不是合法落点，drop 不会来
+    clear();
+    a.classList.add(before(e as MouseEvent) ? "drop-before" : "drop-after");
+  });
+  a.addEventListener("dragleave", () => a.classList.remove("drop-before", "drop-after"));
+  a.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const from = dragging;
+    dragging = null;
+    clear();
+    if (from === null || from === id) return;
+    const order = rows.flatMap((r) => (r.drag != null && r.drag !== from ? [r.drag] : []));
+    const at = order.indexOf(id) + (before(e as MouseEvent) ? 0 : 1);
+    order.splice(at, 0, from);
+    send({ v: 1, type: "reorderToday", problemIds: order });
+  });
 }
 
 function notes(view: PanelView, send: Send): HTMLElement[] {
@@ -679,7 +739,30 @@ const ui: {
   shareOpen: "daily" | "recap" | null;
   /** 「复习方式」点了还没应用的那一档。应用 / 取消 / 切 tab 都清掉 */
   methodDraft: "interval" | "round" | null;
-} = { ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null };
+  /** 「今天」搜索框：框里的字和最近一次的结果。框空 = 显示队列 */
+  search: { q: string; results: SearchResultsView | null };
+} = { ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null, search: { q: "", results: null } };
+
+export interface SearchResultsView {
+  kind: "searchResults";
+  q: string;
+  results: Array<{
+    id: number; slug: string; title: string; difficulty: string | null;
+    paidOnly: boolean; solved: boolean; inToday: boolean;
+  }>;
+  source: "catalog" | "local";
+  note: string | null;
+}
+
+/**
+ * 后台回来的搜索结果（main.ts 收到 `kind: "searchResults"` 时调）。
+ * 不是框里现在那个词的就扔掉 —— 打字快时后发先至，旧结果会盖掉新结果。
+ */
+export function acceptSearchResults(res: SearchResultsView): void {
+  if (res.q !== ui.search.q) return;
+  ui.search.results = res;
+  repaintLatest();
+}
 
 /**
  * 最近一次 renderPanel 的重画。预览的「关闭」是在 build 那一刻闭包住的，
@@ -702,6 +785,8 @@ export function resetUiState(): void {
   ui.ladderScroll = 0;
   ui.shareOpen = null;
   ui.methodDraft = null;
+  ui.search = { q: "", results: null };
+  dragging = null;
   openPicker = null;
 }
 
@@ -1300,8 +1385,17 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
     out.push({ key: `recap:${recap.problemId}`, build: () => recapCard(recap, send) });
   }
 
-  if (view.rows.length > 0) out.push({ key: "list", build: () => list(view, send) });
-  if (view.empty) {
+  const searching = view.search === true && ui.search.q.trim() !== "";
+  if (view.search) {
+    // 有 update：重画时**节点不换**，输入框的焦点、光标、输入法组合都在
+    out.push({ key: "search", build: () => searchBox(send), update: (n) => syncSearchBox(n) });
+  }
+  if (searching) {
+    out.push({ key: `results:${ui.search.results?.q ?? ""}`, build: () => searchResults(send) });
+  } else if (view.rows.length > 0) {
+    out.push({ key: "list", build: () => list(view, send) });
+  }
+  if (view.empty && !searching) {
     const text = view.empty;
     const action = view.emptyAction ?? null;
     out.push({
@@ -1321,6 +1415,100 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
   }
   notes(view, send).forEach((node, i) => out.push({ key: `notes:${i}`, build: () => node }));
   return out;
+}
+
+/**
+ * 「今天」顶上的搜索框（spec 今天搜索加题）。停 150ms 才发 —— 搜索在后台本机做，
+ * 但每敲一个字都发一条消息也没必要。Esc 清空回到队列。
+ */
+let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function searchBox(send: Send): HTMLElement {
+  const box = el("label", "picker-search today-search");
+  const input = el("input");
+  input.type = "search";
+  input.placeholder = "搜题号或题名，加到今天";
+  input.setAttribute("aria-label", "搜索 LeetCode 题目，加到今天");
+  input.value = ui.search.q;
+  const set = (q: string): void => {
+    ui.search.q = q;
+    if (searchTimer) clearTimeout(searchTimer);
+    if (q.trim() === "") {
+      ui.search.results = null;
+      repaintLatest();
+      return;
+    }
+    searchTimer = setTimeout(() => send({ v: 1, type: "searchProblems", q }), 150);
+    // 第一个字：马上把队列换成「正在搜」，不等结果
+    if (ui.search.results === null) repaintLatest();
+  };
+  input.addEventListener("input", () => set(input.value));
+  input.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    input.value = "";
+    set("");
+  });
+  box.append(input);
+  return box;
+}
+
+/** 重画时节点留着；只有「加完清空」这种后台之外的改动要把框里的字对齐回来。 */
+function syncSearchBox(n: HTMLElement): void {
+  const input = n.querySelector("input");
+  if (input && input.value !== ui.search.q) input.value = ui.search.q;
+}
+
+function searchResults(send: Send): HTMLElement {
+  const wrap = el("div", "search-results");
+  const res = ui.search.results;
+  if (!res) {
+    wrap.append(el("p", "empty", "正在搜…"));
+    return wrap;
+  }
+  if (res.note) wrap.append(el("p", "note", res.note));
+  if (res.results.length === 0) {
+    wrap.append(el("p", "empty", "没有找到这道题。"));
+    return wrap;
+  }
+  const list_ = el("div", "qlist");
+  res.results.forEach((r, idx) => {
+    // 长得和队列行一样：旗标（做过 · / 没做过 +）、题名、难度；右边一个「+」
+    const row = el("div", `q result${r.solved ? "" : " fresh"}${idx % 2 === 1 ? " alt" : ""}`);
+    row.append(el("span", "flag", r.solved ? "·" : "+"));
+    const main = el("div", "qmain");
+    const link = el("a", undefined, `${r.id}. ${r.title}`);
+    link.href = `https://leetcode.com/problems/${r.slug}/`;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const b = el("b");
+    b.append(link);
+    main.append(b);
+    const sub = el("span", "qsub");
+    // 和队列行同一个映射（view.difficultyOf）：没有难度就不写，不显示「未知」
+    if (r.difficulty) {
+      const diff = difficultyOf(r.difficulty);
+      sub.append(el("em", `difficulty ${diff.cls}`, diff.label));
+    }
+    if (r.paidOnly) sub.append(document.createTextNode(" · 会员"));
+    main.append(sub);
+    row.append(main);
+    if (r.inToday) {
+      row.append(el("span", "added", "已在今天"));
+    } else {
+      const add = el("button", "add", "+");
+      add.type = "button";
+      add.setAttribute("aria-label", `把 ${r.id}. ${r.title} 加到今天`);
+      add.addEventListener("click", () => {
+        // 加完回到队列：新加的那行在最前，一眼看得到
+        ui.search = { q: "", results: null };
+        send({ v: 1, type: "addToToday", problemId: r.id });
+      });
+      row.append(add);
+    }
+    list_.append(row);
+  });
+  wrap.append(list_);
+  return wrap;
 }
 
 function body(view: PanelView, send: Send, repaint: () => void): HTMLElement {

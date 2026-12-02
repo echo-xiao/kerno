@@ -1,4 +1,4 @@
-import { renderPanel, tickCountdowns, type Send } from "./dom.js";
+import { acceptSearchResults, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
 import { STATE_CHANGED } from "../domain/messages.js";
 import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
@@ -103,6 +103,11 @@ const send: Send = (msg) => {
       }
       if (res && typeof res === "object" && "tab" in res) {
         show(res as PanelState);
+        return;
+      }
+      // 搜索框的结果不是状态：交给面板本地那一份，只重画搜索那一块
+      if (res && typeof res === "object" && (res as { kind?: unknown }).kind === "searchResults") {
+        acceptSearchResults(res as SearchResultsView);
         return;
       }
       if (QUIET.has(String(msg.type))) return;

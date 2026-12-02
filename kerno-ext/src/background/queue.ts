@@ -52,7 +52,7 @@ async function newProblemMeta(db: KernoDb): Promise<Map<number, NewProblemMeta>>
   // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）
   for (const c of await storedCatalog(db)) {
     if (out.has(c.id)) continue;
-    out.set(c.id, { label: `${c.id}. ${c.title}`, slug: c.slug, difficulty: c.difficulty ?? undefined });
+    out.set(c.id, { label: c.title, slug: c.slug, difficulty: c.difficulty ?? undefined });
   }
   return out;
 }

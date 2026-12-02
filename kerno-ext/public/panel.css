@@ -817,3 +817,33 @@ mark { background: var(--hl); color: inherit; }
 .share-actions button.primary { border-color: transparent; background: var(--accent-soft); font-weight: var(--w-semi); }
 .share-actions button:disabled { color: var(--ink-4); cursor: progress; }
 .share-msg { font-size: var(--t-meta); color: var(--ink-3); }
+
+/* ---- 「今天」：搜索加题 + 拖拽排序（spec 2026-12-02 今天搜索加题） ----
+   搜索框沿用 picker 的那一套（.picker-search）：同一种「在本机里找」的控件不长两样。
+   队列那一屏上内距是 0（第一行贴标题栏），框自己带上下间距。 */
+.today-search { margin: var(--s3) 0; }
+/* 有搜索框的「今天」：不管下面是队列还是结果，框的位置都一样（上内距归零，框自带间距） */
+.pbody:has(> .today-search) { padding-top: 0; gap: 0; }
+.pbody:has(> .qlist) > .today-search ~ .qlist { margin-top: 0; }
+.search-results { display: flex; flex-direction: column; gap: var(--s2); }
+.search-results .note { margin: 0; }
+.pbody > .search-results ~ * { margin-top: var(--s3); }
+
+/* 结果行就是队列行，右边多一格「+」。标题是链接（点开题目），不是整行 */
+.q.result { grid-template-columns: 14px 1fr auto; }
+.q.result .qmain > b a { color: inherit; text-decoration: none; }
+.q.result .qmain > b a:hover { text-decoration: underline; }
+.q.result .add {
+  width: var(--h-ctl); height: var(--h-ctl); border-radius: var(--rp);
+  border: 0; background: var(--accent-soft); color: var(--accent-text);
+  font: inherit; font-size: var(--t-title); line-height: var(--lh-tight); font-weight: var(--w-semi);
+  cursor: pointer;
+}
+.q.result .add:hover { background: var(--accent); color: var(--accent-ink); }
+.q.result .added { font-size: var(--t-meta); color: var(--ink-3); white-space: nowrap; }
+
+/* 拖拽：拖着的那行压暗；落点一条 2px 的强调色线，画在上沿或下沿 */
+.q[draggable="true"] { cursor: grab; }
+.q.dragging { opacity: .5; }
+.q.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.q.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
