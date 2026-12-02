@@ -188,7 +188,19 @@ export function planCommit(input: CommitInput): {
       const dailyPath = dailyPlanPath(op.plan.date);
       const remote = parseJson<{ revision?: unknown }>(existing[dailyPath]);
       const remoteRevision = typeof remote?.revision === "number" ? remote.revision : -1;
-      if (op.plan.revision > remoteRevision) written.set(dailyPath, jsonFile(op.plan));
+      // **同一个 revision 也要写，只要内容变了**（2026-12-02）。抵扣、撤销、
+      // 跨午夜那一发改的是某一项的状态，不升 revision（设置和顺序都没变，
+      // 没有新快照）。原先是严格的 >，于是远端那份一旦建好，这些改动
+      // **永远推不上去** —— 本地对，iOS 读到的一直是「全部待做」。
+      // 内容一字不差时仍然不写：重试不该把同一份再写一遍。
+      // 同 revision 的两份谁先谁后由 outbox 的 seq 定（单写端，§11）。
+      const body = jsonFile(op.plan);
+      if (
+        op.plan.revision > remoteRevision ||
+        (op.plan.revision === remoteRevision && body !== existing[dailyPath])
+      ) {
+        written.set(dailyPath, body);
+      }
       // version 为 null 是「只抵扣了一项」：设置和题目顺序都没变，没有新快照要写。
       if (op.version) {
         written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));

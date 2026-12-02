@@ -923,10 +923,15 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
 
 **先做这一步**：`npm run build` → **关掉侧栏** → 扩展页 ↻ → 重新打开侧栏。
 
-**已知、不在这一片修**：只抵扣了计划项（不改设置）的那份日计划，revision 不变，
-而 `commitPlan` 只在「本地 revision > 远端」时覆盖 `plans/daily/*.json`（`5f1788c`
-「只能前进」）—— 所以**抵扣和撤销对计划项的改动只在本地生效，远端那份计划文件不跟着变**。
-这条早于这一片（采集时的抵扣一直如此），验 #61 时别把「远端计划文件没变」当成撤销的 bug。
+~~**已知、不在这一片修**：只抵扣了计划项的那份日计划 revision 不变，而 `commitPlan`
+只在「本地 revision > 远端」时覆盖，所以抵扣和撤销推不上远端。~~
+**2026-12-02 修了**：同一个 revision、内容变了也覆盖；内容一字不差仍不写（重试不重复写），
+比远端小仍不写（只能前进那条不变）。
+
+- [ ] **#78 抵扣推得上去**：今天做掉一道队列里的题 → 等同步 →
+      `git -C ~/Desktop/code/kerno-data pull && cat plans/daily/<今天>.json`，那一项是 `done`，
+      `revision` 没变，`plans/versions/` 没有新文件。观测：
+- [ ] **#79 撤销也推得上去**：撤销它 → 同步 → 同一个文件里那一项回到 `pending`。观测：
 
 ### 撤销（`CompletionVoided`）
 

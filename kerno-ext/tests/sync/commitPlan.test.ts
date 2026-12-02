@@ -639,8 +639,29 @@ describe("日计划只能前进（§7：revision 是「现在的样子」）", (
     expect(pathsOf(files)).toContain(DAILY);
   });
 
-  it("推同一个 revision 也不覆盖 —— 重试不该把内容再写一遍", () => {
+  it("推同一个 revision、内容一字不差 → 不覆盖 —— 重试不该把内容再写一遍", () => {
     const { files } = plan([op(9)], { [DAILY]: jsonFile(daily(9)) });
+    expect(pathsOf(files)).not.toContain(DAILY);
+  });
+
+  it("**同一个 revision、内容变了（抵扣 / 撤销改了某一项的状态）→ 覆盖**", () => {
+    // 抵扣和撤销不升 revision（设置和题目顺序都没变，没有新快照）。原先这里是
+    // 严格的 >，于是远端那份一旦建好，打勾、撤销、跨午夜那一发**永远推不上去** ——
+    // 本地是对的，iOS 读到的计划一直是「全部待做」。
+    const credited = { ...daily(9), items: [{ itemId: "i1", problemId: 1, status: "done" }] };
+    const { files } = plan(
+      [{ kind: "plan", plan: credited as never, version: null }],
+      { [DAILY]: jsonFile(daily(9)) },
+    );
+    expect(pathsOf(files)).toContain(DAILY);
+  });
+
+  it("同一个 revision、比远端小 → 仍然不覆盖（只能前进那条不变）", () => {
+    const credited = { ...daily(9), items: [{ itemId: "i1", problemId: 1, status: "done" }] };
+    const { files } = plan(
+      [{ kind: "plan", plan: credited as never, version: null }],
+      { [DAILY]: jsonFile(daily(10)) },
+    );
     expect(pathsOf(files)).not.toContain(DAILY);
   });
 
