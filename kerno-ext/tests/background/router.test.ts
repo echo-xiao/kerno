@@ -20,6 +20,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   startAuth: vi.fn(async () => {}),
   pollAuth: vi.fn(async () => ({ kind: "pending" as const })),
   cancelAuth: vi.fn(async () => {}),
+  listRepos: vi.fn(async () => {}),
   previewPolicy: vi.fn(async () => ({ changes: [] })),
   currentSlug: vi.fn(async () => null),
   openEditor: vi.fn(async () => {}),
@@ -405,5 +406,42 @@ describe("授权的四条（spec §一 第 2 条：startAuth 回的码被面板�
     });
     await expect(handleMessage({ v: 1, type: "reauth" }, d)).rejects.toThrow("断网");
     expect((await getKv<{ tab: string }>(db, "manualTab"))?.tab).toBe("settings");
+  });
+});
+
+describe("选仓库的四条", () => {
+  it("listRepos 等列完再回状态（列表在状态里）", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "listRepos" }, d)).toEqual({ state: "ok" });
+    expect(d.listRepos).toHaveBeenCalled();
+  });
+
+  it("chooseRepo 写 repo、跑 connect，回状态", async () => {
+    const d = deps();
+    const msg: Msg = { v: 1, type: "chooseRepo", owner: "o", repo: "r", branch: "main" };
+    expect(await handleMessage(msg, d)).toEqual({ state: "ok" });
+    expect(await getKv(db, "repo")).toEqual({ owner: "o", repo: "r", branch: "main" });
+    expect(d.connect).toHaveBeenCalled();
+  });
+
+  it("已连接时 chooseRepo → 明确回 { ok:false, reason }，仓库不动", async () => {
+    await setKv(db, "policy", { policyVersion: "p" });
+    await setKv(db, "repo", { owner: "a", repo: "b", branch: "main" });
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "chooseRepo", owner: "o", repo: "r", branch: "main" }, d);
+    expect(r).toMatchObject({ ok: false });
+    expect(await getKv(db, "repo")).toEqual({ owner: "a", repo: "b", branch: "main" });
+  });
+
+  it("changeRepo 清 repo，回状态", async () => {
+    await setKv(db, "repo", { owner: "a", repo: "b", branch: "main" });
+    expect(await handleMessage({ v: 1, type: "changeRepo" }, deps())).toEqual({ state: "ok" });
+    expect(await getKv(db, "repo")).toBeNull();
+  });
+
+  it("connect（重试前置检查）回状态，不回 connect 的结果 —— 结果已经落在 lastPreflight 里", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "connect" }, d)).toEqual({ state: "ok" });
+    expect(d.connect).toHaveBeenCalled();
   });
 });

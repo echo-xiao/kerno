@@ -7,6 +7,7 @@ import {
   type Tokens,
 } from "../auth/deviceFlow.js";
 import { loseAuth } from "./auth.js";
+import { LAST_PREFLIGHT_KEY, type ConnectProblem, type LastPreflight } from "./repos.js";
 import { buildPolicy } from "../practice/policy.js";
 import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
@@ -159,8 +160,40 @@ export interface ConnectResult {
   policy?: Policy;
 }
 
-/** 连接：前置检查 → 写策略快照与 journey 三个字段 → 落定 captureEpochStartedAt。 */
+/**
+ * 连接：前置检查 → 写策略快照与 journey 三个字段 → 落定 captureEpochStartedAt。
+ *
+ * 结果**落盘**在 `lastPreflight`（失败记下、成功清掉）—— 状态由后台算，界面
+ * 据此显示「检查失败：…」+ 重试 / 换一个仓库（spec §3.4）。抛出来的错（断网、5xx）
+ * 也记成 `unknown`：不记的话界面会一直停在「正在检查」，而那一态没有按钮。
+ *
+ * 已经连着（有 policy）就不再连：再跑一遍会写新 policy、把 captureEpochStartedAt
+ * 重置成现在 —— 等于把采集的起点挪了。
+ */
 export async function connect(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
+  if (await getKv<Policy>(db, "policy")) {
+    console.log("[kerno] connect 被拒：已经连着了");
+    return { ok: false, problem: "alreadyConnected", detail: "已经连着了" };
+  }
+  try {
+    const r = await connectOnce(db, now);
+    if (r.ok) await setKv(db, LAST_PREFLIGHT_KEY, null);
+    else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
+    return r;
+  } catch (err) {
+    const detail = String(err);
+    await recordFailure(db, "unknown", detail);
+    return { ok: false, problem: "unknown", detail };
+  }
+}
+
+async function recordFailure(db: KernoDb, problem: ConnectProblem, detail: string): Promise<void> {
+  console.log(`[kerno] 前置检查没过 -> ${problem}: ${detail}`);
+  const rec: LastPreflight = { ok: false, problem, detail };
+  await setKv(db, LAST_PREFLIGHT_KEY, rec);
+}
+
+async function connectOnce(db: KernoDb, now: () => UnixSeconds): Promise<ConnectResult> {
   const git = gitFor(db, now);
   const check = await preflight(git, signedCommitProbe(db, now));
   if (!check.ok) return { ok: false, problem: check.problem, detail: check.detail };

@@ -45,8 +45,9 @@ import {
 } from "./scope.js";
 import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
-import { tokenProvider } from "./connection.js";
+import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
 import { migrateRepo, requireRepo } from "./repo.js";
+import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { notifyPanel } from "./notify.js";
 import { runCapture } from "./pipeline.js";
@@ -243,7 +244,12 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
     // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
     // 看起来像连接失败，其实只是在等一件不相干的事。
-    if (r.ok) await flushNow(d);
+    if (r.ok) {
+      clearRepoListing(d); // 连上了，选仓库那一屏的列表用不着了
+      await flushNow(d);
+      // 第一次采集**不等**（spec §3.4「起第一次 tick」）：它跑完自己会推一声
+      void tick("connect");
+    }
     return r;
   },
   startAuth: async () => {
@@ -260,6 +266,13 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   cancelAuth: () => cancelAuth(d),
+  listRepos: () =>
+    refreshRepoListing(d, () =>
+      listRepoChoices({
+        token: tokenProvider(d, now),
+        onUnauthorized: () => recoverFromUnauthorized(d, now),
+      }),
+    ),
   /**
    * 打开编辑器 = 建一份草稿。
    *

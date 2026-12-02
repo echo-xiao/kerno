@@ -1,6 +1,7 @@
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
 import { currentScope } from "./scope.js";
+import { changeRepo, chooseRepo } from "./repos.js";
 import type { PolicyParamsInput } from "../practice/policyChange.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import { OPENED_FROM_KEY, type OpenedFrom } from "./pipeline.js";
@@ -40,6 +41,9 @@ export type Msg =
   // 不带 deviceCode：它是凭证，不出后台（后台自己从 kv 的 pendingAuth 取）
   | { v: 1; type: "pollAuth" }
   | { v: 1; type: "cancelAuth" }
+  | { v: 1; type: "listRepos" }
+  | { v: 1; type: "chooseRepo"; owner: string; repo: string; branch: string }
+  | { v: 1; type: "changeRepo" }
   /** 主界面那条「去重新授权」：切到设置 + 开始授权，一条消息做两件事 */
   | { v: 1; type: "reauth" }
   | { v: 1; type: "lcSubmissionObserved"; reason: string }
@@ -72,6 +76,8 @@ export interface RouterDeps {
   /** 问 GitHub 一次「授权了没有」。面板计时，这里发请求（D7） */
   pollAuth: () => Promise<{ kind: string }>;
   cancelAuth: () => Promise<void>;
+  /** 列能选的仓库，结果放内存缓存（状态从那里读） */
+  listRepos: () => Promise<void>;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
@@ -148,7 +154,29 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       void deps.refreshShownRecap();
       return deps.state();
     case "connect":
-      return deps.connect();
+      // 重试前置检查。结果 connect 自己落在 lastPreflight 里，状态从那里读 ——
+      // 回 connect 的返回值的话，面板看它不是状态又要退回去拉一次。
+      await deps.connect();
+      return deps.state();
+    case "listRepos":
+      await deps.listRepos();
+      return deps.state();
+    case "chooseRepo": {
+      const r = await chooseRepo(
+        d,
+        { owner: msg.owner, repo: msg.repo, branch: msg.branch },
+        deps.connect,
+      );
+      // 被拒要回 { ok:false, reason }（同 undoCompletion）：回状态的话「点了没变」
+      // 和「选成了」长得一样。chooseRepo 自己已经 console 了。
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "changeRepo": {
+      const r = await changeRepo(d);
+      if (!r.ok) return r;
+      return deps.state();
+    }
     case "startAuth":
       // **回状态**。原先回的是 DeviceCode（没有 tab 字段），面板看它不是状态就
       // 退回去重画 —— userCode 就这么被扔了，用户看见的是「点了没反应」（spec §一）。
