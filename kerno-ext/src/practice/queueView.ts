@@ -16,6 +16,11 @@ export interface QueueItem {
   overdueDays: number | null;
   /** 在今天的计划里吗。false = 自由完成（§6.2） */
   inPlan: boolean;
+  /**
+   * 今天让它变成 ✓ 的那条完成事件（同题多条取最后一条）。撤销入口要它。
+   * null = 没有可撤的事件（没完成，或者只是计划里标了 done）。
+   */
+  eventId: string | null;
 }
 
 export interface Progress {
@@ -73,6 +78,13 @@ export function queueView(input: QueueInput): QueueState {
   const byId = new Map(input.library.map((e) => [e.problemId, e]));
   const todayEvents = input.events.filter((e) => e.activityDay === input.today);
   const completed = new Set(todayEvents.map((e) => e.problemId));
+  const lastEvent = new Map<number, CompletionEvent>();
+  for (const e of todayEvents) {
+    const prev = lastEvent.get(e.problemId);
+    if (!prev || e.occurredAt >= prev.occurredAt) lastEvent.set(e.problemId, e);
+  }
+  const eventIdOf = (problemId: number, isDone: boolean): string | null =>
+    isDone ? (lastEvent.get(problemId)?.eventId ?? null) : null;
 
   const items: QueueItem[] = [];
   const placed = new Set<number>();
@@ -102,6 +114,7 @@ export function queueView(input: QueueInput): QueueState {
         nextDueAt: null,
         overdueDays: null,
         inPlan,
+        eventId: eventIdOf(problemId, isDone),
       });
       return;
     }
@@ -119,6 +132,7 @@ export function queueView(input: QueueInput): QueueState {
       // 待开始池没有 dueAt —— 它今天被排进来，但它不逾期（§7.4）
       overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
       inPlan,
+      eventId: eventIdOf(problemId, isDone),
     });
   };
 

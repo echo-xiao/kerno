@@ -95,6 +95,11 @@ export interface RowView {
   due: string | null;
   href: string;
   alt: boolean;
+  /**
+   * 撤销入口（§6.3）。只在「今天」那屏、已完成、且今天确有一条完成事件的行上有。
+   * 可选：其余的行（和老夹具）不带它。
+   */
+  undo?: { problemId: number; eventId: string; label: string; hint: string } | null;
 }
 
 export interface NoteView {
@@ -399,6 +404,9 @@ function difficultyOf(d: string | null): { label: string; cls: string } {
   return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "未知", cls: "unknown" };
 }
 
+const UNDO_HINT =
+  "撤销这次完成：✓ 变回原来的符号，下次日期按剩下的完成重算。不是删除 —— 历史里会多一条撤销记录。";
+
 function queueRows(items: readonly QueueItem[]): RowView[] {
   return items.map((i, idx) => {
     const flag: RowView["flag"] = i.done
@@ -427,6 +435,12 @@ function queueRows(items: readonly QueueItem[]): RowView[] {
       href: PROBLEM_URL(i.slug),
       // 斑马纹按最终顺序连续打，跨组不重新计数。
       alt: idx % 2 === 1,
+      // 不做二次确认：撤销本身就是那个「反悔」，再问一次等于要人反悔再反悔；
+      // 而且它是追加、可再撤的（历史不删）。文案得说清它不是删除。
+      undo:
+        i.done && i.eventId
+          ? { problemId: i.problemId, eventId: i.eventId, label: "撤销", hint: UNDO_HINT }
+          : null,
     };
   });
 }

@@ -182,6 +182,7 @@ describe("今天 tab 渲染真实队列", () => {
     nextDueAt: null,
     overdueDays: 0,
     inPlan: true,
+    eventId: null,
     ...over,
   });
 
@@ -230,6 +231,36 @@ describe("今天 tab 渲染真实队列", () => {
       ready([qi({ problemId: 1 }), qi({ problemId: 2 }), qi({ problemId: 3, done: true })]),
     ).rows;
     expect(rows.map((r) => r.alt)).toEqual([false, true, false]);
+  });
+
+  it("已完成的行上有撤销入口，未完成的没有", () => {
+    const rows = onToday(
+      ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, nextDueAt: "2026-12-02", eventId: "evt-40" })]),
+    ).rows;
+    expect(rows[0]!.undo ?? null).toBeNull();
+    expect(rows[1]!.undo).toMatchObject({ problemId: 40, eventId: "evt-40", label: "撤销" });
+  });
+
+  it("已完成但今天没有可撤的事件（计划里标的）→ 不给入口，不画一个点了没反应的按钮", () => {
+    const rows = onToday(ready([qi({ problemId: 40, done: true, eventId: null })])).rows;
+    expect(rows[0]!.undo ?? null).toBeNull();
+  });
+
+  it("文案说清它不是删除 —— 历史里会多一条记录", () => {
+    const [row] = onToday(ready([qi({ problemId: 40, done: true, eventId: "evt-40" })])).rows;
+    expect(row!.undo!.hint).toContain("不是删除");
+    expect(row!.undo!.hint).toContain("历史里");
+    expect(row!.undo!.hint).toContain("✓");
+  });
+
+  it("「本题」那一屏的行不给撤销入口（入口只在「今天」）", () => {
+    const v = viewFor({
+      ...base,
+      tab: "problem",
+      currentProblem: null,
+      todayAc: [{ problemId: 1, slug: "two-sum", title: "两数之和", difficulty: null, completed: true, dueAt: null }],
+    });
+    expect(v.rows[0]!.undo ?? null).toBeNull();
   });
 
   it("「今日计划尚未同步」和「今天没有到期题」是两句话（§7）", () => {

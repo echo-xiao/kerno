@@ -339,3 +339,24 @@ describe("新题行要渲染得出来（题库里没有它们）", () => {
     expect(fresh.nextDueAt).toBe(null);
   });
 });
+
+describe("撤销要知道撤哪一条", () => {
+  it("今天有完成事件的行带上那条事件的 id", () => {
+    const r = run({ events: [done(1)] });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.items[0]!.eventId).toBe("evt-1");
+  });
+
+  it("同一道题今天有两条，取最后那条", () => {
+    const later = { ...done(1), eventId: "evt-late", occurredAt: 9 };
+    const r = run({ events: [later, done(1)] });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.items[0]!.eventId).toBe("evt-late");
+  });
+
+  it("没完成的行、和只有计划标了 done 而今天没有事件的行 → null（没有可撤的事件）", () => {
+    const r = run({ plan: plan([item(1), item(2, { status: "done", creditedBy: "evt-x" })]), library: [entry(1, TODAY), entry(2, TODAY)] });
+    if (r.kind !== "ready") throw new Error("应当 ready");
+    expect(r.items.map((i) => i.eventId)).toEqual([null, null]);
+  });
+});

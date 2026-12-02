@@ -12,7 +12,7 @@ const qi = (
   over: Partial<QueueItem> = {},
 ): QueueItem => ({
   problemId, slug: "x", title, difficulty,
-  kind: "review", done: false, nextDueAt: null, overdueDays: 0, inPlan: true,
+  kind: "review", done: false, nextDueAt: null, overdueDays: 0, inPlan: true, eventId: null,
   ...over,
 });
 

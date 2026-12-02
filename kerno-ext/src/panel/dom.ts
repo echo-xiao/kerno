@@ -103,7 +103,7 @@ function updateRecapMenu(wrap: HTMLElement, recap: RecapView, send: Send): void 
   attachMenuListeners(wrap, recap, send);
 }
 
-function list(view: PanelView): HTMLElement {
+function list(view: PanelView, send: Send): HTMLElement {
   const wrap = el("div", "qlist");
   for (const r of view.rows) {
     const a = el("a", `q ${r.cls}${r.alt ? " alt" : ""}`.trim());
@@ -123,6 +123,21 @@ function list(view: PanelView): HTMLElement {
     main.append(sub);
 
     a.append(main);
+
+    // 撤销在行的右槽。它在 <a> 里面，所以点击必须拦住 —— 否则点撤销会顺带打开题目。
+    const undo = r.undo;
+    if (undo) {
+      const b = el("button", "link undo", undo.label);
+      b.type = "button";
+      b.title = undo.hint;
+      b.setAttribute("aria-label", `${undo.label}：${undo.hint}`);
+      b.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        send({ v: 1, type: "undoCompletion", problemId: undo.problemId, eventId: undo.eventId });
+      });
+      a.append(b);
+    }
     wrap.append(a);
   }
   return wrap;
@@ -1085,7 +1100,7 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
     out.push({ key: `recap:${recap.problemId}`, build: () => recapCard(recap, send) });
   }
 
-  if (view.rows.length > 0) out.push({ key: "list", build: () => list(view) });
+  if (view.rows.length > 0) out.push({ key: "list", build: () => list(view, send) });
   if (view.empty) {
     const text = view.empty;
     out.push({ key: "empty", build: () => el("p", "empty", text) });

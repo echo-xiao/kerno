@@ -237,6 +237,11 @@ body {
 /* 一列到期日期不等宽会抖 */
 .q .due { font-variant-numeric: tabular-nums; }
 .q.fresh .due { color: var(--ink-2); }
+/* 撤销：已完成行的右槽（§6.3）。多一列给它，标题照旧省略号截断，不被挤到按钮底下。
+   颜色压到 ink-3 —— 它是逃生口，不该和题目标题抢眼。 */
+.q:has(> .undo) { grid-template-columns: 14px 1fr auto; }
+.q .undo { font-size: var(--t-meta); font-weight: var(--w-medium); color: var(--ink-3); }
+.q .undo:hover { color: var(--tag-ink); }
 
 /* ---- 设置：卡片 + 行。行高由行自己定，不跟控件走 ---- */
 .card { display: flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r2); overflow: hidden; }
