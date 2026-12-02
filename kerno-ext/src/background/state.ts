@@ -5,6 +5,7 @@ import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
+import { OVERWROTE_KEY, type Overwrote } from "../sync/outbox.js";
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { scopeView } from "./scope.js";
@@ -102,7 +103,9 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual),
     currentProblem: problem,
     connection,
-    sync: syncStatus(outbox, lastSyncedAt),
+    // 刚覆盖过远端那一版就说一句（两分钟内算「刚」）。它压过「已同步」——
+    // 两件事都真，但人更需要知道的是那件。
+    sync: syncStatus(outbox, lastSyncedAt, await getKv<Overwrote>(d, OVERWROTE_KEY), env.now()),
     capture,
     policy: {
       method: "interval" as const,

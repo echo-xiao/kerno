@@ -746,14 +746,30 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
     expect(files.find((f) => f.path === REVIEW)).toBeDefined();
   });
 
-  it("**基准对不上 → 零个文件**（别人改过了）", () => {
-    const { files } = plan([op()], { [REVIEW]: "# 1\n\n别人改的" });
-    expect(files).toEqual([]);
+  it("**基准对不上 → 照样写，并报出被覆盖了**（2026-12-01 改口：不再问人）", () => {
+    // 原先这里是「零个文件 + 标 conflict + 让人选」。改口的理由：
+    // 用 git 当存储白得一件事 —— **被覆盖的那一版在 git 历史里还在**，
+    // 所以「覆盖」在这里不等于「丢失」，不值得为它拦住一个人问一句。
+    const got = plan([op()], { [REVIEW]: "# 1\n\n别人改的" });
+    expect(got.files.find((f) => f.path === REVIEW)!.content).toBe("# 1\n\n新写的");
+    expect(got.overwritten).toEqual([REVIEW]);
   });
 
-  it("远端没有这个文件、但基准有值（别人删了它）→ 也是冲突，不新建", () => {
-    const { files } = plan([op()], { [REVIEW]: null });
-    expect(files).toEqual([]);
+  it("远端没有这个文件、但基准有值（别人删了它）→ 也照写，也报出来", () => {
+    const got = plan([op()], { [REVIEW]: null });
+    expect(got.files.find((f) => f.path === REVIEW)).toBeDefined();
+    expect(got.overwritten).toEqual([REVIEW]);
+  });
+
+  it("没撞上时 overwritten 是空的 —— 别把每次保存都说成「覆盖了别人」", () => {
+    expect(plan([op()], { [REVIEW]: "# 1\n\n原来的" }).overwritten).toEqual([]);
+  });
+
+  it("撞上了图也照样进同一个 commit —— 半推上去的正文配不上图才是垃圾", () => {
+    const got = plan([op({ images: [{ path: IMG, base64: "AAA" }] })], {
+      [REVIEW]: "# 1\n\n别人改的",
+    });
+    expect(got.files.map((f) => f.path).sort()).toEqual([IMG, REVIEW].sort());
   });
 
   it("别人改了又改回来 → **不算冲突**（这正是比内容而不是比 SHA 的好处）", () => {
@@ -761,14 +777,7 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
     expect(files.find((f) => f.path === REVIEW)).toBeDefined();
   });
 
-  it("冲突要报出来，让 outbox 标状态 —— 不是悄悄什么都不干", () => {
-    const got = plan([op()], { [REVIEW]: "# 1\n\n别人改的" });
-    expect(got.conflicts).toEqual([REVIEW]);
-  });
 
-  it("没冲突时 conflicts 是空的", () => {
-    expect(plan([op()], { [REVIEW]: "# 1\n\n原来的" }).conflicts).toEqual([]);
-  });
 
   it("图和正文在同一个 commit（§8：否则推上去的正文引用一张还没推的图）", () => {
     const { files } = plan([op({ images: [{ path: IMG, base64: "AAA" }] })], {
@@ -785,14 +794,6 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
     });
     expect(files.find((f) => f.path === IMG)!.encoding).toBe("base64");
     expect(files.find((f) => f.path === REVIEW)!.encoding ?? "utf-8").toBe("utf-8");
-  });
-
-  it("冲突时连图都不写 —— 半推上去的图是垃圾", () => {
-    const { files } = plan([op({ images: [{ path: IMG, base64: "AAA" }] })], {
-      [REVIEW]: "# 1\n\n别人改的",
-      [IMG]: null,
-    });
-    expect(files).toEqual([]);
   });
 
   it("commit message 说的是题解，不是「归档 0 条提交 · 完成 0 题」", () => {

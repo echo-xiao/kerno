@@ -213,56 +213,6 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await clearDraft(d, problemId);
   },
 
-  resolveConflict: async (how: "mine" | "theirs") => {
-    const stuck = (await d.getAll("outbox")).find(
-      (e) => e.status === "conflict" && e.ops.some((o) => o.kind === "recap"),
-    );
-    const op = stuck?.ops.find((o) => o.kind === "recap");
-    if (!stuck || !op || op.kind !== "recap") {
-      console.log("[kerno] 没有待处置的题解冲突");
-      return;
-    }
-    // 两种处置都要先把远端**当前**的内容读回来：一个用来当新基准，一个用来看
-    const git = gitFor(d, now);
-    const head = await git.getHead();
-    const path = recapPath(op.problemId, op.slug);
-    const theirs = (await git.readPaths(head, [path]))[path] ?? null;
-
-    if (how === "theirs") {
-      // 把远端那份放进缓存，面板就能显示它了。**草稿一个字都不动**。
-      await setKv(d, recapKey(op.problemId), {
-        problemId: op.problemId,
-        slug: op.slug,
-        recap: theirs,
-        recapSha: null,
-        readAt: now(),
-      });
-      console.log("[kerno] 冲突处置：看远端的 —— 草稿原样留着");
-      return;
-    }
-
-    // 「用我的覆盖」：拿远端当前内容当新基准重排一条，这次就写得进去了。
-    // 它是显式动作 —— 远端那一版在 git 历史里还在，这是用 git 当存储白得的。
-    await patchOutbox(d, stuck.opId, { status: "synced", lastError: null });
-    const draft = await getDraft(d, op.problemId);
-    await commitCapture(d, {
-      records: [],
-      events: [],
-      advances: [],
-      entry: {
-        opId: `op-${crypto.randomUUID()}`,
-        writerId: stuck.writerId,
-        ops: [{ ...op, baseText: theirs, text: draft?.text ?? op.text }],
-        status: "pending",
-        attempts: 0,
-        nextAttemptAt: null,
-        lastError: null,
-        createdAt: now(),
-      },
-    });
-    console.log("[kerno] 冲突处置：用我的覆盖");
-    await flushNow(d);
-  },
   setNextDue: async (problemId: number, days: number) => {
     // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
     // 查了半天，而仓库里一条 ScheduleRebased 都没有，日志里也什么都没有。
@@ -401,6 +351,19 @@ async function clearSyncedDrafts(d: KernoDb): Promise<void> {
     if (e.status !== "synced") continue;
     for (const op of e.ops) {
       if (op.kind === "recap" && (await getDraft(d, op.problemId))) {
+        // **缓存当场写回**，不等下一次网络刷新。
+        //
+        // 不写回的后果真机上见过：草稿一清，面板就回头读缓存，而缓存里还是
+        // 改之前那一份 —— 于是「存成功了，但 Chrome 上显示的还是旧内容」，
+        // 要等下一次 refreshRecap 才正。而我们明明知道刚推上去的是什么。
+        // `recapSha` 留 null：下一次刷新照样会重读一遍，自己兜底。
+        await setKv(d, recapKey(op.problemId), {
+          problemId: op.problemId,
+          slug: op.slug,
+          recap: op.text,
+          recapSha: null,
+          readAt: now(),
+        });
         await clearDraft(d, op.problemId);
         console.log(`[kerno] 题解已同步，草稿清掉 -> ${op.problemId}`);
       }

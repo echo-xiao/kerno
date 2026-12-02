@@ -79,8 +79,16 @@ export interface CommitInput {
 export function planCommit(input: CommitInput): {
   files: RepoFile[];
   message: string;
-  /** 撞上「别人改过了」的那些路径。outbox 据此把条目标成 conflict，等人决定 */
-  conflicts: string[];
+  /**
+   * 撞上「远端那一版和我的基准对不上」的那些路径。**照样写**，只是报出来
+   * 让面板说一句。
+   *
+   * 2026-12-01 改口：原先是「一个字都不写，标成 conflict，等人选」。
+   * 改的理由是用 git 当存储白得的那件事 —— **被覆盖的那一版在 git 历史里还在**，
+   * 所以「覆盖」在这里不等于「丢失」，不值得为它拦住一个人问一句。
+   * 架构规格 §10 的「不能自动覆盖」跟着改口（见那一节的改口记录）。
+   */
+  overwritten: string[];
 } {
   const { ops, existing, timezone } = input;
   const appended = new Map<string, string[]>();
@@ -88,7 +96,7 @@ export function planCommit(input: CommitInput): {
   const metas = new Map<string, ProblemMeta>();
   /** 二进制文件（图）。和 written 分开，因为它们推上去时要标 base64 */
   const binary = new Map<string, string>();
-  const conflicts: string[] = [];
+  const overwritten: string[] = [];
   let archived = 0;
   let completed = 0;
   let recapCount = 0;
@@ -188,18 +196,17 @@ export function planCommit(input: CommitInput): {
     }
     if (op.kind === "recap") {
       const path = recapPath(op.problemId, op.slug);
-      // **写之前先比**（§10.2）。对计划文件「重算」等于重新生成后覆盖；
-      // 对**用户手写的正文**，「重算」等于停下来问人 —— 所以这里一个字都不写，
-      // 让 outbox 把这条标成 conflict。
+      // **写之前先比**，但比出来不一样时**照样写**，只记一笔「覆盖了」。
       //
       // 比的是**内容**不是 blob SHA：planCommit 手里只有内容，而且比内容顺带
-      // 消掉一类假冲突 —— 别人改了又改回来时 SHA 变过而内容没变。
-      if ((existing[path] ?? null) !== op.baseText) {
-        conflicts.push(path);
-        continue;
-      }
+      // 消掉一类假冲突 —— 别人改了又改回来时 SHA 变过而内容没变，那不该报成覆盖。
+      //
+      // 为什么不再停下来问人（2026-12-01 改口）：**被覆盖的那一版在 git 历史里
+      // 还在**。拦住一个人问「用你的还是用远端的」，代价是他必须当场想明白
+      // 两版差在哪 —— 而答案几乎总是「用我正在写的这一版」。
+      if ((existing[path] ?? null) !== op.baseText) overwritten.push(path);
       written.set(path, op.text);
-      // 图和正文进同一个 commit（§8）。冲突时连图都不写 —— 半推上去的图是垃圾。
+      // 图和正文进同一个 commit（§8）—— 半推上去的正文配不上图才是垃圾。
       for (const img of op.images) binary.set(img.path, img.base64);
       recapCount += 1;
       continue;
@@ -278,7 +285,7 @@ export function planCommit(input: CommitInput): {
     `Kerno-Op-Id: ${input.opId}\n` +
     `Kerno-Writer: ${input.writerId}\n`;
 
-  return { files, message, conflicts };
+  return { files, message, overwritten };
 }
 
 function parseJson<T>(raw: string | null | undefined): T | null {

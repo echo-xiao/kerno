@@ -134,8 +134,6 @@ export type PanelAction =
   | "connect"
   | "startAuth"
   | "pollAuth"
-  | "resolveTheirs"
-  | "resolveMine"
   | "openEditor"
   | "saveDraft"
   | "saveRecap"
@@ -492,16 +490,14 @@ function notesFor(state: PanelState): NoteView[] {
     case "synced":
       notes.push({ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] });
       break;
-    case "recapConflict":
-      // 两个动作，缺一不可：只给「用我的覆盖」是在逼人盲选，只给「看远端的」
-      // 又让人没法往下走。草稿在整个过程中一个字都不动 —— 文案要说出这一点。
+    case "overwroteRemote":
+      // 一句话，**没有按钮**（2026-12-01 定：不让人在两版之间选）。
+      // 必须说清两件事：覆盖发生了、旧的那版还找得回来 ——
+      // 只说前者会让人以为东西没了。
       notes.push({
-        text: "这道题的题解在别处改过了。你的改动还在草稿里。",
-        bad: true,
-        actions: [
-          { label: "看远端的", type: "resolveTheirs" },
-          { label: "用我的覆盖", type: "resolveMine" },
-        ],
+        text: "这道题的题解在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
+        bad: false,
+        actions: [],
       });
       break;
     case "failed":
@@ -692,7 +688,7 @@ function syncLabel(sync: PanelState["sync"]): string {
     case "synced": return "已同步";
     case "pending": return `待同步 ${sync.count} 条`;
     case "failed": return sync.reason;
-    case "recapConflict": return "题解在别处改过了";
+    case "overwroteRemote": return "已用你这一版覆盖";
     case "never": return "还没同步过";
   }
 }

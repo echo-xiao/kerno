@@ -17,15 +17,18 @@ const e = (over: Partial<OutboxEntry>): OutboxEntry => ({
 
 describe("syncStatus", () => {
   it("没推过也没积压 → never，不说「已同步」", () => {
-    expect(syncStatus([], null)).toEqual({ kind: "never" });
+    expect(syncStatus([], null, null, 0)).toEqual({ kind: "never" });
   });
 
   it("有待同步就报条数，不提已同步", () => {
-    expect(syncStatus([e({}), e({ opId: "op-2" })], 100)).toEqual({ kind: "pending", count: 2 });
+    expect(syncStatus([e({}), e({ opId: "op-2" })], 100, null, 0)).toEqual({
+      kind: "pending",
+      count: 2,
+    });
   });
 
   it("队列空了才叫已同步，并带上时刻", () => {
-    expect(syncStatus([e({ status: "synced" })], 1795985489)).toEqual({
+    expect(syncStatus([e({ status: "synced" })], 1795985489, null, 0)).toEqual({
       kind: "synced",
       at: 1795985489,
     });
@@ -35,6 +38,8 @@ describe("syncStatus", () => {
     const r = syncStatus(
       [e({ status: "retryWait", lastError: "429 rateLimited: x" }), e({ opId: "op-2" })],
       1,
+      null,
+      0,
     );
     expect(r.kind).toBe("failed");
   });
@@ -73,28 +78,21 @@ describe("reasonFor 把状态码翻成人话", () => {
   });
 });
 
-describe("写题解的冲突是另一类状态", () => {
-  const recapConflict = () =>
-    e({
-      status: "conflict",
-      lastError: "这道题的题解在别处改过了",
-      ops: [
-        { kind: "recap", problemId: 33, slug: "p33", text: "我写的", baseText: "旧的", images: [] },
-      ],
-    });
+describe("撞上远端改动：照推，说一句，不给按钮（2026-12-01 改口）", () => {
+  const over = (at: number) => ({ problemId: 33, at });
 
-  it("它不是「失败」—— 重试一百次结果一样，要人做决定", () => {
-    const s = syncStatus([recapConflict()], null);
-    expect(s.kind).toBe("recapConflict");
-    expect(s.kind === "recapConflict" && s.problemId).toBe(33);
+  it("刚覆盖过 → 说「已用你这一版覆盖」，而且压过「已同步」", () => {
+    const s = syncStatus([e({ status: "synced" })], 1000, over(1000), 1000);
+    expect(s.kind).toBe("overwroteRemote");
+    expect(s.kind === "overwroteRemote" && s.problemId).toBe(33);
   });
 
-  it("它比「待同步」靠前 —— 需要人决定的事比「还在推」更急", () => {
-    const s = syncStatus([recapConflict(), e({ opId: "op-2" })], null);
-    expect(s.kind).toBe("recapConflict");
+  it("过两分钟就不说了 —— 它是一句「刚才发生了什么」，不是一个要处理的状态", () => {
+    const s = syncStatus([e({ status: "synced" })], 1000, over(1000), 1000 + 121);
+    expect(s.kind).toBe("synced");
   });
 
-  it("没有冲突时照旧", () => {
-    expect(syncStatus([e({})], null).kind).toBe("pending");
+  it("从来没覆盖过就什么都不说", () => {
+    expect(syncStatus([e({ status: "synced" })], 1000, null, 1000).kind).toBe("synced");
   });
 });

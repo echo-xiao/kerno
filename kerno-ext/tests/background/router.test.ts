@@ -19,7 +19,6 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   pollAuth: vi.fn(async () => ({ kind: "ok" })),
   previewPolicy: vi.fn(async () => ({ changes: [] })),
   currentSlug: vi.fn(async () => null),
-  resolveConflict: vi.fn(async () => {}),
   openEditor: vi.fn(async () => {}),
   saveDraft: vi.fn(async () => {}),
   saveRecap: vi.fn(async () => {}),

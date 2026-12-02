@@ -1,6 +1,7 @@
 import type { OutboxEntry } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
 import type { PreflightProblem } from "../auth/deviceFlow.js";
+import type { Overwrote } from "../sync/outbox.js";
 
 export type SyncStatus =
   | { kind: "never" }
@@ -14,7 +15,7 @@ export type SyncStatus =
    * 远端那一版还在那儿。它要人做一个决定（看远端的 / 用我的覆盖），
    * 所以单独一种，面板据此给出那两个动作。
    */
-  | { kind: "recapConflict"; problemId: number };
+  | { kind: "overwroteRemote"; problemId: number };
 
 export type ConnectionStatus =
   | { kind: "connected"; owner: string; repo: string }
@@ -32,6 +33,9 @@ export type CaptureStatus =
  * 状态码到此为止（数据流 §4.3）。UI 只认状态和一个可选动作 ——
  * 把 422、x-ratelimit-remaining 这些东西送到界面上，等于要求用户懂 GitHub 的 API。
  */
+/** 「刚覆盖过」的保鲜期。它是一句话不是一个状态，过期就该消失。 */
+const OVERWROTE_FRESH = 120;
+
 export function reasonFor(lastError: string): { reason: string; action: "retry" | "reauth" } {
   if (lastError.includes("notFastForward")) {
     return { reason: "仓库上有别的改动，正在重新合并", action: "retry" };
@@ -54,13 +58,19 @@ export function reasonFor(lastError: string): { reason: string; action: "retry" 
 export function syncStatus(
   entries: OutboxEntry[],
   lastSyncedAt: UnixSeconds | null,
+  /** 最近一次「覆盖了远端那一版」。null = 没有过 */
+  overwrote: Overwrote | null,
+  now: UnixSeconds,
 ): SyncStatus {
   const live = entries.filter((e) => e.status !== "synced");
-  // 冲突排在最前：它需要人做决定，而「失败」至少还能重试、「待同步」只是在排队。
-  const conflicted = live.find((e) => e.status === "conflict");
-  if (conflicted) {
-    const op = conflicted.ops.find((o) => o.kind === "recap");
-    if (op && op.kind === "recap") return { kind: "recapConflict", problemId: op.problemId };
+  // （原先这里有个「冲突」分支，排在最前，因为它需要人做决定。
+  //   2026-12-01 改口：题解撞上远端改动时**照样推**，不再问人 ——
+  //   被覆盖的那一版在 git 历史里还在。那个分支连同两个按钮一起删了，
+  //   `OpStatus` 里的 `conflict` 现在没有任何代码路径会产出。）
+  // 刚覆盖过远端那一版：说一句，**不给按钮**（2026-12-01 定的）。
+  // 两分钟就过期 —— 它是一句「刚才发生了什么」，不是一个要处理的状态。
+  if (overwrote && now - overwrote.at <= OVERWROTE_FRESH) {
+    return { kind: "overwroteRemote", problemId: overwrote.problemId };
   }
   // 失败优先：它需要人做决定，而「还有 3 条待同步」只是在描述排队。
   const failed = live.find((e) => e.lastError);

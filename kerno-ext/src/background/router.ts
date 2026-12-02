@@ -31,8 +31,6 @@ export type Msg =
       images: Array<{ path: string; base64: string }> }
   | { v: 1; type: "saveRecap"; problemId: number }
   | { v: 1; type: "discardDraft"; problemId: number }
-  | { v: 1; type: "resolveTheirs" }
-  | { v: 1; type: "resolveMine" }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "retry" }
@@ -70,8 +68,6 @@ export interface RouterDeps {
   saveRecap: (problemId: number) => Promise<void>;
   /** 放弃草稿 */
   discardDraft: (problemId: number) => Promise<void>;
-  /** 写题解撞上「别人改过了」之后，人做的那个决定 */
-  resolveConflict: (how: "mine" | "theirs") => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (problemId: number, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
@@ -207,10 +203,6 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     case "discardDraft":
       await deps.discardDraft(msg.problemId);
-      return deps.state();
-    case "resolveTheirs":
-    case "resolveMine":
-      await deps.resolveConflict(msg.type === "resolveMine" ? "mine" : "theirs");
       return deps.state();
     case "previewPolicy":
       return deps.previewPolicy(msg.params);

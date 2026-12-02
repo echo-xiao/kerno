@@ -2,6 +2,7 @@ import { redact } from "../auth/deviceFlow.js";
 import {
   dueOutbox,
   patchOutbox,
+  setKv,
   type KernoDb,
   type OpStatus,
   type OutboxEntry,
@@ -36,6 +37,18 @@ export interface FlushDeps {
   today: CivilDate;
 }
 
+/**
+ * 最近一次「覆盖了远端那一版」。面板据此说一句话，**不给按钮** ——
+ * 不让人在「用我的还是用远端的」之间选，是 2026-12-01 定的。
+ */
+export const OVERWROTE_KEY = "lastOverwrite";
+
+export interface Overwrote {
+  /** 哪道题。界面要用它说「这道题」 */
+  problemId: number;
+  at: number;
+}
+
 export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpStatus> {
   const { db, git, now } = deps;
   await patchOutbox(db, entry.opId, { status: "sending", attempts: entry.attempts + 1 });
@@ -53,16 +66,14 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
         today: deps.today,
       });
 
-      // **冲突要先判。** 它也产出零个文件，而下面那条「零个文件 = 远端已经有了」
-      // 会把它当成已同步 —— 用户以为存上了，其实一个字都没进仓库。
-      // 这正是这个项目反复栽过的那种静默失败，所以它排在前面，而且有一条用例钉住。
-      if (plan.conflicts.length > 0) {
-        await patchOutbox(db, entry.opId, {
-          status: "conflict",
-          lastError: "这道题的题解在别处改过了",
-          nextAttemptAt: null,
-        });
-        return "conflict";
+      // 远端那一版和我的基准对不上：**照样推**，只记一笔让面板说一句
+      // （2026-12-01 改口，见 planCommit 里那段注释）。被覆盖的那一版在
+      // git 历史里还在 —— 它是「可以找回来的旧版本」，不是「丢了的内容」。
+      if (plan.overwritten.length > 0) {
+        const op = entry.ops.find((o) => o.kind === "recap");
+        if (op?.kind === "recap") {
+          await setKv(db, OVERWROTE_KEY, { problemId: op.problemId, at: deps.now() });
+        }
       }
 
       // 远端已经有这批内容：没有文件要写，也就没有 commit 要推。

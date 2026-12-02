@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GitError, type GitClient } from "../../src/sync/gitClient.js";
-import { flush, nextBackoff, statusForError, flushOne } from "../../src/sync/outbox.js";
+import {
+  flush,
+  nextBackoff,
+  statusForError,
+  flushOne,
+  OVERWROTE_KEY,
+  type Overwrote,
+} from "../../src/sync/outbox.js";
 import {
   commitCapture,
   dueOutbox,
+  getKv,
   openDb,
   type KernoDb,
   type OutboxEntry,
@@ -263,14 +271,25 @@ describe("写题解撞上「别人改过了」", () => {
       ],
     });
 
-  it("标成 conflict 等人决定 —— 不是悄悄当成「已同步」", async () => {
+  it("远端改过了也照推，不再停下来问人（2026-12-01 改口）", async () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
-    // 远端的内容和 baseText 对不上 = 别人改过了
+    // 远端的内容和 baseText 对不上 = 别处改过了
     const status = await flushOne(depsWith({ [REVIEW]: "别人改的" }), recapEntry());
-    expect(status).toBe("conflict");
+    expect(status).toBe("synced");
     const [e] = await db.getAll("outbox");
-    expect(e!.status).toBe("conflict");
-    expect(e!.lastError).toContain("在别处改过");
+    expect(e!.status).toBe("synced");
+  });
+
+  it("覆盖了要记一笔 —— 面板据此说一句，但**不给按钮**", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    await flushOne(depsWith({ [REVIEW]: "别人改的" }), recapEntry());
+    expect(await getKv<Overwrote>(db, OVERWROTE_KEY)).toMatchObject({ problemId: 1 });
+  });
+
+  it("没撞上就不记 —— 别把每次保存都说成「覆盖了别人」", async () => {
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    await flushOne(depsWith({ [REVIEW]: "我打开时的样子" }), recapEntry());
+    expect(await getKv<Overwrote>(db, OVERWROTE_KEY)).toBeNull();
   });
 
   it("基准对得上就照常推", async () => {
@@ -280,10 +299,11 @@ describe("写题解撞上「别人改过了」", () => {
   });
 
   // 这条是防回归用的：flush 原先把「零个文件」一律当成「远端已经有这批内容」→ synced。
-  // 冲突恰好也产出零个文件，于是它会被**悄悄咽掉** —— 用户以为存上了，其实没有。
-  it("冲突产出零个文件，但它不是「远端已经有了」", async () => {
+  // 现在撞上了也会**真的产出文件**，所以这条改成「撞上了必须真推一笔」。
+  it("撞上了要真推一笔 commit，不是当成「远端已经有了」就算完", async () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
-    const status = await flushOne(depsWith({ [REVIEW]: "别人改的" }), recapEntry());
-    expect(status).not.toBe("synced");
+    const deps = depsWith({ [REVIEW]: "别人改的" });
+    await flushOne(deps, recapEntry());
+    expect(deps.git.createCommit).toHaveBeenCalled();
   });
 });
