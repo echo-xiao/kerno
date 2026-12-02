@@ -62,7 +62,7 @@ function barBlocks(view: PanelView, send: Send): Block[] {
     ? {
         key: `menu:${recap.problemId}`,
         build: () => recapMenu(recap, send),
-        update: (node) => updateRecapMenu(node, recap),
+        update: (node) => updateRecapMenu(node, recap, send),
       }
     : { key: "slot", build: () => el("span", "pslot") };
   return [
@@ -86,18 +86,21 @@ function bar(view: PanelView, send: Send): HTMLElement {
 }
 
 /**
- * 菜单的 `update`：**只动这两样** —— 菜单项的 disabled 和 title。
+ * 菜单的 `update`：重新走一遍 `attachMenuListeners`，**不枚举哪个字段变了**。
  *
- * 不碰 `menu.hidden`。那是「开着没」，是这一块声明 `update` 的唯一理由。
+ * 之前这里只拷 disabled / title 两样，漏了监听本身 —— `source`、`problemId`
+ * 都可能在两次重画之间换掉，而「复制」「编辑」的点击处理器闭包住的是
+ * build 那一刻的值。只拷字段治不好这个病：`source` 从一段文字变成另一段
+ * 文字，null 性没变，没有任何字段表示「这个闭包该报废了」。
+ *
+ * 所以不枚举：把 build 用的同一条路径（`attachMenuListeners`）原样跑一遍，
+ * 旧监听随旧的 `signal` 一起摘掉，新的监听闭包住这一轮的 `recap`。
+ *
+ * 不碰 `menu.hidden`：`attachMenuListeners` 本身就不碰它，这正是「开着就还
+ * 开着」的全部理由——不需要这里再单独保一下。
  */
-function updateRecapMenu(wrap: HTMLElement, recap: RecapView): void {
-  for (const item of recap.menu) {
-    const b = wrap.querySelector<HTMLButtonElement>(`button[data-action="${item.action}"]`);
-    if (!b) continue;
-    b.disabled = item.disabled;
-    if (item.note) b.title = item.note;
-    else b.removeAttribute("title");
-  }
+function updateRecapMenu(wrap: HTMLElement, recap: RecapView, send: Send): void {
+  attachMenuListeners(wrap, recap, send);
 }
 
 function list(view: PanelView): HTMLElement {
@@ -640,8 +643,17 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     stateEl.textContent = "保存中";
     clearTimeout(timer);
     timer = setTimeout(() => {
-      stateEl.textContent = "草稿已保存";
       delete card.dataset.saving;
+      // 这 500ms 里如果后台推过一份新 view，updateEditorFoot 没敢直接盖 footer，
+      // 把它存在了 card 上（见 takePendingFoot）—— 闸刚打开，先把它应用掉，
+      // 不然它就跟着这次 setTimeout 一起被吃掉，永远不会显示。
+      const pending = takePendingFoot(card);
+      if (pending) {
+        stateEl.textContent = pending.stateText;
+        countEl.textContent = `${pending.count} 字`;
+      } else {
+        stateEl.textContent = "草稿已保存";
+      }
       send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
     }, 500);
   };
@@ -723,6 +735,9 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     for (const f of files) {
       const ext = extForMime(f.type);
       if (!ext) {
+        // 挂上这道闸，和 dirty() 一个理由：卡片现在会被 update 原地复用，
+        // 不挂的话下一次重画会把这句话盖成后台那份旧 view 的 stateText。
+        card.dataset.saving = "1";
         stateEl.textContent = `认不出这种图片（${f.type || "未知类型"}）`;
         continue;
       }
@@ -865,65 +880,124 @@ function icon(action: RecapAction | "saveRecap"): SVGSVGElement {
 
 /** 标题栏右槽那个 ··· 菜单。**默认收着**，点 ··· 才展开（稿子就是这样）。 */
 /**
- * 每次重画都要把上一次挂在 document 上的监听摘掉。
+ * 挂在 wrap 上这一轮（build 或某次 update）该用的 AbortController。
  *
- * 不摘的后果不是报错，是**慢慢变重**：面板一天重画几百次，就有几百个监听挂着
- * 等同一个 click。这是这一片自己留的尾巴，收掉。
+ * **两份活都归它管**：
+ * 1. 每个菜单项按钮的点击监听 —— 这些监听闭包住 `recap`（`source` 的内容、
+ *    `problemId`），菜单节点现在会被 `update` 原地复用，不摘旧的就会在同一个
+ *    按钮上叠出一层又一层旧监听，点一下同时触发好几个版本的 recap（复制复制出
+ *    编辑前的原文，就是这条路径没摘干净）。
+ * 2. 挂在 `document` 上的「点别处 / 按 Esc 关掉」—— 这是原来就有的理由：
+ *    面板一天重画几百次，不摘的话就有几百个监听等同一个 click。
+ *
+ * 单份、模块级，前提和原来一样：同一时刻只有一个面板、一棵菜单在用它。
+ * 两棵菜单同时开着会互相摘对方的监听 —— 这不是这次改的新问题，是原来就有的
+ * 假设，这里没有放大它。
  */
 let menuListeners: AbortController | null = null;
 
-function recapMenu(recap: RecapView, send: Send): HTMLElement {
+/**
+ * 给一个菜单项按钮刷一遍该有的样子：图标、文案、disabled、title，和它的点击
+ * 监听。**build 和 update 共用这一份**，不管这个按钮是刚建出来的空壳（build）
+ * 还是已经在页面上挂过一轮旧监听的老节点（update），都从头走这同一条路径去填 ——
+ * 不枚举「这次到底哪个字段变了」，整组重新来一遍，旧监听在调用前已经被
+ * `signal` 的那个 controller 摘掉了（见 `attachMenuListeners`）。
+ */
+function paintMenuItem(
+  b: HTMLButtonElement,
+  item: RecapView["menu"][number],
+  recap: RecapView,
+  send: Send,
+  signal: AbortSignal,
+): void {
+  b.replaceChildren(icon(item.action), el("span", undefined, item.label));
+  b.disabled = item.disabled;
+  if (item.note) b.title = item.note;
+  else b.removeAttribute("title");
+  b.dataset.action = item.action;
+  // 「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里根本没有，
+  // 所以它不发消息。原先它发了一条 `copyRecap` —— 而路由里没有这个分支，
+  // 点了什么都不会发生。那正是这一片在修的那个毛病（画了但没接线），
+  // 只是「每个可用行的 action 都有路由分支」那条审计只扫设置页的行，没扫这里。
+  if (!item.disabled && item.action === "copyRecap" && recap.source !== null) {
+    b.addEventListener("click", () => void navigator.clipboard.writeText(recap.source!), { signal });
+  }
+  if (!item.disabled && item.action === "editRecap") {
+    b.addEventListener(
+      "click",
+      () => send({ v: 1, type: "openEditor", problemId: recap.problemId }),
+      { signal },
+    );
+  }
+}
+
+function setMenuOpen(wrap: HTMLElement, open: boolean): void {
+  const toggle = wrap.querySelector<HTMLButtonElement>(".recap-menu")!;
+  const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
+  menu.hidden = !open;
+  toggle.setAttribute("aria-expanded", String(open));
+}
+
+/**
+ * 给 wrap 里的菜单挂这一轮该有的监听。build 和 update 都调它 ——
+ * `recap` 不管在两次调用之间怎么变，监听永远是**当下**这份 recap 的，
+ * 不会有「挂的时候是旧数据」这件事（见上面 `menuListeners` 的注释）。
+ *
+ * 不碰 `menu.hidden`：开没开不是这个函数的事，是 `setMenuOpen` 的事 ——
+ * 这正是「菜单在 update 里原地不动」的全部含义：这里没有任何一行会把
+ * 已经开着的菜单关掉。
+ */
+function attachMenuListeners(wrap: HTMLElement, recap: RecapView, send: Send): void {
+  const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
+  // 按钮数量跟着 recap.menu 的长度走；通常不会变，但不假设它不会变。
+  while (menu.children.length < recap.menu.length) menu.append(el("button", undefined));
+  while (menu.children.length > recap.menu.length) menu.lastElementChild?.remove();
+
   menuListeners?.abort();
   menuListeners = new AbortController();
   const { signal } = menuListeners;
-  const wrap = el("div", "recap-menu-wrap");
-  const toggle = el("button", "recap-menu", "···");
-  toggle.setAttribute("aria-haspopup", "menu");
-  const menu = el("div", "recap-actions");
-  menu.hidden = true;
-  for (const item of recap.menu) {
-    const b = el("button", undefined);
-    b.append(icon(item.action), el("span", undefined, item.label));
-    b.disabled = item.disabled;
-    if (item.note) b.title = item.note;
-    b.dataset.action = item.action;
-    // 「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里根本没有，
-    // 所以它不发消息。原先它发了一条 `copyRecap` —— 而路由里没有这个分支，
-    // 点了什么都不会发生。那正是这一片在修的那个毛病（画了但没接线），
-    // 只是「每个可用行的 action 都有路由分支」那条审计只扫设置页的行，没扫这里。
-    if (!item.disabled && item.action === "copyRecap" && recap.source !== null) {
-      b.addEventListener("click", () => void navigator.clipboard.writeText(recap.source!));
-    }
-    if (!item.disabled && item.action === "editRecap") {
-      b.addEventListener("click", () =>
-        send({ v: 1, type: "openEditor", problemId: recap.problemId }),
-      );
-    }
-    menu.append(b);
-  }
-  const setOpen = (open: boolean): void => {
-    menu.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-  };
 
-  toggle.addEventListener("click", (e) => {
-    e.stopPropagation(); // 否则下面那个 document 监听会立刻把它关掉
-    setOpen(menu.hidden);
+  recap.menu.forEach((item, i) => {
+    paintMenuItem(menu.children[i] as HTMLButtonElement, item, recap, send, signal);
   });
 
   // **点别处要关。** 不做这件事的后果不是「菜单一直开着」这么轻 —— 它绝对定位在
   // 药丸上方，开着的时候你点药丸实际点在菜单的空白上，表现为「药丸没反应」。
   // 真机上就是这么撞出来的。
-  document.addEventListener("click", () => {
-    if (!menu.hidden) setOpen(false);
-  }, { signal });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) setOpen(false);
-  }, { signal });
-  // 选了一项也关：留着它盖住正文没有任何意义
-  menu.addEventListener("click", () => setOpen(false));
+  document.addEventListener(
+    "click",
+    () => {
+      if (!menu.hidden) setMenuOpen(wrap, false);
+    },
+    { signal },
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && !menu.hidden) setMenuOpen(wrap, false);
+    },
+    { signal },
+  );
+}
 
+function recapMenu(recap: RecapView, send: Send): HTMLElement {
+  const wrap = el("div", "recap-menu-wrap");
+  const toggle = el("button", "recap-menu", "···");
+  toggle.setAttribute("aria-haspopup", "menu");
+  const menu = el("div", "recap-actions");
+  menu.hidden = true;
   wrap.append(toggle, menu);
+
+  // 开关这两个监听不认 recap，挂一次就够 —— 不走 attachMenuListeners 那条
+  // 「每轮都摘了重挂」的路，否则 update 几次之后同一个 toggle 上会叠好几份。
+  toggle.addEventListener("click", (e) => {
+    e.stopPropagation(); // 否则下面那个 document 监听会立刻把它关掉
+    setMenuOpen(wrap, menu.hidden);
+  });
+  // 选了一项也关：留着它盖住正文没有任何意义
+  menu.addEventListener("click", () => setMenuOpen(wrap, false));
+
+  attachMenuListeners(wrap, recap, send);
   return wrap;
 }
 
@@ -980,7 +1054,8 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
           }),
         // **什么都不做。** 勾选是只存在于 DOM 里的草稿（§7：点完成才提交），
         // 重画一次就把人正在选的东西清了。声明空 update = 「这一块我自己管」,
-        // 它换掉的是 dom.ts:919 和 main.ts:105 那两条豁免。
+        // 它换掉的是 renderPanel 原先那条 `pickerNode?.isConnected` 早退，
+        // 和 main.ts 那条 `#scope-picker` 存在就不重画的豁免。
         update: () => {},
       },
     ];
@@ -1029,17 +1104,48 @@ function body(view: PanelView, send: Send, repaint: () => void): HTMLElement {
 }
 
 /**
+ * 把这一轮被 `saving` 闸挡住的 footer 记在 `card` 上，等闸打开了再用
+ * （见 `updateEditorFoot` 和 `recapEditorCard` 里 `dirty()` 的 timer）。
+ *
+ * 存在 dataset 上是因为 `updateEditorFoot` 和 `dirty()` 的 timer 回调
+ * 活在两个不同的闭包里（一个是模块级函数，一个是 `recapEditorCard` 内部），
+ * 唯一共享的就是这个 DOM 节点 —— 和 `card.dataset.saving` 本身是同一个道理。
+ */
+function stashPendingFoot(card: HTMLElement, view: RecapEditorView): void {
+  card.dataset.pendingState = view.stateText;
+  card.dataset.pendingCount = String(view.count);
+}
+
+/** 取走并清掉 stashPendingFoot 存的那份；没有存过就是 null。 */
+function takePendingFoot(card: HTMLElement): { stateText: string; count: number } | null {
+  const stateText = card.dataset.pendingState;
+  const count = card.dataset.pendingCount;
+  if (stateText === undefined || count === undefined) return null;
+  delete card.dataset.pendingState;
+  delete card.dataset.pendingCount;
+  return { stateText, count: Number(count) };
+}
+
+/**
  * 编辑区的 `update`：**只有 footer** —— 字数和那句状态文案。
  *
  * 保的是：光标、选区、撤销栈、输入法组合。它们全在 `.recap-input` 那棵里,
- * 而这个函数一个字都不碰它。
+ * 而这个函数一个字都不碰它。`view.dir` / `view.tools` 同理不碰 ——
+ * 它们只在 build（`recapEditorCard`）时用一次，构成这张卡的固定结构
+ * （存图的目录、工具栏按钮），假设对同一个 `problemId` 不会变；
+ * 真的变了（额外任务，不在这个函数范围内）也不是靠这里的 `update` 去追。
  *
  * `saving` 那道闸：打字那 500ms 里面板自己写过 footer（见 dirty），后台手上
  * 这份 view 是旧的 —— 拿它盖回去会显示「草稿已保存」而其实还没存。
- * 正在存的那一下不碰 footer。
+ * 正在存的那一下不碰 footer，**但不能把这份 view 悄悄吃掉**——如果这是闸打开
+ * 之后再也不会有下一轮重画推过来的最后一份 view，不存住它就再也显示不出来。
+ * 存住，等 `dirty()` 的 timer 打开闸的那一下取走用。
  */
 function updateEditorFoot(card: HTMLElement, view: RecapEditorView): void {
-  if (card.dataset.saving === "1") return;
+  if (card.dataset.saving === "1") {
+    stashPendingFoot(card, view);
+    return;
+  }
   const state = card.querySelector<HTMLElement>(".draft-state");
   if (state) state.textContent = view.stateText;
   const count = card.querySelector<HTMLElement>(".draft-count");

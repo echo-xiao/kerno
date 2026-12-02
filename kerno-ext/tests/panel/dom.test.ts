@@ -1268,6 +1268,101 @@ describe("keyed 复用：重画不换节点", () => {
     ).toBe(true);
   });
 
+  it("repaint 换了 recap.source（problemId 不变）→ 点复制用的是新文字，不是 build 那一刻的旧文字（review finding 1）", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    // problemId 没变，key 还是 menu:33 → 走 update，不是重建；菜单节点原地复用，
+    // 如果点击监听是 build 那一刻闭包住的，这里点复制会拿到编辑前的那份 source。
+    const edited: PanelView = { ...problemView, recap: { ...recap, source: "# 33\n\n编辑之后的正文" } };
+    renderPanel(root, edited, () => {});
+    (root.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+    await Promise.resolve();
+    expect(written).toEqual(["# 33\n\n编辑之后的正文"]);
+  });
+
+  it("build 时禁着（没挂监听）→ repaint 解禁 → 点一下真的触发，不是「画了但没接线」（review finding 1）", async () => {
+    const written: string[] = [];
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void written.push(t) },
+      configurable: true,
+    });
+    const sent: Record<string, unknown>[] = [];
+    const send = (m: Record<string, unknown>) => sent.push(m);
+    const lockedMenu = recap.menu.map((m) => ({ ...m, disabled: true, note: "等编辑" }));
+    const root = document.createElement("div");
+    // build 的时候两项都禁着 —— 这一轮不会给任何按钮挂点击监听
+    renderPanel(root, { ...problemView, recap: { ...recap, menu: lockedMenu } }, send);
+    // repaint 解禁：走 update，节点没换，但监听必须跟着这一轮的 disabled 重新挂上
+    renderPanel(root, { ...problemView, recap: { ...recap, menu: recap.menu } }, send);
+
+    const copyBtn = root.querySelector<HTMLButtonElement>(
+      '.recap-actions button[data-action="copyRecap"]',
+    )!;
+    expect(copyBtn.disabled).toBe(false);
+    copyBtn.click();
+    await Promise.resolve();
+    expect(written).toEqual([recap.source]);
+
+    const editBtn = root.querySelector<HTMLButtonElement>(
+      '.recap-actions button[data-action="editRecap"]',
+    )!;
+    editBtn.click();
+    expect(sent).toContainEqual({ v: 1, type: "openEditor", problemId: recap.problemId });
+  });
+
+  it("监听刷新（recap 变了触发的那次 attachMenuListeners）不会把开着的菜单关掉，节点也不换（review finding 1）", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const wrap = root.querySelector(".recap-menu-wrap");
+    const menu = root.querySelector<HTMLElement>(".recap-actions")!;
+    (root.querySelector(".recap-menu") as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(false);
+    const edited: PanelView = { ...problemView, recap: { ...recap, source: "# 33\n\n又换了一遍" } };
+    renderPanel(root, edited, () => {});
+    expect(root.querySelector(".recap-menu-wrap")).toBe(wrap); // 外层节点没换
+    expect(root.querySelector(".recap-actions")).toBe(menu); // menu 本身也没换
+    expect(menu.hidden).toBe(false); // 刷新监听没碰 hidden，开着的还开着
+  });
+
+  it("打字防抖那 500ms 里来了一份新 view → footer 先不动，debounce 完事才补上去（不能被吃掉，review finding 2）", () => {
+    vi.useFakeTimers();
+    const root = document.createElement("div");
+    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    renderPanel(
+      root,
+      { ...problemView, recapEditor: { ...base, count: 2, stateText: "草稿已保存" } },
+      () => {},
+    );
+    const ta = root.querySelector(".recap-input")!;
+    // 打字：进入 500ms 防抖窗口，dirty() 自己把 footer 写成「保存中」，并挂上
+    // card.dataset.saving —— 这道闸就是为了不让下面这次 repaint 直接盖 footer。
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
+
+    // 这 500ms 里后台推了一份新 view 过来（它不知道面板正在存）—— 这次 repaint
+    // 走的是 update，不是重建，所以不能直接拿它盖 footer，但也不能悄悄扔掉：
+    // 如果这是最后一份 view，不存住它就再也显示不出来了。
+    renderPanel(
+      root,
+      { ...problemView, recapEditor: { ...base, count: 99, stateText: "后台来的新状态" } },
+      () => {},
+    );
+    expect(root.querySelector(".recap-input")).toBe(ta); // 节点没换，光标保住
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中"); // 没被盖
+    expect(root.querySelector(".draft-count")!.textContent).not.toBe("99 字"); // 也没被盖
+
+    // debounce 完事：之前被挡住的那份 view 要在这时候补上，不是被 setTimeout 吃掉
+    vi.advanceTimersByTime(500);
+    expect(root.querySelector(".draft-state")!.textContent).toBe("后台来的新状态");
+    expect(root.querySelector(".draft-count")!.textContent).toBe("99 字");
+    vi.useRealTimers();
+  });
+
   it("一条审计：dom.ts 里不许再出现全树清空", () => {
     // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
     // （同文件 389 行那条审计一样的理由）
