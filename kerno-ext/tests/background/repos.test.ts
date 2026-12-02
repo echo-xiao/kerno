@@ -8,6 +8,8 @@ import {
   pickNewRepo,
   refreshRepoListing,
   repoListing,
+  repoSuggestion,
+  setRepoSuggestion,
 } from "../../src/background/repos.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 
@@ -211,6 +213,17 @@ describe("chooseRepo / changeRepo", () => {
     expect(await changeRepo(db)).toEqual({ ok: true });
     expect(await getKv(db, "repo")).toBeNull();
     expect(await getKv(db, LAST_PREFLIGHT_KEY)).toBeNull();
+  });
+
+  it("选了 / 换了仓库都清掉等新仓库时压着的那个（可能是公开的），不再替人压着", async () => {
+    const pub = { owner: "o", repo: "public-one", branch: "main" };
+    setRepoSuggestion(db, pub);
+    await chooseRepo(db, pick, async () => ({ ok: true }));
+    expect(repoSuggestion(db)).toBeNull();
+
+    setRepoSuggestion(db, pub);
+    await changeRepo(db);
+    expect(repoSuggestion(db)).toBeNull();
   });
 
   it("changeRepo 在有 policy 时拒绝 —— 仓库一个字不动", async () => {

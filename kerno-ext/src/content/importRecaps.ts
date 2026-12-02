@@ -68,10 +68,10 @@ export function buildImport(
   const seen = new Set<number>();
   let total = 0;
   for (const f of files.slice(0, IMPORT_MAX_FILES)) {
-    if (typeof f.text !== "string" || f.text.length > IMPORT_MAX_BYTES) continue;
-    if (f.text.trim() === "") continue;
+    if (typeof f.text !== "string" || f.text.trim() === "") continue;
+    // 上限是字节：中文一个字 3 字节，按 .length 比会放进 3 倍大的文件
     const bytes = new TextEncoder().encode(f.text).length;
-    if (total + bytes > IMPORT_MAX_TOTAL_BYTES) continue;
+    if (bytes > IMPORT_MAX_BYTES || total + bytes > IMPORT_MAX_TOTAL_BYTES) continue;
     const m = matchRecap(String(f.fileName), f.text, known);
     if (!m || seen.has(m.problemId)) continue;
     seen.add(m.problemId);

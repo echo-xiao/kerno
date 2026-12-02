@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMPORT_MAX_TOTAL_BYTES, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_TOTAL_BYTES, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
 
 const known = new Map([[347, "top-k-frequent-elements"], [1, "two-sum"]]);
 
@@ -66,6 +66,13 @@ describe("pickImportFiles / buildImport", () => {
 describe("buildImport 兜底", () => {
   it("空白正文跳过，算 skipped", () => {
     const r = buildImport([{ fileName: "1.md", text: " \n " }], known);
+    expect(r.items).toEqual([]);
+    expect(r.skipped).toBe(1);
+  });
+  it("单篇上限按字节算：中文字数没超、UTF-8 字节超了 → 不要", () => {
+    const zh = "中".repeat(Math.floor(IMPORT_MAX_BYTES / 2)); // 字符数 < 上限，字节数 = 1.5 倍上限
+    expect(zh.length).toBeLessThan(IMPORT_MAX_BYTES);
+    const r = buildImport([{ fileName: "1.md", text: zh }], known);
     expect(r.items).toEqual([]);
     expect(r.skipped).toBe(1);
   });

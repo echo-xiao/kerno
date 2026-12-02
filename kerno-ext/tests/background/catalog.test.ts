@@ -29,6 +29,12 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
     expect(await getKv(db, "lcSolvedCount")).toBe(414);
   });
 
+  it("这次没带回已做题数（null）→ 不把上次那个数盖成 null", async () => {
+    await setKv(db, "lcSolvedCount", 400);
+    await ensureCatalog(db, () => NOW, vi.fn(async () => ({ items, solvedCount: null })));
+    expect(await getKv(db, "lcSolvedCount")).toBe(400);
+  });
+
   it("7 天内 → 不拉，用本机那份；超过 7 天 → 再拉", async () => {
     await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 6 * DAY, items });
     const f = fetcher();

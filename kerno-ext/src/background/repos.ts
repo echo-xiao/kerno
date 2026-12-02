@@ -223,6 +223,8 @@ export async function chooseRepo(
   }
   await putRepo(db, { owner: choice.owner, repo: choice.repo, branch: choice.branch });
   await setKv(db, LAST_PREFLIGHT_KEY, null);
+  // 等新仓库时压着的那个（可能是公开的）作废：选定了就不再替人压着它
+  setRepoSuggestion(db, null);
   console.log(`[kerno] 选了仓库 -> ${choice.owner}/${choice.repo}@${choice.branch}`);
   await connect();
   return { ok: true };
@@ -238,6 +240,8 @@ export async function changeRepo(db: KernoDb): Promise<{ ok: true } | Refusal> {
   const was = await getRepo(db);
   await setKv(db, "repo", null);
   await setKv(db, LAST_PREFLIGHT_KEY, null);
+  // 放下的那个仓库不该回到列表时又被压着（它可能是公开的）
+  setRepoSuggestion(db, null);
   // 回到选仓库那一屏要重新列（刚才可能去 GitHub 装了 App）
   clearRepoListing(db);
   console.log(`[kerno] 换一个仓库：放下 ${was ? `${was.owner}/${was.repo}` : "（没选过）"}`);
