@@ -474,9 +474,6 @@
   .recap-body { margin: 0; font-size: var(--t-body); line-height: 1.75; color: var(--ink-2);
      }
   .recap-body > p { margin: 0; }
-  .sols-row { display:flex; gap:6px; flex-wrap:wrap; margin-top:var(--s2); }
-  .sols-row span { padding:2px 8px; border-radius:6px; border:1px solid var(--rule); font-size:var(--t-meta); color:var(--ink-2); }
-  .sols-row span.tle { color:var(--overdue); }
   .recap-body > p + p { margin-top: var(--s2); }
   .recap > .text-button { align-self: flex-start; }
   /* 编辑态和阅读态在同一张卡里切换，不另开页面 —— 题解是这张卡的内容，
@@ -1730,7 +1727,6 @@
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
-              <div class="sols-row"><span>解法一</span><span>解法二</span><span class="tle">解法三 · 超时</span></div>
                 <div class="recap-editor" id="recap-editor" hidden>
                 <div id="recap-draft" class="recap-input" contenteditable="true" spellcheck="false"
                      role="textbox" aria-multiline="true" aria-label="编辑题解"></div>
@@ -2100,7 +2096,7 @@
             <div class="ap-top">☰ 全部卡片</div>
             <div class="ap-in">写点什么…</div>
             <div class="tags"><span class="on">全部</span><span>#堆</span><span>#OOD</span><span>#二叉树</span><span>#公司/字节</span></div>
-            <div class="c"><div class="m">LeetCode · Med. · 解法一 · 解法二</div><div class="t">347. 前 K 个高频元素</div><div class="x">桶的下标就是频率 <i>#堆</i></div></div>
+            <div class="c"><div class="m">LeetCode · Med.</div><div class="t">347. 前 K 个高频元素</div><div class="x">桶的下标就是频率 <i>#堆</i></div></div>
             <div class="c"><div class="m">自建题</div><div class="t">设计停车场系统</div><div class="x"><i>#OOD</i> <i>#公司/亚麻</i></div></div>
             <div class="c"><div class="m">笔记</div><div class="x">小顶堆维护前 K 大：比堆顶大就替换。<i>#堆</i> <i>#模板/TopK</i></div></div>
           </div></div>
