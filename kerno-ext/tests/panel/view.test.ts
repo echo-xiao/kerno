@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/content/markdown.js";
-import { viewFor, type PanelState } from "../../src/panel/view.js";
+import { shareDailyFor, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
@@ -597,5 +597,96 @@ describe("主界面只留入口（spec §五）", () => {
   it("设置页上不挂这条 note —— 卡上已经说了", () => {
     const v = viewFor({ ...base, tab: "settings", connection: { kind: "needsAuth", reason: "revoked" } });
     expect(v.notes.some((x) => x.text.includes("授权失效了（"))).toBe(false);
+  });
+});
+
+describe("「今天」的 ··· 菜单（spec 2026-12-02 share-daily）", () => {
+  const row = {
+    problemId: 42,
+    slug: "trapping-rain-water",
+    title: "Trapping Rain Water",
+    difficulty: "Hard",
+    time: "21:43",
+    lastAt: 1,
+    result: "Accepted",
+    accepted: true,
+    attempts: 3,
+  };
+
+  it("菜单只有一项，就叫「分享」；今天有提交时能点", () => {
+    const v = viewFor({ ...base, daily: emptyDaily({ rows: [row], done: 1 }) });
+    expect(v.todayMenu).toEqual([{ label: "分享", action: "shareDaily", disabled: false, note: null }]);
+    expect(v.shareDaily?.rows).toHaveLength(1);
+  });
+
+  it("今天没有提交：禁用并说明原因，没有卡", () => {
+    const v = viewFor({ ...base, daily: emptyDaily() });
+    expect(v.todayMenu).toEqual([{ label: "分享", action: "shareDaily", disabled: true, note: "今天还没有提交" }]);
+    expect(v.shareDaily).toBeNull();
+  });
+
+  it("别的 tab 上没有这个菜单，也没有卡", () => {
+    for (const tab of ["problem", "settings"] as const) {
+      const v = viewFor({ ...base, tab, daily: emptyDaily({ rows: [row], done: 1 }) });
+      expect(v.todayMenu, tab).toBeNull();
+      expect(v.shareDaily, tab).toBeNull();
+    }
+  });
+});
+
+describe("每日清单卡的文字", () => {
+  it("卡头、行、卡尾、文件名", () => {
+    const v = shareDailyFor(
+      emptyDaily({
+        date: "2026-12-02",
+        account: "echo-lc",
+        rows: [
+          {
+            problemId: 2909,
+            slug: "minimum-sum-of-mountain-triplets-ii",
+            title: "Minimum Sum of Mountain Triplets II",
+            difficulty: "Medium",
+            time: "18:11",
+            lastAt: 1,
+            result: "Wrong Answer",
+            accepted: false,
+            attempts: 4,
+          },
+        ],
+        done: 10,
+        byDifficulty: { easy: 1, medium: 6, hard: 3 },
+      }),
+    );
+    expect(v).toEqual({
+      name: "echo-lc",
+      dateLabel: "2026.12.02 · 今天的练习",
+      rows: [
+        {
+          id: "2909",
+          time: "18:11",
+          title: "2909. Minimum Sum of Mountain Triplets II",
+          difficulty: { label: "Med.", cls: "medium" },
+          result: "Wrong Answer",
+          accepted: false,
+          attempts: "4",
+        },
+      ],
+      doneText: "今天完成 10 道题",
+      splitText: "Easy 1 · Medium 6 · Hard 3",
+      fileName: "kerno-2026-12-02.png",
+    });
+  });
+
+  it("没有账号就不写名字；难度未知写「未知」", () => {
+    const v = shareDailyFor(
+      emptyDaily({
+        rows: [
+          { problemId: 1, slug: "p1", title: "p1", difficulty: null, time: "09:00", lastAt: 1, result: "Accepted", accepted: true, attempts: 1 },
+        ],
+        done: 1,
+      }),
+    );
+    expect(v.name).toBeNull();
+    expect(v.rows[0]!.difficulty).toEqual({ label: "未知", cls: "unknown" });
   });
 });

@@ -3,6 +3,7 @@ import { minutesLeft } from "./view.js";
 import type {
   ConnectionAction,
   ConnectionCardView,
+  MenuAction,
   PanelView,
   RecapAction,
   RecapEditorView,
@@ -992,14 +993,16 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
  * createElement("svg") 建出来的东西浏览器不认；而 innerHTML 那条路这个项目不走
  * （markdownDom.ts 有一条审计盯着同一件事）。
  */
-const ICON_PATH: Record<RecapAction | "saveRecap", string> = {
+const ICON_PATH: Record<MenuAction | "saveRecap", string> = {
   saveRecap: "m5 13 4 4L19 7",
   shareRecap: "M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4",
+  // 和「本题」的分享同一个图标：两边的「分享」是同一件事，只是分享的东西不同
+  shareDaily: "M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4",
   editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
   copyRecap: "M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6",
 };
 
-function icon(action: RecapAction | "saveRecap"): SVGSVGElement {
+function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
   const NS = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");

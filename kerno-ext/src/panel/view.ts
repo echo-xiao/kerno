@@ -289,11 +289,41 @@ export interface RecapEditorView {
   tools: Array<{ md: ToolMark; label: string; title: string }>;
 }
 
-/** 工具条上那五个。`md` 是它要插的标记，和 editor.ts 的纯函数对上 */
+/** 工具条上那五个。`md` 是这个按钮的身份，dom.ts 按它选 execCommand */
 export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code";
 
 /** `···` 菜单里的三项。复制是本地动作，另外两项等后续片。 */
 export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
+
+/** 标题栏 `···` 菜单里能出现的动作。题解那三项，加「今天」的分享。 */
+export type MenuAction = RecapAction | "shareDaily";
+
+export interface MenuItemView {
+  label: string;
+  action: MenuAction;
+  disabled: boolean;
+  /** 禁用的原因（悬停可见）。能点的项是 null */
+  note: string | null;
+}
+
+/** 每日清单卡要显示的全部文字。面板只照着画，不再算（§4.3） */
+export interface ShareDailyView {
+  /** LeetCode 用户名；没有就不写 */
+  name: string | null;
+  dateLabel: string;
+  rows: Array<{
+    id: string;
+    time: string;
+    title: string;
+    difficulty: { label: string; cls: string };
+    result: string;
+    accepted: boolean;
+    attempts: string;
+  }>;
+  doneText: string;
+  splitText: string;
+  fileName: string;
+}
 
 export interface RecapView {
   /** 原文，给「复制」用 */
@@ -323,7 +353,7 @@ export interface RecapView {
   nextup: Array<{ days: number; label: string; current: boolean }>;
   /** 「写题解」按钮：这一片只读，所以它禁用着 */
   write: { label: string; disabled: boolean; note: string | null };
-  menu: Array<{ label: string; action: RecapAction; disabled: boolean; note: string | null }>;
+  menu: MenuItemView[];
 }
 
 /**
@@ -350,6 +380,33 @@ function unsupportedNote(blocks: Block[] | null): string | null {
 const NOT_WRITTEN = "这道题还没写题解。";
 const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
 const NEEDS_EXPORT = "分享图要等导出那一片";
+const NO_SUBMISSIONS = "今天还没有提交";
+
+export function shareDailyFor(d: DailyList): ShareDailyView {
+  const [y, m, day] = d.date.split("-");
+  return {
+    name: d.account,
+    dateLabel: `${y}.${m}.${day} · 今天的练习`,
+    rows: d.rows.map((r) => ({
+      id: String(r.problemId),
+      time: r.time,
+      title: `${r.problemId}. ${r.title}`,
+      difficulty: difficultyOf(r.difficulty),
+      result: r.result,
+      accepted: r.accepted,
+      attempts: String(r.attempts),
+    })),
+    doneText: `今天完成 ${d.done} 道题`,
+    splitText: `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}`,
+    fileName: `kerno-${d.date}.png`,
+  };
+}
+
+/** 「今天」的 `···`：只有一项。和「本题」那一项同名 —— 在哪个 tab 就分享哪个 */
+function todayMenuFor(d: DailyList): MenuItemView[] {
+  const none = d.rows.length === 0;
+  return [{ label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null }];
+}
 
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
 export type SettingRow =
@@ -459,6 +516,10 @@ export interface PanelView {
   recap: RecapView | null;
   /** 编辑态。阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释） */
   recapEditor: RecapEditorView | null;
+  /** 「今天」标题栏右边的 `···`。其它 tab 上是 null；可选是为了老夹具不用改 */
+  todayMenu?: MenuItemView[] | null;
+  /** 每日清单卡。今天没有提交、或不在「今天」tab 时是 null */
+  shareDaily?: ShareDailyView | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -984,6 +1045,8 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     recap: state.tab === "problem" && state.recap ? recapFor(state.recap) : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
+    todayMenu: state.tab === "today" ? todayMenuFor(state.daily) : null,
+    shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
   };
 }
 
