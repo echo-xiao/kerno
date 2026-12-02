@@ -2,7 +2,9 @@ import { build } from "esbuild";
 import { cp, mkdir, readFile, realpath } from "node:fs/promises";
 import { existsSync } from "node:fs";
 
-const outdir = "dist";
+// KERNO_OUTDIR：在开发分支上 build 到别处（如 dist-next），不覆盖日常用的 dist ——
+// dist 是指向 ~/Desktop/code/kerno-ext/dist 的链接，Chrome 从那里加载里程碑版本。
+const outdir = process.env.KERNO_OUTDIR || "dist";
 await mkdir(outdir, { recursive: true });
 
 const envLocal = existsSync(".env.local") ? await readFile(".env.local", "utf8") : "";
