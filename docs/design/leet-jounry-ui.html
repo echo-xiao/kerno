@@ -2025,6 +2025,98 @@
   <!-- 2026-12-02 讨论稿：分工 —— Chrome 检查作业（今天 / 本题 / 设置 不变），App 复习。
        App 里是 flomo 式卡片流：LeetCode 题、自建题、笔记都是卡片，正文里打 # 就是标签。
        有 --- 的卡片复习时先看题面。待定：App 现在只读，打分 / 写卡片需要写数据仓库；LeetCode 卡片在 App 里怎么算复习。 -->
+  <!-- 2026-12-02 讨论稿：卡片 = 一条 note（card.md）+ 身份证（meta.json）。Chrome 的「本题」改名「笔记」：当前网页对应的那张卡片。不再分「题解 / 笔记」，没有类型标签；内容就是内容，标题自己写（LeetCode 和认识的平台默认填「题号. 题名」，网页默认填网页标题，都能改）。
+       点卡片 = 跳到它的链接：标题、今天列表、[[链接]]、「被提到」里点任何一张卡片，有 source.url 的打开那个网页（侧边栏随之显示这张笔记），没有链接的纯笔记就在侧边栏里打开。
+       另外三处：#标签 在正文里变色、[[链接]] 显示成对方标题、底部一行「被 N 张卡片提到」。
+       见 spec §9.1–9.3。阶段 5 做，本轮不做。 -->
+  <section id="card-note">
+    <style>
+      #card-note .tag { color:var(--accent-text); white-space:nowrap; }
+      #card-note .clink { color:var(--tag-ink); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
+      #card-note .clink.missing { color:var(--ink-3); }
+      #card-note .backlinks { margin:var(--s3) 0 0; font-size:var(--t-meta); color:var(--ink-3); }
+      #card-note .src { display:flex; justify-content:space-between; align-items:center; font-size:var(--t-meta); color:var(--ink-3); }
+      #card-note .src a { color:var(--tag-ink); text-decoration:none; }
+      #card-note .suggest { margin-top:var(--s2); border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); overflow:hidden; }
+      #card-note .suggest div { padding:8px var(--s3); font-size:var(--t-body); color:var(--ink); }
+      #card-note .suggest div + div { border-top:1px solid var(--rule); }
+      #card-note .suggest div[aria-selected="true"] { background:var(--accent-soft, rgba(46,204,113,.08)); }
+      #card-note .suggest small { color:var(--ink-3); margin-left:6px; }
+      #card-note .ntitle { display:block; text-decoration:none; margin:0 0 var(--s2); font-size:var(--t-title); font-weight:600; color:var(--ink); }
+      #card-note .empty { display:flex; flex-direction:column; align-items:center; gap:var(--s3); padding:var(--s6) 0; color:var(--ink-3); font-size:var(--t-body); }
+    </style>
+    <div class="sec-head"><h2><span class="kicker">笔记</span>不分题解还是笔记，内容就是内容</h2></div>
+    <div class="rail">
+
+      <!-- 和现在的本题页一样（tab 改名「笔记」），只多三样：#标签 变色（可点，点了到 App/搜索按标签筛）、[[链接]] 显示对方标题、底部「被提到」。没有就不显示。 -->
+      <div class="unit">
+        <div class="cap"><b>A</b> LeetCode 题</div>
+        <div class="panel">
+          <div class="pbar"><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
+          <div class="pbody">
+            <div class="recap">
+              
+              <a class="ntitle" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer">1004. 最大连续1的个数 III ↗</a>
+              <div class="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p>
+                <p>同一个套路：<span class="clink">滑动窗口模板</span>、<span class="clink">424. 替换后的最长重复字符</span></p>
+                <p><span class="tag">#滑动窗口</span> <span class="tag">#面试/字节</span></p></div>
+              <p class="backlinks">被 2 张卡片提到 ›</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 非 LeetCode 网页：tab 同样叫「笔记」。这一页还没有卡片 → 一句话 + 一个按钮。来源网址自动记进 meta.source，不用用户填。 -->
+      <div class="unit">
+        <div class="cap"><b>B</b> 任意网页：还没写</div>
+        <div class="panel">
+          <div class="pbar"><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
+          <div class="pbody">
+            <div class="empty">这页还没有笔记<button class="cta" type="button">写一条</button></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 写过的网页：标题就是链接，点了回到原网页（meta.source.url）。正文同 A。标题默认取网页标题，平台认识的（deep-ml…）自动起「编号. 题名」并加平台标签。 -->
+      <div class="unit">
+        <div class="cap"><b>C</b> 任意网页：写好了</div>
+        <div class="panel">
+          <div class="pbar"><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
+          <div class="pbody">
+            <div class="recap">
+              
+              
+              <a class="ntitle" href="https://arxiv.org/abs/1706.03762" target="_blank" rel="noopener noreferrer">Attention 为什么除以 √d ↗</a>
+              <div class="recap-body"><p>Q/K/V 其实就是一次「按相似度加权求和」，<mark>除以 √d 是为了不让 softmax 饱和</mark>。</p>
+                <p>和 <span class="clink">347. 前 K 个高频元素</span> 的堆没关系，别混。</p>
+                <p><span class="tag">#ML/注意力</span> <span class="tag">#论文</span></p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 编辑：沿用现在的题解编辑器。打 # 弹已有标签，打 [[ 弹卡片（按标题搜，本地索引，不发请求）。回车插入。 -->
+      <div class="unit">
+        <div class="cap"><b>D</b> 编辑：打 # 或 [[</div>
+        <div class="panel">
+          <div class="pbar"><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
+          <div class="pbody">
+            <div class="recap">
+              
+              <div class="recap-input" contenteditable="false">同一个套路：[[滑动</div>
+              <div class="suggest">
+                <div aria-selected="true">滑动窗口模板<small>笔记</small></div>
+                <div>1004. 最大连续1的个数 III<small>LeetCode</small></div>
+                <div>239. 滑动窗口最大值<small>LeetCode</small></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
   <section id="app-cards">
     <style>
       #app-cards .ap { padding:0 var(--s4) var(--s4); display:flex; flex-direction:column; gap:var(--s3); }
