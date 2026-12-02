@@ -1,5 +1,5 @@
 import { CONFIG } from "../config.js";
-import { pollOnce, requestDeviceCode } from "../auth/deviceFlow.js";
+import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
 import {
   normalizeManual,
@@ -72,6 +72,8 @@ const db = (): Promise<KernoDb> =>
   }));
 
 const ALARM = "kerno-heartbeat";
+
+const authDeps: AuthDeps = { clientId: CONFIG.githubClientId, now };
 
 
 // 模块顶层而不是只在 onInstalled 里：worker 每次唤醒都设一遍，幂等且便宜，
@@ -245,18 +247,19 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   startAuth: async () => {
-    const dc = await requestDeviceCode(CONFIG.githubClientId, now());
-    console.log("[kerno] startAuth ->", dc.userCode, "client_id", CONFIG.githubClientId);
-    return dc;
+    await beginAuth(d, authDeps);
   },
-  pollAuth: async (deviceCode: string) => {
-    const r = await pollOnce(CONFIG.githubClientId, deviceCode, now());
-    // GitHub 回的错误码是这里唯一有用的信号：authorization_pending（还没确认）、
-    // incorrect_device_code（码对不上）、expired_token、access_denied 各是不同的事。
-    console.log("[kerno] pollAuth ->", r.kind, r.kind === "error" ? r.code : "");
-    if (r.kind === "ok") await putTokens(d, r.tokens);
-    return { kind: r.kind };
+  pollAuth: async () => {
+    const r = await pollAuthOnce(d, authDeps);
+    // 只有「有事发生」才推一声：pending 是绝大多数时候的结果，推了就是白算一遍全量状态
+    if (r.kind === "ok" || r.kind === "error" || r.kind === "slowDown") {
+      await notifyPanel(chrome.runtime);
+    }
+    // 重新授权：积着的那几条（已经由 resumeAuthBlocked 退回待推）现在就推，不等心跳
+    if (r.kind === "ok") void flushNow(d);
+    return r;
   },
+  cancelAuth: () => cancelAuth(d),
   /**
    * 打开编辑器 = 建一份草稿。
    *

@@ -89,6 +89,18 @@ export async function pollOnce(
   return { kind: "error", code: String(body.error ?? "unknown") };
 }
 
+/**
+ * GitHub **明确拒了**这次刷新（响应里带 OAuth 的 `error` 码，比如
+ * `bad_refresh_token`）。和断网分开：断网时 token 一个字都不能动，
+ * 而被拒了才可能是「授权失效」（见 connection.ts 的 tokenProvider）。
+ */
+export class RefreshRejected extends Error {
+  constructor(public readonly code: string, message: string) {
+    super(message);
+    this.name = "RefreshRejected";
+  }
+}
+
 export async function refreshTokens(
   clientId: string,
   refreshToken: string,
@@ -101,7 +113,9 @@ export async function refreshTokens(
     fetchImpl,
   );
   if (typeof body.access_token !== "string") {
-    throw new Error(`刷新失败: ${redact(JSON.stringify(body))}`);
+    const msg = `刷新失败: ${redact(JSON.stringify(body))}`;
+    if (typeof body.error === "string") throw new RefreshRejected(body.error, msg);
+    throw new Error(msg);
   }
   return tokensFrom(body, now);
 }

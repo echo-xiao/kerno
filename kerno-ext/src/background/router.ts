@@ -37,7 +37,11 @@ export type Msg =
   | { v: 1; type: "retry" }
   | { v: 1; type: "connect" }
   | { v: 1; type: "startAuth" }
-  | { v: 1; type: "pollAuth"; deviceCode: string }
+  // 不带 deviceCode：它是凭证，不出后台（后台自己从 kv 的 pendingAuth 取）
+  | { v: 1; type: "pollAuth" }
+  | { v: 1; type: "cancelAuth" }
+  /** 主界面那条「去重新授权」：切到设置 + 开始授权，一条消息做两件事 */
+  | { v: 1; type: "reauth" }
   | { v: 1; type: "lcSubmissionObserved"; reason: string }
   | { v: 1; type: "pollRemote" }
   | { v: 1; type: "undoCompletion"; problemId: number; eventId: string }
@@ -63,8 +67,11 @@ export interface RouterDeps {
    */
   refreshShownRecap: () => Promise<void>;
   connect: () => Promise<unknown>;
-  startAuth: () => Promise<unknown>;
-  pollAuth: (deviceCode: string) => Promise<unknown>;
+  /** 开始授权（已有还能用的码就复用）。码落在 kv 里，状态里看得见 */
+  startAuth: () => Promise<void>;
+  /** 问 GitHub 一次「授权了没有」。面板计时，这里发请求（D7） */
+  pollAuth: () => Promise<{ kind: string }>;
+  cancelAuth: () => Promise<void>;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
@@ -143,9 +150,23 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "connect":
       return deps.connect();
     case "startAuth":
-      return deps.startAuth();
+      // **回状态**。原先回的是 DeviceCode（没有 tab 字段），面板看它不是状态就
+      // 退回去重画 —— userCode 就这么被扔了，用户看见的是「点了没反应」（spec §一）。
+      await deps.startAuth();
+      return deps.state();
     case "pollAuth":
-      return deps.pollAuth(msg.deviceCode);
+      // **不回状态**（同 pollRemote）：它每几秒来一次。真变了后台会推一声。
+      return deps.pollAuth();
+    case "cancelAuth":
+      await deps.cancelAuth();
+      return deps.state();
+    case "reauth":
+      // 先切 tab 再开始授权：授权请求失败（断网）时，人至少已经站在设置页那张卡前面，
+      // 而不是留在原地看一条红字。切 tab 的写法和 setTab 那条一样。
+      await setKv(d, "manualTab", { tab: "settings", slug: await deps.currentSlug() });
+      await setKv(d, "editing", null);
+      await deps.startAuth();
+      return deps.state();
     case "setTab":
       // 手动选择要记住，**连同它是在哪道题上做的**：在这道题上点了「设置」就留在
       // 设置，但换一道题是新上下文，该自动切回「本题」（见 activeProblem.tabFor）。

@@ -6,6 +6,7 @@ import {
   preflight,
   redact,
   refreshTokens,
+  RefreshRejected,
   requestDeviceCode,
 } from "../../src/auth/deviceFlow.js";
 
@@ -107,6 +108,22 @@ describe("refreshTokens", () => {
     expect(t.accessToken).toBe("gho_z");
     expect(t.refreshToken).toBe("ghr_z");
     expect(t.expiresAt).toBe(2000 + 28800);
+  });
+
+  it("GitHub 明确拒了（带 error 码）→ RefreshRejected，带上那个码", async () => {
+    const err = await refreshTokens("c", "bad", 2000, json({ error: "bad_refresh_token" }, 400)).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RefreshRejected);
+    expect((err as RefreshRejected).code).toBe("bad_refresh_token");
+  });
+
+  it("断网不是「被拒」—— 抛的不是 RefreshRejected（token 不能因为断网被清掉）", async () => {
+    const f = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    const err = await refreshTokens("c", "r", 2000, f).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(RefreshRejected);
   });
 
   it("刷新失败要抛错，不能静悄悄继续用过期的", async () => {

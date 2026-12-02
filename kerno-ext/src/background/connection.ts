@@ -1,5 +1,12 @@
 import { CONFIG } from "../config.js";
-import { needsRefresh, preflight, refreshTokens, type Tokens } from "../auth/deviceFlow.js";
+import {
+  RefreshRejected,
+  needsRefresh,
+  preflight,
+  refreshTokens,
+  type Tokens,
+} from "../auth/deviceFlow.js";
+import { loseAuth } from "./auth.js";
 import { buildPolicy } from "../practice/policy.js";
 import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
@@ -22,20 +29,101 @@ export async function putTokens(db: KernoDb, tokens: Tokens): Promise<void> {
   await setKv(db, "tokens", tokens);
 }
 
-/** 过期前两分钟就用 refresh 换新的。换不到就抛，让 outbox 走 authRequired。 */
-export function tokenProvider(db: KernoDb, now: () => UnixSeconds): () => Promise<string> {
+/**
+ * 过期前两分钟就用 refresh 换新的。
+ *
+ * 换不到分两种（spec §六）：
+ * - GitHub **明确拒了**（`RefreshRejected`）→ 授权失效：清 tokens、记 authLost，
+ *   抛 auth 让 outbox 走 authRequired。设置页因此变成「重新授权」
+ * - 断网之类 → token 原样留着，照样抛，下一轮再换。**断网不是授权失效**
+ */
+export function tokenProvider(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  fetchImpl: typeof fetch = fetch,
+): () => Promise<string> {
   return async () => {
     const tokens = await getTokens(db);
     if (!tokens) throw new GitError("auth", 401, "还没授权");
     if (!needsRefresh(tokens, now())) return tokens.accessToken;
-    const fresh = await refreshTokens(CONFIG.githubClientId, tokens.refreshToken, now());
-    await putTokens(db, fresh);
-    return fresh.accessToken;
+    return (await refreshOnce(db, now, fetchImpl, tokens)).accessToken;
   };
 }
 
+/**
+ * 同一时刻只换一次。
+ *
+ * refresh token 是**一次性**的：flush、pollRemote、刷题解同时发现快过期，各换各的，
+ * 第二个必被 `bad_refresh_token` 拒 —— 原先那只是一次瞬时失败，而现在「被拒」会
+ * 清掉 token，于是并发会把**刚换来的好 token** 判成失效。
+ */
+const refreshing = new WeakMap<KernoDb, Promise<Tokens>>();
+
+function refreshOnce(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  fetchImpl: typeof fetch,
+  tokens: Tokens,
+): Promise<Tokens> {
+  const inflight = refreshing.get(db);
+  if (inflight) return inflight;
+  const p = doRefresh(db, now, fetchImpl, tokens).finally(() => refreshing.delete(db));
+  refreshing.set(db, p);
+  return p;
+}
+
+async function doRefresh(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  fetchImpl: typeof fetch,
+  tokens: Tokens,
+): Promise<Tokens> {
+  try {
+    const fresh = await refreshTokens(CONFIG.githubClientId, tokens.refreshToken, now(), fetchImpl);
+    await putTokens(db, fresh);
+    return fresh;
+  } catch (err) {
+    if (!(err instanceof RefreshRejected)) throw err; // 断网：token 留着
+    // 被拒了，但 kv 里已经是另一份（别处 —— 比如另一个 worker 实例 —— 抢先换掉了）：
+    // 拒的是那张旧的，新的没事。
+    const cur = await getTokens(db);
+    if (cur && cur.refreshToken !== tokens.refreshToken) return cur;
+    const reason = await loseAuth(db, now(), tokens);
+    throw new GitError("auth", 401, `GitHub 授权失效了（${reason}）: ${err.code}`);
+  }
+}
+
+/**
+ * API 回了 401：先试着换一次 token。
+ *
+ * 换得到 → 不算失效（多半是本机时钟慢了，我们以为 token 还没过期）。
+ * 被拒 → `doRefresh` 已经落了 authLost。断网 → 什么都不动。
+ * 没有 refresh token（App 关了 token 过期）→ 没得换，401 只能是撤销了。
+ */
+export async function recoverFromUnauthorized(
+  db: KernoDb,
+  now: () => UnixSeconds,
+  fetchImpl: typeof fetch = fetch,
+): Promise<void> {
+  const tokens = await getTokens(db);
+  if (!tokens) return;
+  if (!tokens.refreshToken) {
+    await loseAuth(db, now(), { refreshExpiresAt: Number.MAX_SAFE_INTEGER });
+    return;
+  }
+  try {
+    await refreshOnce(db, now, fetchImpl, tokens);
+  } catch (err) {
+    console.log("[kerno] 401 之后换 token 没成:", String(err));
+  }
+}
+
 export function gitFor(db: KernoDb, now: () => UnixSeconds): GitClient {
-  return makeGitClient({ repo: () => requireRepo(db), token: tokenProvider(db, now) });
+  return makeGitClient({
+    repo: () => requireRepo(db),
+    token: tokenProvider(db, now),
+    onUnauthorized: () => recoverFromUnauthorized(db, now),
+  });
 }
 
 /** 分支是否强制签名。没权限查就返回 null —— 不假装查过了。 */

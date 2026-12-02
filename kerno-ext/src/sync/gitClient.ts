@@ -61,6 +61,13 @@ export interface GitConfig {
    */
   repo: () => Promise<RepoRef>;
   token: () => Promise<string>;
+  /**
+   * API 回了 401。token 是我们按时换的，401 只剩两种可能：授权被撤销了，
+   * 或者本机时钟慢了让我们以为它还没过期。后者换一次就好，前者要落盘
+   * 「授权失效」让设置页说出来 —— 由调用方判（connection.ts）。
+   * 它出不出错都不影响原来那个 401 照样抛出去。
+   */
+  onUnauthorized?: () => Promise<void>;
   fetchImpl?: typeof fetch;
 }
 
@@ -83,6 +90,16 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     if (res.status === 404) return "notFound";
     if (res.status === 422 && /not a fast forward/i.test(text)) return "notFastForward";
     return "other";
+  }
+
+  /** 抛之前先告诉调用方 401 了；它自己的错只记一行，不盖掉原来那个 */
+  async function failWith(res: Response, text: string): Promise<never> {
+    if (res.status === 401 && cfg.onUnauthorized) {
+      await cfg.onUnauthorized().catch((err: unknown) => {
+        console.log("[kerno] 401 之后的善后失败:", String(err));
+      });
+    }
+    throw new GitError(kindOf(res, text), res.status, `GitHub ${res.status}: ${text.slice(0, 200)}`);
   }
 
   async function headers(extra?: Record<string, string>): Promise<Record<string, string>> {
@@ -109,8 +126,7 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     }
     if (res.ok) return (await res.json()) as T;
 
-    const text = await res.text();
-    throw new GitError(kindOf(res, text), res.status, `GitHub ${res.status}: ${text.slice(0, 200)}`);
+    return failWith(res, await res.text());
   }
 
   /**
@@ -138,8 +154,7 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     if (res.ok) {
       return { status: 200, body: (await res.json()) as T, etag: res.headers.get("etag") };
     }
-    const text = await res.text();
-    throw new GitError(kindOf(res, text), res.status, `GitHub ${res.status}: ${text.slice(0, 200)}`);
+    return failWith(res, await res.text());
   }
 
   async function treeShaOf(commitSha: string): Promise<string> {

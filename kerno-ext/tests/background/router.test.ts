@@ -17,8 +17,9 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   tick: vi.fn(async () => {}),
   refreshShownRecap: vi.fn(async () => {}),
   connect: vi.fn(async () => ({ ok: true })),
-  startAuth: vi.fn(async () => ({ userCode: "ABCD-1234" })),
-  pollAuth: vi.fn(async () => ({ kind: "ok" })),
+  startAuth: vi.fn(async () => {}),
+  pollAuth: vi.fn(async () => ({ kind: "pending" as const })),
+  cancelAuth: vi.fn(async () => {}),
   previewPolicy: vi.fn(async () => ({ changes: [] })),
   currentSlug: vi.fn(async () => null),
   openEditor: vi.fn(async () => {}),
@@ -365,5 +366,44 @@ describe("从今天的队列点开一道题：记下是从哪天的计划点进�
       await handleMessage({ v: 1, type: "openedFromQueue", problemId: 40, date: "2026-11-16" }, deps()),
     ).toMatchObject({ ok: false });
     expect(await getKv(db, "openedFrom")).toBeNull();
+  });
+});
+
+describe("授权的四条（spec §一 第 2 条：startAuth 回的码被面板扔掉）", () => {
+  it("startAuth 回**状态** —— 码在状态里，不再是一个面板认不出来的 DeviceCode", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "startAuth" }, d)).toEqual({ state: "ok" });
+    expect(d.startAuth).toHaveBeenCalled();
+  });
+
+  it("pollAuth 不带 deviceCode（后台自己从 kv 取），回 { kind }，不回全量状态", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "pollAuth" }, d)).toEqual({ kind: "pending" });
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("cancelAuth 回状态", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "cancelAuth" }, d)).toEqual({ state: "ok" });
+    expect(d.cancelAuth).toHaveBeenCalled();
+  });
+
+  it("reauth = 切到设置 + 开始授权，**一条消息做两件事**（不让面板发两条去赌顺序）", async () => {
+    await setKv(db, "editing", { problemId: 3 });
+    const d = deps({ currentSlug: vi.fn(async () => "two-sum") });
+    expect(await handleMessage({ v: 1, type: "reauth" }, d)).toEqual({ state: "ok" });
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: "two-sum" });
+    expect(await getKv(db, "editing")).toBeNull();
+    expect(d.startAuth).toHaveBeenCalled();
+  });
+
+  it("reauth 的授权请求失败 → tab 照样切过去了（人至少看得见设置页上那张卡）", async () => {
+    const d = deps({
+      startAuth: vi.fn(async () => {
+        throw new Error("断网");
+      }),
+    });
+    await expect(handleMessage({ v: 1, type: "reauth" }, d)).rejects.toThrow("断网");
+    expect((await getKv<{ tab: string }>(db, "manualTab"))?.tab).toBe("settings");
   });
 });

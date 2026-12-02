@@ -39,6 +39,26 @@ describe("仓库由 provider 给（2026-12-01 起不再写死在 CONFIG 里）",
     expect(calls[0]!.url).toContain("/repos/a/b/git/ref/heads/dev");
   });
 
+  it("401 → 先告诉 onUnauthorized（授权失效要落盘），再照样抛 auth", async () => {
+    const { impl } = routed({ "git/ref/heads/main": { status: 401, body: { message: "Bad credentials" } } });
+    const onUnauthorized = vi.fn(async () => {});
+    const git = makeGitClient({ ...cfg(impl), onUnauthorized });
+    await expect(git.getHead()).rejects.toMatchObject({ kind: "auth" });
+    await expect(git.headIfChanged(null)).rejects.toMatchObject({ kind: "auth" });
+    expect(onUnauthorized).toHaveBeenCalledTimes(2);
+  });
+
+  it("onUnauthorized 自己出错 → 不吞掉原来那个 401", async () => {
+    const { impl } = routed({ "git/ref/heads/main": { status: 401, body: {} } });
+    const git = makeGitClient({
+      ...cfg(impl),
+      onUnauthorized: async () => {
+        throw new Error("boom");
+      },
+    });
+    await expect(git.getHead()).rejects.toMatchObject({ kind: "auth" });
+  });
+
   it("provider 抛（还没选仓库）→ 一个请求都不发", async () => {
     const { impl, calls } = routed({});
     const git = makeGitClient({
