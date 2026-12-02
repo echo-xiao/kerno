@@ -253,6 +253,12 @@ describe("今天 tab 渲染真实队列", () => {
     expect(row!.undo!.hint).toContain("✓");
   });
 
+  it("今天的未完成行带上「从哪天的队列点开」—— 跨午夜抵扣要它（§7.2）", () => {
+    const rows = onToday(ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, eventId: "e" })])).rows;
+    expect(rows[0]!.opened).toEqual({ problemId: 10, date: "2026-11-29" });
+    expect(rows[1]!.opened ?? null).toBeNull(); // 做完了的不是「点开去做」
+  });
+
   it("「本题」那一屏的行不给撤销入口（入口只在「今天」）", () => {
     const v = viewFor({
       ...base,

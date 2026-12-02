@@ -110,6 +110,14 @@ function list(view: PanelView, send: Send): HTMLElement {
     a.href = r.href;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
+    // 从今天的队列点开：记下是哪天的计划（§7.2 跨午夜的 origin）。
+    // 不拦默认行为 —— 题目照常在新标签页打开，这一条只是顺带告诉后台。
+    const opened = r.opened;
+    if (opened) {
+      a.addEventListener("click", () =>
+        send({ v: 1, type: "openedFromQueue", problemId: opened.problemId, date: opened.date }),
+      );
+    }
     a.append(el("span", "flag", r.flag));
 
     const main = el("div", "qmain");

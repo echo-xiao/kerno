@@ -123,6 +123,23 @@ describe("撤销落盘：事件 + 重算的投影 + 计划项，同一条 outbox
     expect(local!.items[1]).toEqual(plan().items[1]); // 别的项不动
   });
 
+  it("跨午夜那一发两项同标 → 撤销时两份计划都翻回去，进同一条 outbox", async () => {
+    await seed([EARLIER, TODAYS]);
+    const prev: DailyPlan = {
+      ...plan(),
+      planId: "plan-2026-11-30",
+      date: "2026-11-30",
+      versionRef: "plans/versions/plan-2026-11-30/1.json",
+      items: [{ itemId: "plan-2026-11-30:review:33", problemId: 33, kind: "review", status: "done", creditedBy: "e1" }],
+    };
+    await setKv(db, "previousDailyPlan", prev);
+    await undoCompletion(deps(), 33, "e1");
+    const [entry] = await db.getAll("outbox");
+    const plans = entry!.ops.filter((o) => o.kind === "plan") as Array<Extract<OutboxOp, { kind: "plan" }>>;
+    expect(plans.map((o) => o.plan.date).sort()).toEqual(["2026-11-30", TODAY]);
+    expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[0]).toMatchObject({ status: "pending", creditedBy: null });
+  });
+
   it("没抵扣过计划项（自由完成）→ 不排计划", async () => {
     await seed([EARLIER, { ...TODAYS, creditedPlanItems: [] }]);
     await setKv(db, "dailyPlan", { ...plan(), items: [plan().items[1]] });

@@ -328,3 +328,42 @@ describe("撤销一次完成（§6.3）", () => {
     expect(r).toEqual({ ok: false, reason: "本机没有这条完成记录" });
   });
 });
+
+describe("从今天的队列点开一道题：记下是从哪天的计划点进来的（§7.2 的 origin）", () => {
+  const plan = {
+    schemaVersion: 1,
+    planId: "plan-2026-11-16",
+    revision: 1,
+    versionRef: "plans/versions/plan-2026-11-16/1.json",
+    date: "2026-11-16",
+    timezone: "UTC",
+    items: [
+      { itemId: "plan-2026-11-16:review:33", problemId: 33, kind: "review", status: "pending", creditedBy: null },
+      { itemId: "plan-2026-11-16:review:40", problemId: 40, kind: "review", status: "done", creditedBy: "e" },
+    ],
+  };
+
+  it("记下 { planId, date, problemId }，不回全量状态（点一下就开新标签页，面板不用重画）", async () => {
+    await setKv(db, "dailyPlan", plan);
+    const d = deps();
+    const r = await handleMessage({ v: 1, type: "openedFromQueue", problemId: 33, date: "2026-11-16" }, d);
+    expect(await getKv(db, "openedFrom")).toEqual({ planId: "plan-2026-11-16", date: "2026-11-16", problemId: 33 });
+    expect(r).toEqual({ ok: true });
+    expect(d.state).not.toHaveBeenCalled();
+  });
+
+  it("面板显示的那份计划和本地的对不上（日期变了）→ 不记，明说", async () => {
+    await setKv(db, "dailyPlan", plan);
+    const r = await handleMessage({ v: 1, type: "openedFromQueue", problemId: 33, date: "2026-11-17" }, deps());
+    expect(r).toMatchObject({ ok: false });
+    expect(await getKv(db, "openedFrom")).toBeNull();
+  });
+
+  it("那一项已经完成了（或者不在计划里）→ 不记 —— 没有可抵扣的项", async () => {
+    await setKv(db, "dailyPlan", plan);
+    expect(
+      await handleMessage({ v: 1, type: "openedFromQueue", problemId: 40, date: "2026-11-16" }, deps()),
+    ).toMatchObject({ ok: false });
+    expect(await getKv(db, "openedFrom")).toBeNull();
+  });
+});

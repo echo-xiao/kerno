@@ -235,6 +235,33 @@ describe("队列行的结构照设计稿", () => {
     expect(b.getAttribute("aria-label")).toContain("不是删除");
   });
 
+  it("点开今天队列里的一行：发 openedFromQueue，题目照常在新标签页打开", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { ...view, rows: [{ ...view.rows[0]!, opened: { problemId: 643, date: "2026-11-16" } }] },
+      (m) => sent.push(m),
+    );
+    const a = root.querySelector<HTMLAnchorElement>("a.q")!;
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    a.dispatchEvent(ev);
+    expect(sent).toEqual([{ v: 1, type: "openedFromQueue", problemId: 643, date: "2026-11-16" }]);
+    expect(ev.defaultPrevented).toBe(false);
+  });
+
+  it("点撤销不算「点开」", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      { ...view, rows: [{ ...view.rows[0]!, ...undoRow, opened: { problemId: 20, date: "2026-11-16" } }] },
+      (m) => sent.push(m),
+    );
+    root.querySelector<HTMLButtonElement>(".q button.undo")!.click();
+    expect(sent.map((m) => m.type)).toEqual(["undoCompletion"]);
+  });
+
   it("没有 undo 的行不画按钮", () => {
     expect(one().querySelector(".q button.undo")).toBeNull();
   });

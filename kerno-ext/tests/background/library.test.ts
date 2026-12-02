@@ -175,6 +175,13 @@ describe("ensureTodayPlan", () => {
     expect(tomorrow!.planId).toBe("plan-2026-11-30");
     expect(await db.getAll("outbox")).toHaveLength(2);
   });
+
+  it("换一天时，被换下的那份留作 previousDailyPlan —— 跨午夜的 origin 要从它上面标（§7.2）", async () => {
+    await putLibrary(db, [entry(1, "2026-11-01")]);
+    const first = await ensureTodayPlan(planDeps());
+    await ensureTodayPlan(planDeps({ today: "2026-11-30" }));
+    expect(await getKv(db, "previousDailyPlan")).toEqual(first);
+  });
 });
 
 describe("题单同步", () => {

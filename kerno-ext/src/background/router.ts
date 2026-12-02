@@ -2,7 +2,8 @@ import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
 import { currentScope } from "./scope.js";
 import type { PolicyParamsInput } from "../practice/policyChange.js";
-import type { PracticeMode } from "../practice/planToday.js";
+import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
+import { OPENED_FROM_KEY, type OpenedFrom } from "./pipeline.js";
 import type { PanelAction, Tab } from "../panel/view.js";
 
 /**
@@ -39,7 +40,8 @@ export type Msg =
   | { v: 1; type: "pollAuth"; deviceCode: string }
   | { v: 1; type: "lcSubmissionObserved"; reason: string }
   | { v: 1; type: "pollRemote" }
-  | { v: 1; type: "undoCompletion"; problemId: number; eventId: string };
+  | { v: 1; type: "undoCompletion"; problemId: number; eventId: string }
+  | { v: 1; type: "openedFromQueue"; problemId: number; date: string };
 
 /**
  * 路由要用的环境。走网络、碰 chrome.* 的那几样都在这里注入 ——
@@ -244,6 +246,25 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       const r = await deps.undoCompletion(msg.problemId, msg.eventId);
       if (!r.ok) return r;
       return deps.state();
+    }
+    case "openedFromQueue": {
+      // 跨午夜抵扣的 origin（§7.2）：记下「从哪天的计划点进去的」。pipeline 采到
+      // 这道题的 AC 时读它、用完就清。**不回状态**：点一下是去新标签页做题，
+      // 面板不用为此重算一遍全量。
+      const plan = await getKv<DailyPlan>(d, "dailyPlan");
+      if (!plan || plan.date !== msg.date) {
+        const reason = `面板上那份队列（${msg.date}）和本地的计划（${plan?.date ?? "没有"}）不是同一天，没记`;
+        console.log("[kerno] openedFromQueue:", reason);
+        return { ok: false, reason };
+      }
+      if (!plan.items.some((i) => i.problemId === msg.problemId && i.status === "pending")) {
+        const reason = `${msg.problemId} 在 ${plan.date} 的计划里没有未完成的项，没什么可抵扣的`;
+        console.log("[kerno] openedFromQueue:", reason);
+        return { ok: false, reason };
+      }
+      const record: OpenedFrom = { planId: plan.planId, date: plan.date, problemId: msg.problemId };
+      await setKv(d, OPENED_FROM_KEY, record);
+      return { ok: true };
     }
     case "previewPolicy":
       return deps.previewPolicy(msg.params);

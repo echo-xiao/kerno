@@ -1,4 +1,5 @@
 import { putNotice } from "./notice.js";
+import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 import { voidCompletion, type VoidResult } from "../practice/voidCompletion.js";
 import { allLibrary, commitVoid, getKv, voidedIds, type KernoDb } from "../store/db.js";
 import type { DailyPlan } from "../practice/planToday.js";
@@ -67,8 +68,10 @@ export async function undoCompletion(
 
   // 计划项覆盖关系跟着回退：被这条事件抵扣的项翻回 pending（「✓ 变回原来的符号」）。
   // 和抵扣同一条路（version: null，只覆盖日计划文件），进同一条 outbox。
-  const plan = await getKv<DailyPlan>(db, "dailyPlan");
-  if (plan && plan.items.some((i) => i.creditedBy === eventId)) {
+  // 两份都看：跨午夜那一发会同时标在当天和前一天那份上（§7.2）。
+  for (const key of ["dailyPlan", PREVIOUS_PLAN_KEY]) {
+    const plan = await getKv<DailyPlan>(db, key);
+    if (!plan || !plan.items.some((i) => i.creditedBy === eventId)) continue;
     const reverted: DailyPlan = {
       ...plan,
       items: plan.items.map((i) =>
@@ -76,7 +79,7 @@ export async function undoCompletion(
       ),
     };
     ops.push({ kind: "plan", plan: reverted, version: null });
-    kv.dailyPlan = reverted;
+    kv[key] = reverted;
   }
 
   // 渲染缓存（「下次 12-02」）。一次有效完成都不剩时删掉，不留一个假的日期。

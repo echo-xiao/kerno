@@ -15,6 +15,7 @@ import {
   type LibraryEntry,
 } from "../store/db.js";
 import type { CivilDate, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
 export interface LibraryDeps {
   db: KernoDb;
@@ -215,6 +216,9 @@ export async function ensureTodayPlan(deps: PlanDeps): Promise<DailyPlan | null>
       createdAt: deps.now(),
     },
   });
+  // 被换下的那份留一份：跨午夜那一发要在它上面标 origin 项（§7.2，pipeline 读）。
+  // 只留**前一份**，不攒历史 —— 只认前一个当地日，更早的用不上。
+  if (existing && existing.date !== deps.today) await setKv(deps.db, PREVIOUS_PLAN_KEY, existing);
   await setKv(deps.db, "dailyPlan", plan);
   return plan;
 }

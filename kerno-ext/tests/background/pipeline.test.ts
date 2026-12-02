@@ -459,3 +459,134 @@ describe("公司标签：只在没问过的时候问一次（§7 的 companies �
     expect(companiesOf(entry!)?.[0]?.companies).toEqual(["Google", "Amazon"]);
   });
 });
+
+describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来的」（§7.2）", () => {
+  // 16 日 23:5x 从 16 日的队列点开，17 日 00:30 才 AC。
+  const AC = Math.floor(Date.UTC(2026, 10, 17, 0, 30) / 1000);
+  const planOn = (date: string): DailyPlan => ({
+    schemaVersion: 1,
+    planId: `plan-${date}`,
+    revision: 1,
+    versionRef: `plans/versions/plan-${date}/1.json`,
+    date,
+    timezone: "UTC",
+    items: [
+      { itemId: `plan-${date}:review:1`, problemId: 1, kind: "review", status: "pending", creditedBy: null },
+      { itemId: `plan-${date}:review:7`, problemId: 7, kind: "review", status: "pending", creditedBy: null },
+    ],
+  });
+  const opened = (date: string, problemId = 1) => ({ planId: `plan-${date}`, date, problemId });
+  const at17 = (over: Partial<PipelineDeps> = {}) =>
+    deps(fakeLc([[raw("9001", { timestamp: String(AC) })], []]), {
+      now: () => AC + 60,
+      captureEpochStartedAt: AC - 86_400 * 7,
+      ...over,
+    });
+
+  const entryOps = async () => (await db.getAll("outbox"))[0]!.ops;
+  const planOps = async () =>
+    (await entryOps()).filter((o) => o.kind === "plan") as Array<{ kind: "plan" } & PlanPayload>;
+  const eventOf = async () =>
+    ((await entryOps()).filter((o) => o.kind === "captured") as CapturedOp[])[0]!.event!;
+
+  it("从 16 日的队列点开、17 日 00:30 才 AC → 16 日那项和 17 日那项**都**标上", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-17"));
+    await setKv(db, "previousDailyPlan", planOn("2026-11-16"));
+    await setKv(db, "openedFrom", opened("2026-11-16"));
+    await runCapture(at17());
+
+    const event = await eventOf();
+    expect(event.activityDay).toBe("2026-11-17"); // 活动只归 17 日
+    expect(event.originPlanId).toBe("plan-2026-11-16");
+    expect(event.creditedPlanItems.sort()).toEqual(
+      ["plan-2026-11-16:review:1", "plan-2026-11-17:review:1"].sort(),
+    );
+    // 两份计划都进同一条 outbox（同一个 commit）
+    expect((await planOps()).map((o) => o.plan.date).sort()).toEqual(["2026-11-16", "2026-11-17"]);
+    // 两份都写回本地
+    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items[0]).toMatchObject({ status: "done", creditedBy: event.eventId });
+    expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[0]).toMatchObject({ status: "done", creditedBy: event.eventId });
+    // 别的项不动
+    expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[1]!.status).toBe("pending");
+  });
+
+  it("17 日的计划还没排出来（本地还是 16 日那份）→ 照样标 16 日那项", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-16"));
+    await setKv(db, "openedFrom", opened("2026-11-16"));
+    await runCapture(at17());
+
+    expect((await eventOf()).creditedPlanItems).toEqual(["plan-2026-11-16:review:1"]);
+    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items[0]!.status).toBe("done");
+  });
+
+  it("没有 openedFrom 记录（直接在 LeetCode 上打开的）→ 只标当天那一项", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-17"));
+    await setKv(db, "previousDailyPlan", planOn("2026-11-16"));
+    await runCapture(at17());
+
+    expect((await eventOf()).creditedPlanItems).toEqual(["plan-2026-11-17:review:1"]);
+    expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[0]!.status).toBe("pending");
+  });
+
+  it("「回头看前一天那份计划」不算数：昨天欠着的那项不因为今天做了就被标上", async () => {
+    // 昨天那份里的 pending 项永远留在那儿 —— 没有界面记录，它就不是跨午夜。
+    await setKv(db, "previousDailyPlan", planOn("2026-11-16"));
+    await runCapture(at17());
+    expect(await planOps()).toEqual([]);
+  });
+
+  it("openedFrom 指向三天前 → **不认**，只标当天（那是欠着的，不是跨午夜）", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-17"));
+    await setKv(db, "previousDailyPlan", planOn("2026-11-14"));
+    await setKv(db, "openedFrom", opened("2026-11-14"));
+    await runCapture(at17());
+
+    expect((await eventOf()).creditedPlanItems).toEqual(["plan-2026-11-17:review:1"]);
+    expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[0]!.status).toBe("pending");
+  });
+
+  it("用完就清 —— 同一条记录不服务第二次完成", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-17"));
+    await setKv(db, "previousDailyPlan", planOn("2026-11-16"));
+    await setKv(db, "openedFrom", opened("2026-11-16"));
+    await runCapture(at17());
+    expect(await getKv(db, "openedFrom")).toBeNull();
+  });
+
+  it("记录是别的题的 → 不动它（那道题还没做完）", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-17"));
+    await setKv(db, "openedFrom", opened("2026-11-16", 7));
+    await runCapture(at17());
+    expect(await getKv(db, "openedFrom")).toEqual(opened("2026-11-16", 7));
+  });
+
+  it("阶段只推进一次、额度只消耗一次（两项同标不等于算两次）", async () => {
+    await setKv(db, "dailyPlan", planOn("2026-11-17"));
+    await setKv(db, "previousDailyPlan", planOn("2026-11-16"));
+    await setKv(db, "openedFrom", opened("2026-11-16"));
+    await runCapture(at17());
+
+    const events = await db.getAll("events");
+    expect(events).toHaveLength(1);
+    expect(events[0]!.activityDay).toBe("2026-11-17");
+    const captured = (await entryOps()).filter((o) => o.kind === "captured") as CapturedOp[];
+    expect(captured.filter((o) => o.schedule !== null)).toHaveLength(1);
+    expect(captured[0]!.schedule!.stage).toBe(1);
+  });
+
+  it("跨夏令时那一天，「前一个当地日」按日历日算，不是 now - 86400", async () => {
+    // 美西 2026-11-01 是 25 小时的那一天。11-02 00:30 PST 往回 86400 秒是 11-01 00:30，
+    // 再往回一档就错到 10-31 —— 按日历日算，11-02 的前一天就是 11-01。
+    const LA = { ...POLICY, timezone: "America/Los_Angeles" };
+    const acLA = Math.floor(Date.parse("2026-11-02T08:30:00Z") / 1000); // 11-02 00:30 PST
+    await setKv(db, "dailyPlan", planOn("2026-11-02"));
+    await setKv(db, "previousDailyPlan", planOn("2026-11-01"));
+    await setKv(db, "openedFrom", opened("2026-11-01"));
+    await runCapture(
+      deps(fakeLc([[raw("9001", { timestamp: String(acLA) })], []]), { now: () => acLA + 60, policy: LA, captureEpochStartedAt: acLA - 86_400 * 7 }),
+    );
+    expect((await eventOf()).creditedPlanItems.sort()).toEqual(
+      ["plan-2026-11-01:review:1", "plan-2026-11-02:review:1"].sort(),
+    );
+  });
+});

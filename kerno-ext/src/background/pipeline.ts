@@ -5,7 +5,7 @@ import {
   type StopReason,
 } from "../capture/cursor.js";
 import type { LcClient } from "../capture/lcClient.js";
-import { activityDay, daysAgo } from "../domain/dates.js";
+import { activityDay, addDaysLocal, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
 import { creditCompletion } from "../practice/credit.js";
 import type { DailyPlan } from "../practice/planToday.js";
@@ -30,6 +30,16 @@ import type {
   SubmissionRecord,
   UnixSeconds,
 } from "../domain/types.js";
+
+/** 换天时被换下的那份计划（library.ts 的 ensureTodayPlan 写，这里和撤销读） */
+export const PREVIOUS_PLAN_KEY = "previousDailyPlan";
+/** 界面记下的「从哪天的队列点开了哪道题」（router 的 openedFromQueue 写） */
+export const OPENED_FROM_KEY = "openedFrom";
+export interface OpenedFrom {
+  planId: string;
+  date: CivilDate;
+  problemId: number;
+}
 
 export interface PipelineDeps {
   db: KernoDb;
@@ -85,6 +95,12 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 最后作为同一条 outbox 条目里的一个 op 推出去。
   let plan = (await getKv<DailyPlan>(deps.db, "dailyPlan")) ?? null;
   let planCredited = false;
+  // 换天时被换下的那份（见 library.ts 的 ensureTodayPlan）。跨午夜的 origin 项在它上面。
+  let prevPlan = (await getKv<DailyPlan>(deps.db, PREVIOUS_PLAN_KEY)) ?? null;
+  let prevCredited = false;
+  // 界面记下的「从哪天的队列点进去的」。一条记录只服务一次完成（用完就清）。
+  let opened = (await getKv<OpenedFrom>(deps.db, OPENED_FROM_KEY)) ?? null;
+  let openedConsumed = false;
 
   const ops: OutboxOp[] = [];
   const records: SubmissionRecord[] = [];
@@ -161,21 +177,56 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
     let event = outcome.kind === "completion" ? outcome.event : null;
 
-    // 抵扣只在同一天的计划上做。跨午夜那一项（§7.2 的 origin）要等队列界面
-    // 记下「是从哪天的计划点进来的」—— 采集这条路上没有那个信息，
-    // 与其猜一个，不如先只标当天那一项。
-    if (event && plan && plan.date === event.activityDay) {
-      const credited = creditCompletion({ today: plan, origin: null }, event);
+    // 跨午夜那一项（§7.2）：origin 来自**界面**记下的「从哪天的队列点进来的」。
+    // 不能用「回头看前一天那份计划」替代 —— 昨天那份计划里的 pending 项永远
+    // 留在那儿（计划按天存，不会自己清），于是任何一天做掉它都会被当成跨午夜。
+    // §7.2 说的是午夜边界那一下，不是「昨天欠的」。
+    // 也不猜时间窗（「凌晨 5 点前算前一天」那种）：窗口是拍脑袋的数，
+    // 而「你从哪天的队列点进去的」是一件记得住的事实。
+    const today = event && plan && plan.date === event.activityDay ? plan : null;
+    let origin: DailyPlan | null = null;
+    if (event && opened && opened.problemId === event.problemId) {
+      // **只认前一个当地日**，按日历日算（不是 now - 86400，§5.2 夏令时）。
+      // 更早的是「欠着的」，不是跨午夜 —— 那是自由复习，不强塞一个推荐项（§7）。
+      if (opened.date !== event.activityDay) {
+        if (opened.date === addDaysLocal(event.activityDay, -1)) {
+          origin =
+            [plan, prevPlan].find((p) => p?.planId === opened!.planId && p.date === opened!.date) ?? null;
+          if (!origin) console.log("[kerno] 跨午夜：本地找不到那份计划，只标当天", opened);
+        } else {
+          console.log("[kerno] 跨午夜：记录不是前一个当地日的，不认", opened, event.activityDay);
+        }
+      }
+      opened = null;
+      openedConsumed = true;
+    }
+
+    if (event && (today || origin)) {
+      const credited = creditCompletion({ today, origin }, event);
       if (credited.creditedItemIds.length > 0) {
+        const originHit = origin !== null && credited.origin !== origin;
         event = {
           ...event,
           source: "queue",
-          originPlanId: plan.planId,
+          // 用户原本进入的那份计划（§7.2）。没有跨午夜就是当天那份。
+          originPlanId: originHit ? origin!.planId : (today ?? origin)!.planId,
           creditedPlanItems: credited.creditedItemIds,
         };
         // 同一批里后面的事件看到的是已经翻过的计划 —— 两条完成不会抢同一项。
-        plan = credited.today;
-        planCredited = true;
+        if (today && credited.today !== today) {
+          plan = credited.today;
+          planCredited = true;
+        }
+        if (originHit) {
+          // origin 可能就是本地的「当前计划」（17 日的还没排出来），也可能是换下的那份。
+          if (origin === plan) {
+            plan = credited.origin;
+            planCredited = true;
+          } else {
+            prevPlan = credited.origin;
+            prevCredited = true;
+          }
+        }
       }
     }
 
@@ -217,6 +268,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 抵扣不是改设置：题目顺序和当时的参数都没变，所以没有新的版本快照（version: null），
   // 只覆盖日计划文件。它和完成日志在同一条 outbox 条目里 = 同一个 commit（§7）。
   if (planCredited && plan) ops.push({ kind: "plan", plan, version: null });
+  // 跨午夜：前一天那份也标了，同一个 commit（§7.2）。
+  if (prevCredited && prevPlan) ops.push({ kind: "plan", plan: prevPlan, version: null });
 
   // 一轮什么都没采到、coverage 也没变的话，没有任何新事实要写进仓库。
   // 照样排一条队的话，心跳每响一次就多一条，而且每条都会推一个空 commit。
@@ -259,6 +312,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   await setKv(deps.db, "schedules", schedules);
   // 翻过的计划写回本地，否则重启后面板又显示 pending，下一轮还会再抵扣一遍。
   if (planCredited && plan) await setKv(deps.db, "dailyPlan", plan);
+  if (prevCredited && prevPlan) await setKv(deps.db, PREVIOUS_PLAN_KEY, prevPlan);
+  if (openedConsumed) await setKv(deps.db, OPENED_FROM_KEY, null);
 
   return {
     kind: "ran",

@@ -60,7 +60,7 @@ function failed(err: unknown): void {
  * 不列在这里的话，`send` 看回应里没有 `tab` 就退回去拉一次 —— 那比回全量
  * 更糟（又一次全量 + 一次重画）。而轮询会把这件事乘上 12 次/分钟。
  */
-const QUIET = new Set(["saveDraft", "pollRemote"]);
+const QUIET = new Set(["saveDraft", "pollRemote", "openedFromQueue"]);
 
 const send: Send = (msg) => {
   // 面板不发网络请求，只发消息（数据流 D7）。状态由后台说了算。
