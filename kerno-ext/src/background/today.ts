@@ -1,4 +1,4 @@
-import { addToPlan, reorderPlan, type VersionContext } from "../practice/todayEdit.js";
+import { addToPlan, reorderPlan, type VersionContext, removeFromPlan } from "../practice/todayEdit.js";
 import type { DailyPlan, PlanVersion } from "../practice/planToday.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
@@ -45,6 +45,13 @@ export async function addToToday(
   const next = addToPlan(plan, { problemId, kind: solved ? "review" : "new" }, { ...deps.ctx, createdAt: deps.now() });
   if (next) await save(deps, next.plan, next.version);
   return { ok: true };
+}
+
+export async function removeFromToday(deps: TodayDeps, problemId: number): Promise<void> {
+  const plan = await todayPlan(deps);
+  if (!plan) return;
+  const next = removeFromPlan(plan, problemId, { ...deps.ctx, createdAt: deps.now() });
+  if (next) await save(deps, next.plan, next.version);
 }
 
 export async function reorderToday(deps: TodayDeps, problemIds: readonly number[]): Promise<void> {

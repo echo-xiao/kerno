@@ -884,3 +884,15 @@ mark { background: var(--hl); color: inherit; }
 }
 .fb-actions button.primary { border-color: transparent; background: var(--accent-soft); font-weight: var(--w-semi); }
 .fb-actions button:disabled { color: var(--ink-4); cursor: default; }
+
+/* 从今天移出（2026-12-02）：没做完的行悬停时右边出 ×，盖住难度那一格 */
+.q:has(> .rm) { position: relative; }
+.q .rm {
+  position: absolute; right: var(--s3); top: 50%; transform: translateY(-50%);
+  display: none; width: var(--h-ctl); height: var(--h-ctl); padding: 0;
+  border: 0; border-radius: var(--rp); background: var(--inset);
+  color: var(--ink-3); font: inherit; font-size: var(--t-title); line-height: var(--lh-tight); cursor: pointer;
+}
+.q:hover .rm, .q .rm:focus-visible { display: grid; place-items: center; }
+.q:hover:has(> .rm) .qsub { visibility: hidden; }
+.q .rm:hover { background: var(--accent-soft); color: var(--ink); }

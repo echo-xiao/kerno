@@ -36,7 +36,8 @@ export function rebuild(
   const used = usedOn(input.events, input.today);
   const remaining = remainingFor(input.limits, used);
 
-  const present = new Set(current.items.map((i) => i.problemId));
+  // 人移出的也算「在」：重建补位时不把它补回来
+  const present = new Set([...current.items.map((i) => i.problemId), ...(current.removed ?? [])]);
   const doneToday = new Set(
     input.events.filter((e) => e.activityDay === input.today).map((e) => e.problemId),
   );

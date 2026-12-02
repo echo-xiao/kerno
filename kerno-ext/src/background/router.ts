@@ -27,6 +27,8 @@ export type Msg =
   | { v: 1; type: "addToToday"; problemId: number }
   /** 拖拽之后没做完那些的新顺序 */
   | { v: 1; type: "reorderToday"; problemIds: number[] }
+  /** 从今天移出一道没做的题 */
+  | { v: 1; type: "removeFromToday"; problemId: number }
   | { v: 1; type: "setDailyCap"; value: number }
   | { v: 1; type: "setPracticeMode"; value: PracticeMode }
   | { v: 1; type: "setNewGoal"; value: number }
@@ -117,6 +119,7 @@ export interface RouterDeps {
   searchProblems: (q: string) => Promise<unknown>;
   addToToday: (problemId: number) => Promise<{ ok: true } | { ok: false; reason: string }>;
   reorderToday: (problemIds: number[]) => Promise<void>;
+  removeFromToday: (problemId: number) => Promise<void>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
 }
@@ -266,6 +269,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       if (!r.ok) return r;
       return deps.state();
     }
+    case "removeFromToday":
+      if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: "题号不对" };
+      await deps.removeFromToday(msg.problemId);
+      return deps.state();
     case "reorderToday":
       if (!Array.isArray(msg.problemIds) || !msg.problemIds.every((x) => Number.isInteger(x))) {
         return { ok: false, reason: "顺序不对" };

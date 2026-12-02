@@ -34,6 +34,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   searchProblems: vi.fn(async () => ({ kind: "searchResults", q: "", results: [], source: "local", note: null })),
   addToToday: vi.fn(async () => ({ ok: true as const })),
   reorderToday: vi.fn(async () => {}),
+  removeFromToday: vi.fn(async () => {}),
   pollRemote: vi.fn(async () => ({ changed: false })),
   ...over,
 });
@@ -502,5 +503,14 @@ describe("setBackfill", () => {
     await handleMessage({ v: 1, type: "setBackfill", value: "off" }, d);
     expect((await backfillState(db)).status).toBe("idle");
     expect(await handleMessage({ v: 1, type: "setBackfill", value: "7" } as never, d)).toMatchObject({ ok: false });
+  });
+});
+
+describe("removeFromToday", () => {
+  it("调后台回状态；题号不对拒绝", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "removeFromToday", problemId: 22 }, d);
+    expect(d.removeFromToday).toHaveBeenCalledWith(22);
+    expect(await handleMessage({ v: 1, type: "removeFromToday", problemId: -1 }, d)).toMatchObject({ ok: false });
   });
 });

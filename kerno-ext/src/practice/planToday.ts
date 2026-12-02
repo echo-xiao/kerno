@@ -28,6 +28,8 @@ export type DailyPlan = {
   items: PlanItem[];
   /** 今天的顺序被人排过（拖拽 / 加题）：队列按计划顺序显示，不再按逾期分组。只管今天 */
   manualOrder?: true;
+  /** 今天被人从队列里移出的题号：改设置重建时不再补回来。只管今天 */
+  removed?: number[];
 };
 
 /**

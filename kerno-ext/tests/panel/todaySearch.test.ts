@@ -234,3 +234,18 @@ describe("设置页的「反馈」", () => {
     expect(root.querySelector(".feedback")).toBeNull();
   });
 });
+
+describe("从今天移出", () => {
+  it("没做完的行有 ×，做完的没有；点 × 发 removeFromToday，不冒泡到行", () => {
+    mount();
+    const rows = [...root.querySelectorAll<HTMLElement>("a.q")];
+    const withRm = rows.filter((r) => r.querySelector(".rm"));
+    expect(withRm.length).toBeGreaterThan(0);
+    expect(withRm.length).toBeLessThan(rows.length);
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    withRm[0]!.querySelector<HTMLButtonElement>(".rm")!.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(sent.filter((m) => m.type === "removeFromToday")).toHaveLength(1);
+    expect(sent.some((m) => m.type === "openedFromQueue")).toBe(false);
+  });
+});

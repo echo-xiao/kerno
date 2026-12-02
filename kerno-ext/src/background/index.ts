@@ -28,7 +28,7 @@ import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor } from "./catalog.js";
-import { addToToday, reorderToday, type TodayDeps } from "./today.js";
+import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { backfillTick } from "./backfill.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -184,6 +184,10 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   },
   reorderToday: async (problemIds) => {
     await reorderToday(await todayDepsFor(d), problemIds);
+    void flushNow(d);
+  },
+  removeFromToday: async (problemId) => {
+    await removeFromToday(await todayDepsFor(d), problemId);
     void flushNow(d);
   },
   currentSlug: async () => (await currentProblem(d))?.slug ?? null,

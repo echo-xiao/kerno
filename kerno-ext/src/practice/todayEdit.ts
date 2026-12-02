@@ -55,7 +55,29 @@ export function addToPlan(
   };
   const pending = current.items.filter((i) => i.status === "pending");
   const done = current.items.filter((i) => i.status !== "pending");
-  return bump(current, [fresh, ...pending, ...done], ctx);
+  const out = bump(current, [fresh, ...pending, ...done], ctx);
+  // 移出过又加回来：不再算「移出的」
+  const removed = (current.removed ?? []).filter((id) => id !== add.problemId);
+  out.plan = { ...out.plan, removed: removed.length ? removed : undefined };
+  if (out.plan.removed === undefined) delete out.plan.removed;
+  return out;
+}
+
+/**
+ * 从今天移出一道没做的题（用户 2026-12-02：「加错了只能等第二天」）。
+ * 做完的不能移（那是事实）；移出的不算完成也不算失败，改设置重建时也不补回来。
+ * 不在今天 / 已经做完 → null。
+ */
+export function removeFromPlan(
+  current: DailyPlan,
+  problemId: number,
+  ctx: VersionContext,
+): { plan: DailyPlan; version: PlanVersion } | null {
+  const hit = current.items.find((i) => i.problemId === problemId);
+  if (!hit || hit.status !== "pending") return null;
+  const out = bump(current, current.items.filter((i) => i !== hit), ctx);
+  out.plan = { ...out.plan, removed: [...new Set([...(current.removed ?? []), problemId])] };
+  return out;
 }
 
 /**

@@ -326,3 +326,13 @@ describe("轮次方式", () => {
     expect(plan.manualOrder).toBe(true);
   });
 });
+
+describe("人移出的题", () => {
+  it("改设置重建补位时不补回来", () => {
+    const cur = { ...planWith([item(2, "pending")]), removed: [1] };
+    const { plan } = rebuild(cur, input({ limits: { reviewLimit: 3, newGoal: 0 } }));
+    expect(plan.items.map((i) => i.problemId)).not.toContain(1);
+    expect(plan.items).toHaveLength(3);
+    expect(plan.removed).toEqual([1]);
+  });
+});

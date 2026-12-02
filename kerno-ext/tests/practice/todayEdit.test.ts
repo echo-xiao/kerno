@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addToPlan, reorderPlan, type VersionContext } from "../../src/practice/todayEdit.js";
+import { addToPlan, removeFromPlan, reorderPlan, type VersionContext } from "../../src/practice/todayEdit.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { DailyPlan, PlanItem } from "../../src/practice/planToday.js";
 
@@ -47,5 +47,24 @@ describe("reorderPlan", () => {
 
   it("顺序没变 → null（不白出一个 revision）", () => {
     expect(reorderPlan(plan([item(2), item(3)]), [2, 3], ctx)).toBeNull();
+  });
+});
+
+describe("removeFromPlan", () => {
+  it("移出没做的：新 revision、记进 removed、其余顺序不变", () => {
+    const r = removeFromPlan(plan([item(1), item(2), item(3, "done")]), 2, ctx)!;
+    expect(r.plan.items.map((i) => i.problemId)).toEqual([1, 3]);
+    expect(r.plan).toMatchObject({ revision: 4, removed: [2] });
+    expect(r.version.itemOrder).toEqual(r.plan.items.map((i) => i.itemId));
+  });
+  it("做完的、不在今天的 → null", () => {
+    expect(removeFromPlan(plan([item(1, "done")]), 1, ctx)).toBeNull();
+    expect(removeFromPlan(plan([item(1)]), 9, ctx)).toBeNull();
+  });
+  it("移出后又加回来：不再算移出的", () => {
+    const r = removeFromPlan(plan([item(1), item(2)]), 2, ctx)!;
+    const back = addToPlan(r.plan, { problemId: 2, kind: "review" }, ctx)!;
+    expect(back.plan.removed).toBeUndefined();
+    expect(back.plan.items[0]!.problemId).toBe(2);
   });
 });

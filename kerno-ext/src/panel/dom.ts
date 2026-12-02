@@ -170,6 +170,22 @@ function list(view: PanelView, send: Send): HTMLElement {
 
     a.append(main);
 
+    // 没做完的行：悬停时右边出一个 ×，从今天移出（用户 2026-12-02）。
+    // 在 <a> 里面，所以要拦住默认行为 —— 点 × 不该顺带打开题目
+    if (r.drag != null && view.search) {
+      const pid = r.drag;
+      const rm = el("button", "rm", "×");
+      rm.type = "button";
+      rm.title = "从今天移出";
+      rm.setAttribute("aria-label", `把 ${r.title} 从今天移出`);
+      rm.draggable = false;
+      rm.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        send({ v: 1, type: "removeFromToday", problemId: pid });
+      });
+      a.append(rm);
+    }
     if (r.drag != null) makeDraggable(a, r.drag, view.rows, send);
     // 已完成的行：链接默认是能拖的（拖出去一个 URL），在这个能拖拽排序的列表里
     // 看着像能排却排不了 —— 关掉
