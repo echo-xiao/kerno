@@ -7,7 +7,8 @@
  */
 
 /** 导出宽度。卡按这个宽度排版；预览里缩着看（share.ts 的 fitPreview） */
-export const EXPORT_WIDTH = 390;
+/** 和 panel.css 的 --panel-w 一样：分享卡和面板里那张一样宽，换行也一样（用户 2026-12-02） */
+export const EXPORT_WIDTH = 330;
 
 export type ExportTheme = "light" | "dark";
 

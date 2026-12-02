@@ -113,7 +113,7 @@ export function recapShareCard(v: ShareRecapView, open: (url: string) => void): 
 }
 
 /**
- * 卡按导出宽度（390）排版；预览里用 zoom 缩到面板宽。zoom 只施在预览这一份上，
+ * 卡按导出宽度（330，= --panel-w）排版；预览里用 zoom 缩到面板宽。zoom 只施在预览这一份上，
  * png.ts 克隆时会去掉它。挂进文档之前 clientWidth 是 0，什么都不做。
  */
 function fitPreview(stage: HTMLElement): void {

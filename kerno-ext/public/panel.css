@@ -751,7 +751,7 @@ mark { background: var(--hl); color: inherit; }
 }
 
 /* ---- 分享：每日清单卡、单题题解卡与预览（spec 2026-12-02 share-daily / share-recap）----
-   卡按导出宽度 390 排版 —— 导出那一份是在 390 宽的 SVG 里渲染的，所以不写
+   卡按 --panel-w（330）排版，和面板里那张一样宽、换行一样 —— 导出那一份是在 330 宽的 SVG 里渲染的，所以不写
    max-width 的媒体查询：面板窄，媒体查询会在预览里生效、在导出里不生效，
    量出来的高度就和画出来的对不上。预览里靠 zoom 缩到面板宽（share.ts 的 fitPreview）。
    标题**换行不省略**：图片里没有悬停看全名。
@@ -764,7 +764,7 @@ mark { background: var(--hl); color: inherit; }
 .share-stage { flex: 1; overflow: auto; padding: var(--s3); }
 
 .share-daily {
-  width: 390px; border-radius: var(--r4); overflow: hidden;
+  width: var(--panel-w); border-radius: var(--r4); overflow: hidden;
   background: var(--card); color: var(--ink); font-family: var(--sans);
 }
 .daily-card-head {
@@ -779,7 +779,7 @@ mark { background: var(--hl); color: inherit; }
 /* 单题题解卡 = 「本题」那张 .recap + 一条页脚（spec 2026-12-02 share-recap）。
    里面的 .recap / .chip / 标题 / .recap-body 全走面板那几条，不另写 —— 卡和面板是同一段内容。 */
 .share-recap {
-  width: 390px; box-sizing: border-box; padding: var(--s4) var(--s4) 0;
+  width: var(--panel-w); box-sizing: border-box; padding: var(--s4) var(--s4) 0;
   border-radius: var(--r4); background: var(--card); color: var(--ink); font-family: var(--sans);
   cursor: pointer;
 }

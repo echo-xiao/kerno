@@ -122,10 +122,10 @@ describe("预览层", () => {
   it("预览缩放按去掉 padding 的可用宽度算", () => {
     const o = sharePreview(dailyCard(card), daily, deps());
     const stage = o.querySelector<HTMLElement>(".share-stage")!;
-    Object.defineProperty(stage, "clientWidth", { value: 374, configurable: true });
+    Object.defineProperty(stage, "clientWidth", { value: 324, configurable: true });
     stage.style.padding = "12px";
     updateSharePreview(o, dailyCard(card), card.fileName);
-    expect((stage.firstElementChild as HTMLElement).style.zoom).toBe(String(350 / 390));
+    expect((stage.firstElementChild as HTMLElement).style.zoom).toBe(String(300 / 330));
   });
 
   it("复制失败：说一句，不弹窗", async () => {

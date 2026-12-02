@@ -1128,8 +1128,8 @@
   /* Daily card: submission-history layout with flomo spacing and surfaces. */
   /* 每日卡只剩一列「题目 + 难度」（2026-12-02 用户定）：提交时刻、最近结果、提交次数
      都拿掉了 —— 分享出去要的是「今天做了哪些题」，不是提交日志。一列不需要 700 宽，
-     收到和单题卡一样的 390；长标题换行而不是省略号，导出不许裁（§6.3）。 */
-  .share-daily { width:390px; padding:0; border-radius:16px; background:var(--card); overflow:hidden; }
+     收到面板宽 330（和插件里那张卡一样宽、换行一样，用户 2026-12-02）；长标题换行而不是省略号，导出不许裁（§6.3）。 */
+  .share-daily { width:330px; padding:0; border-radius:16px; background:var(--card); overflow:hidden; }
   /* 两张分享卡用面板的字阶，不用这页文档的（2026-12-02 用户定：分享和插件字号统一）。
      卡在稿子里放在 .panel 外面，会继承页面那档 16/12/20 —— 单题卡因此比「本题」
      里同一段题解大了 3px。这里把 .panel 的四档原样钉到卡上。 */
@@ -1360,7 +1360,7 @@
      不带题意、代码、链接，也没有勾选条 —— 内容只有一样，没什么可选的。
      复用 .recap / .recap-head / .recap-body，不另写一套排版：卡和面板是同一段
      内容，两套样式迟早分叉。和面板的差别只有两处：没有 1天/3天/7天，正文不收。 */
-  .share-recap { font-family:var(--sans); font-size:var(--t-body); width:390px; max-width:100%; background:var(--card);
+  .share-recap { font-family:var(--sans); font-size:var(--t-body); width:330px; max-width:100%; background:var(--card);
     border-radius:var(--r4); padding:var(--s4) var(--s4) 0; box-shadow:var(--shadow); }
   /* 文档标题：和正文一样大，只加粗（与 panel.css 的 .recap > h3 同口径） */
   .share-recap .recap > h3 { margin:0; font-size:var(--t-body); font-weight:600; color:var(--ink); }

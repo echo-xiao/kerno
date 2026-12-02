@@ -322,8 +322,8 @@ describe("编辑区里的图不撑破编辑框（2026-12-02 真机：粘进去�
 });
 
 describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
-  it("卡按导出宽度 390 排版", () => {
-    expect(rules).toMatch(/\.share-daily\s*\{[^}]*width:\s*390px/s);
+  it("卡按面板宽度 --panel-w 排版", () => {
+    expect(rules).toMatch(/\.share-daily\s*\{[^}]*width:\s*var\(--panel-w\)/s);
   });
 
   it("预览盖住整个面板", () => {
@@ -337,7 +337,7 @@ describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
   });
 
   it("题解卡和每日卡同宽", () => {
-    expect(rules).toMatch(/\.share-recap\s*\{[^}]*width:\s*390px/s);
+    expect(rules).toMatch(/\.share-recap\s*\{[^}]*width:\s*var\(--panel-w\)/s);
   });
 
   it(".chip 用 600 —— 中文只用 400 / 600（设计系统 §3.3）", () => {
