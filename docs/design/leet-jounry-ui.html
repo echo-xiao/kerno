@@ -1101,7 +1101,9 @@
   .link+.link { margin-top:var(--s4); }
   .link+.link::before { height:var(--s3); top:calc(-1 * var(--s3)); }
   .plat-open { color:var(--ink); padding:0; }
-  .chip { background:var(--tag-bg); color:var(--tag-ink); border-radius:var(--r2); padding:var(--s1) var(--s2); }
+  /* 2026-12-02 标签统一：平台标签、#标签、候选里的类型标签同一套字——小字号、500、胶囊。颜色按角色：平台蓝、#标签绿。 */
+  .chip, #card-note .tag, #card-note .suggest small { display:inline-block; font-family:var(--sans); font-size:var(--t-meta); font-weight:500; line-height:1.5; padding:1px 8px; border-radius:999px; vertical-align:middle; }
+  .chip { background:var(--tag-bg); color:var(--tag-ink); }
   .drawer { background:var(--ios-ground); box-shadow:var(--shadow); border-right:0; padding-top:var(--s1); }
   .dtop { padding:var(--s1) var(--s5) var(--s6); gap:var(--s3); }
   .dtop .me { font-size:var(--t-title); }
@@ -2036,7 +2038,7 @@
        见 spec §9.1–9.3。阶段 5 做，本轮不做。 -->
   <section id="card-note">
     <style>
-      #card-note .tag { color:var(--accent-text); white-space:nowrap; }
+      #card-note .tag { background:var(--accent-soft); color:var(--accent-text); white-space:nowrap; }
       #card-note .clink { color:var(--tag-ink); text-decoration:underline; text-decoration-style:dotted; text-underline-offset:3px; }
       #card-note .clink.missing { color:var(--ink-3); }
       #card-note .backlinks { margin:var(--s3) 0 0; font-size:var(--t-meta); color:var(--ink-3); }
@@ -2046,7 +2048,7 @@
       #card-note .suggest div { padding:8px var(--s3); font-size:var(--t-body); color:var(--ink); }
       #card-note .suggest div + div { border-top:1px solid var(--rule); }
       #card-note .suggest div[aria-selected="true"] { background:var(--accent-soft, rgba(46,204,113,.08)); }
-      #card-note .suggest small { color:var(--ink-3); margin-left:6px; }
+      #card-note .suggest small { background:var(--tag-bg); color:var(--tag-ink); margin-left:6px; }
       #card-note .ntitle { display:block; text-decoration:none; margin:0 0 var(--s2); font-size:var(--t-title); font-weight:600; color:var(--ink); }
       #card-note .pname { color:var(--ink); font-size:var(--t-body); padding:4px 10px; border:1px solid var(--rule); border-radius:var(--r2, 8px); }
       #card-note .pname.edited { border-color:var(--accent); }
@@ -2141,7 +2143,7 @@
             </div>
             <p class="backlinks">同名的在「平台」里算一个</p>
             <div class="lists">
-              <div class="row"><span class="ttl">平台</span><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">ML 题</button><button type="button" aria-pressed="false">论文</button><button type="button" aria-pressed="false">笔记</button></div></div>
+              <div class="row"><button class="ttl text-button plat-open" type="button">平台 ›</button><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">ML 题</button><button type="button" aria-pressed="false">论文</button><button type="button" aria-pressed="false">笔记</button></div></div>
             </div>
           </div>
         </div>
