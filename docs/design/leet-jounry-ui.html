@@ -1130,22 +1130,10 @@
      都拿掉了 —— 分享出去要的是「今天做了哪些题」，不是提交日志。一列不需要 700 宽，
      收到和单题卡一样的 390；长标题换行而不是省略号，导出不许裁（§6.3）。 */
   .share-daily { width:390px; padding:0; border-radius:16px; background:var(--card); overflow:hidden; }
-  .share-daily .daily-submissions { min-width:0; }
   /* 两张分享卡用面板的字阶，不用这页文档的（2026-12-02 用户定：分享和插件字号统一）。
      卡在稿子里放在 .panel 外面，会继承页面那档 16/12/20 —— 单题卡因此比「本题」
      里同一段题解大了 3px。这里把 .panel 的四档原样钉到卡上。 */
   .share-recap, .share-daily { --t-display:20px; --t-title:16px; --t-body:13px; --t-meta:11px; --h-row:40px; }
-  /* 行和「今天」队列行（.q）同一套：题名 --t-body 粗体、难度 --t-meta、✓ 跟题名一样大 */
-  .share-daily .daily-submissions .daily-question>b { font-size:var(--t-body); }
-  /* 难度顶替了 ✓ 那一栏（2026-12-02 用户定）：左边一栏难度、右边题名，一行读完。
-     ✓ 拿掉以后，没 AC 的题（比如只交了 WA）在卡上和 AC 的长得一样 —— 卡尾的
-     「完成 N 道」仍然只数 AC，过没过由那句话交代，不再逐行标。
-     难度栏定宽 3.2em，Easy / Med. / Hard 三个词左缘对齐，题名也对齐成一条竖线。 */
-  .share-daily .daily-submissions td.daily-problem-cell { padding-left:16px; }
-  .share-daily .daily-question { display:flex; align-items:baseline; gap:var(--s2); }
-  /* 难度和题名在同一行，用同一档字号（--t-body）；只靠颜色和常规字重跟粗体题名分开。 */
-  .share-daily .daily-submissions .difficulty { flex:none; width:3.6em; margin-top:0; font-size:var(--t-body); font-weight:400; }
-  .share-daily .daily-submissions .daily-question>b { flex:1; min-width:0; }
   /* ---- 两张分享卡按设计系统对齐（2026-12-02，docs/2026-11-17-kerno-design-system.md）----
      字号：§3.1 面板四档（上面已钉 20/16/13/11）。
      行高：§3.4 只有三档 —— 界面文字 1.4（snug），成段的话 1.7（body）。卡里原先
@@ -1167,24 +1155,15 @@
   .share-daily { border-radius:var(--r4); }
   .share-daily .daily-card-head { padding:var(--s4); }
   .share-daily .daily-card-foot { padding:var(--s4); }
-  .share-daily .daily-submissions td { line-height:1.4; }
-  .share-daily .daily-submissions td.daily-problem-cell { height:var(--h-row); padding:var(--s2) var(--s4); box-sizing:border-box; }
-  .share-daily .daily-submissions .daily-question>b,
-  .share-daily .daily-submissions .difficulty { line-height:1.4; }
-  /* 一列的表不要表头 ——「题目」两个字不带任何信息（2026-12-02 用户定）。
-     表头那条上边线没了，第一行得自己接住卡头下面的分隔线。 */
-  .share-daily .daily-submissions tbody tr:first-child td { border-top:1px solid var(--rule); }
-  .share-daily .daily-submissions .daily-question>b { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
+
+  /* 题目行就是「今天」队列行 .q（用户 2026-12-02：「跟插件一样」）：旗标、题名、右边难度，
+     斑马纹 .alt。只改和图片有关的三处：长题名换行不省略；不是链接；✓ 用强调绿。 */
+  .daily-rows { border-top:1px solid var(--rule); }
+  .share-daily .q { cursor:default; padding:var(--s2) 16px; min-height:40px; }
+  .share-daily .qmain > b { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
+  .share-daily .q.ok .flag { color:var(--accent-text); }
   .daily-card-head { display:flex; justify-content:space-between; align-items:center; padding:20px 17px; gap:16px; }
   .daily-card-head>div { display:flex; align-items:baseline; gap:12px; }.daily-card-head b { font-size:var(--t-title); font-weight:600; color:var(--ink); }.daily-card-head div span { font-size:var(--t-meta); color:var(--ink-3); }
-  .daily-table-scroll { overflow-x:auto; }.daily-submissions { width:100%; min-width:620px; border-collapse:collapse; table-layout:fixed; font-family:var(--sans); }
-  .daily-submissions th { padding:10px 16px; color:var(--ink-3); font:var(--t-meta)/1.5 var(--sans); font-weight:400; text-transform:none; letter-spacing:0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); white-space:nowrap; }
-  .daily-submissions td { border:0; vertical-align:middle; padding:13px 16px; font-size:var(--t-meta); line-height:1.5; }
-  .daily-submissions tbody tr:nth-child(odd) { background:var(--card); }.daily-submissions tbody tr:nth-child(even) { background:var(--inset); }
-  .daily-submissions .daily-problem-cell { position:relative; padding-left:34px; }
-  .daily-submissions .daily-check { position:absolute; left:14px; top:50%; transform:translateY(-50%); color: var(--accent-text); font-size:var(--t-meta); }
-  .daily-submissions .daily-question { min-width:0; }.daily-submissions .daily-question>b { font-size:var(--t-meta); line-height:1.55; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .daily-submissions .difficulty { display:block; margin-top:2px; font-size:var(--t-meta); font-weight:400; line-height:1.4; }
   .daily-card-foot { display:flex; justify-content:space-between; gap:12px; padding:17px; color:var(--ink-3); font-size:var(--t-meta); border-top:1px solid var(--rule); }
   /* 预览下面那排导出按钮（2026-12-02）。不进图片 —— 导出的是上面那张 article。 */
   .share-actions { display:flex; gap:var(--s2); margin-top:var(--s3); }
@@ -1982,26 +1961,22 @@
         </a>
         <div class="size">去掉 1天 / 3天 / 7天，正文全部展开、不收不裁；不带题意、代码、链接</div>
       </div>
-      <div class="unit"><div class="cap"><b>02</b> 每日打卡 <em>· 只放题目、难度和汇总</em></div>
+      <div class="unit"><div class="cap"><b>02</b> 每日打卡 <em>· 题目行和「今天」队列行同一套</em></div>
         <article class="share-daily" aria-label="每日做题清单分享卡">
           <div class="daily-card-head"><div><b>echo-lc</b><span>2026.12.02 · 今天的练习</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
           
-          <div class="daily-table-scroll">
-            <table class="daily-submissions">
-              
-              
-              <tbody><tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty hard">Hard</em><b title="689. Maximum Sum of 3 Non-Overlapping Subarrays">689. Maximum Sum of 3 Non-Overlapping Subarrays</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="1031. Maximum Sum of Two Non-Overlapping Subarrays">1031. Maximum Sum of Two Non-Overlapping Subarrays</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty hard">Hard</em><b title="123. Best Time to Buy and Sell Stock III">123. Best Time to Buy and Sell Stock III</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="2100. Find Good Days to Rob the Bank">2100. Find Good Days to Rob the Bank</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="845. Longest Mountain in Array">845. Longest Mountain in Array</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="2909. Minimum Sum of Mountain Triplets II">2909. Minimum Sum of Mountain Triplets II</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty hard">Hard</em><b title="42. Trapping Rain Water">42. Trapping Rain Water</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="238. Product of Array Except Self">238. Product of Array Except Self</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="1653. Minimum Deletions to Make String Balanced">1653. Minimum Deletions to Make String Balanced</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="926. Flip String to Monotone Increasing">926. Flip String to Monotone Increasing</b></div></td></tr>
-<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty easy">Easy</em><b title="1422. Maximum Score After Splitting a String">1422. Maximum Score After Splitting a String</b></div></td></tr></tbody>
-            </table>
+          <div class="daily-rows">
+<div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>689. Maximum Sum of 3 Non-Overlapping Subarrays</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></div>
+<div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>1031. Maximum Sum of Two Non-Overlapping Subarrays</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>123. Best Time to Buy and Sell Stock III</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></div>
+<div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>2100. Find Good Days to Rob the Bank</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>845. Longest Mountain in Array</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q alt"><span class="flag" aria-label="未通过">·</span><div class="qmain"><b>2909. Minimum Sum of Mountain Triplets II</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>42. Trapping Rain Water</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></div>
+<div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>238. Product of Array Except Self</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>1653. Minimum Deletions to Make String Balanced</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>926. Flip String to Monotone Increasing</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>1422. Maximum Score After Splitting a String</b><span class="qsub"><em class="difficulty easy">Easy</em></span></div></div>
           </div>
           <div class="daily-card-foot"><span>今天完成 10 道题</span><span>Easy 1 · Medium 6 · Hard 3</span></div>
         </article>
