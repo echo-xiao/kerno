@@ -379,6 +379,7 @@ describe("createFirstFile（空仓库的第一个 commit）", () => {
     expect(calls[0]!.init.method).toBe("PUT");
     const body = JSON.parse(String(calls[0]!.init.body));
     expect(body.message).toBe("kerno: init");
+    expect(body.branch).toBe("main");
     expect(Buffer.from(body.content, "base64").toString("utf8")).toBe("# kerno\n\nKerno 的数据仓库。\n");
   });
 });

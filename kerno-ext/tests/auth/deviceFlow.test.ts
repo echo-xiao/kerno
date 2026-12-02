@@ -209,6 +209,44 @@ describe("preflight", () => {
     expect(r).toEqual({ ok: true, headSha: "c0", signedCommitsKnown: true });
   });
 
+  it("空仓库：GitHub 常回 409（kind other）也认", async () => {
+    let created = false;
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
+      created = true;
+      return "c0";
+    });
+    const r = await preflight(
+      gitWith(async () => {
+        if (!created) throw new GitError("other", 409, "GitHub 409: Git Repository is empty.");
+        return "c0";
+      }, createFirstFile),
+      async () => false,
+    );
+    expect(createFirstFile).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: true, headSha: "c0" });
+  });
+
+  it("空仓库：建完后的检查出错照常往上抛，不被吞成 emptyRepo", async () => {
+    let created = false;
+    await expect(
+      preflight(
+        gitWith(
+          async () => {
+            if (!created) throw emptyErr();
+            return "c0";
+          },
+          async () => {
+            created = true;
+            return "c0";
+          },
+        ),
+        async () => {
+          throw new GitError("network", 0, "boom");
+        },
+      ),
+    ).rejects.toMatchObject({ kind: "network" });
+  });
+
   it("空仓库：写 README 失败 → 仍是 emptyRepo，只试了一次", async () => {
     const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
       throw new GitError("forbidden", 403, "nope");
@@ -220,7 +258,7 @@ describe("preflight", () => {
       async () => false,
     );
     expect(createFirstFile).toHaveBeenCalledTimes(1);
-    expect(r).toMatchObject({ ok: false, problem: "emptyRepo" });
+    expect(r).toMatchObject({ ok: false, problem: "emptyRepo", detail: "写 README 失败：nope" });
   });
 
   it("非空仓库从不写文件", async () => {

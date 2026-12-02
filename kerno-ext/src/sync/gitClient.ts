@@ -301,7 +301,7 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     async createFirstFile(path, content, message) {
       const res = await api<{ commit: { sha: string } }>(`/contents/${path}`, {
         method: "PUT",
-        body: JSON.stringify({ message, content: encodeBase64(content) }),
+        body: JSON.stringify({ message, content: encodeBase64(content), branch: await branch() }),
       });
       return res.commit.sha;
     },

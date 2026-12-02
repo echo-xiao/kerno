@@ -730,7 +730,7 @@ function connectionNote(c: ConnectionStatus): string | null {
     case "repoUnreachable":
       return "找不到仓库：App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）";
     case "emptyRepo":
-      return "仓库是空的：一个 commit 都没有的仓库没有 HEAD，先在 GitHub 上建个 README";
+      return `仓库是空的，自动建 README 没成功：${c.detail}`;
     case "signedCommitsRequired":
       return "分支开了强制签名，而扩展写出的 commit 未签名，推不上去";
     case "unknown":
