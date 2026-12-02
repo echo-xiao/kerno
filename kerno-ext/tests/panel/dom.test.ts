@@ -126,7 +126,7 @@ describe("renderPanel", () => {
                   disabled: false,
                   note: "轮次复习要等今日队列那一片做出来",
                   current: "interval",
-                  action: "setMethod" as const,
+                  action: "pickMethod" as const,
                   options: [
                     { value: "interval", label: "阶梯复习", disabled: false },
                     { value: "round", label: "轮次复习", disabled: true },

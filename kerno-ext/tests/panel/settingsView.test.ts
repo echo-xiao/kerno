@@ -360,6 +360,8 @@ describe("画出来的控件必须真的接着线", () => {
       .filter((r) => !r.disabled)
       .flatMap((r) => ("action" in r && r.action ? [r.action] : []))
       .filter((a) => !a.startsWith("openPicker:"))
+      // 面板本地动作：攒草稿出预览，应用时发的是 applyPolicy
+      .filter((a) => a !== "pickMethod")
       .filter((a) => !routerSrc.includes(`case "${a}":`));
     expect([...new Set(missing)]).toEqual([]);
   });

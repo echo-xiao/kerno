@@ -26,6 +26,7 @@ import {
 import { flush } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
+import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -151,6 +152,10 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   db: d,
   state: () => stateOf(d),
   applyAndRebuild: () => applyAndRebuild(d),
+  restartRound: async () => {
+    await restartRound(await roundDepsFor(d));
+    await applyAndRebuild(d);
+  },
   currentSlug: async () => (await currentProblem(d))?.slug ?? null,
   tick,
   /**
@@ -447,6 +452,10 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       { eventId: `evt-${crypto.randomUUID()}`, now: now(), writerId },
     );
     await applySettings(d, policy, event, dailyCap, writerId);
+    // 方式变了：切入开一轮（今天开始），切出停掉当前轮；今天的复习项来源跟着变
+    if (policy.method === "round") await ensureRound(await roundDepsFor(d));
+    else await stopRound({ ...(await roundDepsFor(d)) });
+    await applyAndRebuild(d);
     void flushNow(d);
     return { ok: true, policyVersion: policy.policyVersion };
   },
@@ -663,6 +672,8 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       firstRun: (await getKv<boolean>(d, "firstRunDone")) !== true,
       lookbackDays: CONFIG.lookbackDays,
       maxPages: CONFIG.maxPages,
+      // 轮次方式下当前 active 的轮：本轮没做的题一 AC 就算
+      round: policy.method === "round" ? await activeRound(d) : null,
     });
     // 登录态是界面状态的产地之一（§4.3）：未登录 / 故障 / 正常要分开。
     await setKv(d, "lastLoginState", r.kind === "ran" ? "ok" : r.kind);
@@ -718,6 +729,8 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     }
   }
 
+  // 轮次方式：上一轮昨天或更早做完了就开下一轮 —— 得在排今天的计划之前。纯本地。
+  await ensureRound(await roundDepsFor(d));
   // 保证今天有一份计划。纯本地：planToday 不读网络。
   await ensureTodayPlan(await planDepsFor(d));
 
@@ -788,6 +801,24 @@ async function currentProblem(
  * 时区和规则版本跟着已启用的规则走，不另起一套默认值。范围和题单在这里取 ——
  * library.ts 和 queue.ts 负责排，不负责决定范围。
  */
+/** 开 / 停 / 重开轮次要的那一套。时区、范围、规则版本和排计划取的是同一份。 */
+async function roundDepsFor(d: KernoDb): Promise<RoundDeps> {
+  const p = await planDepsFor(d);
+  const policy = await getKv<Policy>(d, "policy");
+  return {
+    db: d,
+    method: policy?.method ?? "interval",
+    today: p.today,
+    timezone: p.timezone,
+    policyVersion: p.policyVersion,
+    scope: p.scope,
+    listMembers: p.listMembers,
+    now,
+    writerId: p.writerId,
+    newId: p.newId,
+  };
+}
+
 async function planDepsFor(d: KernoDb): Promise<RebuildDeps> {
   const policy = await getKv<Policy>(d, "policy");
   const tz = policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -806,7 +837,8 @@ async function planDepsFor(d: KernoDb): Promise<RebuildDeps> {
     listMembers: await listMembersFor(d, scope),
     mainList: await mainListItems(d),
     mainListId: await mainListIdOf(d),
-    round: null,
+    // 轮次方式下当天的复习项从这一轮取；阶梯方式不读它
+    round: policy?.method === "round" ? await activeRound(d) : null,
     now,
     writerId: await getWriterId(d),
     newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,

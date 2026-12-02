@@ -139,7 +139,7 @@ export interface NoteAction {
  */
 export type PanelAction =
   | "setTab"
-  | "setMethod"
+  | "restartRound"
   | "setDailyCap"
   | "setPracticeMode"
   | "setNewGoal"
@@ -167,7 +167,9 @@ export type PanelAction =
   | "discardDraft"
   | "openedFromQueue";
 
-/** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。 */
+/** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。
+ *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
+export type MethodAction = "pickMethod";
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /**
@@ -438,7 +440,7 @@ export type SettingRow =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
       options: Array<{ value: string; label: string; disabled: boolean }>; current: string;
       /** 禁用的行可以没有 action —— 它不发消息。见「语言 / 外观」两行 */
-      action?: PanelAction }
+      action?: PanelAction | MethodAction }
   | { kind: "num"; title: string; disabled: boolean; note: string | null;
       value: number; unit: string; action: PanelAction }
   | { kind: "select"; title: string; disabled: boolean; note: string | null;
@@ -940,7 +942,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     { kind: "num", title: "每日上限", disabled: false, note: null,
       value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
     { kind: "seg", title: "复习方式", disabled: false, note: NEEDS_ROUND,
-      current: state.policy.method, action: "setMethod",
+      current: state.policy.method, action: "pickMethod",
       options: [
         { value: "interval", label: "阶梯复习", disabled: false },
         { value: "round", label: "轮次复习", disabled: true },

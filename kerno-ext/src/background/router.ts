@@ -19,7 +19,8 @@ export type Msg =
   /** refresh = 面板刚打开（要顺手刷一轮）。收到「变了」之后的那次拉取不带它 */
   | { v: 1; type: "getState"; refresh?: boolean }
   | { v: 1; type: "setTab"; tab: Tab }
-  | { v: 1; type: "setMethod"; method: "interval" | "round" }
+  /** 轮次进度下那条「按现在的范围开新一轮」 */
+  | { v: 1; type: "restartRound" }
   | { v: 1; type: "setDailyCap"; value: number }
   | { v: 1; type: "setPracticeMode"; value: PracticeMode }
   | { v: 1; type: "setNewGoal"; value: number }
@@ -102,6 +103,8 @@ export interface RouterDeps {
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (problemId: number, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
+  /** 当前轮停掉，按现在的范围开下一轮（今天开始），再重建今天 */
+  restartRound: () => Promise<void>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
 }
@@ -120,15 +123,15 @@ export function isTrusted(
 }
 
 /**
- * 轮次方式下改范围要走 §5.2 的「下轮生效 / 现在重建本轮」，这一片不做。
+ * 轮次方式下「下次什么时候」由轮次决定 —— 单题改期没有意义。
  *
- * **显式判一次**，而不是依赖「轮次还没做」这个外部事实：轮次那一片做完时，
- * 这里会变成一个静默的 bug —— 范围一改就按间隔方式的即时筛选把冻结集合动了。
+ * 改范围**不**走这里：轮次方式下范围照常保存，但今天的复习项来自冻结的那一轮，
+ * 所以是「下轮生效」（用户 2026-12-02 定）。方式从策略读，不从某个单独的 kv。
  */
 async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
-  const method = (await getKv<string>(d, "reviewMethod")) ?? "interval";
+  const method = (await getKv<{ method?: string }>(d, "policy"))?.method ?? "interval";
   if (method === "round") {
-    return { ok: false, reason: "轮次复习改范围要等轮次那一片（§5.2 要先问下轮生效还是重建本轮）" };
+    return { ok: false, reason: "轮次方式下下次什么时候由轮次决定" };
   }
   return null;
 }
@@ -146,7 +149,7 @@ export function isGithubUrl(url: unknown): boolean {
 
 export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown> {
   const d = deps.db;
-  /** 改范围的三条路由共用：先挡轮次，再整组替换，最后重建。 */
+  /** 改范围的三条路由共用：整组替换，最后重建。 */
   const putScope = async (next: Scope): Promise<unknown> => {
     await setKv(d, "scope", next);
     await deps.applyAndRebuild();
@@ -233,9 +236,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 它不是业务状态，所以不走 applyAndRebuild —— 那条路要读 414 条题库。
       await setKv(d, "appearance", msg.value);
       return deps.state();
-    case "setMethod":
-      // 轮次要等轮次那一片，面板已经把它禁用了；这里再挡一道，免得消息被别处发出来。
-      if (msg.method === "round") return { ok: false, reason: "轮次复习还没做 —— 它是另一套调度方式" };
+    case "restartRound":
+      await deps.restartRound();
       return deps.state();
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
@@ -259,15 +261,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     }
     case "setScope": {
-      const refused = await refuseIfRound(d);
-      if (refused) return refused;
       const scope = await currentScope(d);
       // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
       return putScope({ ...scope, [msg.dimension]: msg.values });
     }
     case "setScopeTime": {
-      const refused = await refuseIfRound(d);
-      if (refused) return refused;
       const scope = await currentScope(d);
       const time =
         msg.value === "all"
@@ -276,8 +274,6 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return putScope({ ...scope, time });
     }
     case "clearScope": {
-      const refused = await refuseIfRound(d);
-      if (refused) return refused;
       return putScope(ANY_SCOPE);
     }
     case "setNextDue": {

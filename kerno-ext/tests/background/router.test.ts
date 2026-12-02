@@ -30,6 +30,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   discardDraft: vi.fn(async () => {}),
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
+  restartRound: vi.fn(async () => {}),
   pollRemote: vi.fn(async () => ({ changed: false })),
   ...over,
 });
@@ -127,7 +128,7 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
   });
 });
 
-describe("轮次方式下改范围要被显式拒绝（§5.2）", () => {
+describe("轮次方式下改范围：照常保存，下轮生效（用户 2026-12-02 定）", () => {
   const scopeMsgs: Msg[] = [
     { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树"] },
     { v: 1, type: "setScopeTime", value: "7" },
@@ -135,26 +136,19 @@ describe("轮次方式下改范围要被显式拒绝（§5.2）", () => {
   ];
 
   for (const msg of scopeMsgs) {
-    it(`${msg.type} 在轮次方式下不动范围、不重建`, async () => {
-      await setKv(db, "reviewMethod", "round");
-      await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["贪心"] });
+    it(`${msg.type} 在轮次方式下放行：存范围 + 重建（重建用的是冻结的那一轮）`, async () => {
+      await setKv(db, "policy", { method: "round" });
       const d = deps();
-      const r = await handleMessage(msg, d);
-      expect(r).toMatchObject({ ok: false });
-      expect((await getKv<Scope>(db, "scope"))!.techniques).toEqual(["贪心"]); // 一个字没动
-      expect(d.applyAndRebuild).not.toHaveBeenCalled();
+      await handleMessage(msg, d);
+      expect(d.applyAndRebuild).toHaveBeenCalledOnce();
     });
   }
 
-  it("间隔方式（以及没设过）照常放行", async () => {
+  it("restartRound 调后台并回状态", async () => {
     const d = deps();
-    await handleMessage({ v: 1, type: "clearScope" }, d);
-    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
-  });
-
-  it("切到轮次本身也还是拒的 —— 轮次整片没做", async () => {
-    const r = await handleMessage({ v: 1, type: "setMethod", method: "round" }, deps());
-    expect(r).toMatchObject({ ok: false });
+    const r = await handleMessage({ v: 1, type: "restartRound" }, d);
+    expect(d.restartRound).toHaveBeenCalledOnce();
+    expect(r).toEqual({ state: "ok" });
   });
 });
 
@@ -235,7 +229,7 @@ describe("单题改期", () => {
   });
 
   it("轮次方式下被显式拒绝，一个字都不改（§5.2）", async () => {
-    await setKv(db, "reviewMethod", "round");
+    await setKv(db, "policy", { method: "round" });
     const d = deps();
     const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
     expect(r).toMatchObject({ ok: false });

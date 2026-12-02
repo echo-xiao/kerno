@@ -1,0 +1,74 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it } from "vitest";
+import { ensureRound, restartRound, stopRound, ROUND_KEY } from "../../src/background/round.js";
+import { openDb, putLibrary, getKv, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
+import type { Round } from "../../src/practice/round.js";
+
+let db: KernoDb;
+let n = 0;
+let seq = 0;
+beforeEach(async () => { db = await openDb(`kerno-round-${n++}`); });
+
+const lib = (problemId: number, lastAcceptedAt: number): LibraryEntry => ({
+  problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
+  title: `题${problemId}`, difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt,
+  schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30",
+    lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-r", projectionVersion: 1 },
+});
+
+const deps = (over = {}) => ({
+  db, method: "round" as const, today: "2026-12-02", timezone: "UTC", policyVersion: "pol-r",
+  scope: ANY_SCOPE, listMembers: null, now: () => 100, writerId: "w", newId: (p: string) => `${p}-${++seq}`,
+  ...over,
+});
+const roundOps = async () =>
+  (await db.getAll("outbox")).flatMap((e) => e.ops).filter((o) => o.kind === "round");
+
+describe("ensureRound", () => {
+  it("阶梯方式：什么都不做", async () => {
+    expect(await ensureRound(deps({ method: "interval" }))).toBeNull();
+    expect(await getKv(db, ROUND_KEY)).toBeNull();
+  });
+
+  it("还没有轮 → 第 1 轮（今天），排一条 round op", async () => {
+    await putLibrary(db, [lib(2, 200), lib(1, 100)]);
+    const r = await ensureRound(deps());
+    expect(r).toMatchObject({ number: 1, order: [1, 2], status: "active", startedOn: "2026-12-02" });
+    expect(await roundOps()).toHaveLength(1);
+  });
+
+  it("active 的轮 → 原样返回，不排 op", async () => {
+    await putLibrary(db, [lib(1, 1)]);
+    const first = await ensureRound(deps());
+    expect(await ensureRound(deps({ today: "2026-12-05" }))).toEqual(first);
+    expect(await roundOps()).toHaveLength(1);
+  });
+
+  it("今天刚结束 → 不开（同一天不循环）；结束日早于今天 → 第 N+1 轮", async () => {
+    await putLibrary(db, [lib(1, 1)]);
+    const done: Partial<Round> = { status: "finished", endedOn: "2026-12-02" };
+    await setKv(db, ROUND_KEY, { ...(await ensureRound(deps()))!, ...done });
+    expect(await ensureRound(deps())).toBeNull();
+    expect(await ensureRound(deps({ today: "2026-12-03" }))).toMatchObject({ number: 2, startedOn: "2026-12-03" });
+  });
+
+  it("stopped（切回过阶梯）→ 再切回来开新一轮", async () => {
+    await putLibrary(db, [lib(1, 1)]);
+    await ensureRound(deps());
+    await stopRound(deps());
+    expect((await getKv<Round>(db, ROUND_KEY))!.status).toBe("stopped");
+    expect(await ensureRound(deps())).toMatchObject({ number: 2 });
+  });
+});
+
+describe("restartRound", () => {
+  it("当前轮 stopped，新一轮 number+1 用传进来的范围；两条 round op", async () => {
+    await putLibrary(db, [lib(1, 1)]);
+    await ensureRound(deps());
+    const r = await restartRound(deps());
+    expect(r).toMatchObject({ number: 2, status: "active", roundId: "round-2-2026-12-02" });
+    const ops = await roundOps();
+    expect(ops.map((o) => (o as { round: Round }).round.status)).toEqual(["active", "stopped", "active"]);
+  });
+});
