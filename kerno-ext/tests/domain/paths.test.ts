@@ -8,7 +8,7 @@ import {
   recapPath,
   problemDir,
   reviewsPath,
-  solutionFile,
+  solutionName,
   submissionsPath,
 } from "../../src/domain/paths.js";
 
@@ -40,14 +40,10 @@ describe("extForLang", () => {
   });
 });
 
-describe("solutionFile", () => {
+describe("solutionName", () => {
   it("按 submissionId 归档，所以多语言并存不会互相覆盖", () => {
-    expect(solutionFile(104, "max-depth", "1795842753", "python3")).toBe(
-      "problems/0104-max-depth/solution_1795842753.py",
-    );
-    expect(solutionFile(104, "max-depth", "1795842999", "cpp")).toBe(
-      "problems/0104-max-depth/solution_1795842999.cpp",
-    );
+    expect(solutionName("1795842753", "python3")).toBe("solution_1795842753.py");
+    expect(solutionName("1795842999", "cpp")).toBe("solution_1795842999.cpp");
   });
 });
 

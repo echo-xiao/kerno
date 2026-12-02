@@ -2,7 +2,6 @@ import { monthKey } from "../domain/dates.js";
 import {
   coveragePath,
   dailyPlanPath,
-  extForLang,
   journeyPath,
   planVersionPath,
   metaPath,
@@ -10,6 +9,7 @@ import {
   policyPath,
   problemDir,
   reviewsPath,
+  solutionName,
   submissionsPath,
 } from "../domain/paths.js";
 import type {
@@ -156,7 +156,7 @@ export function planCommit(input: CommitInput): {
     }
     if (op.schedule) meta.schedule = op.schedule;
     if (op.code) {
-      const file = `solution_${record.submissionId}${extForLang(op.code.lang)}`;
+      const file = solutionName(record.submissionId, op.code.lang);
       written.set(`${problemDir(record.problemId, record.slug)}/${file}`, op.code.content);
       if (!meta.solutions.some((s) => s.submissionId === record.submissionId)) {
         const entry: SolutionEntry = {

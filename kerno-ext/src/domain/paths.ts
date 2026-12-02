@@ -31,13 +31,9 @@ export function recapPath(problemId: number, slug: string): string {
   return `${problemDir(problemId, slug)}/review.md`;
 }
 
-export function solutionFile(
-  problemId: number,
-  slug: string,
-  submissionId: string,
-  lang: string,
-): string {
-  return `${problemDir(problemId, slug)}/solution_${submissionId}${extForLang(lang)}`;
+/** 解法文件名，相对题目目录 —— meta.json 的 `solutions[].file` 存的就是这个。 */
+export function solutionName(submissionId: string, lang: string): string {
+  return `solution_${submissionId}${extForLang(lang)}`;
 }
 
 export function submissionsPath(month: string): string {
