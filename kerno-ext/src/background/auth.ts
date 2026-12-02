@@ -1,6 +1,7 @@
 import { pollOnce, requestDeviceCode, type DeviceCode } from "../auth/deviceFlow.js";
 import { getKv, patchOutbox, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
+import { LEGACY_LAYOUT_ERROR } from "../sync/outbox.js";
 
 /**
  * 授权进行中 —— **落盘**（spec §3.1）。
@@ -126,6 +127,8 @@ export async function resumeAuthBlocked(db: KernoDb): Promise<number> {
   let n = 0;
   for (const e of await db.getAll("outbox")) {
     if (e.status !== "authRequired") continue;
+    // 旧格式挡住的不归授权管：放开了也推不出去，还会把「先搬家」的提示冲掉
+    if (e.lastError === LEGACY_LAYOUT_ERROR) continue;
     await patchOutbox(db, e.opId, { status: "pending", lastError: null, nextAttemptAt: null });
     n += 1;
   }

@@ -1,3 +1,4 @@
+import { LEGACY_LAYOUT_ERROR } from "../../src/sync/outbox.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   AUTH_LOST_KEY,
@@ -138,6 +139,7 @@ describe("pollAuthOnce —— 面板计时，后台问一次", () => {
     await setKv(db, AUTH_LOST_KEY, "revoked");
     await db.put("outbox", outbox("op-a", "authRequired", "401 auth: x"));
     await db.put("outbox", outbox("op-b", "synced", null));
+    await db.put("outbox", outbox("op-c", "authRequired", LEGACY_LAYOUT_ERROR));
     const { f } = stub({
       "oauth/access_token": {
         access_token: "ghu_new",
@@ -153,6 +155,8 @@ describe("pollAuthOnce —— 面板计时，后台问一次", () => {
     const a = await db.get("outbox", "op-a");
     expect(a).toMatchObject({ status: "pending", lastError: null });
     expect((await db.get("outbox", "op-b"))?.status).toBe("synced");
+    // 被旧格式挡住的不归授权管：重新授权后照旧挡着，提示也留着
+    expect(await db.get("outbox", "op-c")).toMatchObject({ status: "authRequired", lastError: LEGACY_LAYOUT_ERROR });
   });
 
   it("expired_token → error = expired；access_denied → denied", async () => {
