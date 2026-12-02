@@ -8,8 +8,10 @@ import type { LcClient } from "../capture/lcClient.js";
 import { addDaysLocal, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
 import { creditCompletion } from "../practice/credit.js";
+import { creditRound, isRoundPending, type Round } from "../practice/round.js";
 import type { DailyPlan } from "../practice/planToday.js";
 import {
+  allLibrary,
   commitCapture,
   getKv,
   knownSubmissionIds,
@@ -53,6 +55,8 @@ export interface PipelineDeps {
   firstRun: boolean;
   lookbackDays: number;
   maxPages: number;
+  /** 轮次方式下当前 active 的那一轮；阶梯方式 / 没有轮次是 null（缺省） */
+  round?: Round | null;
 }
 
 export type RunResult =
@@ -101,6 +105,11 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 界面记下的「从哪天的队列点进去的」。一条记录只服务一次完成（用完就清）。
   let opened = (await getKv<OpenedFrom>(deps.db, OPENED_FROM_KEY)) ?? null;
   let openedConsumed = false;
+  // 轮次：同一批里后面的事件看到的是已经抵扣过的那一份（同计划项的处理）。
+  let round = deps.round ?? null;
+  let roundChanged = false;
+  // 只在有轮次时读题库 —— creditRound 要知道「剩下的还读不读得到」。
+  const inLibrary = round ? new Set((await allLibrary(deps.db)).map((e) => e.problemId)) : new Set<number>();
 
   const ops: OutboxOp[] = [];
   const records: SubmissionRecord[] = [];
@@ -168,6 +177,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       captureEpochStartedAt: deps.captureEpochStartedAt,
       policy: deps.policy,
       alreadyAdvancedOn: alreadyToday,
+      roundPending: problemId !== null && isRoundPending(round, problemId),
       now: deps.now(),
       writerId: deps.writerId,
       newEventId: deps.newId("evt"),
@@ -230,6 +240,15 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       }
     }
 
+    if (event && round) {
+      const credited = creditRound(round, event.problemId, event.activityDay, inLibrary);
+      if (credited) {
+        event = { ...event, roundId: round.roundId };
+        round = credited;
+        roundChanged = true;
+      }
+    }
+
     const op: CapturedOp = {
       kind: "captured",
       record,
@@ -268,6 +287,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 抵扣不是改设置：题目顺序和当时的参数都没变，所以没有新的版本快照（version: null），
   // 只覆盖日计划文件。它和完成日志在同一条 outbox 条目里 = 同一个 commit（§7）。
   if (planCredited && plan) ops.push({ kind: "plan", plan, version: null });
+  // 轮次快照和完成日志进同一个 commit（§8）。
+  if (roundChanged && round) ops.push({ kind: "round", round });
   // 跨午夜：前一天那份也标了，同一个 commit（§7.2）。
   if (prevCredited && prevPlan) ops.push({ kind: "plan", plan: prevPlan, version: null });
 
@@ -314,6 +335,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   if (planCredited && plan) await setKv(deps.db, "dailyPlan", plan);
   if (prevCredited && prevPlan) await setKv(deps.db, PREVIOUS_PLAN_KEY, prevPlan);
   if (openedConsumed) await setKv(deps.db, OPENED_FROM_KEY, null);
+  if (roundChanged && round) await setKv(deps.db, "round", round);
 
   return {
     kind: "ran",

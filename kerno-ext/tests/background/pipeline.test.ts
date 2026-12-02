@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { runCapture, type PipelineDeps } from "../../src/background/pipeline.js";
-import { getKv, knownSubmissionIds, openDb, setKv, type KernoDb } from "../../src/store/db.js";
+import { getKv, knownSubmissionIds, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
+import type { Round } from "../../src/practice/round.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/capture/lcClient.js";
 import type { CapturedOp, PlanPayload, ProblemMeta } from "../../src/domain/types.js";
@@ -588,5 +590,51 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
     expect((await eventOf()).creditedPlanItems.sort()).toEqual(
       ["plan-2026-11-01:review:1", "plan-2026-11-02:review:1"].sort(),
     );
+  });
+});
+
+describe("轮次：AC 抵扣本轮（§6）", () => {
+  const round = (over: Partial<Round> = {}): Round => ({
+    schemaVersion: 1, roundId: "round-1-2026-11-29", number: 1, startedOn: "2026-11-29",
+    timezone: "UTC", createdAt: 1, policyVersion: POLICY.policyVersion, scope: ANY_SCOPE,
+    order: [1, 2], status: "active", endedOn: null, done: [], ...over,
+  });
+  const libEntry = (problemId: number): LibraryEntry => ({
+    problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
+    title: `题${problemId}`, difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt: 1,
+    schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2099-01-01",
+      lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-x", projectionVersion: 1 },
+  });
+  const ops = async () => (await db.getAll("outbox"))[0]!.ops;
+  // 没到期的题：只有轮次能让它算完成
+  const notDue = (): ProblemMeta => ({
+    ...migratedMeta(),
+    schedule: { ...migratedMeta().schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
+  });
+
+  it("没到期但在本轮 → 完成；事件带 roundId，round op 进同一条 outbox，本地 kv 写回", async () => {
+    await putLibrary(db, [libEntry(1), libEntry(2)]);
+    const r = await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round(), readMeta: async () => notDue() }));
+    expect(r).toMatchObject({ kind: "ran", completions: 1 });
+    const all = await ops();
+    const cap = all.find((o) => o.kind === "captured") as CapturedOp;
+    expect(cap.event?.roundId).toBe("round-1-2026-11-29");
+    expect(all.find((o) => o.kind === "round")).toMatchObject({ round: { done: [1], status: "active" } });
+    expect(await getKv<Round>(db, "round")).toMatchObject({ done: [1] });
+  });
+
+  it("最后一题 → finished，endedOn 是活动日", async () => {
+    await putLibrary(db, [libEntry(1), libEntry(2)]);
+    await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round({ done: [2] }), readMeta: async () => notDue() }));
+    expect((await ops()).find((o) => o.kind === "round")).toMatchObject({
+      round: { status: "finished", endedOn: "2026-11-29" },
+    });
+  });
+
+  it("不在本轮的题 → 照旧没到期只归档，没有 round op", async () => {
+    await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round({ order: [2] }), readMeta: async () => notDue() }));
+    const all = await ops();
+    expect(all.some((o) => o.kind === "round")).toBe(false);
+    expect((all.find((o) => o.kind === "captured") as CapturedOp).event).toBeNull();
   });
 });
