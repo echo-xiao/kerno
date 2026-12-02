@@ -66,11 +66,16 @@ export function buildImport(
 ): { items: Array<{ problemId: number; slug: string; text: string }>; skipped: number } {
   const items: Array<{ problemId: number; slug: string; text: string }> = [];
   const seen = new Set<number>();
+  let total = 0;
   for (const f of files.slice(0, IMPORT_MAX_FILES)) {
     if (typeof f.text !== "string" || f.text.length > IMPORT_MAX_BYTES) continue;
+    if (f.text.trim() === "") continue;
+    const bytes = new TextEncoder().encode(f.text).length;
+    if (total + bytes > IMPORT_MAX_TOTAL_BYTES) continue;
     const m = matchRecap(String(f.fileName), f.text, known);
     if (!m || seen.has(m.problemId)) continue;
     seen.add(m.problemId);
+    total += bytes;
     items.push({ ...m, text: f.text });
   }
   return { items, skipped: files.length - items.length };

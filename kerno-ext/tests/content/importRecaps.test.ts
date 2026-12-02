@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
+import { IMPORT_MAX_TOTAL_BYTES, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
 
 const known = new Map([[347, "top-k-frequent-elements"], [1, "two-sum"]]);
 
@@ -60,5 +60,20 @@ describe("pickImportFiles / buildImport", () => {
     );
     expect(r.items).toEqual([{ problemId: 1, slug: "two-sum", text: "A\r\n" }]);
     expect(r.skipped).toBe(2);
+  });
+});
+
+describe("buildImport 兜底", () => {
+  it("空白正文跳过，算 skipped", () => {
+    const r = buildImport([{ fileName: "1.md", text: " \n " }], known);
+    expect(r.items).toEqual([]);
+    expect(r.skipped).toBe(1);
+  });
+  it("总量超 5 MB 的后面不要", () => {
+    const big = "a".repeat(150 * 1024);
+    const k = new Map(Array.from({ length: 50 }, (_, i) => [i + 1, `s${i}`] as [number, string]));
+    const files = Array.from({ length: 50 }, (_, i) => ({ fileName: `${i + 1}.md`, text: big }));
+    const r = buildImport(files, k);
+    expect(r.items.length).toBe(Math.floor(IMPORT_MAX_TOTAL_BYTES / big.length));
   });
 });

@@ -271,13 +271,14 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       // 只有图（base64）才单独建 blob —— tree 的 content 字段只收文本。
       const entries: Array<Record<string, string>> = [];
       for (const f of files) {
-        if ((f.encoding ?? "utf-8") === "utf-8") {
+        // 空内容不内联：content: "" 可能被 GitHub 422，而 422 会让 outbox 永远重试
+        if ((f.encoding ?? "utf-8") === "utf-8" && f.content !== "") {
           entries.push({ path: f.path, mode: "100644", type: "blob", content: f.content });
           continue;
         }
         const blob = await api<{ sha: string }>("/git/blobs", {
           method: "POST",
-          body: JSON.stringify({ content: f.content, encoding: f.encoding }),
+          body: JSON.stringify({ content: f.content, encoding: f.encoding ?? "utf-8" }),
         });
         entries.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
       }

@@ -159,6 +159,19 @@ describe("createCommit", () => {
     expect(body.tree[3]).toEqual({ path: "f3.md", mode: "100644", type: "blob", content: "内容3" });
   });
 
+  it("空文件不内联，走 blob", async () => {
+    const { impl, calls } = routed({
+      "git/blobs": { status: 201, body: { sha: "nbE" } },
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    await makeGitClient(cfg(impl)).createCommit({ baseSha: "base1", files: [{ path: "e.md", content: "" }], message: "m" });
+    expect(JSON.parse(calls.find((c) => c.url.endsWith("/git/blobs"))!.init.body as string)).toEqual({ content: "", encoding: "utf-8" });
+    const t = JSON.parse(calls.find((c) => c.url.endsWith("/git/trees"))!.init.body as string);
+    expect(t.tree[0]).toEqual({ path: "e.md", mode: "100644", type: "blob", sha: "nbE" });
+  });
+
   it("图（base64）仍单独建 blob", async () => {
     const { impl, calls } = routed({
       "git/blobs": { status: 201, body: { sha: "nb1" } },
