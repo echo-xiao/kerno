@@ -924,3 +924,37 @@ describe("没有归档、没有完成的提交：说明写改了什么", () => {
     expect(plan([]).message.split("\n")[0]).toBe("kerno: 归档 0 条提交 · 完成 0 题 · 2026-11-29");
   });
 });
+
+describe("recapImport：一次导入一个 commit，已有的不覆盖", () => {
+  const A = "cards/lc-0001-two-sum/card.md";
+  const B = "cards/lc-0347-top-k-frequent-elements/card.md";
+  const imp = (): OutboxOp => ({
+    kind: "recapImport",
+    items: [
+      { problemId: 1, slug: "two-sum", text: "一" },
+      { problemId: 347, slug: "top-k-frequent-elements", text: "三四七" },
+    ],
+  });
+  const run = (remotePaths: string[]) =>
+    planCommit({
+      ops: [imp()], existing: {}, remotePaths: new Set(remotePaths),
+      writerId: "w-1", opId: "op-1", timezone: "UTC", today: "2026-11-29",
+    });
+
+  it("不要求读任何文件内容（几百篇也不多一个请求）", () => {
+    expect(requiredPaths([imp()], "UTC")).toEqual([]);
+  });
+  it("两项 → 写两个 card.md，同一个 commit", () => {
+    const { files, message } = run([]);
+    expect(files.map((f) => f.path).sort()).toEqual([A, B].sort());
+    expect(files.find((f) => f.path === A)!.content).toBe("一");
+    expect(message).toContain("题解 2 题");
+  });
+  it("远端已有其中一个 → 只写另一个", () => {
+    const { files } = run([A]);
+    expect(files.map((f) => f.path)).toEqual([B]);
+  });
+  it("都已有 → 不写文件", () => {
+    expect(run([A, B]).files).toEqual([]);
+  });
+});

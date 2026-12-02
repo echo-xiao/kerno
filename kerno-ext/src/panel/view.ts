@@ -466,6 +466,10 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
   return [{ label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null }];
 }
 
+/** 导入题解那一行的说明（规则同 README） */
+export const IMPORT_NOTE =
+  "一题一个 .md；文件名或第一行标题以题号开头即可，如 347.md、347 前K个高频元素.md、# 347. 前 K 个高频元素。已有题解的题不会覆盖。";
+
 /** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
 export type SettingRow =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
@@ -499,6 +503,8 @@ export type SettingRow =
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: PickerAction }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction }
+  /** 「导入题解 · 选文件 ›」：藏着一个 <input type=file>，选完由面板读文件发 importRecaps */
+  | { kind: "file"; title: string; disabled: boolean; note: string | null; label: string }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null;
       /** 进度条 0–100；缺 / null = 不画 */
@@ -1186,6 +1192,8 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: [
+      { kind: "file", title: "导入题解", disabled: !connected, label: "选文件 ›",
+        note: connected ? IMPORT_NOTE : "先连上数据仓库" },
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,

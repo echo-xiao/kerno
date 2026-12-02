@@ -1,4 +1,5 @@
 import { countChars, extForMime } from "./editor.js";
+import { pickImportFiles } from "../content/importRecaps.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
 import {
   difficultyOf,
@@ -376,6 +377,25 @@ function control(r: SettingRow, send: Send): HTMLElement {
       b.disabled = r.disabled;
       if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       return b;
+    }
+    case "file": {
+      const wrap = el("span", "val");
+      const input = el("input") as HTMLInputElement;
+      input.type = "file";
+      input.multiple = true;
+      input.accept = ".md";
+      input.hidden = true;
+      const b = el("button", "link", r.label);
+      b.disabled = r.disabled;
+      if (!r.disabled) b.addEventListener("click", () => input.click());
+      input.addEventListener("change", () => {
+        const all = [...(input.files ?? [])];
+        input.value = "";
+        void importFiles(all, send);
+      });
+      wrap.append(b, input);
+      if (ui.importNote) wrap.append(el("span", "note import-note", ui.importNote));
+      return wrap;
     }
     case "text": {
       const wrap = el("span", "val");
@@ -922,7 +942,12 @@ const ui: {
    * 面板本地：「我正在选」不是业务状态。离开 needsRepo 就回到默认（见 renderPanel）
    */
   repo: RepoLocal;
+  /** 导入题解后那一行短结果（面板本地） */
+  importNote: string | null;
+  importPendingSkipped: number;
 } = {
+  importPendingSkipped: 0,
+  importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
   feedbackOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
@@ -956,6 +981,32 @@ export interface SearchResultsView {
  * 后台回来的搜索结果（main.ts 收到 `kind: "searchResults"` 时调）。
  * 不是框里现在那个词的就扔掉 —— 打字快时后发先至，旧结果会盖掉新结果。
  */
+/** 选完文件：按名字 / 大小筛，读内容，一条消息发给后台（匹配和入队在那边） */
+async function importFiles(all: File[], send: Send): Promise<void> {
+  const { accepted, skipped } = pickImportFiles(all);
+  const files: Array<{ fileName: string; text: string }> = [];
+  for (const i of accepted) files.push({ fileName: all[i]!.name, text: await all[i]!.text() });
+  ui.importNote = null;
+  if (files.length === 0) {
+    ui.importNote = `导入 0 篇，跳过 ${skipped} 篇`;
+    repaintLatest();
+    return;
+  }
+  ui.importPendingSkipped = skipped;
+  send({ v: 1, type: "importRecaps", files });
+}
+
+export function acceptImportResult(res: { imported: number; skipped: number }): void {
+  const skipped = res.skipped + ui.importPendingSkipped;
+  ui.importPendingSkipped = 0;
+  // 已有 card.md 的题要等推送时对着远端树才知道，这里报不出来：不夸大成「导入 N 篇」
+  ui.importNote =
+    res.imported > 0
+      ? `已提交 ${res.imported} 篇，跳过 ${skipped} 篇；已有题解的不会覆盖`
+      : `导入 0 篇，跳过 ${skipped} 篇`;
+  repaintLatest();
+}
+
 export function acceptSearchResults(res: SearchResultsView): void {
   if (res.q !== ui.search.q) return;
   ui.search.results = res;
@@ -979,6 +1030,8 @@ const sameLadder = (a: number[], b: number[]): boolean =>
  * 没有「上一个用例留下的草稿」这种事；但在一个进程里连跑几十个用例就有。
  */
 export function resetUiState(): void {
+  ui.importNote = null;
+  ui.importPendingSkipped = 0;
   ui.ladderDraft = null;
   ui.ladderScroll = 0;
   ui.shareOpen = null;

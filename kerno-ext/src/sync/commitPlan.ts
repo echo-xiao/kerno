@@ -77,6 +77,11 @@ export interface CommitInput {
   opId: string;
   timezone: string;
   today: CivilDate;
+  /**
+   * 基础提交那棵树里所有文件的路径（只用 recapImport：判「已有 card.md」）。
+   * 来自 treeEntries，和 readPaths 共用同一次树请求，不逐个读 blob。
+   */
+  remotePaths?: ReadonlySet<string>;
 }
 
 export function planCommit(input: CommitInput): {
@@ -236,6 +241,17 @@ export function planCommit(input: CommitInput): {
       // 图和正文进同一个 commit（§8）—— 半推上去的正文配不上图才是垃圾。
       for (const img of op.images) binary.set(img.path, img.base64);
       recapCount += 1;
+      continue;
+    }
+    if (op.kind === "recapImport") {
+      // 已有 card.md（树里有，或这一批里前面已经排了）→ 跳过，一个字不动。
+      // 判断用的是这个 commit 所基于的树，不是本地猜的，别的设备写过也算。
+      for (const it of op.items) {
+        const path = recapPath(it.problemId, it.slug);
+        if (input.remotePaths?.has(path) !== false || written.has(path)) continue;
+        written.set(path, it.text);
+        recapCount += 1;
+      }
       continue;
     }
     if (op.kind === "void") {

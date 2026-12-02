@@ -28,6 +28,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   saveDraft: vi.fn(async () => {}),
   saveRecap: vi.fn(async () => {}),
   discardDraft: vi.fn(async () => {}),
+  importRecaps: vi.fn(async () => ({ kind: "importResult" as const, imported: 0, skipped: 0 })),
   setNextDue: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   restartRound: vi.fn(async () => {}),
@@ -552,5 +553,15 @@ describe("dismissFirstCapture", () => {
     expect(await getKv(db, "firstCapture")).toBeNull();
     expect(await getKv(db, "manualTab")).toMatchObject({ tab: "today" });
     expect(d.state).toHaveBeenCalled();
+  });
+});
+
+describe("importRecaps", () => {
+  it("把文件交给后台一次处理，回导入结果", async () => {
+    const d = deps();
+    const files = [{ fileName: "1.md", text: "x" }];
+    const res = await handleMessage({ v: 1, type: "importRecaps", files }, d);
+    expect(d.importRecaps).toHaveBeenCalledWith(files);
+    expect(res).toEqual({ kind: "importResult", imported: 0, skipped: 0 });
   });
 });

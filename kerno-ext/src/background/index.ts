@@ -31,6 +31,7 @@ import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { backfillTick } from "./backfill.js";
+import { buildImport } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
@@ -487,6 +488,33 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     });
     await setKv(d, "editing", null);
     void flushNow(d).then(() => notifyPanel(chrome.runtime));
+  },
+
+  // 匹配放在后台：面板没有题库，而题库就在这里的 IndexedDB。
+  // 一次导入 = 一条 outbox = 一个 commit；已有 card.md 的题在 planCommit 里按远端树判，
+  // 所以这里不发任何 GitHub 请求（推送走原来的 flush）。
+  importRecaps: async (files) => {
+    const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
+    const { items, skipped } = buildImport(files, known);
+    if (items.length > 0) {
+      await commitCapture(d, {
+        records: [],
+        events: [],
+        advances: [],
+        entry: {
+          opId: `op-${crypto.randomUUID()}`,
+          writerId: await getWriterId(d),
+          ops: [{ kind: "recapImport", items }],
+          status: "pending",
+          attempts: 0,
+          nextAttemptAt: null,
+          lastError: null,
+          createdAt: now(),
+        },
+      });
+      void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    }
+    return { kind: "importResult" as const, imported: items.length, skipped };
   },
 
   discardDraft: async (problemId: number) => {

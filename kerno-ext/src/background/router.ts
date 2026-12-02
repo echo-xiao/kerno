@@ -47,6 +47,8 @@ export type Msg =
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
   | { v: 1; type: "saveRecap"; problemId: number }
+  /** 设置页「导入题解」：面板读好的文件，后台按题库匹配、一次入队 */
+  | { v: 1; type: "importRecaps"; files: Array<{ fileName: string; text: string }> }
   | { v: 1; type: "discardDraft"; problemId: number }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
@@ -121,6 +123,9 @@ export interface RouterDeps {
   ) => Promise<void>;
   /** 保存：草稿 → outbox → 推 */
   saveRecap: (problemId: number) => Promise<void>;
+  importRecaps: (
+    files: Array<{ fileName: string; text: string }>,
+  ) => Promise<{ kind: "importResult"; imported: number; skipped: number }>;
   /** 放弃草稿 */
   discardDraft: (problemId: number) => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
@@ -366,6 +371,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
       await deps.saveRecap(msg.problemId);
       return deps.state();
+    case "importRecaps":
+      return deps.importRecaps(Array.isArray(msg.files) ? msg.files : []);
     case "discardDraft":
       await setKv(d, "editing", null);
       await deps.discardDraft(msg.problemId);

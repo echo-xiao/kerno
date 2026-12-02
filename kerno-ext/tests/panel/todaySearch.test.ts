@@ -249,3 +249,32 @@ describe("从今天移出", () => {
     expect(sent.some((m) => m.type === "openedFromQueue")).toBe(false);
   });
 });
+
+describe("设置页的「导入题解」", () => {
+  it("有隐藏的 .md 多选 input；选完把文件读出来发一条 importRecaps，非 .md 不发", async () => {
+    const base = view();
+    const settingsView = {
+      ...base,
+      tab: "settings",
+      settings: {
+        first: "rules", scope: null, connectionNote: null, connection: null, appearance: "light",
+        mode: { kind: "seg", title: "练习内容", disabled: false, note: null, current: "review", options: [] },
+        fresh: null, review: null,
+        prefs: [{ rows: [{ kind: "file", title: "导入题解", disabled: false, note: "规则", label: "选文件 ›" }] }],
+      },
+    } as unknown as PanelView;
+    mount(settingsView);
+    const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input.multiple).toBe(true);
+    expect(input.accept).toBe(".md");
+    expect(input.hidden).toBe(true);
+    // jsdom 的 File 没有 text()
+    const mk = (body: string, name: string) =>
+      Object.assign(new File([body], name), { text: async () => body });
+    const files = [mk("# 1. 两数之和", "1.md"), mk("x", "a.txt")];
+    Object.defineProperty(input, "files", { value: files, configurable: true });
+    input.dispatchEvent(new Event("change"));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(sent).toEqual([{ v: 1, type: "importRecaps", files: [{ fileName: "1.md", text: "# 1. 两数之和" }] }]);
+  });
+});

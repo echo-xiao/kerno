@@ -228,6 +228,14 @@ export type OutboxOp =
       baseText: string | null;
       images: Array<{ path: string; base64: string }>;
     }
+  | {
+      /**
+       * 设置页「导入题解」：一次导入一条 outbox、一个 commit，几百篇也一样。
+       * 已有 card.md 的题**不覆盖** —— 是否已有在 planCommit 里按基础提交的树判定。
+       */
+      kind: "recapImport";
+      items: Array<{ problemId: number; slug: string; text: string }>;
+    }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload)
   /** 轮次快照（§8 plans/rounds）。和完成日志、计划同一个 commit */

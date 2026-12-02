@@ -57,9 +57,15 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
     try {
       const baseSha = await git.getHead();
       const existing = await git.readPaths(baseSha, requiredPaths(entry.ops, deps.timezone));
+      // 导入题解要知道哪些 card.md 已经在树里。树和 readPaths 用的是同一份缓存，
+      // 不额外发请求；只有带 recapImport 的条目才取。
+      const remotePaths = entry.ops.some((o) => o.kind === "recapImport")
+        ? new Set((await git.treeEntries(baseSha)).map((e) => e.path))
+        : undefined;
       const plan = planCommit({
         ops: entry.ops,
         existing,
+        remotePaths,
         writerId: entry.writerId,
         opId: entry.opId,
         timezone: deps.timezone,

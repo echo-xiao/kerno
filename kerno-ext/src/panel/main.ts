@@ -1,4 +1,4 @@
-import { acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
+import { acceptImportResult, acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
 import { FEEDBACK_REQUEST, OPEN_FEEDBACK, PANEL_PORT, STATE_CHANGED } from "../domain/messages.js";
 import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
@@ -128,6 +128,10 @@ const send: Send = (msg) => {
       // 搜索框的结果不是状态：交给面板本地那一份，只重画搜索那一块
       if (res && typeof res === "object" && (res as { kind?: unknown }).kind === "searchResults") {
         acceptSearchResults(res as SearchResultsView);
+        return;
+      }
+      if (res && typeof res === "object" && (res as { kind?: unknown }).kind === "importResult") {
+        acceptImportResult(res as { imported: number; skipped: number });
         return;
       }
       if (QUIET.has(String(msg.type))) return;
