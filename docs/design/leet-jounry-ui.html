@@ -1100,6 +1100,7 @@
   .leaf p.code { font-size:var(--t-meta); line-height:24px; }
   .link+.link { margin-top:var(--s4); }
   .link+.link::before { height:var(--s3); top:calc(-1 * var(--s3)); }
+  .plat-open { color:var(--ink); padding:0; }
   .chip { background:var(--tag-bg); color:var(--tag-ink); border-radius:var(--r2); padding:var(--s1) var(--s2); }
   .drawer { background:var(--ios-ground); box-shadow:var(--shadow); border-right:0; padding-top:var(--s1); }
   .dtop { padding:var(--s1) var(--s5) var(--s6); gap:var(--s3); }
@@ -1725,8 +1726,9 @@
                点哪一档，看到的就只有那一档用得上的设置。 -->
           <div class="lists">
             <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
-                 选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。 -->
-            <div class="row"><span class="ttl">平台</span><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">deep-ml</button><button type="button" aria-pressed="false">笔记</button></div></div>
+                 选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。
+                 点左边「平台 ›」打开改名列表（见「笔记」一节 E）；右边的按钮只管选中，不藏长按 / 双击改名。 -->
+            <div class="row"><button class="ttl text-button plat-open" type="button" title="改平台名称">平台 ›</button><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">deep-ml</button><button type="button" aria-pressed="false">笔记</button></div></div>
             <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
           </div>
           <!-- 复习框。框内顺序跟着 planToday 的管道走：范围（从 414 道里挑哪些）
@@ -2127,7 +2129,7 @@
       <!-- 设置页「平台」行点开：每个平台一行，左边是内部键（不变），右边是显示名（点了就改，清空恢复默认）。
            改成同一个名字 = 显示上合并：「平台」行里同名只出一个选项，卡片标签也一样；数据不动，改回就分开。 -->
       <div class="unit">
-        <div class="cap"><b>E</b> 设置：平台改名</div>
+        <div class="cap"><b>E</b> 设置：点「平台 ›」改名</div>
         <div class="panel">
           <div class="pbar"><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div>
           <div class="pbody">
