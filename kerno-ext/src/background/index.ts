@@ -51,6 +51,7 @@ import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.j
 import { openPanelOnIconClick } from "./panelBehavior.js";
 import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
+import { cacheImages } from "./images.js";
 import { runCapture } from "./pipeline.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
@@ -166,7 +167,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     if (!cur) return;
     const before = (await cachedRecap(d, cur.problemId, cur.slug)).recap;
     const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
-    if (after.recap !== before) {
+    // 题解变了，或者刚读到了图 —— 两样都要重画才看得见
+    if (after.recap !== before || (after.imagesFetched ?? 0) > 0) {
       console.log(`[kerno] 题解变了，推一声 -> ${cur.problemId}`);
       await notifyPanel(chrome.runtime);
     }
@@ -211,7 +213,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       const before = await cachedRecap(d, cur.problemId, cur.slug);
       // ref 用刚轮到的那个 sha，不用 main（见 readOne 的注释）
       const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug), res.sha);
-      recapChanged = after.recap !== before.recap;
+      recapChanged = after.recap !== before.recap || (after.imagesFetched ?? 0) > 0;
 
       // 你正在编辑这道题，而远端那份已经不是开编辑器时那一版了 —— 说一句。
       // 编辑区和 baseText 都不动（见 remoteChangedWhileEditing）。
@@ -329,6 +331,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       ),
       updatedAt: now(),
     });
+    // 粘进来的图直接进本地图缓存：粘完就看得见，不等推送（也不再去 GitHub 读它）
+    await cacheImages(d, images);
   },
 
   saveRecap: async (problemId: number) => {
@@ -469,6 +473,7 @@ const contentDeps = (d: KernoDb, problemId: number, slug: string) => {
     slug,
     head: () => git.getHead(),
     readOne: (ref: string, path: string) => git.readOne(ref, path),
+    readBinary: (ref: string, path: string) => git.readBinary(ref, path),
     now,
   };
 };

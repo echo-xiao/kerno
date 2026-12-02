@@ -342,3 +342,26 @@ describe("headIfChanged", () => {
     await expect(makeGitClient(cfg(impl)).headIfChanged(null)).rejects.toMatchObject({ kind: "auth" });
   });
 });
+
+describe("readBinary —— 图要原样的 base64，不能先解成文字", () => {
+  it("contents 接口给的 base64 原样返回（去掉换行）", async () => {
+    const { impl, calls } = routed({
+      contents: { status: 200, body: { sha: "b", size: 4, encoding: "base64", content: "iVBO\nRw==" } },
+    });
+    expect(await makeGitClient(cfg(impl)).readBinary("c1", "p/assets/a.png")).toBe("iVBORw==");
+    expect(calls[0]!.url).toContain("?ref=c1");
+  });
+
+  it("404 → null", async () => {
+    const { impl } = routed({ contents: { status: 404, body: { message: "Not Found" } } });
+    expect(await makeGitClient(cfg(impl)).readBinary("c1", "p/a.png")).toBeNull();
+  });
+
+  it(">1MB 不给内容 → 按 sha 读 blob", async () => {
+    const { impl } = routed({
+      contents: { status: 200, body: { sha: "big", size: 2_000_000, encoding: "none", content: "" } },
+      "git/blobs/big": { status: 200, body: { encoding: "base64", content: "QUJD\n" } },
+    });
+    expect(await makeGitClient(cfg(impl)).readBinary("c1", "p/a.png")).toBe("QUJD");
+  });
+});

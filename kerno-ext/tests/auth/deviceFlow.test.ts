@@ -165,6 +165,7 @@ describe("preflight", () => {
     treeEntries: async () => [],
     readPaths: async () => ({}),
     readOne: async () => null,
+    readBinary: async () => null,
     headIfChanged: async () => "unchanged" as const,
     createCommit: async () => "x",
     updateRef: async () => {},

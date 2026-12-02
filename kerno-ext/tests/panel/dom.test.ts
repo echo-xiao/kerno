@@ -665,7 +665,7 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
 });
 
 describe("题解卡渲染（稿子 02 屏）", () => {
-  const recap: RecapView = {
+  const recap: RecapView = { images: {},
     problemId: 33,
     slug: "p33",
     title: "33. 搜索旋转排序数组",
@@ -833,7 +833,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
       notes: [],
       settings: null,
       recapEditor: null,
-      recap: {
+      recap: { images: {},
         problemId: 33,
         slug: "p33",
         title: "33",
@@ -911,13 +911,13 @@ describe("编辑态（稿子 #recap-editor）", () => {
     ],
   };
 
-  const mount = (send: Send = () => {}, over: Partial<typeof editor> = {}) => {
+  const mount = (send: Send = () => {}, over: Partial<typeof editor & { images: Record<string, string> }> = {}) => {
     const root = document.createElement("div");
     document.body.append(root);
     renderPanel(
       root,
       { tab: "problem", appearance: "system", rows: [], empty: null, notes: [], settings: null,
-        recap: null, recapEditor: { ...editor, ...over } },
+        recap: null, recapEditor: { images: {}, ...editor, ...over } },
       send,
     );
     return root;
@@ -933,6 +933,44 @@ describe("编辑态（稿子 #recap-editor）", () => {
     Object.defineProperty(document, "execCommand", { value: fn, configurable: true });
     return fn;
   };
+
+  it("编辑区里的图用后台给的 data URL 显示（2026-12-02 真机：一张裂图）", () => {
+    const root = mount(() => {}, {
+      text: "![](assets/a.png)",
+      images: { "assets/a.png": "data:image/png;base64,AA==" },
+    });
+    expect(ta(root).querySelector("img")!.getAttribute("src")).toBe("data:image/png;base64,AA==");
+  });
+
+  it("**粘一张图：当场显示得出来（data URL），写回 markdown 的是相对路径**", async () => {
+    // 替身照真浏览器的样子把 <img src=value> 插进编辑区
+    const exec = vi.fn((cmd: string, _ui: boolean, value: string) => {
+      if (cmd === "insertImage") {
+        const img = document.createElement("img");
+        img.setAttribute("src", value);
+        ta(root).append(img);
+      }
+      return true;
+    });
+    Object.defineProperty(document, "execCommand", { value: exec, configurable: true });
+    const sent: Array<{ type: string; text?: string; images?: Array<{ path: string }> }> = [];
+    const root = mount((m) => void sent.push(m as never), { text: "" });
+    const e = new Event("paste", { bubbles: true, cancelable: true });
+    const file = new File([new Uint8Array([137, 80, 78, 71])], "x.png", { type: "image/png" });
+    Object.defineProperty(e, "clipboardData", { value: { files: [file], getData: () => "" } });
+    ta(root).dispatchEvent(e);
+    await vi.waitFor(() => expect(sent.some((m) => m.type === "saveDraft")).toBe(true));
+
+    const [cmd, , value] = exec.mock.calls.find((c) => c[0] === "insertImage")!;
+    expect(cmd).toBe("insertImage");
+    expect(value).toMatch(/^data:image\/png;base64,/);
+    const img = ta(root).querySelector("img")!;
+    expect(img.dataset.src).toMatch(/^assets\/[0-9a-f]{16}\.png$/);
+    const draft = sent.find((m) => m.type === "saveDraft")!;
+    expect(draft.text).toContain(`![](${img.dataset.src})`);
+    expect(draft.text).not.toContain("data:");
+    expect(draft.images![0]!.path).toBe(`${editor.dir}/${img.dataset.src}`);
+  });
 
   it("编辑区画的是**渲染后的样子**，框里一个 == 都看不见", () => {
     const root = mount(() => {}, { text: "==高亮==原样" });
@@ -1147,7 +1185,7 @@ describe("外观：手动切白天 / 黑夜", () => {
 
 describe("keyed 复用：重画不换节点", () => {
   /** 「本题」那一屏的夹具。recap 非空 → bar 的右槽是 ··· 菜单。 */
-  const recap: RecapView = {
+  const recap: RecapView = { images: {},
     source: "# 33\n\n正文",
     problemId: 33,
     slug: "p33",
@@ -1230,7 +1268,7 @@ describe("keyed 复用：重画不换节点", () => {
     const root = document.createElement("div");
     const editing: PanelView = {
       ...problemView,
-      recapEditor: { problemId: 33, dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
+      recapEditor: { images: {}, problemId: 33, dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
     };
     renderPanel(root, editing, () => {});
     const ta = root.querySelector(".recap-input")!;
@@ -1241,9 +1279,9 @@ describe("keyed 复用：重画不换节点", () => {
   it("编辑态下 footer 能更新，而编辑区节点不变", () => {
     const root = document.createElement("div");
     const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
-    renderPanel(root, { ...problemView, recapEditor: { ...base, count: 2, stateText: "草稿已保存" } }, () => {});
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } }, () => {});
     const ta = root.querySelector(".recap-input")!;
-    renderPanel(root, { ...problemView, recapEditor: { ...base, count: 7, stateText: "保存中" } }, () => {});
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 7, stateText: "保存中" } }, () => {});
     expect(root.querySelector(".recap-input")).toBe(ta);
     expect(root.querySelector(".draft-count")!.textContent).toBe("7 字");
     expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
@@ -1252,9 +1290,9 @@ describe("keyed 复用：重画不换节点", () => {
   it("**换一道题 → 编辑区节点被换掉**（复用不许跨题）", () => {
     const root = document.createElement("div");
     const base = { dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
-    renderPanel(root, { ...problemView, recapEditor: { ...base, problemId: 33 } }, () => {});
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 33 } }, () => {});
     const ta = root.querySelector(".recap-input")!;
-    renderPanel(root, { ...problemView, recapEditor: { ...base, problemId: 34 } }, () => {});
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 34 } }, () => {});
     expect(root.querySelector(".recap-input")).not.toBe(ta);
   });
 
@@ -1405,7 +1443,7 @@ describe("keyed 复用：重画不换节点", () => {
     const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
     renderPanel(
       root,
-      { ...problemView, recapEditor: { ...base, count: 2, stateText: "草稿已保存" } },
+      { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } },
       () => {},
     );
     const ta = root.querySelector(".recap-input")!;
@@ -1419,7 +1457,7 @@ describe("keyed 复用：重画不换节点", () => {
     // 如果这是最后一份 view，不存住它就再也显示不出来了。
     renderPanel(
       root,
-      { ...problemView, recapEditor: { ...base, count: 99, stateText: "后台来的新状态" } },
+      { ...problemView, recapEditor: { images: {}, ...base, count: 99, stateText: "后台来的新状态" } },
       () => {},
     );
     expect(root.querySelector(".recap-input")).toBe(ta); // 节点没换，光标保住
@@ -1453,7 +1491,10 @@ describe("ui：节点被重建也得活的那两样", () => {
     const from = src.indexOf("function recapEditorCard");
     const to = src.indexOf("function recapCard");
     const fields = new Set([...src.slice(from, to).matchAll(/view\.(\w+)/g)].map((m) => m[1]));
-    expect([...fields].sort()).toEqual(["count", "dir", "problemId", "stateText", "text", "tools"]);
+    // images（2026-12-02）：和 text 同一类 —— 只在 build 时画一次编辑区用，不进 update
+    // （人正在打字，不能重画编辑区）。粘进来的图当场用本地 data URL 显示；
+    // 原有的图在打开编辑器之前读题解时就已经读进缓存了。
+    expect([...fields].sort()).toEqual(["count", "dir", "images", "problemId", "stateText", "text", "tools"]);
   });
 });
 

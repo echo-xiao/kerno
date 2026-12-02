@@ -22,7 +22,7 @@ function textOf(nodes: Inline[]): string {
     .join("");
 }
 
-function inlineInto(parent: Node, nodes: Inline[]): void {
+function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
   for (const n of nodes) {
     switch (n.kind) {
       case "text":
@@ -30,13 +30,13 @@ function inlineInto(parent: Node, nodes: Inline[]): void {
         break;
       case "strong": {
         const el = document.createElement("strong");
-        inlineInto(el, n.children);
+        inlineInto(el, n.children, images);
         parent.appendChild(el);
         break;
       }
       case "mark": {
         const el = document.createElement("mark");
-        inlineInto(el, n.children);
+        inlineInto(el, n.children, images);
         parent.appendChild(el);
         break;
       }
@@ -56,16 +56,27 @@ function inlineInto(parent: Node, nodes: Inline[]): void {
         el.href = n.href;
         el.target = "_blank";
         el.rel = "noopener noreferrer";
-        inlineInto(el, n.children);
+        inlineInto(el, n.children, images);
         parent.appendChild(el);
         break;
       }
       case "image": {
         const el = document.createElement("img");
-        el.src = n.src;
         el.alt = n.alt;
-        // 面板宽度是硬的（330px），点图在新标签页看原图，不在面板内放大（§6.3）
-        el.addEventListener("click", () => window.open(n.src, "_blank", "noopener"));
+        if (/^https?:/i.test(n.src)) {
+          el.src = n.src;
+          // 面板宽度是硬的（330px），点图在新标签页看原图，不在面板内放大（§6.3）
+          el.addEventListener("click", () => window.open(n.src, "_blank", "noopener"));
+        } else {
+          // 仓库里的图：markdown 里写的是相对路径（相对于题目目录），直接当 src 会
+          // 相对于 chrome-extension://… 去找，一张都显示不出来（2026-12-02 真机）。
+          // 显示用后台读好的 data URL；**原路径留在 data-src**，写回 markdown 用它。
+          // 还没读到就不给 src —— 一个必然 404 的请求只会画出一张裂图。
+          el.dataset.src = n.src;
+          const resolved = images[n.src];
+          if (resolved) el.src = resolved;
+          else el.classList.add("pending");
+        }
         parent.appendChild(el);
         break;
       }
@@ -73,7 +84,10 @@ function inlineInto(parent: Node, nodes: Inline[]): void {
   }
 }
 
-export function renderBlocks(blocks: Block[]): DocumentFragment {
+/** 相对路径 → data URL（后台读好的，见 background/images.ts） */
+export type Images = Readonly<Record<string, string>>;
+
+export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const b of blocks) {
     switch (b.kind) {
@@ -83,13 +97,13 @@ export function renderBlocks(blocks: Block[]): DocumentFragment {
         // 要靠标签名把 `# / ## / ###` 还原回去，丢了就往返不相等。
         // 「面板里只有一档标题字阶」是个**样式**决定，不该由标记来承担。
         const el = document.createElement(`h${b.level}`);
-        inlineInto(el, b.inline);
+        inlineInto(el, b.inline, images);
         frag.appendChild(el);
         break;
       }
       case "paragraph": {
         const el = document.createElement("p");
-        inlineInto(el, b.inline);
+        inlineInto(el, b.inline, images);
         frag.appendChild(el);
         break;
       }
@@ -97,7 +111,7 @@ export function renderBlocks(blocks: Block[]): DocumentFragment {
         const el = document.createElement(b.ordered ? "ol" : "ul");
         for (const item of b.items) {
           const li = document.createElement("li");
-          inlineInto(li, item);
+          inlineInto(li, item, images);
           el.appendChild(li);
         }
         frag.appendChild(el);

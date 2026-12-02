@@ -188,6 +188,7 @@ export function recapFor(recap: RecapState): RecapView {
 
   return {
     source: recap.source,
+    images: recap.images,
     problemId: recap.problemId,
     slug: recap.slug,
     title: recap.title,
@@ -229,6 +230,11 @@ export interface RecapState {
    * （你复制出去多半是要贴进别的 markdown 环境）。
    * 面板手里只有节点树，拼不回原文，所以这个字段必须带下来。
    */
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
   source: string | null;
   /** 这道题当前的下次日期；null = 还没排过（待开始池） */
   dueAt: CivilDate | null;
@@ -247,6 +253,11 @@ export interface RecapEditorState {
    * （题号补零那套规则在 domain/paths.ts，复制一份迟早会对不上）。
    */
   dir: string;
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
   /** 草稿的源文本 */
   text: string;
   /**
@@ -262,6 +273,11 @@ export interface RecapEditorView {
   problemId: number;
   /** 见 RecapEditorState.dir */
   dir: string;
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
   text: string;
   /** 非空白字符数。面板不自己数（§4.3） */
   count: number;
@@ -278,6 +294,11 @@ export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
 
 export interface RecapView {
   /** 原文，给「复制」用 */
+  /**
+   * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
+   * 面板显示用它，写回 markdown 仍用相对路径（见 markdownDom 的 data-src）。
+   */
+  images: Record<string, string>;
   source: string | null;
   /** 药丸发消息要用它。放在视图模型里而不是 dom.ts 的模块变量里 ——
       后者在两次渲染交错时会串题。 */
@@ -975,6 +996,7 @@ export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
   return {
     problemId: editor.problemId,
     dir: editor.dir,
+    images: editor.images,
     text: editor.text,
     count: countChars(editor.text),
     // 稿子的三段文案，逐字

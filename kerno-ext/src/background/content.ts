@@ -1,4 +1,5 @@
-import { recapPath } from "../domain/paths.js";
+import { problemDir, recapPath } from "../domain/paths.js";
+import { fetchMissingImages } from "./images.js";
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
 
@@ -19,6 +20,8 @@ export interface ContentDeps {
   slug: string;
   head: () => Promise<string>;
   readOne: (ref: string, path: string) => Promise<{ sha: string; text: string } | null>;
+  /** 读题解里引用的图。不给就不读图（测试、以及不需要图的调用方） */
+  readBinary?: (ref: string, path: string) => Promise<string | null>;
   now: () => UnixSeconds;
 }
 
@@ -57,7 +60,10 @@ export async function cachedRecap(
  * 没变的时候省掉的是落盘和推送；而真正「一个字节都不读」的那一层在 B-2 ——
  * 304 的时候这个函数根本不会被调到。
  */
-export async function refreshRecap(deps: ContentDeps, ref?: string): Promise<ProblemContent> {
+export async function refreshRecap(
+  deps: ContentDeps,
+  ref?: string,
+): Promise<ProblemContent & { imagesFetched?: number }> {
   const cached = await getKv<ProblemContent>(deps.db, recapKey(deps.problemId));
   const path = recapPath(deps.problemId, deps.slug);
 
@@ -81,7 +87,21 @@ export async function refreshRecap(deps: ContentDeps, ref?: string): Promise<Pro
 
     // 还是上次那一版：什么都不做。readAt 也不动 —— 面板要说得出
     // 「这份是什么时候的」，而那说的是内容的年纪不是请求的年纪。
-    if (cached && cached.recapSha === got.sha) return cached;
+    // 题解里的图：只读缺的（图按路径不可变）。**题解没变也要补** ——
+    // 2026-12-02 之前存下的题解，图从来没被读过。读到几张告诉调用方，
+    // 它据此决定要不要推一声（不落盘：它说的是这一次）。
+    const imagesFetched = deps.readBinary
+      ? await fetchMissingImages(
+          { db: deps.db, readBinary: deps.readBinary },
+          at,
+          problemDir(deps.problemId, deps.slug),
+          got.text,
+        )
+      : 0;
+
+    // 只在真读到图时带这个字段 —— 返回值的形状和以前一样，调用方不用改
+    const extra = imagesFetched > 0 ? { imagesFetched } : {};
+    if (cached && cached.recapSha === got.sha) return { ...cached, ...extra };
 
     const fresh: ProblemContent = {
       problemId: deps.problemId,
@@ -91,7 +111,7 @@ export async function refreshRecap(deps: ContentDeps, ref?: string): Promise<Pro
       readAt: deps.now(),
     };
     await setKv(deps.db, recapKey(deps.problemId), fresh);
-    return fresh;
+    return { ...fresh, ...extra };
   } catch {
     // 断网、限流、读失败 —— 一律回退到缓存。没有缓存就给一个空的，面板画空态。
     return (

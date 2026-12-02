@@ -13,11 +13,34 @@ import { SAFE_HREF } from "./markdownDom.js";
  */
 export function domToMarkdown(root: ParentNode): string {
   const blocks: string[] = [];
+  // 最外层连着的行内节点合成**一段**。contenteditable 里 execCommand 插图、
+  // 在空编辑区里打字，节点会直接长在最外层而不是包在 <p> 里。原先它们各自
+  // 走 blockOf：一张 <img> 走默认分支取「里面的字」—— 它没有字，于是
+  // **整张图被写成空、悄悄丢了**（2026-12-02 真机「加不了图」的另一半）。
+  let run: ChildNode[] = [];
+  const flush = (): void => {
+    const md = inlineNodes(run).trim();
+    if (md !== "") blocks.push(md);
+    run = [];
+  };
   for (const node of root.childNodes) {
+    if (isInline(node)) {
+      run.push(node);
+      continue;
+    }
+    flush();
     const md = blockOf(node);
     if (md !== null && md !== "") blocks.push(md);
   }
+  flush();
   return blocks.join("\n\n");
+}
+
+const INLINE_TAGS = new Set(["IMG", "B", "STRONG", "MARK", "CODE", "A", "SPAN", "EM", "I", "BR"]);
+
+function isInline(node: ChildNode): boolean {
+  if (node.nodeType === Node.TEXT_NODE) return true;
+  return node instanceof Element && INLINE_TAGS.has(node.tagName);
 }
 
 function blockOf(node: ChildNode): string | null {
@@ -57,8 +80,12 @@ function blockOf(node: ChildNode): string | null {
 }
 
 function inlineOf(el: ParentNode): string {
+  return inlineNodes(el.childNodes);
+}
+
+function inlineNodes(nodes: Iterable<ChildNode>): string {
   let out = "";
-  for (const node of el.childNodes) {
+  for (const node of nodes) {
     if (node.nodeType === Node.TEXT_NODE) {
       out += node.textContent ?? "";
       continue;
@@ -84,7 +111,8 @@ function inlineOf(el: ParentNode): string {
         break;
       }
       case "IMG":
-        out += `![${node.getAttribute("alt") ?? ""}](${node.getAttribute("src") ?? ""})`;
+        // data-src 是仓库里的相对路径；src 可能是显示用的 data URL，不能写回文件
+        out += `![${node.getAttribute("alt") ?? ""}](${node.getAttribute("data-src") ?? node.getAttribute("src") ?? ""})`;
         break;
       case "BR":
         out += "\n";

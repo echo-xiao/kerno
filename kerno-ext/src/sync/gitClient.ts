@@ -38,6 +38,11 @@ export interface GitClient {
    */
   readOne(ref: string, path: string): Promise<{ sha: string; text: string } | null>;
   /**
+   * 读一个二进制文件（题解里的图），**原样返回 base64**。readOne 会把内容按
+   * UTF-8 解成文字，图经过那一步就坏了。null = 文件不存在（404）。
+   */
+  readBinary(ref: string, path: string): Promise<string | null>;
+  /**
    * 远端的 HEAD 变了没有。`"unchanged"` 是**正常返回值**（见 conditional）。
    * etag 存回 kv，下一次带着去问。
    */
@@ -239,6 +244,20 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       // 一份超大题解不能变成「读不出来」。元数据里的 sha 是对的，直接用。
       const text = (await readPathsImpl(ref, [path]))[path];
       return text === null || text === undefined ? null : { sha: meta.sha, text };
+    },
+
+    async readBinary(ref, path) {
+      let meta: { sha: string; encoding?: string; content?: string };
+      try {
+        meta = await api(`/contents/${path}?ref=${ref}`);
+      } catch (err) {
+        if (err instanceof GitError && err.kind === "notFound") return null;
+        throw err;
+      }
+      if (meta.encoding === "base64" && meta.content) return meta.content.replace(/\n/g, "");
+      // >1MB：contents 不给内容，按 sha 读 blob（blob 接口总是 base64）
+      const blob = await api<{ content: string }>(`/git/blobs/${meta.sha}`);
+      return blob.content.replace(/\n/g, "");
     },
 
     async createCommit({ baseSha, files, message }) {

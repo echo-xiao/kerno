@@ -308,7 +308,7 @@ describe("题解卡（稿子 02 屏）", () => {
     ...base,
     tab: "problem",
     currentProblem: { problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
-    recap: {
+    recap: { images: {},
       problemId: 33,
       slug: "p33",
       title: "33. 搜索旋转排序数组",

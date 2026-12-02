@@ -157,3 +157,35 @@ describe("GitHub 上改了，Chrome 这边看得见", () => {
     expect((await cachedRecap(db, 33, "p33")).recap).toContain("在 GitHub 网页上改的");
   });
 });
+
+describe("题解里的图跟着题解一起读", () => {
+  const withImg = { sha: "sha-img", text: "# 33\n\n![](assets/a.png)\n" };
+
+  it("读题解时顺手把缺的图读下来，返回读到几张（调用方据此推一声）", async () => {
+    const readBinary = vi.fn(async () => "B64");
+    const got = await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary }), "c9");
+    expect(readBinary).toHaveBeenCalledWith("c9", "problems/0033-p33/assets/a.png");
+    expect(got.imagesFetched).toBe(1);
+  });
+
+  it("**题解没变（sha 一样）也补读缺的图** —— 修之前存下的题解，图从来没读过", async () => {
+    await refreshRecap(deps({ readOne: vi.fn(async () => withImg) })); // 没给 readBinary：图没读
+    const readBinary = vi.fn(async () => "B64");
+    const got = await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary }));
+    expect(readBinary).toHaveBeenCalledOnce();
+    expect(got.imagesFetched).toBe(1);
+  });
+
+  it("图都在缓存里 → 一个图请求都不发", async () => {
+    const readBinary = vi.fn(async () => "B64");
+    await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary }));
+    readBinary.mockClear();
+    await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary }));
+    expect(readBinary).not.toHaveBeenCalled();
+  });
+
+  it("imagesFetched 不落盘 —— 它说的是这一次，不是这份题解", async () => {
+    await refreshRecap(deps({ readOne: vi.fn(async () => withImg), readBinary: vi.fn(async () => "B") }));
+    expect(await getKv<Record<string, unknown>>(db, "recap:33")).not.toHaveProperty("imagesFetched");
+  });
+});

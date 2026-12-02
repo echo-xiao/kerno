@@ -59,6 +59,7 @@ function fakeGit(over: Partial<GitClient> = {}): GitClient {
     treeEntries: vi.fn(async () => []),
     readPaths: vi.fn(async () => ({})),
     readOne: vi.fn(async () => null),
+    readBinary: vi.fn(async () => null),
     headIfChanged: vi.fn(async () => "unchanged" as const),
     createCommit: vi.fn(async () => "new1"),
     updateRef: vi.fn(async () => {}),

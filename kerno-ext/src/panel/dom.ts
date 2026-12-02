@@ -752,7 +752,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   ta.setAttribute("role", "textbox");
   ta.setAttribute("aria-multiline", "true");
   ta.setAttribute("aria-label", "编辑题解");
-  ta.append(renderBlocks(parseMarkdown(view.text)));
+  ta.append(renderBlocks(parseMarkdown(view.text), view.images));
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
   const md = (): string => domToMarkdown(ta);
@@ -881,12 +881,21 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
         .join("");
       let bin = "";
       for (const b of bytes) bin += String.fromCharCode(b);
-      const path = `${view.dir}/assets/${hash}${ext}`;
-      images.push({ path, base64: btoa(bin) });
+      const rel = `assets/${hash}${ext}`;
+      const base64 = btoa(bin);
+      images.push({ path: `${view.dir}/${rel}`, base64 });
       // alt 留空：文件名是时间戳，当图注是纯噪音（稿子注释）。
       // 所见即所得了，所以插的是**一张真的图**，不是一行 `![](…)`。
+      //
+      // **显示用 data URL，路径记在 data-src**（2026-12-02）。原先插的是相对路径，
+      // 而它相对的是 chrome-extension://… —— 粘进去当场就是一张裂图，
+      // 看起来像「加不了图」。domToMarkdown 写回时认 data-src。
+      const dataUrl = `data:${f.type};base64,${base64}`;
       ta.focus();
-      document.execCommand("insertImage", false, `assets/${hash}${ext}`);
+      document.execCommand("insertImage", false, dataUrl);
+      for (const img of ta.querySelectorAll<HTMLImageElement>("img:not([data-src])")) {
+        if (img.getAttribute("src") === dataUrl) img.dataset.src = rel;
+      }
     }
     if (images.length > 0) {
       countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
@@ -963,11 +972,11 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   card.append(head);
 
   // 文档标题在正文**外面**：留在里面会把收起的三行吃掉大半（§6.3 收的是正文）
-  if (recap.heading) card.append(renderBlocks([recap.heading]));
+  if (recap.heading) card.append(renderBlocks([recap.heading], recap.images));
 
   if (recap.blocks) {
     const body = el("div", "recap-body");
-    body.append(renderBlocks(recap.blocks));
+    body.append(renderBlocks(recap.blocks, recap.images));
     card.append(body);
   } else if (recap.emptyText) {
     card.append(el("p", "empty", recap.emptyText));

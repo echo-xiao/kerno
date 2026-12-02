@@ -145,14 +145,14 @@ const state: PanelState = {
   // ?editor=1 渲染编辑态，给比对脚本量
   recapEditor:
     new URLSearchParams(location.search).get("editor") === "1"
-      ? {
+      ? { images: {},
           problemId: 1004,
           dir: "problems/1004-max-consecutive-ones-iii",
           text: RECAP_SRC,
           state: "fresh" as const,
         }
       : null,
-  recap: {
+  recap: { images: {},
     problemId: 1004,
     slug: "max-consecutive-ones-iii",
     title: "1004. 最大连续1的个数 III",

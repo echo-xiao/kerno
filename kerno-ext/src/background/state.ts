@@ -2,6 +2,7 @@ import { CONFIG } from "../config.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
 import { recentNotice } from "./notice.js";
+import { imageMap } from "./images.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
@@ -200,6 +201,8 @@ async function editorState(d: KernoDb, problemId: number): Promise<PanelState["r
   return {
     problemId,
     dir: problemDir(problemId, draft.slug),
+    // 编辑区里的图也要显示得出来 —— 粘进来的已经在缓存里（saveDraft 那一步）
+    images: await imageMap(d, problemDir(problemId, draft.slug), draft.text),
     text: draft.text,
     // 还没动过 = 刚打开。那句「草稿自动保存」说的是规矩，不是「已经存过了」
     state: draft.text === (draft.baseText ?? "") ? "fresh" : "saved",
@@ -240,6 +243,10 @@ async function recapState(
     slug: problem.slug,
     title: problem.title,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
+    images:
+      content.recap === null
+        ? {}
+        : await imageMap(d, problemDir(problem.problemId, problem.slug), content.recap),
     source: content.recap,
     empty: content.recap === null ? "notWritten" : null,
     dueAt,

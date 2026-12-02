@@ -92,3 +92,29 @@ it("hr 渲染成 <hr> —— 42 份真题解在用 ---，原先它是三个横�
   expect(host.querySelector("hr")).not.toBeNull();
   expect(host.textContent).toBe("");
 });
+
+describe("仓库里的图（2026-12-02 真机：一张都显示不出来）", () => {
+  const render = (src: string, images: Record<string, string>) => {
+    const host = document.createElement("div");
+    host.append(renderBlocks(parseMarkdown(src), images));
+    return host.querySelector("img")!;
+  };
+
+  it("相对路径 → 用 images 里的 data URL 显示，原路径留在 data-src", () => {
+    const img = render("![](assets/a.png)", { "assets/a.png": "data:image/png;base64,AA==" });
+    expect(img.getAttribute("src")).toBe("data:image/png;base64,AA==");
+    expect(img.dataset.src).toBe("assets/a.png");
+  });
+
+  it("还没读到（images 里没有）→ 不给一个必然 404 的 src，标成加载中", () => {
+    const img = render("![](assets/a.png)", {});
+    expect(img.getAttribute("src")).toBeNull();
+    expect(img.dataset.src).toBe("assets/a.png");
+    expect(img.classList.contains("pending")).toBe(true);
+  });
+
+  it("http 的图照原样", () => {
+    const img = render("![](https://x.com/a.png)", {});
+    expect(img.getAttribute("src")).toBe("https://x.com/a.png");
+  });
+});

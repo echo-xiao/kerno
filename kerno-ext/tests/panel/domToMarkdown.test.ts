@@ -89,3 +89,52 @@ describe("浏览器自己插的那些东西", () => {
     expect(domToMarkdown(host)).toBe("点我");
   });
 });
+
+describe("图写回去用的是仓库里的相对路径，不是显示用的 data URL", () => {
+  it("有 data-src 就用它", () => {
+    const host = document.createElement("div");
+    host.append(renderBlocks(parseMarkdown("![](assets/a.png)"), { "assets/a.png": "data:image/png;base64,AA==" }));
+    expect(domToMarkdown(host).trim()).toBe("![](assets/a.png)");
+  });
+});
+
+describe("最外层的行内节点（execCommand 插图时就长这样）", () => {
+  const host = (build: (h: HTMLElement) => void) => {
+    const h = document.createElement("div");
+    build(h);
+    return domToMarkdown(h);
+  };
+  const img = (src: string) => {
+    const i = document.createElement("img");
+    i.setAttribute("src", "data:image/png;base64,AA==");
+    i.dataset.src = src;
+    return i;
+  };
+
+  it("**一张光秃秃的 <img> 不能被写成空** —— 原先它整张丢了", () => {
+    expect(host((h) => h.append(img("assets/a.png")))).toBe("![](assets/a.png)");
+  });
+
+  it("文字 + 图 + 粗体连在最外层 → 合成一段", () => {
+    expect(
+      host((h) => {
+        h.append("前面", img("assets/a.png"));
+        const b = document.createElement("b");
+        b.textContent = "粗";
+        h.append(b);
+      }),
+    ).toBe("前面![](assets/a.png)**粗**");
+  });
+
+  it("段落之间夹着的一张图 → 自己成一段，前后段落不受影响", () => {
+    expect(
+      host((h) => {
+        const p1 = document.createElement("p");
+        p1.textContent = "一";
+        const p2 = document.createElement("p");
+        p2.textContent = "二";
+        h.append(p1, img("assets/a.png"), p2);
+      }),
+    ).toBe("一\n\n![](assets/a.png)\n\n二");
+  });
+});
