@@ -160,21 +160,13 @@ body {
 }
 
 /* 左边放大镜（原来「K」的位置 —— Chrome 侧栏自己的标题栏已经写着 Kerno）。
-   右边「反馈」胶囊 + ···。 */
+   右边 ···。「反馈」在工具栏图标的右键菜单里，不在这里。 */
 .mag {
   flex: none; display: grid; place-items: center; width: var(--h-ctl); height: var(--h-ctl);
   margin-left: calc(-1 * var(--s1)); padding: 0; border: 0; border-radius: var(--r2);
   background: none; color: var(--ink-3); cursor: pointer;
 }
 .mag:hover { background: var(--accent-soft); color: var(--ink); }
-.fb {
-  flex: none; margin-left: auto; display: inline-flex; align-items: center; gap: var(--s1);
-  height: var(--h-ctl); padding: 0 var(--s2);
-  border: 1px solid var(--rule); border-radius: var(--rp); background: var(--card);
-  color: var(--ink-2); font: inherit; font-size: var(--t-meta); cursor: pointer;
-}
-.fb:hover, .fb[aria-pressed="true"] { color: var(--ink); border-color: var(--ink-4); }
-.fb ~ .pslot, .fb ~ .recap-menu-wrap { margin-left: 0; }
 /* 放大镜点开：整条标题栏就是搜索框，右边「取消」 */
 .barsearch { flex: 1; display: flex; align-items: center; gap: var(--s2); color: var(--ink-3); min-width: 0; }
 .barsearch input {

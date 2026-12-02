@@ -50,6 +50,7 @@ import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
 import { getRepo, migrateRepo, requireRepo } from "./repo.js";
 import { clearRepoListing, listRepoChoices, refreshRepoListing } from "./repos.js";
 import { openPanelOnIconClick } from "./panelBehavior.js";
+import { installFeedbackMenu, onFeedbackMenuClick } from "./feedbackMenu.js";
 import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
 import { cacheImages } from "./images.js";
@@ -84,7 +85,18 @@ const authDeps: AuthDeps = { clientId: CONFIG.githubClientId, now };
 // 不依赖「这次启动恰好是安装」。
 void openPanelOnIconClick(chrome.sidePanel);
 
+// 工具栏图标右键菜单的「反馈…」（用户 2026-12-02：反馈放 Chrome 自己的界面上，不放标题栏）
+chrome.contextMenus.onClicked.addListener((info, tab) =>
+  onFeedbackMenuClick(info, tab, {
+    sidePanel: chrome.sidePanel,
+    session: chrome.storage.session,
+    sendMessage: (m) => chrome.runtime.sendMessage(m),
+    now: () => Date.now(),
+  }),
+);
+
 chrome.runtime.onInstalled.addListener(() => {
+  void installFeedbackMenu({ contextMenus: { removeAll: () => chrome.contextMenus.removeAll(), create: (p) => chrome.contextMenus.create(p) } });
   chrome.alarms.create(ALARM, { periodInMinutes: CONFIG.alarmPeriodMinutes });
   // 重载扩展会重建 alarm，等于把那 5 分钟重新计时。只建不推的话，
   // 一个在开发期反复重载的扩展永远等不到第一次心跳。

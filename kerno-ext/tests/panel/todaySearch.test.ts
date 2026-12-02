@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { acceptSearchResults, renderPanel, resetUiState, type SearchResultsView, type Send } from "../../src/panel/dom.js";
+import { acceptSearchResults, openFeedback, renderPanel, resetUiState, type SearchResultsView, type Send } from "../../src/panel/dom.js";
 import type { PanelView, RowView } from "../../src/panel/view.js";
 
 const row = (id: number, over: Partial<RowView> = {}): RowView => ({
@@ -171,10 +171,14 @@ describe("拖拽排序", () => {
 });
 
 describe("反馈", () => {
-  const fb = () => root.querySelector<HTMLButtonElement>(".fb")!;
-  it("点「反馈」内容区换成反馈卡；空着不能发", () => {
+  const fb = { click: () => openFeedback() };
+  it("标题栏上没有反馈按钮（入口在工具栏图标的右键菜单）", () => {
     mount();
-    fb().click();
+    expect(root.querySelector(".fb")).toBeNull();
+  });
+  it("openFeedback：内容区换成反馈卡；空着不能发", () => {
+    mount();
+    fb.click();
     expect(root.querySelector(".feedback")).not.toBeNull();
     expect(root.querySelector("a.q")).toBeNull();
     expect(root.querySelector<HTMLButtonElement>(".fb-actions .primary")!.disabled).toBe(true);
@@ -182,7 +186,7 @@ describe("反馈", () => {
   it("写了点发送：打开 kerno-feedback 的预填页，卡收起", () => {
     const open = vi.spyOn(window, "open").mockReturnValue(null);
     mount();
-    fb().click();
+    fb.click();
     const t = root.querySelector<HTMLTextAreaElement>(".fb-body")!;
     t.value = "搜索有点慢";
     t.dispatchEvent(new Event("input"));
@@ -196,10 +200,10 @@ describe("反馈", () => {
   });
   it("取消 / 点 tab 都收起", () => {
     mount();
-    fb().click();
+    fb.click();
     root.querySelector<HTMLButtonElement>(".fb-actions button:not(.primary)")!.click();
     expect(root.querySelector(".feedback")).toBeNull();
-    fb().click();
+    fb.click();
     root.querySelector<HTMLButtonElement>(".pnav button")!.click();
     mount();
     expect(root.querySelector(".feedback")).toBeNull();

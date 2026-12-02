@@ -1,6 +1,6 @@
-import { acceptSearchResults, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
+import { acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
 import { viewFor, type PanelState } from "./view.js";
-import { STATE_CHANGED } from "../domain/messages.js";
+import { FEEDBACK_REQUEST, OPEN_FEEDBACK, STATE_CHANGED } from "../domain/messages.js";
 import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
 
 const root = document.querySelector("#root") as HTMLElement;
@@ -162,6 +162,22 @@ startRemotePolling(
 // 这取代了原先那句「4 秒后再取一次」的将就 —— 定时器猜的是「网络活大概多久」，
 // 猜短了白取一次，猜长了还是看不见；而回填要跑十几轮，定时器根本盖不住。
 chrome.runtime.onMessage.addListener((msg: unknown) => {
-  if ((msg as { type?: string } | null)?.type !== STATE_CHANGED) return;
+  const type = (msg as { type?: string } | null)?.type;
+  // 工具栏图标右键「反馈…」，侧栏已经开着时走这条
+  if (type === OPEN_FEEDBACK) {
+    void chrome.storage.session.remove(FEEDBACK_REQUEST);
+    openFeedback();
+    return;
+  }
+  if (type !== STATE_CHANGED) return;
   void paint();
+});
+
+// 侧栏是被「反馈…」那一下打开的：监听挂上之前消息已经发过了，读后台留的记号。
+// 只认一分钟内的 —— 更早的是上次没用掉的，不该每次打开侧栏都弹反馈。
+void chrome.storage.session.get(FEEDBACK_REQUEST).then((got) => {
+  const at = got[FEEDBACK_REQUEST];
+  if (typeof at !== "number") return;
+  void chrome.storage.session.remove(FEEDBACK_REQUEST);
+  if (Date.now() - at < 60_000) openFeedback();
 });

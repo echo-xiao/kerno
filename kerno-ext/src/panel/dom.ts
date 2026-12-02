@@ -95,15 +95,12 @@ function barBlocks(view: PanelView, send: Send): Block[] {
     // 原来的「K」去掉了：Chrome 侧栏自己的标题栏已经写着 Kerno 和图标
     { key: "mag", build: () => magButton(view, send) },
     { key: "nav", build: () => nav(view, send) },
-    { key: "fb", build: () => feedbackButton(), update: (n) => n.setAttribute("aria-pressed", String(ui.feedbackOpen)) },
     slot,
   ];
 }
 
 const MAG_SVG =
   '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
-const FB_SVG =
-  '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".5" fill="currentColor"/></svg>';
 
 /** 放大镜：点开把标题栏换成搜索框。不在「今天」就先切过去（搜到的题是加到今天的） */
 function magButton(view: PanelView, send: Send): HTMLElement {
@@ -121,17 +118,14 @@ function magButton(view: PanelView, send: Send): HTMLElement {
   return b;
 }
 
-function feedbackButton(): HTMLElement {
-  const b = el("button", "fb");
-  b.type = "button";
-  b.innerHTML = FB_SVG;
-  b.append(el("span", undefined, "反馈"));
-  b.setAttribute("aria-pressed", String(ui.feedbackOpen));
-  b.addEventListener("click", () => {
-    ui.feedbackOpen = !ui.feedbackOpen;
-    repaintLatest();
-  });
-  return b;
+/**
+ * 打开反馈卡。入口在 Chrome 自己的界面上：工具栏 Kerno 图标右键 →「反馈…」
+ * （用户 2026-12-02 定，不在我们的标题栏上占位）。后台开侧栏，面板调这里。
+ */
+export function openFeedback(): void {
+  ui.feedbackOpen = true;
+  ui.searchOpen = false;
+  repaintLatest();
 }
 
 /**
