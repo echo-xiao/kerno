@@ -675,3 +675,39 @@ describe("seedMeta", () => {
     expect(m.schemaVersion).toBe(2);
   });
 });
+
+describe("首次采集进度（firstCapture）", () => {
+  const pageOf = () => [
+    raw("9001", { titleSlug: "two-sum", timestamp: String(DAY) }),
+    raw("9002", { titleSlug: "two-sum", timestamp: String(DAY + 1) }),
+    raw("9003", { titleSlug: "add-two-numbers", timestamp: String(DAY + 2) }),
+  ];
+
+  it("首轮（没有 coverage）：total = 去重后的题数，结束时 done = total、finished", async () => {
+    const lc = fakeLc([pageOf(), []]);
+    const seen: unknown[] = [];
+    const origGet = lc.submissionDetail;
+    lc.submissionDetail = vi.fn(async (id: string) => {
+      seen.push(await getKv(db, "firstCapture"));
+      return origGet(id);
+    });
+    await runCapture(deps(lc, { firstRun: true }));
+    // 第一条详情查询时：已写 total，done 还是 0
+    expect(seen[0]).toEqual({ total: 2, done: 0, finished: false });
+    expect(await getKv(db, "firstCapture")).toEqual({ total: 2, done: 2, finished: true });
+  });
+
+  it("什么都没采到 → {0, 0, finished}", async () => {
+    await runCapture(deps(fakeLc([[]]), { firstRun: true }));
+    expect(await getKv(db, "firstCapture")).toEqual({ total: 0, done: 0, finished: true });
+  });
+
+  it("不是首轮（coverage 已有 lastCaptureAt）→ 不写", async () => {
+    await setKv(db, "coverage", {
+      schemaVersion: 1, account: "echo", newestSubmittedAt: 1, oldestCoveredAt: 1,
+      lastCaptureAt: 5, incomplete: false, incompleteReason: null,
+    });
+    await runCapture(deps(fakeLc([pageOf(), []])));
+    expect(await getKv(db, "firstCapture")).toBeNull();
+  });
+});

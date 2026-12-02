@@ -70,6 +70,8 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
+  /** 首轮采集「最近 3 天」的进度（pipeline 写）。null / 缺 = 没有或已点过「去今天」 */
+  firstCapture?: { total: number; done: number; finished: boolean } | null;
   /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
   backfill?: {
     target: "off" | "30" | "90" | "all";
@@ -169,6 +171,7 @@ export type PanelAction =
   | "setAppearance"
   | "pauseBackfill"
   | "resumeBackfill"
+  | "dismissFirstCapture"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -524,6 +527,11 @@ export interface SettingsView {
   /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
   scope: ScopeView;
   connectionNote: string | null;
+  /**
+   * 设置页顶部那张「最近 3 天」大数字卡。连上 + 有进度 + 至少一道题才有；
+   * 一道都没采到（total 0）时不显示 —— 「0 道」配一个「去今天」没意义。
+   */
+  firstCapture?: { done: number; total: number; meter: number; action: "dismissFirstCapture"; actionLabel: string } | null;
   /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
   connection: ConnectionCardView | null;
   /**
@@ -1182,6 +1190,16 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     ] }],
     scope: sc,
     connectionNote: connectionNote(state.connection),
+    firstCapture:
+      connected && state.firstCapture && state.firstCapture.total > 0
+        ? {
+            done: state.firstCapture.done,
+            total: state.firstCapture.total,
+            meter: Math.min(100, Math.round((state.firstCapture.done / state.firstCapture.total) * 100)),
+            action: "dismissFirstCapture",
+            actionLabel: "去今天",
+          }
+        : null,
     connection: connectionCard(state.connection, now),
     repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,

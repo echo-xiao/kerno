@@ -543,3 +543,14 @@ describe("removeFromToday", () => {
     expect(await handleMessage({ v: 1, type: "removeFromToday", problemId: -1 }, d)).toMatchObject({ ok: false });
   });
 });
+
+describe("dismissFirstCapture", () => {
+  it("firstCapture 清成 null、切到今天、回状态", async () => {
+    const d = deps();
+    await setKv(db, "firstCapture", { total: 5, done: 5, finished: true });
+    await handleMessage({ v: 1, type: "dismissFirstCapture" }, d);
+    expect(await getKv(db, "firstCapture")).toBeNull();
+    expect(await getKv(db, "manualTab")).toMatchObject({ tab: "today" });
+    expect(d.state).toHaveBeenCalled();
+  });
+});

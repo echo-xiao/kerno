@@ -41,6 +41,8 @@ export type Msg =
   /** 「迁移历史」暂停 / 继续。纯本地，补的活在心跳里慢慢做；暂停保留进度 */
   | { v: 1; type: "pauseBackfill" }
   | { v: 1; type: "resumeBackfill" }
+  /** 「最近 3 天」进度卡上的「去今天」：清掉进度、切到今天。纯本地 */
+  | { v: 1; type: "dismissFirstCapture" }
   | { v: 1; type: "openEditor"; problemId: number; slug: string }
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
@@ -273,6 +275,12 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     case "resumeBackfill":
       await setBackfillTarget(d, "all", Math.floor(Date.now() / 1000));
+      return deps.state();
+    case "dismissFirstCapture":
+      await setKv(d, "firstCapture", null);
+      // 切到今天的写法同 setTab
+      await setKv(d, "manualTab", { tab: "today", slug: await deps.currentSlug() });
+      await setKv(d, "editing", null);
       return deps.state();
     case "restartRound":
       await deps.restartRound();

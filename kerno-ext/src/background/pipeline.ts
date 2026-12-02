@@ -120,6 +120,23 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const companies = new Map<number, CompanyUpdate>();
   let unclassified = 0;
 
+  // 首轮「最近 3 天」进度屏要的数（纯本地 kv，不发请求）。首轮 = 还没有带
+  // lastCaptureAt 的 coverage。单位是题（屏上写「x / N 道」），不是提交：
+  // 同一道题的几条提交处理完才算 +1，所以一道题只写一次。
+  const earlierCoverage = await getKv<Coverage>(deps.db, "coverage");
+  const trackFirst = !earlierCoverage?.lastCaptureAt;
+  const remaining = new Map<string, number>();
+  if (trackFirst) {
+    for (const it of ordered) {
+      if (it.statusDisplay) remaining.set(it.titleSlug, (remaining.get(it.titleSlug) ?? 0) + 1);
+    }
+  }
+  const firstTotal = remaining.size;
+  let firstDone = 0;
+  if (trackFirst) {
+    await setKv(deps.db, "firstCapture", { total: firstTotal, done: 0, finished: firstTotal === 0 });
+  }
+
   for (const item of ordered) {
     // §6.1 要归档的是**终态**提交。判题还没出结果时 statusDisplay 是空的，
     // 这既不是 AC 也不是失败，是「还不知道」。把它归档会记下一个假的失败，
@@ -276,7 +293,19 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
         dueAt: outcome.schedule.dueAt,
       };
     }
+
+    if (trackFirst) {
+      const left = (remaining.get(item.titleSlug) ?? 1) - 1;
+      remaining.set(item.titleSlug, left);
+      if (left === 0) {
+        firstDone += 1;
+        await setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: false });
+      }
+    }
   }
+
+  const finishFirst = () =>
+    trackFirst ? setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: true }) : undefined;
 
   const prevCoverage = await getKv<Coverage>(deps.db, "coverage");
   // 账号来自登录态，不是某个从没被写过的配置项。
@@ -303,6 +332,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     canonicalCoverage(prevCoverage) !== canonicalCoverage(coverage);
   if (records.length === 0 && !coverageChanged) {
     await setKv(deps.db, "coverage", coverage);
+    await finishFirst();
     return {
       kind: "ran",
       archived: 0,
@@ -339,6 +369,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   if (prevCredited && prevPlan) await setKv(deps.db, PREVIOUS_PLAN_KEY, prevPlan);
   if (openedConsumed) await setKv(deps.db, OPENED_FROM_KEY, null);
   if (roundChanged && round) await setKv(deps.db, "round", round);
+  await finishFirst();
 
   return {
     kind: "ran",

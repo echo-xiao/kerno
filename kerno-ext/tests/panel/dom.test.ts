@@ -6,13 +6,14 @@ import {
   NEW_REPO_URL,
   REPO_LOCAL_DEFAULT,
   installUrl,
+  viewFor,
   repoCard,
   type PanelState,
   type PanelView,
   type RecapView,
   type ScopeView,
 } from "../../src/panel/view.js";
-import { emptyScope } from "./fixtures.js";
+import { emptyDaily, emptyScope } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
 
 /** 每个设置页夹具都要有的那一行。它决定哪张卡出现。 */
@@ -1916,5 +1917,29 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     expect(root.querySelector(".conn .auth-code")!.textContent).toBe("B93B-7856");
     expect(root.querySelector(".conn")!.textContent).toContain("等待确认… 还剩 12 分钟");
     expect(btn(root, "复制").classList.contains("cta")).toBe(true);
+  });
+});
+
+const settingsBase = (): PanelState => ({
+  tab: "settings", notice: null, currentProblem: null,
+  queue: { kind: "ready", date: "2026-11-29", items: [], progress: { completed: 0, due: 0, cap: 20 } },
+  connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
+  sync: { kind: "synced", at: 1795985489 }, capture: { kind: "ok" },
+  policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },
+  round: null, appearance: "system", practiceMode: "review", newGoal: 0, scope: emptyScope(),
+  todayAc: [], daily: emptyDaily(), recap: null, recapEditor: null,
+});
+
+describe("最近 3 天进度卡", () => {
+  it("画大数字 / 总数 / 进度条；点「去今天」发 dismissFirstCapture", () => {
+    const root = document.createElement("div");
+    const sent: unknown[] = [];
+    const v = viewFor({ ...settingsBase(), firstCapture: { total: 5, done: 3, finished: false } });
+    renderPanel(root, v, (m) => sent.push(m));
+    expect(root.querySelector(".first-capture .big")!.firstChild!.textContent).toBe("3");
+    expect(root.querySelector(".first-capture .big small")!.textContent).toBe("/ 5 道");
+    expect((root.querySelector(".first-capture .meter i") as HTMLElement).style.width).toBe("60%");
+    (root.querySelector(".first-capture .cta") as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "dismissFirstCapture" }]);
   });
 });

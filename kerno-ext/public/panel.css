@@ -480,6 +480,10 @@ body {
 .pick small { color: var(--ink-3); font-size: var(--t-meta); margin-left: 8px; }
 .pick small.conn-tag { color: var(--overdue); margin-right: auto; }
 
+/* 稿子 .big：「最近 3 天」卡的大数字 */
+.big { font: var(--w-semi) 44px/1 var(--mono); color: var(--ink); }
+.big small { font-size: var(--t-body); color: var(--ink-3); font-weight: var(--w-regular); margin-left: 6px; }
+
 /* 稿子 .meter.wait：等新仓库时来回走的那一截。减少动效时停住、压淡 */
 .meter.wait i { width: 30%; animation: meter-wait 1.4s ease-in-out infinite; }
 @keyframes meter-wait { 0% { transform: translateX(-100%); } 100% { transform: translateX(340%); } }

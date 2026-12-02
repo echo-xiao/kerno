@@ -658,3 +658,21 @@ describe("等待确认 / 连不上：一句话 + 一个主按钮（Task 7）", (
     }
   });
 });
+
+describe("最近 3 天进度卡（Task 8）", () => {
+  const withFc = (fc: PanelState["firstCapture"], connection: PanelState["connection"] = base.connection) =>
+    viewFor({ ...base, firstCapture: fc, connection }).settings!.firstCapture;
+  it("连上 + 有进度：大数字 3、/ 5 道、进度条 60、去今天", () => {
+    expect(withFc({ total: 5, done: 3, finished: false })).toEqual({
+      done: 3, total: 5, meter: 60, action: "dismissFirstCapture", actionLabel: "去今天",
+    });
+  });
+  it("null / 缺 / total 为 0 → 不显示", () => {
+    expect(withFc(null)).toBeNull();
+    expect(withFc(undefined)).toBeNull();
+    expect(withFc({ total: 0, done: 0, finished: true })).toBeNull();
+  });
+  it("没连上 → 不显示", () => {
+    expect(withFc({ total: 5, done: 3, finished: false }, { kind: "needsAuth", reason: "never" } as never)).toBeNull();
+  });
+});

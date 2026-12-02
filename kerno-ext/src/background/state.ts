@@ -164,6 +164,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     },
     round,
     backfill: await backfillView(d, env.now(), tz),
+    firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
