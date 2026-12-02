@@ -67,3 +67,4 @@ app/ios/DerivedData/
 spike/
 !docs/superpowers/specs/2026-12-01-kerno-policy-slice-design.md
 !docs/superpowers/specs/2026-12-01-kerno-wysiwyg-recap-design.md
+!docs/superpowers/specs/2026-12-01-kerno-chrome-tail-design.md
