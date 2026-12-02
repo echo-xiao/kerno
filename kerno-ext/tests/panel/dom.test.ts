@@ -1931,16 +1931,16 @@ const settingsBase = (): PanelState => ({
   todayAc: [], daily: emptyDaily(), recap: null, recapEditor: null,
 });
 
-describe("引导是独立整屏：从没连上时只有 K 顶栏和一张卡", () => {
+describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡", () => {
   beforeEach(() => resetUiState());
   const NOW = 1_800_000_000;
   const at = (over: Partial<PanelState>): PanelState => ({ ...settingsBase(), ...over });
   const standalone = (root: HTMLElement) => {
-    // 顶栏只有 K：没有 tab、没有放大镜、没有右槽菜单
-    expect(root.querySelector(".pbar .plogo")).not.toBeNull();
+    // 没有顶栏内容：没有 K（和卡里 logo 重复）、没有 tab、没有放大镜、没有右槽菜单
+    expect(root.querySelector(".pbar")?.childElementCount ?? 0).toBe(0);
+    expect(root.querySelector(".plogo")).toBeNull();
     expect(root.querySelector(".pnav")).toBeNull();
     expect(root.querySelector(".mag")).toBeNull();
-    expect(root.querySelector(".pbar")!.children).toHaveLength(1);
     // 内容区只有一张卡：没有设置行、没有队列、没有 note
     expect(root.querySelector(".row")).toBeNull();
     expect(root.querySelector(".qlist")).toBeNull();

@@ -163,8 +163,8 @@ body {
 
 /* ---- 引导整屏（设计稿 first-migration）：没连上 / 首次采集没点「去今天」。
        顶栏只有 K，下面只有一张卡，撑满一屏 —— 不出 tab、搜索、设置行。 ---- */
-.plogo { flex: none; width: 16px; height: 16px; background: var(--kmark) center / contain no-repeat; }
 #root.onboarding { min-height: 100%; display: flex; flex-direction: column; }
+#root.onboarding > .pbar { display: none; }
 /* 稿子里这一屏的 .pbody 本身就是白的、卡就是整块内容区：不再是地色上浮一张圆角卡 */
 #root.onboarding > .pbody { flex: 1; padding: 0; gap: 0; background: var(--card); }
 #root.onboarding > .pbody > .card { border-radius: 0; overflow: visible; }

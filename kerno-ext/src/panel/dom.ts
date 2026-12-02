@@ -93,8 +93,8 @@ function nav(view: PanelView, send: Send): HTMLElement {
  * key 变了，老那棵连同它开着的菜单一起被清掉，正是想要的。
  */
 function barBlocks(view: PanelView, send: Send): Block[] {
-  // 引导整屏：顶栏只有 K（设计稿 first-migration 的 .pbar > .plogo），没有 tab、放大镜、菜单
-  if (view.onboarding) return [{ key: "plogo", build: () => plogo() }];
+  // 引导整屏：没有顶栏（2026-12-02 用户：K 和卡里的 logo 重复，删掉；CSS 把空的 .pbar 藏起来）
+  if (view.onboarding) return [];
   const recap = view.recap;
   const today = view.todayMenu ?? null;
   const slot: Block = recap
@@ -122,13 +122,6 @@ function barBlocks(view: PanelView, send: Send): Block[] {
     { key: "nav", build: () => nav(view, send) },
     slot,
   ];
-}
-
-/** K 标。图在 CSS 的 --kmark 里（照稿子），这里只占 16×16 的位 */
-function plogo(): HTMLElement {
-  const n = el("span", "plogo");
-  n.setAttribute("aria-hidden", "true");
-  return n;
 }
 
 const MAG_SVG =
