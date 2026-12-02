@@ -735,9 +735,6 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     for (const f of files) {
       const ext = extForMime(f.type);
       if (!ext) {
-        // 挂上这道闸，和 dirty() 一个理由：卡片现在会被 update 原地复用，
-        // 不挂的话下一次重画会把这句话盖成后台那份旧 view 的 stateText。
-        card.dataset.saving = "1";
         stateEl.textContent = `认不出这种图片（${f.type || "未知类型"}）`;
         continue;
       }
