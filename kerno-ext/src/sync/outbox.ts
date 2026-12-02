@@ -123,6 +123,23 @@ export async function flush(
   deps: FlushDeps,
 ): Promise<{ synced: number; retryWait: number; authRequired: number; conflict: number }> {
   const tally = { synced: 0, retryWait: 0, authRequired: 0, conflict: 0 };
+
+  // **旧的 conflict 条目自己解开。**
+  //
+  // 2026-12-01 之前撞过一次冲突的人，outbox 里躺着一条 `status: "conflict"`
+  // 的条目。`dueOutbox` 永远不取它（「要人来决定」），而「决定」那条路
+  // （resolveConflict + 面板上那两个按钮）在改口那一笔里删掉了 —— 于是它
+  // **永久卡住**，面板上一直显示没同步。真机上就是这么报回来的。
+  //
+  // 这个项目在「旧形状卡死」上栽过一次（manualTab 存成裸字符串，我当时还
+  // 说过「旧形状会自动降级，不用你清」—— 那是错的，它不降级，它卡死）。
+  // 教训就是这一条：**旧状态要自己降级，不能指望人去清。**
+  for (const e of await deps.db.getAll("outbox")) {
+    if (e.status !== "conflict") continue;
+    await patchOutbox(deps.db, e.opId, { status: "pending", lastError: null, nextAttemptAt: null });
+    console.log(`[kerno] 旧的冲突条目退回待推 -> ${e.opId}`);
+  }
+
   // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
   for (const entry of await dueOutbox(deps.db, deps.now())) {
     const status = await flushOne(deps, entry);

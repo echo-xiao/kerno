@@ -13,6 +13,7 @@ import {
   dueOutbox,
   getKv,
   openDb,
+  patchOutbox,
   type KernoDb,
   type OutboxEntry,
 } from "../../src/store/db.js";
@@ -291,6 +292,30 @@ describe("写题解撞上「别人改过了」", () => {
     await flushOne(depsWith({ [REVIEW]: "我打开时的样子" }), recapEntry());
     expect(await getKv<Overwrote>(db, OVERWROTE_KEY)).toBeNull();
   });
+
+  it("flush 遇到 conflict 状态的旧条目 → 退回 pending 重新推", async () => {
+    // 这是**我自己造的回归**：改口之前撞过一次冲突的人，outbox 里躺着一条
+    // `status: "conflict"` 的条目。`dueOutbox` 永远不取它（「要人来决定」），
+    // 而「决定」那条路（resolveConflict + 两个按钮）在改口那一笔里删掉了 ——
+    // 于是那条永久卡住，面板上一直显示没同步。真机上就是这么报回来的。
+    //
+    // 这个项目在「旧形状卡死」上栽过一次（manualTab 存成裸字符串），
+    // 当时的教训就是：**旧状态要自己降级，不能指望人去清**。
+    await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
+    const [e0] = await db.getAll("outbox");
+    await patchOutbox(db, e0!.opId, {
+      status: "conflict",
+      lastError: "这道题的题解在别处改过了",
+      nextAttemptAt: null,
+    });
+
+    await flush(depsWith({ [REVIEW]: "别人改的" }));
+
+    const [e1] = await db.getAll("outbox");
+    expect(e1!.status).toBe("synced");
+    expect(e1!.lastError).toBeNull();
+  });
+
 
   it("基准对得上就照常推", async () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
