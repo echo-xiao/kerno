@@ -1126,21 +1126,65 @@
 
 
   /* Daily card: submission-history layout with flomo spacing and surfaces. */
-  .share-daily { width:700px; padding:0; border-radius:16px; background:var(--card); overflow:hidden; }
+  /* 每日卡只剩一列「题目 + 难度」（2026-12-02 用户定）：提交时刻、最近结果、提交次数
+     都拿掉了 —— 分享出去要的是「今天做了哪些题」，不是提交日志。一列不需要 700 宽，
+     收到和单题卡一样的 390；长标题换行而不是省略号，导出不许裁（§6.3）。 */
+  .share-daily { width:390px; padding:0; border-radius:16px; background:var(--card); overflow:hidden; }
+  .share-daily .daily-submissions { min-width:0; }
+  /* 两张分享卡用面板的字阶，不用这页文档的（2026-12-02 用户定：分享和插件字号统一）。
+     卡在稿子里放在 .panel 外面，会继承页面那档 16/12/20 —— 单题卡因此比「本题」
+     里同一段题解大了 3px。这里把 .panel 的四档原样钉到卡上。 */
+  .share-recap, .share-daily { --t-display:20px; --t-title:16px; --t-body:13px; --t-meta:11px; --h-row:40px; }
+  /* 行和「今天」队列行（.q）同一套：题名 --t-body 粗体、难度 --t-meta、✓ 跟题名一样大 */
+  .share-daily .daily-submissions .daily-question>b { font-size:var(--t-body); }
+  /* 难度顶替了 ✓ 那一栏（2026-12-02 用户定）：左边一栏难度、右边题名，一行读完。
+     ✓ 拿掉以后，没 AC 的题（比如只交了 WA）在卡上和 AC 的长得一样 —— 卡尾的
+     「完成 N 道」仍然只数 AC，过没过由那句话交代，不再逐行标。
+     难度栏定宽 3.2em，Easy / Med. / Hard 三个词左缘对齐，题名也对齐成一条竖线。 */
+  .share-daily .daily-submissions td.daily-problem-cell { padding-left:16px; }
+  .share-daily .daily-question { display:flex; align-items:baseline; gap:var(--s2); }
+  /* 难度和题名在同一行，用同一档字号（--t-body）；只靠颜色和常规字重跟粗体题名分开。 */
+  .share-daily .daily-submissions .difficulty { flex:none; width:3.6em; margin-top:0; font-size:var(--t-body); font-weight:400; }
+  .share-daily .daily-submissions .daily-question>b { flex:1; min-width:0; }
+  /* ---- 两张分享卡按设计系统对齐（2026-12-02，docs/2026-11-17-kerno-design-system.md）----
+     字号：§3.1 面板四档（上面已钉 20/16/13/11）。
+     行高：§3.4 只有三档 —— 界面文字 1.4（snug），成段的话 1.7（body）。卡里原先
+       全继承这页文档的 1.75，标题、卡头、页脚、表格行都不在三档里。
+       插件 body 就是 1.4，这里照抄。
+     字重：§3.3 中文只用 400 / 600。页脚署名原先 500 → 400（§3.7-4：它已经靠
+       字号和颜色两样和正文拉开了，不该再动第三样）；「题解」标签原先 500 → 600。
+     间距：§4 块级间距用 token。卡头 20/17、卡尾 17 → --s4 16（17 是 §10 ① 那条
+       flomo 遗留，处置就是归到 16）。表格行照「今天」队列行 .q：行高 --h-row 40、
+       左右 --s4，多行标题靠上下 --s2 撑开。
+     圆角：§5 分享卡 --r4，不写字面量 16px。
+     高亮：照插件 panel.css 的 mark —— 只有底色，不加 3px 圆角和 2px 内距
+       （3px 不是圆角 token，插件也没有）。 */
+  .share-recap, .share-daily { line-height:1.4; }
+  .share-recap .recap-body, .share-recap .recap-body p { line-height:1.7; }
+  .share-recap .chip { font-weight:600; }
+  .share-recap mark { border-radius:0; padding:0; }
+  .share-foot b { font-weight:400; }
+  .share-daily { border-radius:var(--r4); }
+  .share-daily .daily-card-head { padding:var(--s4); }
+  .share-daily .daily-card-foot { padding:var(--s4); }
+  .share-daily .daily-submissions td { line-height:1.4; }
+  .share-daily .daily-submissions td.daily-problem-cell { height:var(--h-row); padding:var(--s2) var(--s4); box-sizing:border-box; }
+  .share-daily .daily-submissions .daily-question>b,
+  .share-daily .daily-submissions .difficulty { line-height:1.4; }
+  /* 一列的表不要表头 ——「题目」两个字不带任何信息（2026-12-02 用户定）。
+     表头那条上边线没了，第一行得自己接住卡头下面的分隔线。 */
+  .share-daily .daily-submissions tbody tr:first-child td { border-top:1px solid var(--rule); }
+  .share-daily .daily-submissions .daily-question>b { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
   .daily-card-head { display:flex; justify-content:space-between; align-items:center; padding:20px 17px; gap:16px; }
   .daily-card-head>div { display:flex; align-items:baseline; gap:12px; }.daily-card-head b { font-size:var(--t-title); font-weight:600; color:var(--ink); }.daily-card-head div span { font-size:var(--t-meta); color:var(--ink-3); }
   .daily-table-scroll { overflow-x:auto; }.daily-submissions { width:100%; min-width:620px; border-collapse:collapse; table-layout:fixed; font-family:var(--sans); }
-  .daily-col-time { width:125px; }.daily-col-result { width:104px; }.daily-col-attempts { width:92px; }
   .daily-submissions th { padding:10px 16px; color:var(--ink-3); font:var(--t-meta)/1.5 var(--sans); font-weight:400; text-transform:none; letter-spacing:0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); white-space:nowrap; }
   .daily-submissions td { border:0; vertical-align:middle; padding:13px 16px; font-size:var(--t-meta); line-height:1.5; }
   .daily-submissions tbody tr:nth-child(odd) { background:var(--card); }.daily-submissions tbody tr:nth-child(even) { background:var(--inset); }
-  .daily-submissions .daily-time { color:var(--ink-3); font-size:var(--t-meta); white-space:nowrap; }
   .daily-submissions .daily-problem-cell { position:relative; padding-left:34px; }
   .daily-submissions .daily-check { position:absolute; left:14px; top:50%; transform:translateY(-50%); color: var(--accent-text); font-size:var(--t-meta); }
   .daily-submissions .daily-question { min-width:0; }.daily-submissions .daily-question>b { font-size:var(--t-meta); line-height:1.55; font-weight:600; color:var(--ink); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .daily-submissions .difficulty { display:block; margin-top:2px; font-size:var(--t-meta); font-weight:400; line-height:1.4; }
-  .daily-submissions .daily-accepted { color:var(--ink-3); font-size:var(--t-meta); }.daily-submissions .daily-attempts { color:var(--ink-3); white-space:nowrap; font-size:var(--t-meta); }
-  .daily-attempts svg { width:11px; height:11px; margin-left:12px; vertical-align:middle; fill:none; stroke:var(--ink-2); stroke-width:1.2; }
   .daily-card-foot { display:flex; justify-content:space-between; gap:12px; padding:17px; color:var(--ink-3); font-size:var(--t-meta); border-top:1px solid var(--rule); }
   /* 预览下面那排导出按钮（2026-12-02）。不进图片 —— 导出的是上面那张 article。 */
   .share-actions { display:flex; gap:var(--s2); margin-top:var(--s3); }
@@ -1333,51 +1377,31 @@
     padding:5px 7px; border-radius:var(--r1); font-size:var(--t-body); color:var(--ink); cursor:pointer;
     white-space:nowrap; }
   .recap-actions button:hover { background:var(--accent-soft); }
-  /* 分享卡 = 阅读链本身 + 一条页脚。不再维护第二套 .share-problem 排版 ——
-     那套和阅读卡写的是同一段内容，已经分叉成了两种说法（题意、题解各一版）。
-     同一份内容有两个渲染路径，迟早会不一致。 */
-  .share-chain { font-size:var(--t-body); width:390px; max-width:100%; background:var(--ground);
-    border-radius:var(--r4); padding:var(--s4) 0 0; box-shadow:var(--shadow); }
-  .share-pick { display:flex; flex-wrap:wrap; gap:var(--s3); padding:0 var(--s4) var(--s3); }
-  .share-pick label { display:inline-flex; align-items:center; gap:5px;
-    font-size:var(--t-meta); color:var(--ios-ink-2); cursor:pointer; }
-  /* 自己画复选框，不用 accent-color —— 后者只能指定底色，勾的颜色由浏览器按
-     底色明度自动选，#30CF79 偏亮时它会给深色勾。要白勾只能自己画。 */
-  .share-pick input { appearance:none; -webkit-appearance:none; flex:none;
-    width:13px; height:13px; margin:0; border-radius:var(--r1);
-    border:1px solid var(--rule); background:var(--card); cursor:pointer; }
-  .share-pick input:checked { border-color:var(--accent);
-    background:var(--accent) url("data:image/svg+xml,<svg xmlns='http%3A//www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2523fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'><path d='m5 13 4 4L19 7'/></svg>") center/9px no-repeat; }
-  .share-pick input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  /* 题意锁成常勾：它是其余两块的上下文，单独分享「题解」别人看不懂在说什么。
-     用 disabled 而不是干脆不显示 —— 让人看见「这一块在里面，只是不能取消」，
-     比它凭空消失少一次疑惑。 */
-  .share-pick label.locked { cursor:default; color:var(--ios-ink-3); }
-  .share-pick input:disabled { opacity:.55; }
-  /* 没内容的那一块：比锁定态更淡，而且是「勾不上」不是「锁住了」—— 两种
-     不可点要能分辨，否则用户会以为题意和空题解是一回事。 */
-  .share-pick label.empty { opacity:.4; cursor:not-allowed; text-decoration:line-through;
-    text-decoration-color:var(--ios-ink-3); }
-  .share-chain .link[hidden] { display:none; }
-  /* 来源归属：只在题意层的 promptOrigin 是 "leetcode-statement" 时出现
-     （2026-11-28 决定，详见架构规格 §8/§12/§14）——这段文字直接取自
-     LeetCode 题面去 HTML 后的结果，不是用户自己的话，分享出去时要让看到
-     卡片的人知道这不是原作者的复述。用户改写题意后 promptOrigin 翻转成
-     "user"，这行随数据消失，不用人记得删。
-     只用既有字阶和色阶：--t-meta 是四档字阶里最小一档，--ink-3 是设计
-     系统标的「读者必须看懂的内容」色阶下限——不用 --ink-4，那一档留给
-     装饰，不能单独承担含义。 */
-  .leaf p.share-attrib { font-size: var(--t-meta); color: var(--ink-3); }
-  /* 「还没写」是必选层空着时的内容，不是装饰——所以落在 --ink-3（可读下限），
-     不用 --ink-4。设计系统规定 --ink-4 永远不能是意义的唯一载体。 */
-  .leaf .layer-todo { color: var(--ink-3); }
+  /* 单题分享卡 = 「本题」那张题解卡本身 + 一条页脚（2026-12-02 用户定：只要题解）。
+     不带题意、代码、链接，也没有勾选条 —— 内容只有一样，没什么可选的。
+     复用 .recap / .recap-head / .recap-body，不另写一套排版：卡和面板是同一段
+     内容，两套样式迟早分叉。和面板的差别只有两处：没有 1天/3天/7天，正文不收。 */
+  .share-recap { font-family:var(--sans); font-size:var(--t-body); width:390px; max-width:100%; background:var(--card);
+    border-radius:var(--r4); padding:var(--s4) var(--s4) 0; box-shadow:var(--shadow); }
+  /* 文档标题：和正文一样大，只加粗（与 panel.css 的 .recap > h3 同口径） */
+  .share-recap .recap > h3 { margin:0; font-size:var(--t-body); font-weight:600; color:var(--ink); }
+  .share-recap .share-foot { padding:var(--s4) 0; }
+  /* 行高照插件 panel.css 的 --lh-body（1.7），不用稿子里阅读卡的 1.75 —— 分享卡
+     就是插件里那张卡，量出来要一样高。 */
+  .share-recap .recap-body { line-height:1.7; }
+  /* 点卡片进题目页：整张卡是一个链接（2026-12-02 用户定）。去掉链接默认的
+     下划线和蓝字，悬停只给一圈淡描边 —— 卡是内容，不该看起来像按钮。
+     导出的 PNG 里没有链接，点图片不会跳；这个只管预览里的卡。 */
+  a.share-recap { display:block; color:inherit; text-decoration:none; cursor:pointer; }
+  a.share-recap:hover { outline:1px solid var(--rule); }
+  a.share-recap:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .share-foot-who { display:flex; align-items:center; gap:var(--s2); min-width:0; }
+  .share-foot-who .difficulty { font-weight:400; }
   /* 页脚是分享卡唯一的品牌位：卡片会被截图丢进群里，脱离 app 之后
      只剩这一行能说明它从哪来 —— 所以这里必须是 logo，不是"Kerno"四个字母。
      左署名右 wordmark，和截图里的社交卡一个路子。 */
   .share-foot { display:flex; align-items:center; justify-content:space-between;
     gap:var(--s4); padding:var(--s4); font-size:var(--t-meta); color:var(--ios-ink-3); }
-  .share-foot-text { display:flex; flex-direction:column; gap:3px; min-width:0; }
-  .share-foot-text > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* 和状态栏的 .bar-mark 同一张图、同样按 3:1 固定宽高，只是不压透明度 ——
      状态栏要让位给系统信息，分享卡上品牌就是要被看见。 */
   .share-mark { flex:none; width:48px; height:18px;
@@ -1936,74 +1960,47 @@
   <section id="milestones">
     <div class="sec-head">
       <h2><span class="kicker">分享</span>两种卡片，留下两种积累</h2>
-      <p>一道题想通了，分享题目、链接和自己的题解；一天结束，列出今天做过的题。两张图统一使用 flomo 的卡片、字号、间距与低饱和绿色。</p>
+      <p>一道题想通了，把那张题解卡原样分享出去；一天结束，列出今天做过的题。两张图统一使用 flomo 的卡片、字号、间距与低饱和绿色。</p>
     </div>
     <div class="rail share-templates">
 
-      <div class="unit"><div class="cap"><b>01</b> 单题分享 <em>· 默认全选，可取消</em></div>
-        <article class="share-chain" aria-label="单题题解分享卡">
-          <div class="share-pick" role="group" aria-label="选择要带上的部分">
-            <label class="locked" title="题意必选：没有它，分享出去的题解就没有上下文"><input type="checkbox" data-part="题意" checked disabled><span>题意</span></label>
-            <label><input type="checkbox" data-part="题解" checked><span>题解</span></label>
-            <label><input type="checkbox" data-part="我的代码" checked><span>我的代码</span></label>
-          </div>
-          <div class="chain">
-              <div class="link" data-part="题意">
-                <div class="leaf">
-                  <h3><span class="layer">题意</span><a class="tlink" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer">1004. 最大连续1的个数 III</a></h3>
-                  <!-- .layer-body: 题意是必选层，空了也要留在卡上（见下方 JS），
-                       所以它需要一个「题面本身」的钩子。这一块里除了题面还有
-                       标题和来源行，两者永远在，拿整块的 textContent 判空会把
-                       空题面读成有内容。另外两层没有这个问题，走兜底判断。 -->
-                  <p class="layer-body">给一个 0/1 数组和一个 k，最多可以把 k 个 0 翻成 1，问能得到的最长连续 1 有多长。</p>
-                  <p class="share-attrib">来源：LeetCode 题面，已去除 HTML</p>
-                </div>
-              </div>
-              <div class="link" data-part="题解">
-                <div class="leaf">
-                  <p><span class="layer">题解</span>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。</p>
-                  <p>第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。</p>
-                  <p>第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p>
-                </div>
-              </div>
-              <div class="link" data-part="我的代码">
-                <div class="leaf">
-                  <p class="code"><span class="layer">我的代码</span>def longestOnes(nums, k):
-    left = zeros = ans = 0
-    for right, v in enumerate(nums):
-        ...</p>
-                </div>
-              </div>
+      <div class="unit"><div class="cap"><b>01</b> 单题分享 <em>· 就是「本题」那张题解卡</em></div>
+        <a class="share-recap" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer" aria-label="单题题解分享卡 · 打开 1004 题">
+          <div class="recap">
+            <div class="recap-head"><span class="chip">题解</span></div>
+            <h3>1004. 最大连续1的个数 III · 复盘</h3>
+            <div class="recap-body">
+              <p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。</p>
+              <p>第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。</p>
+              <p>第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p>
+            </div>
           </div>
           <div class="share-foot">
-            <span class="share-foot-text">
-              <b>Echo 的题解</b>
-              <span>leetcode.com/problems/max-consecutive-ones-iii</span>
-            </span>
+            <span class="share-foot-who"><b>echo-lc</b><em class="difficulty medium">Med.</em></span>
             <span class="share-mark" role="img" aria-label="Kerno"></span>
           </div>
-        </article>
-        <div class="size">和阅读视图同一套卡片 —— 内容只有一处，不会两边写出两种说法</div>
+        </a>
+        <div class="size">去掉 1天 / 3天 / 7天，正文全部展开、不收不裁；不带题意、代码、链接</div>
       </div>
-      <div class="unit"><div class="cap"><b>02</b> 每日打卡 · 今天做了哪些题</div>
+      <div class="unit"><div class="cap"><b>02</b> 每日打卡 <em>· 只放题目、难度和汇总</em></div>
         <article class="share-daily" aria-label="每日做题清单分享卡">
           <div class="daily-card-head"><div><b>echo-lc</b><span>2026.12.02 · 今天的练习</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
           
-          <div class="daily-table-scroll" tabindex="0" role="region" aria-label="每日做题记录表，可横向滚动">
+          <div class="daily-table-scroll">
             <table class="daily-submissions">
-              <colgroup><col class="daily-col-time"><col><col class="daily-col-result"><col class="daily-col-attempts"></colgroup>
-              <thead><tr><th scope="col">最近提交</th><th scope="col">题目</th><th scope="col">最近结果</th><th scope="col">提交次数</th></tr></thead>
-              <tbody><tr><td class="daily-time">21:43</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="689. Maximum Sum of 3 Non-Overlapping Subarrays">689. Maximum Sum of 3 Non-Overlapping Subarrays</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">21<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">20:15</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1031. Maximum Sum of Two Non-Overlapping Subarrays">1031. Maximum Sum of Two Non-Overlapping Subarrays</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">16<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">19:02</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="123. Best Time to Buy and Sell Stock III">123. Best Time to Buy and Sell Stock III</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">29<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">18:40</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="2100. Find Good Days to Rob the Bank">2100. Find Good Days to Rob the Bank</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">7<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">18:11</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="845. Longest Mountain in Array">845. Longest Mountain in Array</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">6<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">17:55</td><td class="daily-problem-cell"><span class="daily-check" aria-label="未通过"></span><div class="daily-question"><b title="2909. Minimum Sum of Mountain Triplets II">2909. Minimum Sum of Mountain Triplets II</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Wrong Answer</td><td class="daily-attempts">9<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">16:30</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="42. Trapping Rain Water">42. Trapping Rain Water</b><em class="difficulty hard">Hard</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">26<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">16:02</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="238. Product of Array Except Self">238. Product of Array Except Self</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">26<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">15:47</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1653. Minimum Deletions to Make String Balanced">1653. Minimum Deletions to Make String Balanced</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">13<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">14:20</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="926. Flip String to Monotone Increasing">926. Flip String to Monotone Increasing</b><em class="difficulty medium">Med.</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">7<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr>
-<tr><td class="daily-time">13:58</td><td class="daily-problem-cell"><span class="daily-check" aria-label="已通过">✓</span><div class="daily-question"><b title="1422. Maximum Score After Splitting a String">1422. Maximum Score After Splitting a String</b><em class="difficulty easy">Easy</em></div></td><td class="daily-accepted">Accepted</td><td class="daily-attempts">11<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg></td></tr></tbody>
+              
+              
+              <tbody><tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty hard">Hard</em><b title="689. Maximum Sum of 3 Non-Overlapping Subarrays">689. Maximum Sum of 3 Non-Overlapping Subarrays</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="1031. Maximum Sum of Two Non-Overlapping Subarrays">1031. Maximum Sum of Two Non-Overlapping Subarrays</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty hard">Hard</em><b title="123. Best Time to Buy and Sell Stock III">123. Best Time to Buy and Sell Stock III</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="2100. Find Good Days to Rob the Bank">2100. Find Good Days to Rob the Bank</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="845. Longest Mountain in Array">845. Longest Mountain in Array</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="2909. Minimum Sum of Mountain Triplets II">2909. Minimum Sum of Mountain Triplets II</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty hard">Hard</em><b title="42. Trapping Rain Water">42. Trapping Rain Water</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="238. Product of Array Except Self">238. Product of Array Except Self</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="1653. Minimum Deletions to Make String Balanced">1653. Minimum Deletions to Make String Balanced</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty medium">Med.</em><b title="926. Flip String to Monotone Increasing">926. Flip String to Monotone Increasing</b></div></td></tr>
+<tr><td class="daily-problem-cell"><div class="daily-question"><em class="difficulty easy">Easy</em><b title="1422. Maximum Score After Splitting a String">1422. Maximum Score After Splitting a String</b></div></td></tr></tbody>
             </table>
           </div>
           <div class="daily-card-foot"><span>今天完成 10 道题</span><span>Easy 1 · Medium 6 · Hard 3</span></div>
@@ -2545,40 +2542,6 @@
   });
   /* ··· 菜单。页面上现在有 5 个（4 条标题栏 + 题解卡），所以按类绑而不是按 id。
      打开任一个之前先关掉其余的，否则会同时挂着两个浮层。 */
-  /* 勾选决定哪几块进图。三条规则：
-     · 有内容的默认勾上 —— 「点一下分享」的路径不变长，取消是逃生口不是必答题
-     · 没内容的自动灰掉 —— 这道题还没写题解，就不该给一个勾了也是空的框
-     · 必选层（label.locked，即题意）例外：空了也不取消、不灰、不隐藏，
-       卡里写「还没写」。架构规格 §8 把题意定成分享卡的上下文——没有它，
-       分享出去的题解无从读起——所以它只有「写了」和「还没写」两种状态，
-       从来不是「勾不上」。§6.1 的两种灰因此分得开：题意永远是「锁住了」，
-       题解才会是「勾不上」。空的时候同时撤掉来源行：没有题面，就没有来源可标。
-     状态从数据推导，不写死：换一道题，哪几块可选自己就对了。 */
-  $$('.share-pick input').forEach(box=>{
-    const part=box.dataset.part;
-    const lab=box.closest('label');
-    const blocks=$$('.share-chain .link[data-part="'+part+'"]');
-    const filled=blocks.some(el=>{
-      const body=el.querySelector('.layer-body');
-      return body ? body.textContent.trim().length>0
-                  : el.textContent.replace(/\s/g,'').length>part.length;
-    });
-    if(!filled){
-      if(lab.classList.contains('locked')){
-        blocks.forEach(el=>{
-          const body=el.querySelector('.layer-body');
-          if(body) body.innerHTML='<span class="layer-todo">还没写</span>';
-          const attrib=el.querySelector('.share-attrib');
-          if(attrib) attrib.hidden=true;
-        });
-      }else{
-        box.checked=false; box.disabled=true;
-        lab.classList.add('empty'); lab.title='这道题还没有'+part;
-      }
-    }
-    blocks.forEach(el=>el.hidden=!box.checked);
-    box.addEventListener('change',()=>blocks.forEach(el=>el.hidden=!box.checked));
-  });
   const closeMenus=()=>{ $$('.recap-actions').forEach(m=>m.hidden=true);
     $$('.recap-menu').forEach(b=>b.setAttribute('aria-expanded','false')); };
   $$('.recap-menu').forEach(btn=>{
