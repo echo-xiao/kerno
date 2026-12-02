@@ -1230,6 +1230,9 @@
   .picker-search { display:flex; align-items:center; gap:8px; border:0; border-radius:var(--r3); background:var(--inset); padding:9px 12px; color:var(--ink-3); }
   .picker-search input { width:100%; border:0; outline:none; background:none; color:var(--ink); font-size:var(--t-body); min-width:0; }
   .picker-search input::placeholder { color:var(--ink-3); }
+  /* 「今天」顶上的搜索框（2026-12-02）：同 picker 那一个控件，自带上下 12 */
+  .today-search { margin:var(--s3) 0; }
+  .pbody:has(> .today-search) { padding-top:0; gap:0; }
   .picker-hint { font-size:var(--t-meta); color:var(--ink-3); margin:14px 0 8px; }
   .picker-options { height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
   .picker-option { display:flex; gap:10px; align-items:center; min-height:45px; padding:10px 7px; border-bottom:1px solid var(--rule); font-size:var(--t-body); cursor:pointer; color:var(--ink); }
@@ -1573,6 +1576,9 @@
         <div class="panel">
           <div class="pbar"><span class="plogo" aria-hidden="true"></span><span class="pnav"><b class="here">今天</b><b>本题</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button></div></div></div>
           <div class="pbody">
+            <!-- 2026-12-02：搜索 LeetCode 任意一道题加到今天（spec today-search-and-reorder）。题目清单一周拉一次存本机，搜索在本机。
+                 没做完的行可以拖拽换顺序，只管今天。 -->
+            <label class="picker-search today-search"><input type="search" placeholder="搜题号或题名，加到今天" aria-label="搜索 LeetCode 题目，加到今天"></label>
             <div class="today-reviews"><div class="qlist">
               <a class="q late" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="1004. 最大连续1的个数 III">1004. 最大连续1的个数 III</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">3 天</span></span></div></a>
               <a class="q late" href="https://leetcode.com/problems/sliding-window-maximum/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="239. 滑动窗口最大值">239. 滑动窗口最大值</b><span class="qsub"><em class="difficulty hard">Hard</em> · <span class="due">1 天</span></span></div></a>
