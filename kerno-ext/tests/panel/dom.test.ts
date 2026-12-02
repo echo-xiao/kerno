@@ -1788,7 +1788,7 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
   it("ask：两个选项是 .pick 里的按钮，aria-pressed 跟着点的走；下一步是 .cta", () => {
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
-    expect(title(root)).toBe("题存在哪？");
+    expect(title(root)).toBe("笔记存在哪？");
     const opts = [...root.querySelectorAll<HTMLButtonElement>(".conn .pick button")];
     expect(opts.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
     opts[1]!.click();
@@ -1865,14 +1865,14 @@ describe("引导：题存在哪 → 新建 / 用已有的（面板本地的 repo
     expect(title(root)).toBe("选一个仓库");
   });
 
-  it("离开选仓库（选上了 / 连不上）再回来 → 从「题存在哪？」重新开始", () => {
+  it("离开选仓库（选上了 / 连不上）再回来 → 从「笔记存在哪？」重新开始", () => {
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     btn(root, "用已有的").click();
     btn(root, "下一步").click();
     renderPanel(root, at(null, { title: "连不上仓库", lines: ["x"], bad: true, code: null, footnote: null, repos: null, steps: null, actions: [] }), () => {});
     renderPanel(root, at(two), () => {});
-    expect(title(root)).toBe("题存在哪？");
+    expect(title(root)).toBe("笔记存在哪？");
   });
 
   it("等着等着离开了选仓库（认出来了 / 授权丢了…）→ 发一次 watchNewRepo on:false 兜底", () => {
@@ -1974,7 +1974,7 @@ describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡"
     );
     renderPanel(root, v, send);
     standalone(root);
-    expect(root.querySelector(".conn-title")!.textContent).toBe("题存在哪？");
+    expect(root.querySelector(".conn-title")!.textContent).toBe("笔记存在哪？");
     const btn = (t: string) => [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === t)!;
     btn("用已有的").click();
     btn("下一步").click();

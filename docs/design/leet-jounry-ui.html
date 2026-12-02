@@ -1585,7 +1585,10 @@
       .mig .steps { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:var(--s2); }
       .mig .steps li { display:flex; align-items:flex-start; gap:var(--s2); font-size:var(--t-meta); color:var(--ink-2); line-height:var(--lh-body); }
       .mig .steps li .text-button { flex:none; margin-left:auto; padding:0; }
-      .mig .links { display:flex; justify-content:center; gap:var(--s4); }
+      .mig .links { display:flex; justify-content:center; align-items:baseline; gap:var(--s2); font-size:var(--t-meta); color:var(--ink-3); }
+      .mig .sample { display:flex; flex-direction:column; gap:2px; padding:var(--s3); border-radius:var(--r2); background:var(--inset); }
+      .mig .sample small { font-size:var(--t-meta); color:var(--ink-3); margin-bottom:4px; }
+      .mig .sample code { font-family:var(--mono); font-size:var(--t-meta); color:var(--ink-2); background:none; padding:0; }
     </style>
     <div class="sec-head"><h2><span class="kicker">迁移</span>先迁 3 天，其余慢慢补完</h2></div>
     <div class="rail">
@@ -1594,7 +1597,7 @@
         <div class="cap"><b>①</b> 仓库</div>
         <div class="panel">
           <div class="pbody mig">
-            <h3>题存在哪？</h3>
+            <h3>笔记存在哪？</h3>
             <div class="pick">
               <button type="button" aria-pressed="true">新建私有仓库</button>
               <button type="button" aria-pressed="false">用已有的</button>
@@ -1644,11 +1647,11 @@
         <div class="cap"><b>②</b> 以前的题解</div>
         <div class="panel">
           <div class="pbody mig">
-            <h3>有以前的题解吗？</h3>
-            <p class="sub">一题一个 .md，文件名或第一行以题号开头，如 22.md、# 22. 括号生成</p>
-            <p class="sub">Notion 等格式不对的：复制 prompt 交给你自己的 AI，转好再导入</p>
+            <h3>有以前的笔记吗？</h3>
+            <p class="sub">一条一个 .md，长这样就能直接导入：</p>
+            <div class="sample"><small>22.md</small><code># 22. 括号生成</code><code>你的笔记…</code><code>#回溯</code></div>
             <button class="cta" type="button">选文件导入</button>
-            <div class="links"><button class="text-button" type="button">复制 prompt</button><button class="text-button" type="button">跳过</button></div>
+            <div class="links"><span>格式不一样？</span><button class="text-button" type="button">复制 prompt 给 AI 转</button><span>·</span><button class="text-button" type="button">跳过</button></div>
           </div></div>
       </div>
 

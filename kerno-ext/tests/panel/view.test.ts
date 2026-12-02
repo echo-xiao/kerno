@@ -488,14 +488,14 @@ describe("设置页的连接卡（spec §五 那张表）", () => {
     expect(labels(c)[0]).toBe("重新开始");
   });
 
-  it("needsRepo → 不管列表列没列完，卡都是「题存在哪？」（列表那几屏见 settingsView.test 的 repoCard）", () => {
+  it("needsRepo → 不管列表列没列完，卡都是「笔记存在哪？」（列表那几屏见 settingsView.test 的 repoCard）", () => {
     for (const c of [
       card({ kind: "needsRepo", repos: null, listError: null }),
       card({ kind: "needsRepo", repos: [], listError: null }),
       card({ kind: "needsRepo", repos: null, listError: "断网" }),
       card({ kind: "needsRepo", repos: [{ owner: "o", repo: "r", branch: "main", private: true }], listError: null }),
     ]) {
-      expect(c!.title).toBe("题存在哪？");
+      expect(c!.title).toBe("笔记存在哪？");
       expect(sends(c)).not.toContain("chooseRepo");
     }
   });
@@ -714,13 +714,13 @@ describe("导入题解的文案", () => {
     expect(IMPORT_NOTE).not.toContain("\n");
     expect(IMPORT_NOTE.length).toBeLessThanOrEqual(40);
   });
-  it("结果：已排队 N 篇，已有题解的不覆盖（有跳过才说跳过）", () => {
-    expect(importResultText(3, 0)).toBe("已排队 3 篇，已有题解的不覆盖");
-    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
+  it("结果：已排队 N 篇，已有笔记的不覆盖（有跳过才说跳过）", () => {
+    expect(importResultText(3, 0)).toBe("已排队 3 篇，已有笔记的不覆盖");
+    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有笔记的不覆盖，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
     expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
     // 新用户题库还空：看得出题号的在本地等
     expect(importResultText(0, 0, 4)).toBe("4 篇等回溯补到那题再写");
-    expect(importResultText(2, 1, 4)).toBe("已排队 2 篇，已有题解的不覆盖，4 篇等回溯补到那题再写，跳过 1 篇。看不出题号的，先用「复制 prompt」转一遍");
+    expect(importResultText(2, 1, 4)).toBe("已排队 2 篇，已有笔记的不覆盖，4 篇等回溯补到那题再写，跳过 1 篇。看不出题号的，先用「复制 prompt」转一遍");
   });
 });
 

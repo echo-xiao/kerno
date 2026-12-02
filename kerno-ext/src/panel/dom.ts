@@ -699,7 +699,7 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   // 没连上时连接卡排最前（spec §五）：别的设置都要等它。
   // 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
   const out = onboardingCards(s, send);
-  // 连上之后最上面那张「有以前的题解吗？」。导完它照样留着显示结果，直到点「完成」
+  // 连上之后最上面那张「有以前的笔记吗？」。导完它照样留着显示结果，直到点「完成」
   if (s.importOffer || ui.importNote) out.push(importOfferCard(s.importOffer?.queued ?? 0, send));
   out.push(card([s.mode], send));
 
@@ -734,14 +734,18 @@ function onboardingCards(
 }
 
 /**
- * 连上之后那一步：「有以前的题解吗？」—— 选文件导入 / 复制 prompt / 跳过（2026-12-02 用户定，
+ * 连上之后那一步：「有以前的笔记吗？」—— 选文件导入 / 复制 prompt / 跳过（2026-12-02 用户定，
  * 导入不放设置项里）。版面和连接卡同一套（.card.conn.mig）。
  */
 function importOfferCard(queued: number, send: Send): HTMLElement {
   const wrap = el("div", "card conn mig import-offer");
-  wrap.append(el("p", "conn-title", "有以前的题解吗？"));
-  wrap.append(el("p", "conn-line", "一题一个 .md，文件名或第一行以题号开头，如 22.md、# 22. 括号生成"));
-  wrap.append(el("p", "conn-line", "Notion 等格式不对的：复制 prompt 交给你自己的 AI，转好再导入"));
+  wrap.append(el("p", "conn-title", "有以前的笔记吗？"));
+  wrap.append(el("p", "conn-line", "一条一个 .md，长这样就能直接导入："));
+  // 一眼看懂格式：文件名 + 三行内容，比一段说明好读（2026-12-02 用户：说明太丑）
+  const sample = el("div", "import-sample");
+  sample.append(el("small", undefined, "22.md"));
+  for (const line of ["# 22. 括号生成", "你的笔记…", "#回溯"]) sample.append(el("code", undefined, line));
+  wrap.append(sample);
   if (ui.importNote) wrap.append(el("p", "conn-line conn-hint import-note", ui.importNote));
   else if (queued > 0) wrap.append(el("p", "conn-line conn-hint", `${queued} 篇等回溯补到那题再写`));
 
@@ -759,9 +763,9 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
   const pick = el("button", "cta", "选文件导入");
   pick.type = "button";
   pick.addEventListener("click", () => input.click());
-  const copy = el("button", "link", "复制 prompt");
+  const copy = el("button", "link", "复制 prompt 给 AI 转");
   copy.type = "button";
-  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt"));
+  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt 给 AI 转"));
   // 导过之后这个钮是「完成」：收起卡片；没导过是「跳过」：以后不再问
   const done = el("button", "link", ui.importNote ? "完成" : "跳过");
   done.type = "button";
@@ -772,7 +776,7 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
     else send({ v: 1, type: "dismissImportOffer" });
   });
   const row = el("div", "import-links");
-  row.append(copy, done);
+  row.append(el("span", undefined, "格式不一样？"), copy, el("span", "import-sep", "·"), done);
   actions.append(pick, input, row);
   wrap.append(actions);
   return wrap;
@@ -2150,7 +2154,7 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
 
-  // 离开了选仓库（选上了、连不上、授权丢了…）：本地那几屏的进度作废，下次从「题存在哪？」开始。
+  // 离开了选仓库（选上了、连不上、授权丢了…）：本地那几屏的进度作废，下次从「笔记存在哪？」开始。
   // 还在等新仓库的话发一声停 —— 后台认出来时自己已经停了，这一声是空操作；
   // 别的原因离开的，靠它停，不白列到 10 分钟。只在设置页上判：别的 tab 上看不出连接走到哪了
   const conn = view.onboarding ?? view.settings;

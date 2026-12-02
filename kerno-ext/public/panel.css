@@ -973,4 +973,12 @@ mark { background: var(--hl); color: inherit; }
 .q .rm:hover { background: var(--accent-soft); color: var(--ink); }
 
 /* 连上之后那张「有以前的题解吗？」：主按钮下面一排两个文字按钮（复制 prompt · 跳过） */
-.import-offer .import-links { display: flex; justify-content: center; gap: var(--s4); }
+.import-offer .import-links { display: flex; justify-content: center; align-items: baseline; gap: var(--s2); font-size: var(--t-meta); color: var(--ink-3); }
+.import-offer .import-links .link { font-size: var(--t-meta); }
+/* 样例文件：陷下去的一小块，等宽，文件名在上面一行小字 */
+.import-offer .import-sample {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: var(--s3); border-radius: var(--r2); background: var(--inset);
+}
+.import-offer .import-sample small { font-size: var(--t-meta); color: var(--ink-3); margin-bottom: 4px; }
+.import-offer .import-sample code { font-family: var(--mono); font-size: var(--t-meta); color: var(--ink-2); background: none; padding: 0; }

@@ -510,10 +510,10 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
     expect(NEW_REPO_URL).toBe("https://github.com/new?name=kerno-data&visibility=private");
   });
 
-  it("ask（默认）→ 「题存在哪？」两个选项 + 主按钮「下一步」；默认压着「新建私有仓库」", () => {
+  it("ask（默认）→ 「笔记存在哪？」两个选项 + 主按钮「下一步」；默认压着「新建私有仓库」", () => {
     const c = repoCard(two, local());
     expect(c.mode).toBe("ask");
-    expect(c.title).toBe("题存在哪？");
+    expect(c.title).toBe("笔记存在哪？");
     expect(c.lines).toEqual([]);
     expect(c.options).toEqual([
       { value: "new", label: "新建私有仓库", pressed: true },
@@ -530,7 +530,7 @@ describe("引导：题存在哪 → 新建 / 用已有的（Task 7）", () => {
 
   it("viewFor 在 needsRepo 时给 ask 那一张，并把原始状态交给面板（本地模式由面板换）", () => {
     const s = viewFor({ ...base, connection: two }).settings!;
-    expect(s.connection!.title).toBe("题存在哪？");
+    expect(s.connection!.title).toBe("笔记存在哪？");
     expect(s.repoChoice).toEqual(two);
     expect(viewFor(base).settings!.repoChoice).toBeNull();
   });

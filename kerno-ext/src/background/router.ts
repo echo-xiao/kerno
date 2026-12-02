@@ -124,7 +124,7 @@ export interface RouterDeps {
   importRecaps: (
     files: Array<{ fileName: string; text: string }>,
   ) => Promise<{ kind: "importResult"; imported: number; queued: number; skipped: number }>;
-  /** 引导里「有以前的题解吗？」点了跳过 */
+  /** 引导里「有以前的笔记吗？」点了跳过 */
   dismissImportOffer: () => Promise<void>;
   /** 放弃草稿 */
   discardDraft: (problemId: number) => Promise<void>;

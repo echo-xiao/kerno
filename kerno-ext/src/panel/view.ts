@@ -71,7 +71,7 @@ export interface PanelState {
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
   /**
-   * 连上之后那张「有以前的题解吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
+   * 连上之后那张「有以前的笔记吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
    * 可选是为了老夹具不用改（缺 = 不显示）。
    */
   importOffer?: { show: boolean; queued: number };
@@ -408,7 +408,7 @@ export interface RecapView {
 }
 
 /**
- * 这份题解里有编辑器处理不了的写法吗？有就返回那句话，没有返回 null。
+ * 这条笔记里有编辑器处理不了的写法吗？有就返回那句话，没有返回 null。
  *
  * 判据用现成的 `raw` 兜底块 —— 凡是 `parseMarkdown` 认不出来的都落在那里
  * （表格、块级裸 HTML），不另立一套检测。
@@ -425,11 +425,11 @@ function unsupportedNote(blocks: Block[] | null): string | null {
   if (!raw || raw.kind !== "raw") return null;
   // 指出是哪一段：只说「有不支持的写法」等于让人自己去 414 个目录里找
   const first = raw.text.split("\n")[0] ?? "";
-  return `这份题解里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
+  return `这条笔记里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
 }
 
 const NOT_WRITTEN = "这页还没有笔记";
-const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
+const READ_FAILED = "笔记读不回来 —— 断网的话之前读过的还在，这条没读过。";
 const NO_SUBMISSIONS = "今天还没有提交";
 
 export function shareDailyFor(d: DailyList): ShareDailyView {
@@ -474,8 +474,8 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
  * 「转换用的 prompt」：用户把 Notion 等处导出的题解交给**自己的** AI 转成导入格式（spec §9.3）。
  * Kerno 不调用 AI。格式照现在 kerno-data 里的 card.md（README 里有同一段，改一处要改两处）。
  */
-export const IMPORT_PROMPT = `把下面的 LeetCode 题解整理成 Kerno 能导入的 Markdown 文件。规则：
-1. 一道题一个文件，文件名是「题号.md」，例如 22.md。一次给多道题就分别输出多个文件。
+export const IMPORT_PROMPT = `把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
+1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
 2. 第一行写「# 题号. 题名 · 复盘」，例如「# 22. 括号生成 · 复盘」。
 3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
 4. 重点句子用 <mark>**…**</mark> 标出（原文里加粗、高亮、标颜色的地方）。
@@ -483,11 +483,11 @@ export const IMPORT_PROMPT = `把下面的 LeetCode 题解整理成 Kerno 能导
 6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
 7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
 
-题解：
+笔记：
 <在这里粘贴，或者上传 Notion 导出的文件>`;
 
 /** 导入题解那一行的说明（规则同 README） */
-export const IMPORT_NOTE = "一题一个 .md，以题号开头；格式不对先复制 prompt 给你的 AI 转";
+export const IMPORT_NOTE = "一条笔记一个 .md，以题号开头；格式不对先复制 prompt 给你的 AI 转";
 
 /**
  * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
@@ -495,7 +495,7 @@ export const IMPORT_NOTE = "一题一个 .md，以题号开头；格式不对先
  */
 export function importResultText(imported: number, skipped: number, queued = 0): string {
   const parts: string[] = [];
-  if (imported > 0) parts.push(`已排队 ${imported} 篇，已有题解的不覆盖`);
+  if (imported > 0) parts.push(`已排队 ${imported} 篇，已有笔记的不覆盖`);
   // 新用户刚连上时题库是空的：看得出题号的先在本地等，回溯补到那题再写
   if (queued > 0) parts.push(`${queued} 篇等回溯补到那题再写`);
   if (imported === 0 && queued === 0) parts.push("导入 0 篇");
@@ -578,7 +578,7 @@ export interface SettingsView {
    */
   repoChoice?: Extract<ConnectionStatus, { kind: "needsRepo" }> | null;
   appearance: PanelState["appearance"];
-  /** 连上之后、设置页最上面那张「有以前的题解吗？」。不该出现时是 null（可选：老夹具不用改） */
+  /** 连上之后、设置页最上面那张「有以前的笔记吗？」。不该出现时是 null（可选：老夹具不用改） */
   importOffer?: { queued: number } | null;
 }
 
@@ -616,7 +616,7 @@ export interface ConnectionCardView {
    * 没有 pressed 字段的老形状：点一行就直接选它
    */
   repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null; pressed?: boolean }> | null;
-  /** 「题存在哪？」那两个选项 */
+  /** 「笔记存在哪？」那两个选项 */
   options?: Array<{ value: "new" | "existing"; label: string; pressed: boolean }> | null;
   /** 等新仓库时那条来回走的进度条（稿子 .meter.wait） */
   wait?: boolean;
@@ -696,7 +696,7 @@ export const NEW_REPO_URL = "https://github.com/new?name=kerno-data&visibility=p
 export type RepoMode = "ask" | "new" | "existing";
 export interface RepoLocal {
   mode: RepoMode;
-  /** 「题存在哪？」压着哪一个 */
+  /** 「笔记存在哪？」压着哪一个 */
   ask: "new" | "existing";
   picked: string | null;
 }
@@ -719,7 +719,7 @@ export function repoCard(
     return {
       ...base,
       mode: "ask",
-      title: "题存在哪？",
+      title: "笔记存在哪？",
       options: [
         { value: "new", label: "新建私有仓库", pressed: local.ask === "new" },
         { value: "existing", label: "用已有的", pressed: local.ask === "existing" },
@@ -808,7 +808,7 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
     case "needsAuth":
       if (c.reason === "never") {
         return shell({
-          lines: ["连上你的 GitHub 数据仓库，做过的题和题解存在那里。"],
+          lines: ["连上你的 GitHub 数据仓库，你的笔记都存在那里。"],
           actions: [send("连接 GitHub", "startAuth")],
         });
       }
@@ -1055,7 +1055,7 @@ function notesFor(state: PanelState): NoteView[] {
       // 必须说清两件事：覆盖发生了、旧的那版还找得回来 ——
       // 只说前者会让人以为东西没了。
       notes.push({
-        text: "这道题的题解在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
+        text: "这条笔记在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
         bad: false,
         actions: [],
       });

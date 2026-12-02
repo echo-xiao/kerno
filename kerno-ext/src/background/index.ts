@@ -400,7 +400,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
     if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
       // 这个项目在静默失败上栽过四次，这是第五处。出声。
-      await putNotice(d, "这份题解里有处理不了的写法，先在 GitHub 上改一下", true, now());
+      await putNotice(d, "这条笔记里有处理不了的写法，先在 GitHub 上改一下", true, now());
       await notifyPanel(chrome.runtime);
       return;
     }
@@ -500,7 +500,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
     const merged = mergePending((await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [], pending);
     await setKv(d, PENDING_KEY, merged.pending);
-    // 导过一次，引导里那张「有以前的题解吗？」就收起
+    // 导过一次，引导里那张「有以前的笔记吗？」就收起
     await setKv(d, IMPORT_OFFER_KEY, "done");
     return {
       kind: "importResult" as const,
@@ -747,7 +747,7 @@ async function queueRecapImport(
 
 /** 等题库补到再写的导入（新用户刚连上时题库是空的） */
 const PENDING_KEY = "importPending";
-/** 引导里「有以前的题解吗？」：done = 导过或点了跳过 */
+/** 引导里「有以前的笔记吗？」：done = 导过或点了跳过 */
 const IMPORT_OFFER_KEY = "importOffer";
 
 /** 题库刚更新：等待队列里对得上的写进去。纯本地 + 一条 outbox，不为它多发请求 */
