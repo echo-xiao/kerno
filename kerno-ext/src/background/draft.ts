@@ -21,6 +21,8 @@ export interface RecapDraft {
    * `planCommit` 手里只有内容，而且比内容顺带消掉一类假冲突（别人改了又改回来）。
    */
   baseText: string | null;
+  /** 开编辑器时那一版 review.md 的 blob sha。null = 当时仓库里还没有这个文件（B-3 用它） */
+  baseSha: string | null;
   /** 这一轮粘进来、还没推上去的图。它们必须跟着正文一起推（§8） */
   pendingImages: Array<{ path: string; base64: string }>;
   updatedAt: UnixSeconds;

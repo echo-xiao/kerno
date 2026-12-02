@@ -68,7 +68,18 @@ export function normalizeManual(stored: unknown): ManualTab | null {
 export function tabFor(
   current: { slug: string | null; lastSlug: string | null },
   lastManual: ManualTab | null,
+  editing: { problemId: number } | null,
 ): Tab {
+  // **「我点了编辑」排在最前面。** 它压过自动切换，也压过「不在题目页时的
+  // lastManual」—— 那正是真机上坏掉的那个流程：在 GitHub 上改完切回侧栏，
+  // currentProblem() 是 null，于是 tabFor 回了「今天」或「设置」，
+  // 编辑框和题解卡一起不出现。
+  //
+  // 这里敢排最前面，靠的是 router 那一条：**setTab 到非 problem 时把 editing
+  // 置 null**。于是 editing 和 manualTab 不会同时非空地矛盾，
+  // 不需要给两份状态比时间戳。
+  if (editing) return "problem";
+
   // 在题目页：只有「在同一道题上做出的选择」才压得过自动切换
   if (current.slug !== null) {
     if (lastManual && lastManual.slug === current.slug) return lastManual.tab;

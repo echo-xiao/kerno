@@ -1,6 +1,7 @@
 import { CONFIG } from "../config.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
+import { recentNotice } from "./notice.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
@@ -79,6 +80,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // review.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
   const shown = shownProblem(problem, last);
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
+  const editing = await getKv<{ problemId: number }>(d, "editing");
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =
@@ -103,7 +105,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const cap = await dailyCapOf(d);
 
   return {
-    tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual),
+    tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual, editing),
     currentProblem: problem,
     connection,
     // 刚覆盖过远端那一版就说一句（两分钟内算「刚」）。它压过「已同步」——
@@ -126,9 +128,22 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     queue: await todayQueue({ db: d, today, cap }),
     todayAc,
     recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
-    // 草稿在 = 编辑器开着。不另存一个「正在编辑吗」的开关 —— 两份真相会打架，
-    // 而且 worker 被杀之后那个开关就没了，草稿却还在。
-    recapEditor: shown ? await editorState(d, shown.problemId) : null,
+    // 「我点了编辑」是一个**显式状态**，不再由「草稿存不存在」反推。
+    //
+    // 原来那条注释（「两份真相会打架，而且 worker 被杀之后那个开关就没了」）
+    // 顾虑对了一半，结论错了：**把开关也落盘就不会没**。而反推的代价是
+    // 「点了编辑」这个意图从来没被记下来，它被编码成一个副作用，
+    // 于是四道静默的闸都能让它变成「点了没反应」。
+    //
+    // **shown 那道闸要留着**：editing 是 A 而面板显示的是 B 时不许开 ——
+    // 否则屏幕上会出现 B 的标题配 A 的编辑框。
+    // 反过来，有草稿而 editing 为空是正常的（你上次写了一半关掉了），
+    // 所以这里**以草稿为准**：editorState 读不到草稿就返回 null。
+    recapEditor:
+      shown && editing?.problemId === shown.problemId
+        ? await editorState(d, shown.problemId)
+        : null,
+    notice: await recentNotice(d, env.now()),
   };
 }
 
@@ -175,6 +190,7 @@ async function recapState(
   const currentDays = left !== null && intervals.includes(left) ? left : byStage;
   return {
     problemId: problem.problemId,
+    slug: problem.slug,
     title: problem.title,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
     source: content.recap,

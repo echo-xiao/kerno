@@ -841,7 +841,7 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     if (recap.write.note) write.title = recap.write.note;
     if (!recap.write.disabled) {
       write.addEventListener("click", () =>
-        send({ v: 1, type: "openEditor", problemId: recap.problemId }),
+        send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
       );
     }
     card.append(write);
@@ -922,7 +922,7 @@ function paintMenuItem(
   if (!item.disabled && item.action === "editRecap") {
     b.addEventListener(
       "click",
-      () => send({ v: 1, type: "openEditor", problemId: recap.problemId }),
+      () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
       { signal },
     );
   }

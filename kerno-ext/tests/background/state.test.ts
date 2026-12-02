@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dailyCapOf, panelState, type StateEnv } from "../../src/background/state.js";
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
+import { putDraft } from "../../src/background/draft.js";
 
 // 这个文件存在本身就是 Task 7 的产物：2B-2 时 state() 还在 index.ts 里，
 // 而 index.ts 模块级就调 chrome.runtime.onInstalled，import 它直接崩。
@@ -177,5 +178,43 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
     await putLibrary(db, [withSchedule({ dueAt: "2025-12-14" })]);
     const s = await panelState(db, envOn33);
     expect(s.recap!.nextupDays.filter((d) => d === s.recap!.nextupCurrent)).toHaveLength(1);
+  });
+});
+
+describe("editing 决定编辑器开没开", () => {
+  const on = (problemId: number): StateEnv => ({
+    ...env,
+    currentProblem: async () => ({ problemId, slug: `p${problemId}`, title: "t" }),
+  });
+  const half = { problemId: 33, slug: "p33", text: "一半", baseText: "", baseSha: null, pendingImages: [], updatedAt: 1 };
+
+  it("有草稿但 editing 是 null → **不开编辑器**（你上次写了一半关掉了）", async () => {
+    const db = await fresh();
+    await putDraft(db, half);
+    const s = await panelState(db, on(33));
+    expect(s.recapEditor).toBeNull();
+  });
+
+  it("editing 非空且就是显示着的那道题 → 开", async () => {
+    const db = await fresh();
+    await putDraft(db, half);
+    await setKv(db, "editing", { problemId: 33 });
+    const s = await panelState(db, on(33));
+    expect(s.recapEditor?.problemId).toBe(33);
+  });
+
+  it("**editing 是 A 而面板显示的是 B → 不开**（不许把 A 的编辑器画到 B 上）", async () => {
+    const db = await fresh();
+    await putDraft(db, half);
+    await setKv(db, "editing", { problemId: 33 });
+    const s = await panelState(db, on(34));
+    expect(s.recapEditor).toBeNull();
+  });
+
+  it("editing 非空而草稿不存在 → 以草稿为准，当作没在编辑", async () => {
+    const db = await fresh();
+    await setKv(db, "editing", { problemId: 33 });
+    const s = await panelState(db, on(33));
+    expect(s.recapEditor).toBeNull();
   });
 });

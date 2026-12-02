@@ -32,6 +32,7 @@ import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
+import { putNotice } from "./notice.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
@@ -104,6 +105,7 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
   const tab = tabFor(
     { slug: problem?.slug ?? null, lastSlug: last?.slug ?? null },
     normalizeManual(await getKv<unknown>(d, "manualTab")),
+    await getKv<{ problemId: number }>(d, "editing"),
   );
   const key = shownKey(shownProblem(problem, last), tab);
   if (key === lastPushed) return;
@@ -178,30 +180,34 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
    * **基准（baseText）在这一刻定下来**：它是「我是在哪一版正文之上开始改的」。
    * 保存时拿它和远端比 —— 对不上就说明中间有人改过（见 planCommit）。
    */
-  openEditor: async (problemId: number) => {
-    const entry = (await allLibrary(d)).find((e) => e.problemId === problemId);
-    const slug = entry?.slug ?? (await currentProblem(d))?.slug;
-    if (!slug) {
-      console.log(`[kerno] 打不开编辑器：认不出 ${problemId} 这道题`);
-      return;
-    }
-    // 已经有草稿就别覆盖它 —— 那是你上次写到一半的东西
-    if (await getDraft(d, problemId)) return;
+  openEditor: async (problemId: number, slug: string) => {
+    // slug 从面板来，不再从 problemId 反查 —— 那条路上有一道静默的闸
+    // （allLibrary 里没这道题**且**当前标签页不在题目页就 return），而
+    // 「在 GitHub 上改完切回来」恰好同时踩中它。
     const content = await cachedRecap(d, problemId, slug);
     // 面板那边已经把「编辑」禁掉了，这里**再挡一道** —— 消息可能从别处发出来，
     // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
     if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
-      console.log(`[kerno] 不开编辑器：${problemId} 的题解里有处理不了的写法`);
+      // 这个项目在静默失败上栽过四次，这是第五处。出声。
+      await putNotice(d, "这份题解里有处理不了的写法，先在 GitHub 上改一下", true, now());
+      await notifyPanel(chrome.runtime);
       return;
     }
-    await putDraft(d, {
-      problemId,
-      slug,
-      text: content.recap ?? "",
-      baseText: content.recap,
-      pendingImages: [],
-      updatedAt: now(),
-    });
+    // 已经有草稿就别覆盖它 —— 那是你上次写到一半的东西。
+    // 但 editing 要照样置上：「我点了编辑」这件事发生了。
+    if (!(await getDraft(d, problemId))) {
+      await putDraft(d, {
+        problemId,
+        slug,
+        text: content.recap ?? "",
+        baseText: content.recap,
+        // 开编辑器时那一版的 blob sha。B-3 判「远端这份变了没」用它
+        baseSha: content.recapSha,
+        pendingImages: [],
+        updatedAt: now(),
+      });
+    }
+    await setKv(d, "editing", { problemId });
   },
 
   saveDraft: async (problemId, text, images) => {
@@ -421,8 +427,14 @@ async function doFlush(d: KernoDb): Promise<void> {
       recapSha: null,
       readAt: now(),
     });
-    await clearDraft(d, r.problemId);
-    console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.problemId}`);
+    // 只清「内容和刚推上去那份一致」的草稿。推完之后新建（或接着写）的草稿
+    // 一个字不动（47eb013 修的是扫历史那一半，这是另一半）。
+    const draft = await getDraft(d, r.problemId);
+    if (draft && draft.text === r.text) {
+      await clearDraft(d, r.problemId);
+      await setKv(d, "editing", null);
+      console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.problemId}`);
+    }
   }
   for (const e of await d.getAll("outbox")) {
     if (e.lastError) console.log("[kerno] outbox", e.opId, e.status, e.lastError);

@@ -48,6 +48,8 @@ export interface ScopeView {
 /** 后台一次给全。面板不拼装业务含义，只渲染（数据流 §5.1）。 */
 export interface PanelState {
   tab: Tab;
+  /** 一句一次性的话（打不开编辑器 / 远端这份变了）。见 background/notice.ts */
+  notice: { text: string; bad: boolean } | null;
   currentProblem: { problemId: number; slug: string; title: string } | null;
   connection: ConnectionStatus;
   sync: SyncStatus;
@@ -158,6 +160,7 @@ export function recapFor(recap: RecapState): RecapView {
   return {
     source: recap.source,
     problemId: recap.problemId,
+    slug: recap.slug,
     title: recap.title,
     heading,
     blocks: body,
@@ -185,6 +188,8 @@ export function recapFor(recap: RecapState): RecapView {
 /** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
 export interface RecapState {
   problemId: number;
+  /** 「编辑」要把它带回后台 —— 让后台从 problemId 反查会碰一道静默的闸 */
+  slug: string;
   title: string;
   /** 已解析的节点树。面板不解析 markdown —— 业务不在面板 */
   blocks: Block[] | null;
@@ -248,6 +253,7 @@ export interface RecapView {
   /** 药丸发消息要用它。放在视图模型里而不是 dom.ts 的模块变量里 ——
       后者在两次渲染交错时会串题。 */
   problemId: number;
+  slug: string;
   title: string;
   /**
    * 题解里的第一个 `# 标题`，**摘出来放在正文外面**。
@@ -525,6 +531,10 @@ function notesFor(state: PanelState): NoteView[] {
     notes.push({ text: e.text, bad: false, actions: [] });
   }
 
+  // 一次性的那句话。放在最后 —— 同步状态是常驻信息，这句是刚发生的事。
+  if (state.notice) {
+    notes.push({ text: state.notice.text, bad: state.notice.bad, actions: [] });
+  }
   return notes;
 }
 

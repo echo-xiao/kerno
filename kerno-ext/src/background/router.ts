@@ -26,7 +26,7 @@ export type Msg =
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
-  | { v: 1; type: "openEditor"; problemId: number }
+  | { v: 1; type: "openEditor"; problemId: number; slug: string }
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
   | { v: 1; type: "saveRecap"; problemId: number }
@@ -64,8 +64,10 @@ export interface RouterDeps {
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
-  /** 打开编辑器：把当前正文和它的基准存成草稿 */
-  openEditor: (problemId: number) => Promise<void>;
+  /** 打开编辑器：把当前正文和它的基准存成草稿。**slug 从面板来** ——
+      面板明明知道自己在哪道题上，让后台从 problemId 反查就要碰那道
+      「allLibrary 里没有它就 return」的静默闸。 */
+  openEditor: (problemId: number, slug: string) => Promise<void>;
   /** 存草稿（面板已经防过抖了，这里来一条存一条） */
   saveDraft: (
     problemId: number,
@@ -137,6 +139,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 手动选择要记住，**连同它是在哪道题上做的**：在这道题上点了「设置」就留在
       // 设置，但换一道题是新上下文，该自动切回「本题」（见 activeProblem.tabFor）。
       await setKv(d, "manualTab", { tab: msg.tab, slug: await deps.currentSlug() });
+      // **切走就不算在编辑了**（草稿一个字不动）。
+      // 不清的话 tabFor 会一直回 "problem" —— 编辑器开着的时候点「今天」
+      // 「设置」被压掉，tab 卡死在本题。
+      if (msg.tab !== "problem") await setKv(d, "editing", null);
       return deps.state();
     case "setAppearance":
       // 纯本地偏好，不进仓库、不重排队列（2A spec 的原话）。
@@ -202,7 +208,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     }
     case "openEditor":
-      await deps.openEditor(msg.problemId);
+      await deps.openEditor(msg.problemId, msg.slug);
       return deps.state();
     case "saveDraft":
       // 草稿**不进 outbox** —— 它不是要推给 GitHub 的东西，是「你还在写」。
@@ -216,6 +222,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await deps.saveRecap(msg.problemId);
       return deps.state();
     case "discardDraft":
+      await setKv(d, "editing", null);
       await deps.discardDraft(msg.problemId);
       return deps.state();
     case "previewPolicy":

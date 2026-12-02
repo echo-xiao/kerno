@@ -13,6 +13,7 @@ const draft = (over: Record<string, unknown> = {}) => ({
   slug: "p33",
   text: "写到一半",
   baseText: "# 33\n\n原来的",
+  baseSha: null,
   pendingImages: [],
   updatedAt: 1000,
   ...over,

@@ -608,6 +608,7 @@ describe("间隔阶梯：点药丸只动草稿，应用才落盘", () => {
 describe("题解卡渲染（稿子 02 屏）", () => {
   const recap: RecapView = {
     problemId: 33,
+    slug: "p33",
     title: "33. 搜索旋转排序数组",
     heading: null,
     blocks: parseMarkdown("==**分析一，**==三层"),
@@ -769,6 +770,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
       recapEditor: null,
       recap: {
         problemId: 33,
+        slug: "p33",
         title: "33",
         heading: null,
         blocks: parseMarkdown("正文"),
@@ -1082,6 +1084,7 @@ describe("keyed 复用：重画不换节点", () => {
   const recap: RecapView = {
     source: "# 33\n\n正文",
     problemId: 33,
+    slug: "p33",
     title: "33. 搜索旋转排序数组",
     heading: null,
     blocks: parseMarkdown("正文"),
@@ -1312,7 +1315,7 @@ describe("keyed 复用：重画不换节点", () => {
       '.recap-actions button[data-action="editRecap"]',
     )!;
     editBtn.click();
-    expect(sent).toContainEqual({ v: 1, type: "openEditor", problemId: recap.problemId });
+    expect(sent).toContainEqual({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug });
   });
 
   it("监听刷新（recap 变了触发的那次 attachMenuListeners）不会把开着的菜单关掉，节点也不换（review finding 1）", () => {

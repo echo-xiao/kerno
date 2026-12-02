@@ -6,6 +6,7 @@ import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 
 const base: PanelState = {
   tab: "today",
+  notice: null,
   currentProblem: null,
   connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 },
@@ -262,6 +263,7 @@ describe("题解卡（稿子 02 屏）", () => {
     currentProblem: { problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
     recap: {
       problemId: 33,
+      slug: "p33",
       title: "33. 搜索旋转排序数组",
       blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
       source: "# 33 · 复盘\n\n==**分析一，**==三层",
@@ -352,4 +354,11 @@ describe("题解卡（稿子 02 屏）", () => {
   it("别的 tab 上不给题解卡 —— 它只属于「本题」", () => {
     expect(viewFor({ ...withRecap(), tab: "today" }).recap).toBeNull();
   });
+});
+
+it("notice 落成面板上的一条 note", () => {
+  const v = viewFor({ ...base, notice: { text: "打不开编辑器：认不出这道题", bad: true } });
+  expect(v.notes).toEqual(
+    expect.arrayContaining([{ text: "打不开编辑器：认不出这道题", bad: true, actions: [] }]),
+  );
 });

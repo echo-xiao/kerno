@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "../../src/background/router.js";
 import { ANY_SCOPE, reviewCandidates, type Scope } from "../../src/practice/candidates.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { getDraft, putDraft } from "../../src/background/draft.js";
 
 let db: KernoDb;
 let n = 0;
@@ -260,5 +261,41 @@ describe("saveDraft 不回全量状态", () => {
     expect(res).toEqual({ ok: true });
     expect(d.state).not.toHaveBeenCalled();
     expect(d.saveDraft).toHaveBeenCalledWith(33, "x", []);
+  });
+});
+
+describe("editing 的四个出入口", () => {
+  it("**setTab 到非 problem → editing 清掉，而 tab 真的切过去了**", async () => {
+    await setKv(db, "editing", { problemId: 33 });
+    await handleMessage({ v: 1, type: "setTab", tab: "settings" }, deps());
+    expect(await getKv(db, "editing")).toBeNull();
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: null });
+  });
+
+  it("setTab 到 problem 不清 —— 那正是编辑器所在的那一屏", async () => {
+    await setKv(db, "editing", { problemId: 33 });
+    await handleMessage({ v: 1, type: "setTab", tab: "problem" }, deps());
+    expect(await getKv(db, "editing")).toEqual({ problemId: 33 });
+  });
+
+  it("setTab 切走**不动草稿** —— 回来点编辑还是那一份", async () => {
+    await putDraft(db, {
+      problemId: 33, slug: "p33", text: "写了一半", baseText: "", baseSha: null,
+      pendingImages: [], updatedAt: 1,
+    });
+    await handleMessage({ v: 1, type: "setTab", tab: "settings" }, deps());
+    expect((await getDraft(db, 33))?.text).toBe("写了一半");
+  });
+
+  it("openEditor 把 slug 一起带过去 —— 面板明明知道自己在哪道题上", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "openEditor", problemId: 33, slug: "p33" }, d);
+    expect(d.openEditor).toHaveBeenCalledWith(33, "p33");
+  });
+
+  it("discardDraft 也清 editing", async () => {
+    await setKv(db, "editing", { problemId: 33 });
+    await handleMessage({ v: 1, type: "discardDraft", problemId: 33 }, deps());
+    expect(await getKv(db, "editing")).toBeNull();
   });
 });

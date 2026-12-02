@@ -62,6 +62,7 @@ const RECAP_SRC = [
 
 const state: PanelState = {
   tab: (new URLSearchParams(location.search).get("tab") as PanelState["tab"]) ?? "today",
+  notice: null,
   currentProblem: { problemId: 1004, slug: "max-consecutive-ones-iii", title: "1004. 最大连续1的个数 III" },
   connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 },
@@ -116,6 +117,7 @@ const state: PanelState = {
       : null,
   recap: {
     problemId: 1004,
+    slug: "max-consecutive-ones-iii",
     title: "1004. 最大连续1的个数 III",
     blocks: parseMarkdown(RECAP_SRC),
     source: RECAP_SRC,

@@ -34,19 +34,19 @@ describe("tabFor", () => {
   const manual = (tab: "today" | "problem" | "settings", slug: string | null = null) => ({ tab, slug });
 
   it("在题目页就切到本题 —— 面板自己会变（设计稿）", () => {
-    expect(tabFor({ slug: "two-sum", lastSlug: null }, null)).toBe("problem");
+    expect(tabFor({ slug: "two-sum", lastSlug: null }, null, null)).toBe("problem");
   });
 
   it("离开题目页回到上次手动选的那个", () => {
-    expect(tabFor({ slug: null, lastSlug: null }, manual("settings"))).toBe("settings");
+    expect(tabFor({ slug: null, lastSlug: null }, manual("settings"), null)).toBe("settings");
   });
 
   it("没手动选过就回今天", () => {
-    expect(tabFor({ slug: null, lastSlug: null }, null)).toBe("today");
+    expect(tabFor({ slug: null, lastSlug: null }, null, null)).toBe("today");
   });
 
   it("在这道题上手动选了设置，就留在设置", () => {
-    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual("settings", "two-sum"))).toBe("settings");
+    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual("settings", "two-sum"), null)).toBe("settings");
   });
 
   // 这一条是真机上报出来的：手动点过任何一个 tab 之后，打开任何题目页都不再
@@ -54,31 +54,31 @@ describe("tabFor", () => {
   // 后面那句自动切换永远到不了。手动选择本该是「不在题目页时的兜底」，
   // 不是永久覆盖（三 tab 那份 spec：打开题目页自动切，**关掉**回到上次 tab）。
   it("换到另一道题：自动切回本题，不被上一次的手动选择钉住", () => {
-    expect(tabFor({ slug: "search-in-rotated-sorted-array", lastSlug: null }, manual("settings", "two-sum"))).toBe(
+    expect(tabFor({ slug: "search-in-rotated-sorted-array", lastSlug: null }, manual("settings", "two-sum"), null)).toBe(
       "problem",
     );
   });
 
   it("不在题目页时做的手动选择，进到题目页之后让位给自动切换", () => {
-    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual("today", null))).toBe("problem");
+    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual("today", null), null)).toBe("problem");
   });
 
   // 真机上提的：在本题读题解 → 切到另一个标签页查点东西 → 面板跳回今天 →
   // 回来还得再点一次。自动切换只负责「进」，不负责「出」。
   it("离开题目页：还记得最后看过哪道题，就留在本题，不跳回今天", () => {
-    expect(tabFor({ slug: null, lastSlug: "two-sum" }, null)).toBe("problem");
+    expect(tabFor({ slug: null, lastSlug: "two-sum" }, null, null)).toBe("problem");
   });
 
   it("从来没看过任何题，才回今天", () => {
-    expect(tabFor({ slug: null, lastSlug: null }, null)).toBe("today");
+    expect(tabFor({ slug: null, lastSlug: null }, null, null)).toBe("today");
   });
 
   it("手动选过就听手动的 —— 哪怕记得最后那道题", () => {
-    expect(tabFor({ slug: null, lastSlug: "two-sum" }, manual("today", "two-sum"))).toBe("today");
+    expect(tabFor({ slug: null, lastSlug: "two-sum" }, manual("today", "two-sum"), null)).toBe("today");
   });
 
   it("在这道题上手动选了「今天」，就留在今天 —— 只要还在这道题上", () => {
-    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual("today", "two-sum"))).toBe("today");
+    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual("today", "two-sum"), null)).toBe("today");
   });
 });
 
@@ -141,8 +141,8 @@ describe("旧形状的 manualTab 要收口（真机上「在 LC 页面切不走�
   // slug 对不上 → 永远返回 "problem" → 切不走。
   it("收口之后，旧值在题目页上让位给自动切换，而不是把人锁死", () => {
     const manual = normalizeManual("today");
-    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual)).toBe("problem");
-    expect(tabFor({ slug: null, lastSlug: null }, manual)).toBe("today");
+    expect(tabFor({ slug: "two-sum", lastSlug: null }, manual, null)).toBe("problem");
+    expect(tabFor({ slug: null, lastSlug: null }, manual, null)).toBe("today");
   });
 });
 
@@ -191,5 +191,21 @@ describe("shownKey：该不该推一声", () => {
     expect(shownKey({ problemId: 33, slug: "a" }, "problem")).toBe(
       shownKey({ problemId: 33, slug: "a-renamed" }, "problem"),
     );
+  });
+});
+
+describe("tabFor 认 editing", () => {
+  it("editing 非空 → 回 problem，哪怕自动切换算出来不是", () => {
+    expect(tabFor({ slug: null, lastSlug: null }, null, { problemId: 33 })).toBe("problem");
+    // 这是真机上那个流程：当前标签页是 GitHub，手动点过「今天」
+    expect(tabFor({ slug: null, lastSlug: "a" }, { tab: "today", slug: null }, { problemId: 33 })).toBe(
+      "problem",
+    );
+  });
+
+  it("editing 为 null → 和以前一模一样（这三条是原有行为的回归）", () => {
+    expect(tabFor({ slug: "a", lastSlug: "a" }, null, null)).toBe("problem");
+    expect(tabFor({ slug: null, lastSlug: null }, { tab: "settings", slug: null }, null)).toBe("settings");
+    expect(tabFor({ slug: null, lastSlug: null }, null, null)).toBe("today");
   });
 });
