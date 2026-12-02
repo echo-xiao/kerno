@@ -1582,6 +1582,10 @@
       .pick button[aria-pressed="true"] { border-color:var(--accent); }
       .pick button[aria-pressed="true"]::after { content:"✓"; color:var(--accent-text); }
       .pick small { color:var(--ink-3); font-size:var(--t-meta); margin-left:8px; }
+      .mig .steps { margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:var(--s2); }
+      .mig .steps li { display:flex; align-items:flex-start; gap:var(--s2); font-size:var(--t-meta); color:var(--ink-2); line-height:var(--lh-body); }
+      .mig .steps li .text-button { flex:none; margin-left:auto; padding:0; }
+      .mig .links { display:flex; justify-content:center; gap:var(--s4); }
     </style>
     <div class="sec-head"><h2><span class="kicker">迁移</span>先迁 3 天，其余慢慢补完</h2></div>
     <div class="rail">
@@ -1607,9 +1611,13 @@
         <div class="panel">
           <div class="pbody mig">
             <h3>去 GitHub 建好仓库</h3>
-            <p class="sub">建好、装上 Kerno，这里会自己继续</p>
             <div class="meter wait"><i></i></div>
-            <button class="text-button" type="button">重新打开 GitHub</button>
+            <!-- 2026-12-02 用户定：一句「建好、装上」新用户不知道要做两件事、安装要选对仓库 → 三步，前两步右边「打开」就是重新打开那一页 -->
+            <ol class="steps">
+              <li><span>1. 点「Create repository」（名字已填好）</span><button class="text-button" type="button">打开</button></li>
+              <li><span>2. 安装 Kerno：选 Only select repositories → kerno-data，点 Install</span><button class="text-button" type="button">打开</button></li>
+              <li><span>3. 回到这里，会自己继续</span></li>
+            </ol>
           </div></div>
       </div>
 
@@ -1626,6 +1634,21 @@
             </div>
             <button class="cta" type="button">开始迁移</button>
             <button class="text-button" type="button">没看到？去安装</button>
+          </div></div>
+      </div>
+
+      <!-- 2026-12-02 用户定：导入不是设置项。连上之后设置页最上面这一张，导过或点「跳过」就不再出现。
+           题库还空（回溯没补到）时，看得出题号的先在本地排队，补到那题再写，不多发请求。
+           导完卡片留着显示结果，「跳过」变「完成」。prompt 交给用户自己的 AI，Kerno 不调用 AI。 -->
+      <div class="unit">
+        <div class="cap"><b>②</b> 以前的题解</div>
+        <div class="panel">
+          <div class="pbody mig">
+            <h3>有以前的题解吗？</h3>
+            <p class="sub">一题一个 .md，文件名或第一行以题号开头，如 22.md、# 22. 括号生成</p>
+            <p class="sub">Notion 等格式不对的：复制 prompt 交给你自己的 AI，转好再导入</p>
+            <button class="cta" type="button">选文件导入</button>
+            <div class="links"><button class="text-button" type="button">复制 prompt</button><button class="text-button" type="button">跳过</button></div>
           </div></div>
       </div>
 
