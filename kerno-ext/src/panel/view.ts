@@ -540,7 +540,6 @@ function notesFor(state: PanelState): NoteView[] {
  */
 const NEEDS_ROUND =
   "另一套调度方式：把选定范围过完一遍再进下一轮。规则还没定，定了就做。";
-const NEEDS_THEME = "手动切换白天 / 黑夜要等主题那一片，现在跟随系统";
 const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
 const NOT_CONNECTED = "还没连上数据仓库 —— 改规则要产生一条推得上去的事件";
 
