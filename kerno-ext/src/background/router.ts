@@ -50,6 +50,14 @@ export interface RouterDeps {
   applyAndRebuild: () => Promise<void>;
   /** 采集 + 推送。getState 不等它，retry 等（见各自的注释）。 */
   tick: (reason: string) => Promise<void>;
+  /**
+   * 只刷**面板上那道题的题解**，不干别的。
+   *
+   * 为什么和 tick 分开：tick 里也刷题解，但它排在采集（LeetCode GraphQL）、
+   * 题库刷新（一次 tree 约 975ms）、公司回填后面才轮到 —— 「在 GitHub 上改完
+   * 切回来」要等好几秒。慢在**排队**不在网络：单读一个文件就是 getHead + 一次 tree。
+   */
+  refreshShownRecap: () => Promise<void>;
   connect: () => Promise<unknown>;
   startAuth: () => Promise<unknown>;
   pollAuth: (deviceCode: string) => Promise<unknown>;
@@ -115,6 +123,9 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 只推的话，面板永远只显示上一次心跳的结果。
       // 不等它完成：走网络的活挡在第一帧前面，比晚一秒看到新数字糟糕得多。
       void deps.tick("panel");
+      // 题解单开一条快路，不排在 tick 后面（见 refreshShownRecap 的注释）。
+      // 同样**不 await** —— 回应不等网络，变了它自己会推一声。
+      void deps.refreshShownRecap();
       return deps.state();
     case "connect":
       return deps.connect();

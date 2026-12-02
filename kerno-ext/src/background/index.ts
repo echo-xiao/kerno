@@ -111,6 +111,22 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   applyAndRebuild: () => applyAndRebuild(d),
   currentSlug: async () => (await currentProblem(d))?.slug ?? null,
   tick,
+  /**
+   * 只刷面板上那道题的题解，内容真变了才推一声。
+   *
+   * 「真变了才推」不是省事：推一声会让面板重算一遍全量状态（读 414 条题库、
+   * 数各维候选值…），每次切标签页都白算一遍，而切标签页是最频繁的动作。
+   */
+  refreshShownRecap: async () => {
+    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    if (!cur) return;
+    const before = (await cachedRecap(d, cur.problemId, cur.slug)).recap;
+    const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+    if (after.recap !== before) {
+      console.log(`[kerno] 题解变了，推一声 -> ${cur.problemId}`);
+      await notifyPanel(chrome.runtime);
+    }
+  },
   connect: async () => {
     const r = await connect(d, now);
     // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），

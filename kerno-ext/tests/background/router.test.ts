@@ -14,6 +14,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   state: vi.fn(async () => ({ state: "ok" })),
   applyAndRebuild: vi.fn(async () => {}),
   tick: vi.fn(async () => {}),
+  refreshShownRecap: vi.fn(async () => {}),
   connect: vi.fn(async () => ({ ok: true })),
   startAuth: vi.fn(async () => ({ userCode: "ABCD-1234" })),
   pollAuth: vi.fn(async () => ({ kind: "ok" })),
@@ -153,6 +154,15 @@ describe("轮次方式下改范围要被显式拒绝（§5.2）", () => {
 });
 
 describe("tick 等不等", () => {
+  it("getState 另开一条**只刷题解**的快路 —— 不排在采集和题库刷新后面", async () => {
+    // tick 里也刷题解，但它排在采集（LeetCode GraphQL）、题库刷新（一次 tree
+    // 约 975ms）、公司回填后面才轮到 —— 「在 GitHub 上改完切回来」要等好几秒。
+    // 慢在排队不在网络：单独读一个文件就是 getHead + 一次 tree。
+    const d = deps();
+    await handleMessage({ v: 1, type: "getState" }, d);
+    expect(d.refreshShownRecap).toHaveBeenCalledOnce();
+  });
+
   it("getState 会去刷一次 —— 「在 GitHub 上改完切回 Chrome」就是靠这一下", async () => {
     // tick 里包含「按 tree SHA 增量重读当前这道题的 review.md + 推一声」。
     // 所以开侧栏、切标签页都会刷，不用等那 5 分钟的心跳。
