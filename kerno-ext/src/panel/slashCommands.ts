@@ -24,7 +24,9 @@ export const SLASH_COMMANDS: ReadonlyArray<{ id: SlashCommand; label: string; hi
 
 /** 这一行是不是在打斜杠命令：`/`、`/co`、`/code py`。返回筛选词和语言。 */
 export function parseSlash(line: string): { query: string; lang: string } | null {
-  const m = /^\/([a-z]*)(?:\s+([A-Za-z0-9+#-]*))?$/.exec(line.replace(/ /g, " "));
+  // 中文输入法下按 / 打出来的是「、」（全角时是「／」）—— 真机上 /code 不出代码块就是这个（2026-12-02）。
+  // nbsp：contenteditable 里行尾的空格常被存成 \u00a0。
+  const m = /^[/、／]([a-z]*)(?:\s+([A-Za-z0-9+#-]*))?$/.exec(line.replace(/\u00a0/g, " "));
   if (!m) return null;
   return { query: m[1]!, lang: m[2] ?? "" };
 }

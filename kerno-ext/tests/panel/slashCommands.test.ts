@@ -16,6 +16,14 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+describe("中文输入法", () => {
+  it("「、」和「／」也当 /：中文输入法下按 / 打出来的是它们", () => {
+    expect(parseSlash("、code")).toEqual({ query: "code", lang: "" });
+    expect(parseSlash("／code py")).toEqual({ query: "code", lang: "py" });
+    expect(parseSlash("/code\u00a0py")).toEqual({ query: "code", lang: "py" });
+  });
+});
+
 describe("解析", () => {
   it("行首 / 开头才算命令，带语言", () => {
     expect(parseSlash("/")).toEqual({ query: "", lang: "" });
