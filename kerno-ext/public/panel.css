@@ -974,17 +974,6 @@ mark { background: var(--hl); color: inherit; }
 
 
 
-/* 引导「有以前的笔记吗？」：prompt 全文摆在卡里，等宽、可选中，长了自己滚 */
-.import-offer .prompt-text {
-  margin: 0; padding: var(--s3); border-radius: var(--r2); background: var(--inset);
-  font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
-  white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 240px; overflow: auto;
-}
-/* 次按钮：描边、同宽，和下面实心的「选文件导入」一对 */
-.import-offer .ghost {
-  width: 100%; padding: 10px 20px; border: 1px solid var(--rule); border-radius: var(--r3);
-  background: var(--card); color: var(--ink); font: inherit; font-size: var(--t-body); font-weight: var(--w-semi); cursor: pointer;
-}
 .import-offer .conn-actions { flex-direction: column; gap: var(--s2); }
 .import-offer .conn-actions .cta { flex: none; width: 100%; }
 

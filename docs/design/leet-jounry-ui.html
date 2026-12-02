@@ -1628,8 +1628,8 @@
             <!-- 2026-12-02 用户：长句折行太丑 → 圆圈序号 · 短标题 + 一行小字 · 右边「打开 ›」；进度条放最下面 -->
             <ol class="steps">
               <li><i>1</i><span><b>建仓库</b><small>名字已填好，点 Create repository</small></span><button class="text-button" type="button">打开 ›</button></li>
-              <li><i>2</i><span><b>装上 Kerno</b><small>只选 kerno-data，点 Install</small></span><button class="text-button" type="button">打开 ›</button></li>
-              <li><i>3</i><span><b>导入以前的笔记</b><small>可选，先让 AI 转好格式</small></span><button class="text-button" type="button">复制 prompt</button></li>
+              <li><i>2</i><span><b>装上插件</b><small>只选 kerno-data，点 Install</small></span><button class="text-button" type="button">打开 ›</button></li>
+              <li><i>3</i><span><b>导入历史笔记</b><small>可选，先让 AI 转好格式</small></span><button class="text-button" type="button">复制 prompt</button></li>
               <li><i>4</i><span><b>回到这里</b><small>会自己继续，再选文件导入</small></span></li>
             </ol>
             <div class="meter wait"><i></i></div>
@@ -1660,11 +1660,8 @@
         <div class="panel">
           <div class="pbody mig">
             <h3>有以前的笔记吗？</h3>
-            <!-- 2026-12-02 用户：prompt 直接摆在卡里（插件里是 IMPORT_PROMPT 全文，可滚动） -->
-            <pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
-1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」…
-…</pre>
-            <button class="ghost" type="button">复制 prompt 给 AI 转</button>
+            <!-- 2026-12-02 用户：prompt 挪到等仓库那屏第 3 步，这里只管选文件 -->
+            <p>一条一个 .md，用转好的文件就行</p>
             <button class="cta" type="button">选文件导入</button>
             <button class="text-button" type="button">跳过</button>
           </div></div>

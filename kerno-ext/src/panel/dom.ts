@@ -753,15 +753,12 @@ function onboardingCards(
 function importOfferCard(queued: number, send: Send): HTMLElement {
   const wrap = el("div", "card conn mig import-offer");
   wrap.append(el("p", "conn-title", "有以前的笔记吗？"));
-  // prompt 直接摆在这里（2026-12-02 用户）：复制给自己的 AI 转好，再回来选文件导入
-  wrap.append(el("pre", "prompt-text", IMPORT_PROMPT));
+  // prompt 不在这里了（2026-12-02 用户）：等仓库那屏第 3 步已经能复制，这里只管选文件
+  wrap.append(el("p", "conn-line", "一条一个 .md，用转好的文件就行"));
   if (ui.importNote) wrap.append(el("p", "conn-line conn-hint import-note", ui.importNote));
   else if (queued > 0) wrap.append(el("p", "conn-line conn-hint", `${queued} 篇等回溯补到那题再写`));
 
   const actions = el("div", "conn-actions");
-  const copy = el("button", "ghost", "复制 prompt 给 AI 转");
-  copy.type = "button";
-  copy.addEventListener("click", () => copyPrompt(copy, "复制 prompt 给 AI 转"));
   const input = el("input") as HTMLInputElement;
   input.type = "file";
   input.multiple = true;
@@ -782,7 +779,7 @@ function importOfferCard(queued: number, send: Send): HTMLElement {
     ui.importNote = null;
     send({ v: 1, type: "dismissImportOffer" });
   });
-  actions.append(copy, pick, input, done);
+  actions.append(pick, input, done);
   wrap.append(actions);
   return wrap;
 }

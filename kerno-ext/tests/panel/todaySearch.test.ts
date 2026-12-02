@@ -236,19 +236,11 @@ describe("设置页的「反馈」", () => {
 });
 
 describe("引导：连上之后「有以前的笔记吗？」", () => {
-  it("整屏只有这张卡：prompt 全文 +「复制 prompt 给 AI 转」写剪贴板；「跳过」发 dismissImportOffer", async () => {
-    const writeText = vi.fn(async () => {});
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  it("整屏只有这张卡：选文件导入 + 跳过（prompt 在等仓库那屏第 3 步）；「跳过」发 dismissImportOffer", () => {
     mount({ ...view(), onboarding: { connection: null, repoChoice: null, importOffer: { queued: 0 } } } as unknown as PanelView);
     expect(root.querySelector(".pnav")).toBeNull();
-    expect(root.querySelector(".import-offer .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
-    const copy = root.querySelector<HTMLButtonElement>(".import-offer .ghost")!;
-    copy.click();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(writeText).toHaveBeenCalledWith(IMPORT_PROMPT);
-    expect(copy.textContent).toBe("已复制");
-    expect(sent).toEqual([]);
+    expect(root.querySelector(".import-offer .prompt-text")).toBeNull();
+    expect(root.querySelector(".import-offer .cta")!.textContent).toBe("选文件导入");
     [...root.querySelectorAll<HTMLButtonElement>(".import-offer button.link")].find((b) => b.textContent === "跳过")!.click();
     expect(sent).toEqual([{ v: 1, type: "dismissImportOffer" }]);
   });

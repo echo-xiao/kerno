@@ -749,9 +749,9 @@ export function repoCard(
       steps: [
         // 标题短、细节一行（2026-12-02 用户：长句折行太丑）
         { text: "建仓库", sub: "名字已填好，点 Create repository", link: { label: "打开 ›", url: NEW_REPO_URL } },
-        { text: "装上 Kerno", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
+        { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
         // 2026-12-02 用户：四步 —— 等仓库的时候就能先让 AI 把旧笔记转好，回来直接选文件导入
-        { text: "导入以前的笔记", sub: "可选，先让 AI 转好格式", link: { label: "复制 prompt", copy: IMPORT_PROMPT } },
+        { text: "导入历史笔记", sub: "可选，先让 AI 转好格式", link: { label: "复制 prompt", copy: IMPORT_PROMPT } },
         { text: "回到这里", sub: "会自己继续，再选文件导入", link: null },
       ],
       wait: true,
