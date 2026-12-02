@@ -391,7 +391,7 @@ body {
 .chip {
   /* 2026-12-02 照设计系统统一（§3 字号 / §3.5 字重 / §5 圆角 / §6 行内控件高）：
      11 · 400 · --r1 · 高 --h-ctl；蓝 tag-bg/tag-ink。现在显示平台名（LeetCode），不再是「题解」。 */
-  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 var(--s2);
+  display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
   border-radius: var(--r1); background: var(--tag-bg); color: var(--tag-ink);
   font-size: var(--t-meta); font-weight: var(--w-regular); vertical-align: middle;
 }
