@@ -1122,3 +1122,8 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-sett
 - 改法（2026-12-02）：轮次方式下「笔记」页照样给三颗药丸，点了改的是轮次里照常推进的阶梯日期（切回阶梯时生效）；后台 `setNextDue` 不再挡轮次。「今天」里做完的行仍不写「下次」。
 - [x] **#120 药丸**：轮次方式下打开 22 的「笔记」→ 右上有「3天 · 7天 · 14天」，一颗绿底；点另一颗 → 变绿，控制台 `[kerno] 改期 ->`
 - [x] **#121 空笔记**：打开一道没写过笔记的题 → 居中「这页还没有笔记」，下面整宽绿色「写一条」；点它打开编辑器
+
+## 未测：新用户全流程（计划 Task 10，2026-12-02 用户决定先不测）
+
+- 新 Profile + 空仓库 `kerno-test` 从零连接、空仓库写 README、迁移历史暂停 / 继续、导入题解 —— **都没在真机上从零走过**，只有单元测试。
+- 要测时：`KERNO_OUTDIR=dist-next npm run build`，测试 Profile 里加载 `kerno-ext/dist-next`，步骤见计划 `docs/superpowers/plans/2026-12-02-kerno-cards-and-onboarding.md` Task 10。
