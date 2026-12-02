@@ -148,15 +148,13 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     const accepted = item.statusDisplay === "Accepted";
     let problemId = slugMap[item.titleSlug] ?? null;
     let slug = item.titleSlug;
-    let code: { lang: string; content: string } | null = null;
-
-    // 详情查询只为两件事：AC 的代码，以及还没见过的 slug 的题号。
-    // 非 AC 且 slug 没见过就留待分类，不为它花一次请求。
-    if (accepted) {
+    // 不存代码（2026-12-02 用户定）：详情查询只剩一件事 —— AC 了、slug 还没见过时问题号。
+    // 见过的 slug 一个请求都不发；非 AC 且没见过就留待分类。
+    const code: { lang: string; content: string } | null = null;
+    if (accepted && problemId === null) {
       const detail = await deps.lc.submissionDetail(item.id);
       problemId = detail.problemId;
       slug = detail.slug;
-      code = { lang: detail.lang, content: detail.code };
       slugMap[slug] = detail.problemId;
     }
 
@@ -391,7 +389,7 @@ function pendingInPlan(plan: DailyPlan | null, problemId: number, at: UnixSecond
   return plan.items.some((i) => i.problemId === problemId && i.status === "pending");
 }
 
-/** 仓库里还没有这道题时的最小 meta。题意留空（promptOrigin: null），阅读链渲染空态。 */
+/** 仓库里还没有这道题时的最小 meta。不存代码、不存题面。 */
 export function seedMeta(problemId: number, slug: string, record: SubmissionRecord): ProblemMeta {
   return {
     schemaVersion: 2,
@@ -406,8 +404,6 @@ export function seedMeta(problemId: number, slug: string, record: SubmissionReco
     companies: null,
     firstAcceptedAt: record.submittedAt,
     lastAcceptedAt: record.submittedAt,
-    promptOrigin: null,
-    solutions: [],
     schedule: {
       method: null,
       state: "waitingForFirstReview",

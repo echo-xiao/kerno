@@ -110,7 +110,7 @@ describe("登录三态", () => {
 });
 
 describe("一次完整的采集", () => {
-  it("一条新 AC → 归档 + 完成事件 + 代码 + 一条 outbox", async () => {
+  it("一条新 AC → 归档 + 完成事件 + 一条 outbox；不取代码", async () => {
     const lc = fakeLc([[raw("9001")], []]);
     const r = await runCapture(deps(lc));
     expect(r).toMatchObject({ kind: "ran", archived: 1, completions: 1 });
@@ -120,7 +120,8 @@ describe("一次完整的采集", () => {
     const ops = entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[];
     expect(ops).toHaveLength(1);
     expect(ops[0]!.event?.type).toBe("ReviewCompleted");
-    expect(ops[0]!.code?.content).toBe("# 9001\n");
+    // 不存代码（2026-12-02）
+    expect(ops[0]!.code).toBeNull();
     expect(entry!.ops.some((o) => o.kind === "coverage")).toBe(true);
   });
 
@@ -224,8 +225,17 @@ describe("题号解析", () => {
   });
 });
 
+describe("题号见过就不问详情（不存代码之后详情只用来拿题号）", () => {
+  it("slugMap 里有 → 一个详情请求都不发", async () => {
+    await db.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+    const lc = fakeLc([[raw("9001")], []]);
+    await runCapture(deps(lc));
+    expect(lc.submissionDetail).not.toHaveBeenCalled();
+  });
+});
+
 describe("仓库里没有这道题", () => {
-  it("NewProblemSolved 带 metaSeed，promptOrigin 为 null", async () => {
+  it("题号不知道：问一次详情拿题号；NewProblemSolved 带 metaSeed，不带代码 / 题面字段", async () => {
     const lc = fakeLc([[raw("9001", { titleSlug: "brand-new" })], []], {
       submissionDetail: vi.fn(async (_id: string) => ({
         problemId: 3684,
@@ -238,7 +248,9 @@ describe("仓库里没有这道题", () => {
     const [entry] = await db.getAll("outbox");
     const op = (entry!.ops.filter((o) => o.kind === "captured") as CapturedOp[])[0]!;
     expect(op.event?.type).toBe("NewProblemSolved");
-    expect(op.metaSeed?.promptOrigin).toBeNull();
+    expect(op.code).toBeNull();
+    expect("promptOrigin" in op.metaSeed!).toBe(false);
+    expect("solutions" in op.metaSeed!).toBe(false);
     expect(op.metaSeed?.problemId).toBe(3684);
     expect(op.schedule?.stage).toBe(0);
   });

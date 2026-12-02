@@ -73,8 +73,10 @@ export interface ProblemMeta {
   firstAcceptedAt: UnixSeconds | null;
   lastAcceptedAt: UnixSeconds | null;
   schedule: Schedule;
-  promptOrigin: null | "leetcode-statement" | "migrated-draft" | "user";
-  solutions: SolutionEntry[];
+  /** 不存题面之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
+  promptOrigin?: null | "leetcode-statement" | "migrated-draft" | "user";
+  /** 不存代码之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
+  solutions?: SolutionEntry[];
   [extra: string]: unknown;
 }
 

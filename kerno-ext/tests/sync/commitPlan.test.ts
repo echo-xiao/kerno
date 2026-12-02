@@ -145,7 +145,7 @@ describe("JSONL 追加", () => {
 });
 
 describe("meta.json 合并", () => {
-  it("写入 schedule、推进 lastAcceptedAt、追加 solutions，其余字段一字不动", () => {
+  it("写入 schedule、推进 lastAcceptedAt；不再追加代码，其余字段一字不动", () => {
     const { files } = plan([captured()], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
     const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
     const before = JSON.parse(MIGRATED_RAW) as ProblemMeta;
@@ -153,20 +153,11 @@ describe("meta.json 合并", () => {
     expect(meta.schedule).toEqual(schedule);
     expect(meta.lastAcceptedAt).toBe(TS);
     expect(meta.firstAcceptedAt).toBe(before.firstAcceptedAt);
-    expect(meta.solutions).toHaveLength(before.solutions.length + 1);
-    expect(meta.solutions.at(-1)).toEqual({
-      file: "solution_9001.py",
-      lang: "python3",
-      origin: "captured",
-      submissionId: "9001",
-    });
-    // 迁移写进去的字段必须透传
-    expect(meta.migratedFrom).toBe(before.migratedFrom);
-    expect(meta.promptOrigin).toBe(before.promptOrigin);
+    // 不存代码（2026-12-02）：不追加 solutions、不写解法文件；旧字段原样透传
+    expect(meta.solutions).toEqual(before.solutions);
+    expect(files.some((f) => /solution_/.test(f.path))).toBe(false);
     expect(meta.techniques).toEqual(before.techniques);
     expect(meta.title).toBe(before.title);
-    // origin: "migrated" 的既有条目不碰
-    expect(meta.solutions.slice(0, before.solutions.length)).toEqual(before.solutions);
   });
 
   it("lastAcceptedAt 只前进，不被更早的回填拉回去", () => {
@@ -176,13 +167,6 @@ describe("meta.json 合并", () => {
     const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
     expect(meta.lastAcceptedAt).toBe((JSON.parse(MIGRATED_RAW) as ProblemMeta).lastAcceptedAt);
     expect(meta.firstAcceptedAt).toBe(1);
-  });
-
-  it("同一个 submissionId 不会被追加两次", () => {
-    const { files } = plan([captured(), captured()], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
-    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
-    const ids = meta.solutions.map((s) => s.submissionId);
-    expect(ids.filter((i) => i === "9001")).toHaveLength(1);
   });
 
   it("仓库里没有这道题时用 metaSeed 新建", () => {
@@ -218,24 +202,11 @@ describe("meta.json 合并", () => {
     });
     const { files } = plan([op]);
     const meta = JSON.parse(files.find((f) => f.path === "cards/lc-3684-maximize-sum/meta.json")!.content) as ProblemMeta;
-    expect(meta.promptOrigin).toBeNull();
     expect(meta.firstAcceptedAt).toBe(TS);
     expect(meta.schedule.stage).toBe(0);
-    expect(files.some((f) => f.path === "cards/lc-3684-maximize-sum/solution_9100.py")).toBe(true);
+    expect(files.some((f) => /solution_/.test(f.path))).toBe(false);
   });
 
-  it("未知语言落 .txt，meta 里记原始 lang 串", () => {
-    const op = captured({
-      record: record({ lang: "elixir", submissionId: "9200" }),
-      code: { lang: "elixir", content: "defmodule S do\nend\n" },
-      event: null,
-      schedule: null,
-    });
-    const { files } = plan([op], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
-    expect(files.some((f) => f.path === "cards/lc-0001-two-sum/solution_9200.txt")).toBe(true);
-    const meta = JSON.parse(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content) as ProblemMeta;
-    expect(meta.solutions.at(-1)?.lang).toBe("elixir");
-  });
 });
 
 describe("只归档的提交", () => {
@@ -566,7 +537,6 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
     const m = metaAt(files);
     expect(m.companies).toEqual(["Google", "Amazon"]);
     expect(m.schedule).toEqual(schedule); // 采集那一半也还在
-    expect(m.solutions.some((s) => s.submissionId === "9001")).toBe(true);
   });
 
   it("一次可以带很多道题 —— 回填 414 道走的是这条路", () => {
