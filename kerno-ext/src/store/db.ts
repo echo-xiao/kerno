@@ -279,24 +279,3 @@ export async function getKv<T>(db: KernoDb, key: string): Promise<T | null> {
 export async function setKv(db: KernoDb, key: string, value: unknown): Promise<void> {
   await db.put("kv", { key, value });
 }
-
-export async function localCounts(
-  db: KernoDb,
-  day: CivilDate,
-): Promise<{ archivedToday: number; completedToday: number; pending: number; failed: number }> {
-  const events = await validEventsOn(db, day);
-  const outbox = await db.getAll("outbox");
-  const records = await db.getAll("submissions");
-  return {
-    // 这里用 UTC 折日，和事件的 activityDay 口径不同 —— 归档记录本身不带 activityDay
-    // （它不是完成事实，§6.1 不要求）。不要在这里引入第二套分日口径去「修」它。
-    archivedToday: records.filter(
-      (r) => day === new Date(r.submittedAt * 1000).toISOString().slice(0, 10),
-    ).length,
-    completedToday: events.length,
-    pending: outbox.filter(
-      (e) => e.status === "pending" || e.status === "sending" || e.status === "retryWait",
-    ).length,
-    failed: outbox.filter((e) => e.status === "authRequired" || e.status === "conflict").length,
-  };
-}

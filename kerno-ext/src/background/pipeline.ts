@@ -5,7 +5,7 @@ import {
   type StopReason,
 } from "../capture/cursor.js";
 import type { LcClient } from "../capture/lcClient.js";
-import { activityDay, addDaysLocal, daysAgo } from "../domain/dates.js";
+import { addDaysLocal, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
 import { creditCompletion } from "../practice/credit.js";
 import type { DailyPlan } from "../practice/planToday.js";
@@ -351,10 +351,6 @@ function seedMeta(problemId: number, slug: string, record: SubmissionRecord): Pr
       projectionVersion: 1,
     },
   };
-}
-
-export function todayIn(policy: Policy, now: UnixSeconds): CivilDate {
-  return activityDay(now, policy.timezone);
 }
 
 /** coverage 里只有 lastCaptureAt 变了，不算新事实 —— 那只说明「我刚才看过了」。 */

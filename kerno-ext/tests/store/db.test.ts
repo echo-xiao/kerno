@@ -6,7 +6,6 @@ import {
   knownSubmissionIds,
   lastAdvanceDay,
   libraryCount,
-  localCounts,
   openDb,
   patchOutbox,
   putLibrary,
@@ -151,27 +150,6 @@ describe("耐久", () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-1") });
     await patchOutbox(db, "op-1", { status: "synced" });
     expect(await dueOutbox(db, TS)).toHaveLength(0);
-  });
-});
-
-describe("localCounts", () => {
-  it("今天的归档数、完成数、待同步数、失败数分开算", async () => {
-    await commitCapture(db, {
-      records: [record("s1", { submittedAt: TS }), record("s2", { submittedAt: TS })],
-      events: [event("evt-1")],
-      advances: [],
-      entry: entry("op-1"),
-    });
-    await commitCapture(db, {
-      records: [],
-      events: [],
-      advances: [],
-      entry: entry("op-2", { status: "authRequired" }),
-    });
-    const c = await localCounts(db, "2027-01-15");
-    expect(c.completedToday).toBe(1);
-    expect(c.pending).toBe(1);
-    expect(c.failed).toBe(1);
   });
 });
 
