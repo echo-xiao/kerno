@@ -23,7 +23,7 @@ function textOf(nodes: Inline[]): string {
 }
 
 /**
- * 正文里的 `#标签`（spec §3：`#` 后跟非空白，`/` 分层）显示成小标签，和顶上平台名同一套 .chip 样式。
+ * 正文里的 `#标签`（spec §3：`#` 后跟非空白，`/` 分层）显示成小标签，只是 tag-ink 色的小字，不带底色方框（2026-12-02 用户定）。
  * 只改显示：span 里的字原样是 `#组合`，domToMarkdown 认不出 span 就取里面的字，写回去不变。
  * `#` 前面不能是字母数字、`&`、`/` —— `C#`、`a#b`、`&#39;`、`x.com/#a` 不算（`+1。#组合` 算，真题解里就这么写）；标点结束标签。
  * 代码（行内 / 块）不走这里，所以代码里的 `#` 不会变标签。
@@ -37,7 +37,7 @@ function appendWithTags(parent: Node, text: string): void {
     const name = m[1] ?? "";
     if (start > last) parent.appendChild(document.createTextNode(text.slice(last, start)));
     const tag = document.createElement("span");
-    tag.className = "chip tag";
+    tag.className = "tag";
     tag.textContent = name;
     parent.appendChild(tag);
     last = start + name.length;
@@ -45,21 +45,22 @@ function appendWithTags(parent: Node, text: string): void {
   if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
 }
 
-function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
+function inlineInto(parent: Node, nodes: Inline[], images: Images, tags: boolean): void {
   for (const n of nodes) {
     switch (n.kind) {
       case "text":
-        appendWithTags(parent, n.text);
+        if (tags) appendWithTags(parent, n.text);
+        else parent.appendChild(document.createTextNode(n.text));
         break;
       case "strong": {
         const el = document.createElement("strong");
-        inlineInto(el, n.children, images);
+        inlineInto(el, n.children, images, tags);
         parent.appendChild(el);
         break;
       }
       case "mark": {
         const el = document.createElement("mark");
-        inlineInto(el, n.children, images);
+        inlineInto(el, n.children, images, tags);
         parent.appendChild(el);
         break;
       }
@@ -79,7 +80,7 @@ function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
         el.href = n.href;
         el.target = "_blank";
         el.rel = "noopener noreferrer";
-        inlineInto(el, n.children, images);
+        inlineInto(el, n.children, images, tags);
         parent.appendChild(el);
         break;
       }
@@ -110,7 +111,15 @@ function inlineInto(parent: Node, nodes: Inline[], images: Images): void {
 /** 相对路径 → data URL（后台读好的，见 background/images.ts） */
 export type Images = Readonly<Record<string, string>>;
 
-export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFragment {
+/**
+ * `tags: false` 给编辑器用：contenteditable 里回车会把光标所在 span 的样式抄到新行，
+ * 标签 span 会变成一个个空壳（2026-12-02 真机）。编辑时 `#组合` 就是普通文字。
+ */
+export function renderBlocks(
+  blocks: Block[],
+  images: Images = {},
+  { tags = true }: { tags?: boolean } = {},
+): DocumentFragment {
   const frag = document.createDocumentFragment();
   for (const b of blocks) {
     switch (b.kind) {
@@ -120,13 +129,13 @@ export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFrag
         // 要靠标签名把 `# / ## / ###` 还原回去，丢了就往返不相等。
         // 「面板里只有一档标题字阶」是个**样式**决定，不该由标记来承担。
         const el = document.createElement(`h${b.level}`);
-        inlineInto(el, b.inline, images);
+        inlineInto(el, b.inline, images, tags);
         frag.appendChild(el);
         break;
       }
       case "paragraph": {
         const el = document.createElement("p");
-        inlineInto(el, b.inline, images);
+        inlineInto(el, b.inline, images, tags);
         frag.appendChild(el);
         break;
       }
@@ -134,7 +143,7 @@ export function renderBlocks(blocks: Block[], images: Images = {}): DocumentFrag
         const el = document.createElement(b.ordered ? "ol" : "ul");
         for (const item of b.items) {
           const li = document.createElement("li");
-          inlineInto(li, item, images);
+          inlineInto(li, item, images, tags);
           el.appendChild(li);
         }
         frag.appendChild(el);

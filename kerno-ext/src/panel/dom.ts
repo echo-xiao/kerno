@@ -1151,7 +1151,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   ta.setAttribute("role", "textbox");
   ta.setAttribute("aria-multiline", "true");
   ta.setAttribute("aria-label", "编辑笔记");
-  ta.append(renderBlocks(parseMarkdown(view.text), view.images));
+  ta.append(renderBlocks(parseMarkdown(view.text), view.images, { tags: false }));
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
   const md = (): string => domToMarkdown(ta);

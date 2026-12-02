@@ -13,11 +13,15 @@ const html = (src: string): string => {
 
 describe("渲染", () => {
   it("#标签 显示成小标签；C#、行内代码里的 # 不算", () => {
-    expect(html("选择了就+1。#组合")).toContain('+1。<span class="chip tag">#组合</span>');
-    expect(html("#面试/字节 #堆，结束")).toBe('<p><span class="chip tag">#面试/字节</span> <span class="chip tag">#堆</span>，结束</p>');
-    expect(html("用 C# 写")).not.toContain("chip");
-    expect(html("`a #b`")).not.toContain("chip");
-    expect(html("见 x.com/#a 和 a#b")).not.toContain("chip");
+    expect(html("选择了就+1。#组合")).toContain('+1。<span class="tag">#组合</span>');
+    expect(html("#面试/字节 #堆，结束")).toBe('<p><span class="tag">#面试/字节</span> <span class="tag">#堆</span>，结束</p>');
+    expect(html("用 C# 写")).not.toContain("tag");
+    expect(html("`a #b`")).not.toContain("tag");
+    expect(html("见 x.com/#a 和 a#b")).not.toContain("tag");
+    // 编辑器不出标签 span：contenteditable 回车会把它的样式抄成空壳
+    const host = document.createElement("div");
+    host.append(renderBlocks(parseMarkdown("就+1。#组合"), {}, { tags: false }));
+    expect(host.innerHTML).toBe("<p>就+1。#组合</p>");
   });
 
   it("标题的标签跟着层级走 —— 字阶只有一档是 CSS 的事，不该由标记承担", () => {

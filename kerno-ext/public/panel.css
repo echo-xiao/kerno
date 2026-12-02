@@ -387,8 +387,7 @@ body {
 /* 内容标记（稿子的 .chip）：蓝底蓝字的药丸，用在「题解」这类**说这是什么**的
    标签上。它和 .selected-tag 是两回事 —— 后者是「这个值被选中了」。
    2B-4 把已选筛选值从 .chip 换成 .selected-tag 时，连这一套也一起删了，
-   直到 02 屏的比对把它找回来。
-   正文里的 #标签 也用它（span.chip.tag，见 markdownDom）。 */
+   直到 02 屏的比对把它找回来。 */
 .chip {
   /* 2026-12-02 照设计系统统一（§3 字号 / §3.5 字重 / §5 圆角 / §6 行内控件高）：
      11 · 400 · --r1 · 高 --h-ctl；蓝 tag-bg/tag-ink。现在显示平台名（LeetCode），不再是「题解」。 */
@@ -396,6 +395,9 @@ body {
   border-radius: var(--r1); background: var(--tag-bg); color: var(--tag-ink);
   font-size: var(--t-meta); font-weight: var(--w-regular); vertical-align: middle;
 }
+
+/* 正文里的 #标签（span.tag，见 markdownDom）：tag-ink 色小字，不要底色方框（2026-12-02 用户定） */
+.tag { color: var(--tag-ink); font-size: var(--t-meta); }
 
 .selected-tag {
   display: inline-flex; align-items: center; height: var(--h-ctl); padding: 0 6px;
