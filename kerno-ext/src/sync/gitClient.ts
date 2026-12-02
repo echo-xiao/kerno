@@ -50,6 +50,11 @@ export interface GitClient {
   createCommit(input: { baseSha: string; files: RepoFile[]; message: string }): Promise<string>;
   updateRef(commitSha: string): Promise<void>;
   findCommitByOpId(opId: string): Promise<string | null>;
+  /**
+   * 空仓库没有任何 commit，Git Data API 读不了。contents 接口的 PUT 能在空仓库上
+   * 建出第一个 commit。只在 preflight 判定空仓库时调一次。返回新 commit 的 sha。
+   */
+  createFirstFile(path: string, content: string, message: string): Promise<string>;
 }
 
 /** 连的是哪个仓库、写哪个分支。 */
@@ -293,6 +298,14 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       });
     },
 
+    async createFirstFile(path, content, message) {
+      const res = await api<{ commit: { sha: string } }>(`/contents/${path}`, {
+        method: "PUT",
+        body: JSON.stringify({ message, content: encodeBase64(content) }),
+      });
+      return res.commit.sha;
+    },
+
     async findCommitByOpId(opId) {
       const commits = await api<{ sha: string; commit: { message: string } }[]>(
         `/commits?sha=${await branch()}&per_page=30`,
@@ -306,4 +319,10 @@ function decodeBase64(b64: string): string {
   const bin = atob(b64.replace(/\n/g, ""));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return new TextDecoder().decode(bytes);
+}
+
+function encodeBase64(text: string): string {
+  let bin = "";
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
 }

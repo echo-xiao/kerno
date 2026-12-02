@@ -64,6 +64,7 @@ function fakeGit(over: Partial<GitClient> = {}): GitClient {
     createCommit: vi.fn(async () => "new1"),
     updateRef: vi.fn(async () => {}),
     findCommitByOpId: vi.fn(async () => null),
+    createFirstFile: vi.fn(async () => "first1"),
     ...over,
   };
 }

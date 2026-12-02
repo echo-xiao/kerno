@@ -160,8 +160,9 @@ describe("redact", () => {
 });
 
 describe("preflight", () => {
-  const gitWith = (head: () => Promise<string>) => ({
+  const gitWith = (head: () => Promise<string>, createFirstFile: (p: string, c: string, m: string) => Promise<string> = async () => "x") => ({
     getHead: head,
+    createFirstFile,
     treeEntries: async () => [],
     readPaths: async () => ({}),
     readOne: async () => null,
@@ -188,6 +189,44 @@ describe("preflight", () => {
       async () => false,
     );
     expect(r).toMatchObject({ ok: false, problem: "emptyRepo" });
+  });
+
+  const emptyErr = () => new GitError("notFound", 404, "GitHub 404: Git Repository is empty.");
+
+  it("空仓库：写一次 README 作为第一个 commit，然后按非空仓库继续", async () => {
+    let created = false;
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
+      created = true;
+      return "c0";
+    });
+    const getHead = vi.fn(async () => {
+      if (!created) throw emptyErr();
+      return "c0";
+    });
+    const r = await preflight(gitWith(getHead, createFirstFile), async () => false);
+    expect(createFirstFile).toHaveBeenCalledTimes(1);
+    expect(createFirstFile.mock.calls[0]![0]).toBe("README.md");
+    expect(r).toEqual({ ok: true, headSha: "c0", signedCommitsKnown: true });
+  });
+
+  it("空仓库：写 README 失败 → 仍是 emptyRepo，只试了一次", async () => {
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => {
+      throw new GitError("forbidden", 403, "nope");
+    });
+    const r = await preflight(
+      gitWith(async () => {
+        throw emptyErr();
+      }, createFirstFile),
+      async () => false,
+    );
+    expect(createFirstFile).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ ok: false, problem: "emptyRepo" });
+  });
+
+  it("非空仓库从不写文件", async () => {
+    const createFirstFile = vi.fn(async (_p: string, _c: string, _m: string) => "x");
+    await preflight(gitWith(async () => "base1", createFirstFile), async () => false);
+    expect(createFirstFile).not.toHaveBeenCalled();
   });
 
   it("没装 App 或仓库不存在：同样是 404，但要分开说", async () => {

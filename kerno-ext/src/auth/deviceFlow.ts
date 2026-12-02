@@ -145,6 +145,17 @@ export async function preflight(
     headSha = await git.getHead();
   } catch (err) {
     if (err instanceof GitError && err.kind === "notFound") {
+      if (/empty/i.test(err.message)) {
+        // 新建的空仓库：写一个 README 当第一个 commit，再按非空仓库继续。
+        // 只试一次、只重读一次，不循环；任何一步失败都还是 emptyRepo。
+        try {
+          await git.createFirstFile("README.md", FIRST_FILE, "kerno: init");
+          headSha = await git.getHead();
+          return await afterHead(headSha, probeSignedCommits);
+        } catch {
+          return { ok: false, problem: "emptyRepo", detail: err.message };
+        }
+      }
       // 空仓库和「没装 App / 仓库不存在」都是 404。GitHub 连「它存在」都不告诉你，
       // 唯一的线索是 message 里的 empty。两种原因在界面上要分开说。
       const empty = /empty/i.test(err.message);
@@ -153,6 +164,18 @@ export async function preflight(
     throw err;
   }
 
+  return afterHead(headSha, probeSignedCommits);
+}
+
+const FIRST_FILE = "# kerno\n\nKerno 的数据仓库。\n";
+
+async function afterHead(
+  headSha: string,
+  probeSignedCommits: () => Promise<boolean | null>,
+): Promise<
+  | { ok: true; headSha: string; signedCommitsKnown: boolean }
+  | { ok: false; problem: PreflightProblem; detail: string }
+> {
   const signed = await probeSignedCommits();
   if (signed === true) {
     return {

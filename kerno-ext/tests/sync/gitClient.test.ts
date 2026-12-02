@@ -365,3 +365,20 @@ describe("readBinary —— 图要原样的 base64，不能先解成文字", () 
     expect(await makeGitClient(cfg(impl)).readBinary("c1", "p/a.png")).toBe("QUJD");
   });
 });
+
+describe("createFirstFile（空仓库的第一个 commit）", () => {
+  it("PUT contents/<path>，内容是 UTF-8 的 base64，返回 commit.sha", async () => {
+    const { impl, calls } = routed({
+      "contents/README.md": { status: 201, body: { commit: { sha: "c0" } } },
+    });
+    const git = makeGitClient(cfg(impl));
+    const sha = await git.createFirstFile("README.md", "# kerno\n\nKerno 的数据仓库。\n", "kerno: init");
+    expect(sha).toBe("c0");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://api.github.com/repos/echo-xiao/kerno-data/contents/README.md");
+    expect(calls[0]!.init.method).toBe("PUT");
+    const body = JSON.parse(String(calls[0]!.init.body));
+    expect(body.message).toBe("kerno: init");
+    expect(Buffer.from(body.content, "base64").toString("utf8")).toBe("# kerno\n\nKerno 的数据仓库。\n");
+  });
+});
