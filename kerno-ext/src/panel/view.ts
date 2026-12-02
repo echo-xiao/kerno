@@ -632,6 +632,12 @@ export interface PanelView {
   shareRecap?: ShareRecapView | null;
   /** 「今天」顶上的搜索框（今天的计划排出来了才有：加题要加进计划里） */
   search?: boolean;
+  /**
+   * 引导整屏：没连上（连接卡那几态），或首次采集还没点「去今天」。非 null 时面板只画
+   * K 顶栏 + 这一张卡，tab / 设置行 / 队列都不出（设计稿 first-migration 每屏一张卡）。
+   * 可选是为了老夹具不用改。
+   */
+  onboarding?: Pick<SettingsView, "connection" | "repoChoice" | "firstCapture"> | null;
 }
 
 const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
@@ -1216,19 +1222,39 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     ] }],
     scope: sc,
     connectionNote: connectionNote(state.connection),
-    firstCapture:
-      connected && state.firstCapture && state.firstCapture.total > 0
-        ? {
-            done: state.firstCapture.done,
-            total: state.firstCapture.total,
-            meter: Math.min(100, Math.round((state.firstCapture.done / state.firstCapture.total) * 100)),
-            action: "dismissFirstCapture",
-            actionLabel: "去今天",
-          }
-        : null,
+    firstCapture: firstCaptureFor(state),
     connection: connectionCard(state.connection, now),
     repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
     appearance: state.appearance,
+  };
+}
+
+/** 「最近 3 天」那张卡。连上 + 有进度 + 至少一道题才有（见 SettingsView.firstCapture） */
+function firstCaptureFor(state: PanelState): SettingsView["firstCapture"] {
+  const f = state.firstCapture;
+  if (state.connection.kind !== "connected" || !f || f.total <= 0) return null;
+  return {
+    done: f.done,
+    total: f.total,
+    meter: Math.min(100, Math.round((f.done / f.total) * 100)),
+    action: "dismissFirstCapture",
+    actionLabel: "去今天",
+  };
+}
+
+/**
+ * 引导整屏（设计稿 first-migration）：没连上，或首次采集还没点「去今天」。
+ * 这时面板只画 K 顶栏 + 这一张卡，不管当前 tab —— 别的设置都要等它。
+ * 连接卡和「最近 3 天」不会同时有：后者要先连上。
+ */
+function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
+  const connection = connectionCard(state.connection, now);
+  const firstCapture = firstCaptureFor(state);
+  if (!connection && !firstCapture) return null;
+  return {
+    connection,
+    repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,
+    firstCapture: connection ? null : firstCapture,
   };
 }
 
@@ -1299,6 +1325,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
     search: state.tab === "today" && state.queue.kind === "ready",
+    onboarding: onboardingFor(state, now),
   };
 }
 

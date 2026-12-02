@@ -1943,3 +1943,98 @@ describe("最近 3 天进度卡", () => {
     expect(sent).toEqual([{ v: 1, type: "dismissFirstCapture" }]);
   });
 });
+
+describe("引导是独立整屏：没连上 / 首次采集时只有 K 顶栏和一张卡", () => {
+  beforeEach(() => resetUiState());
+  const NOW = 1_800_000_000;
+  const at = (over: Partial<PanelState>): PanelState => ({ ...settingsBase(), ...over });
+  const standalone = (root: HTMLElement) => {
+    // 顶栏只有 K：没有 tab、没有放大镜、没有右槽菜单
+    expect(root.querySelector(".pbar .plogo")).not.toBeNull();
+    expect(root.querySelector(".pnav")).toBeNull();
+    expect(root.querySelector(".mag")).toBeNull();
+    expect(root.querySelector(".pbar")!.children).toHaveLength(1);
+    // 内容区只有一张卡：没有设置行、没有队列、没有 note
+    expect(root.querySelector(".row")).toBeNull();
+    expect(root.querySelector(".qlist")).toBeNull();
+    expect(root.querySelector(".note")).toBeNull();
+    expect(root.querySelector(".pbody")!.children).toHaveLength(1);
+    expect(root.classList.contains("onboarding")).toBe(true);
+  };
+
+  for (const tab of ["today", "problem", "settings"] as const) {
+    it(`没授权（tab=${tab}）→ 只有连接卡，不管当前 tab`, () => {
+      const root = document.createElement("div");
+      renderPanel(root, viewFor(at({ tab, connection: { kind: "needsAuth", reason: "never" } }), NOW), () => {});
+      standalone(root);
+      expect(root.querySelector(".pbody > .conn .conn-title")!.textContent).toBe("连接 GitHub");
+    });
+  }
+
+  it("needsRepo：题存在哪 → 用已有的 → 选一个仓库，照样走（还是独立整屏）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    const v = viewFor(
+      at({
+        tab: "today",
+        connection: {
+          kind: "needsRepo",
+          repos: [{ owner: "me", repo: "kerno-data", branch: "main", private: true }],
+          listError: null,
+        },
+      }),
+      NOW,
+    );
+    renderPanel(root, v, send);
+    standalone(root);
+    expect(root.querySelector(".conn-title")!.textContent).toBe("题存在哪？");
+    const btn = (t: string) => [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === t)!;
+    btn("用已有的").click();
+    btn("下一步").click();
+    expect(root.querySelector(".conn-title")!.textContent).toBe("选一个仓库");
+    standalone(root);
+    root.querySelector<HTMLButtonElement>(".conn .pick button")!.click();
+    btn("开始迁移").click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "kerno-data", branch: "main" });
+  });
+
+  it("连不上（旧格式仓库）是连接卡的一态 → 也是独立整屏，「重试」还在", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(
+      root,
+      viewFor(at({ connection: { kind: "failed", owner: "o", repo: "r", problem: "legacyLayout", detail: "" } }), NOW),
+      send,
+    );
+    standalone(root);
+    expect(root.querySelector(".conn")!.textContent).toContain("仓库还是旧格式，先搬家");
+    [...root.querySelectorAll<HTMLButtonElement>(".conn button")].find((b) => b.textContent === "重试")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "connect" });
+  });
+
+  it("已连接、没有首次采集 → 原样：三个 tab + 设置行，没有 K", () => {
+    const root = document.createElement("div");
+    renderPanel(root, viewFor(at({}), NOW), () => {});
+    expect([...root.querySelectorAll(".pnav button")].map((b) => b.textContent)).toEqual(["今天", "本题", "设置"]);
+    expect(root.querySelector(".plogo")).toBeNull();
+    expect(root.querySelector(".row")).not.toBeNull();
+    expect(root.querySelector(".conn")).toBeNull();
+    expect(root.classList.contains("onboarding")).toBe(false);
+  });
+
+  it("首次采集没点「去今天」→ 独立整屏「最近 3 天」；点了、回来的状态没有它 → 回到正常界面", () => {
+    const root = document.createElement("div");
+    const sent: unknown[] = [];
+    renderPanel(root, viewFor(at({ tab: "today", firstCapture: { total: 5, done: 5, finished: true } }), NOW), (m) => sent.push(m));
+    standalone(root);
+    expect(root.querySelector(".pbody > .first-capture")).not.toBeNull();
+    root.querySelector<HTMLButtonElement>(".first-capture .cta")!.click();
+    expect(sent).toEqual([{ v: 1, type: "dismissFirstCapture" }]);
+    // 后台清掉 firstCapture、切到今天
+    renderPanel(root, viewFor(at({ tab: "today", firstCapture: null }), NOW), () => {});
+    expect(root.querySelector(".first-capture")).toBeNull();
+    expect(root.querySelector(".plogo")).toBeNull();
+    expect(root.querySelectorAll(".pnav button")).toHaveLength(3);
+    expect(root.classList.contains("onboarding")).toBe(false);
+  });
+});

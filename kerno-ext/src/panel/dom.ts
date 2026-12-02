@@ -81,6 +81,8 @@ function nav(view: PanelView, send: Send): HTMLElement {
  * key 变了，老那棵连同它开着的菜单一起被清掉，正是想要的。
  */
 function barBlocks(view: PanelView, send: Send): Block[] {
+  // 引导整屏：顶栏只有 K（设计稿 first-migration 的 .pbar > .plogo），没有 tab、放大镜、菜单
+  if (view.onboarding) return [{ key: "plogo", build: () => plogo() }];
   const recap = view.recap;
   const today = view.todayMenu ?? null;
   const slot: Block = recap
@@ -108,6 +110,13 @@ function barBlocks(view: PanelView, send: Send): Block[] {
     { key: "nav", build: () => nav(view, send) },
     slot,
   ];
+}
+
+/** K 标。图在 CSS 的 --kmark 里（照稿子），这里只占 16×16 的位 */
+function plogo(): HTMLElement {
+  const n = el("span", "plogo");
+  n.setAttribute("aria-hidden", "true");
+  return n;
 }
 
 const MAG_SVG =
@@ -686,9 +695,7 @@ function ladderPreview(
 function settings(s: SettingsView, send: Send): HTMLElement[] {
   // 没连上时连接卡排最前（spec §五）：别的设置都要等它。
   // 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
-  const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
-  const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
-  if (s.firstCapture) out.push(firstCaptureCard(s.firstCapture, send));
+  const out = onboardingCards(s, send);
   out.push(card([s.mode], send));
 
   if (s.review) out.push(card(s.review.rows, send));
@@ -704,6 +711,21 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
     note.append(el("span", undefined, s.connectionNote));
     out.push(note);
   }
+  return out;
+}
+
+/**
+ * 连接卡 / 「最近 3 天」卡。引导整屏（view.onboarding）只画这个；设置页（老夹具里
+ * settings 自己带着连接卡时）排在最前。
+ * 选仓库那几屏走到哪一屏是面板本地的（ui.repo），在这里换卡
+ */
+function onboardingCards(
+  s: Pick<SettingsView, "connection" | "repoChoice" | "firstCapture">,
+  send: Send,
+): HTMLElement[] {
+  const conn = s.repoChoice ? repoCard(s.repoChoice, ui.repo) : s.connection;
+  const out: HTMLElement[] = conn ? [connectionCard(conn, send)] : [];
+  if (s.firstCapture) out.push(firstCaptureCard(s.firstCapture, send));
   return out;
 }
 
@@ -1619,6 +1641,23 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
 }
 
 function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
+  // 引导整屏：只有那一张卡（反馈从工具栏右键打开时照样能写）。
+  // 走 settingsSend：选仓库那几屏的本地动作（repoAsk / repoNext / repoPick）在那里接
+  const onboarding = view.onboarding;
+  if (onboarding) {
+    if (ui.feedbackOpen) return [{ key: "feedback", build: () => feedbackCard(), update: () => undefined }];
+    const out: Block[] = onboardingCards(onboarding, settingsSend(view, send, repaint)).map((node, i) => ({
+      key: `onboarding:${i}`,
+      build: () => node,
+    }));
+    // 只留「出错了」那种（main.ts 的后台出错、没带按钮的红字）—— 同步状态之类这时没意义
+    view.notes.forEach((n, i) => {
+      if (!n.bad || n.actions.length > 0) return;
+      const [node] = notes({ ...view, notes: [n] }, send);
+      out.push({ key: `notes:${i}`, build: () => node! });
+    });
+    return out;
+  }
   // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
   // 这一轮的 blocks 就只有它一个 —— 等价于今天那条提前 return，
   // 顺带让「settings 不被白建一遍」这件事也成立。
@@ -1932,7 +1971,8 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   // 离开了选仓库（选上了、连不上、授权丢了…）：本地那几屏的进度作废，下次从「题存在哪？」开始。
   // 还在等新仓库的话发一声停 —— 后台认出来时自己已经停了，这一声是空操作；
   // 别的原因离开的，靠它停，不白列到 10 分钟。只在设置页上判：别的 tab 上看不出连接走到哪了
-  if (view.settings && !view.settings.repoChoice && ui.repo.mode !== "ask") {
+  const conn = view.onboarding ?? view.settings;
+  if (conn && !conn.repoChoice && ui.repo.mode !== "ask") {
     if (ui.repo.mode === "new") send({ v: 1, type: "watchNewRepo", on: false });
     ui.repo = { ...REPO_LOCAL_DEFAULT };
     clearInstallTimer();
@@ -1952,8 +1992,9 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   const openProblem = (url: string): void => void window.open(url, "_blank", "noopener,noreferrer");
   const daily = view.shareDaily ?? null;
   const recap = view.shareRecap ?? null;
-  const share =
-    ui.shareOpen === "daily" && daily
+  const share = view.onboarding
+    ? null
+    : ui.shareOpen === "daily" && daily
       ? { key: "share:daily", card: () => dailyCard(daily), label: "分享今天的练习", fileName: daily.fileName }
       : ui.shareOpen === "recap" && recap
         ? {
@@ -1968,6 +2009,8 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
     ui.shareOpen = null;
     repaintLatest();
   };
+  // 引导整屏：给 CSS 一个钩子（内容区撑满一屏）
+  root.classList.toggle("onboarding", !!view.onboarding);
   reconcile(root, [
     { key: "bar", build: () => bar(view, send), update: (n) => reconcile(n, barBlocks(view, send)) },
     {

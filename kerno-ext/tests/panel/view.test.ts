@@ -541,7 +541,7 @@ describe("主界面只留入口（spec §五）", () => {
     expect(viewFor(base).emptyAction ?? null).toBeNull();
   });
 
-  it("主界面不出现任何连接 UI：授权中也只是空态 + 去设置", () => {
+  it("主界面那几块不出现连接 UI：授权中那串码只在引导整屏（onboarding）里", () => {
     const v = viewFor({
       ...base,
       connection: {
@@ -549,7 +549,9 @@ describe("主界面只留入口（spec §五）", () => {
         expiresAt: 9e9, interval: 5, error: null,
       },
     });
-    expect(JSON.stringify(v)).not.toContain("WDJB-MJHT");
+    // 码只在引导整屏那张卡里（面板这时只画它），主界面那几块不带
+    expect(JSON.stringify({ ...v, onboarding: null })).not.toContain("WDJB-MJHT");
+    expect(v.onboarding?.connection?.code?.text).toBe("WDJB-MJHT");
     expect(v.emptyAction?.type).toBe("setTab");
   });
 
@@ -715,5 +717,31 @@ describe("导入题解的文案", () => {
     expect(importResultText(3, 0)).toBe("已排队 3 篇，已有题解的不覆盖");
     expect(importResultText(3, 2)).toBe("已排队 3 篇，已有题解的不覆盖，跳过 2 篇");
     expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇");
+  });
+});
+
+describe("onboarding：没连上 / 首次采集没点「去今天」→ 独立整屏", () => {
+  it("没连上：不管哪个 tab 都有 onboarding，里面是连接卡", () => {
+    for (const tab of ["today", "problem", "settings"] as const) {
+      const v = viewFor({ ...base, tab, connection: { kind: "needsAuth", reason: "never" } }, 1000);
+      expect(v.onboarding?.connection?.title).toBe("连接 GitHub");
+      expect(v.onboarding?.firstCapture ?? null).toBeNull();
+    }
+  });
+
+  it("needsRepo 带 repoChoice（面板本地换屏要用）", () => {
+    const c = { kind: "needsRepo" as const, repos: [], listError: null };
+    expect(viewFor({ ...base, connection: c }, 1000).onboarding?.repoChoice).toEqual(c);
+  });
+
+  it("已连接 + 首次采集有题 → onboarding 只有那张「最近 3 天」", () => {
+    const v = viewFor({ ...base, firstCapture: { total: 5, done: 3, finished: false } }, 1000);
+    expect(v.onboarding?.connection ?? null).toBeNull();
+    expect(v.onboarding?.firstCapture).toMatchObject({ done: 3, total: 5, meter: 60, actionLabel: "去今天" });
+  });
+
+  it("已连接、没有首次采集（或 0 道）→ 没有 onboarding，原来的界面", () => {
+    expect(viewFor(base, 1000).onboarding ?? null).toBeNull();
+    expect(viewFor({ ...base, firstCapture: { total: 0, done: 0, finished: true } }, 1000).onboarding ?? null).toBeNull();
   });
 });
