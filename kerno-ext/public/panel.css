@@ -365,7 +365,8 @@ body {
      不是它顶上那条通用的 999px / 2.5px 9px —— 面板里是另一套。 */
   display: inline-block; padding: var(--s1) var(--s2); border-radius: var(--r2);
   background: var(--tag-bg); color: var(--tag-ink);
-  font-size: var(--t-body); font-weight: var(--w-medium);
+  /* 中文只用 400 / 600（设计系统 §3.3、§10 ⑭）—— 2026-12-02 从 500 改 */
+  font-size: var(--t-body); font-weight: var(--w-semi);
 }
 
 .selected-tag {
@@ -774,6 +775,22 @@ mark { background: var(--hl); color: inherit; }
 .daily-card-head b { font-size: var(--t-title); font-weight: var(--w-semi); color: var(--ink); }
 .daily-card-head span { font-size: var(--t-meta); color: var(--ink-3); }
 .share-mark { flex: none; width: 48px; height: 18px; background: var(--wordmark) center / contain no-repeat; }
+
+/* 单题题解卡 = 「本题」那张 .recap + 一条页脚（spec 2026-12-02 share-recap）。
+   里面的 .recap / .chip / 标题 / .recap-body 全走面板那几条，不另写 —— 卡和面板是同一段内容。 */
+.share-recap {
+  width: 390px; box-sizing: border-box; padding: var(--s4) var(--s4) 0;
+  border-radius: var(--r4); background: var(--card); color: var(--ink); font-family: var(--sans);
+  cursor: pointer;
+}
+.share-recap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.share-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
+  padding: var(--s4) 0; font-size: var(--t-meta); color: var(--ink-3);
+}
+.share-foot-who { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.share-foot b { font-weight: var(--w-regular); color: var(--ink-2); }
+.share-foot .difficulty { font-weight: var(--w-regular); }
 
 /* 题目行就是「今天」队列行 .q（spec 2026-12-02 share-recap，用户：「跟插件一样」）：
    旗标、题名、右边难度，斑马纹 .alt。这里只改三处和图片有关的：

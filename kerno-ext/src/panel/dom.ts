@@ -20,7 +20,7 @@ import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { reconcile, type Block } from "./reconcile.js";
-import { browserShareDeps, sharePreview, updateSharePreview } from "./share.js";
+import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -641,9 +641,9 @@ const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
 const ui: {
   ladderDraft: { base: number[]; steps: number[] } | null;
   ladderScroll: number;
-  /** 分享预览开着没有。面板本地的瞬时状态 —— 不进后台，关了侧栏就没了，正合适 */
-  shareOpen: boolean;
-} = { ladderDraft: null, ladderScroll: 0, shareOpen: false };
+  /** 开着哪张分享卡的预览。面板本地的瞬时状态 —— 不进后台，关了侧栏就没了，正合适 */
+  shareOpen: "daily" | "recap" | null;
+} = { ladderDraft: null, ladderScroll: 0, shareOpen: null };
 
 /**
  * 最近一次 renderPanel 的重画。预览的「关闭」是在 build 那一刻闭包住的，
@@ -664,7 +664,7 @@ const sameLadder = (a: number[], b: number[]): boolean =>
 export function resetUiState(): void {
   ui.ladderDraft = null;
   ui.ladderScroll = 0;
-  ui.shareOpen = false;
+  ui.shareOpen = null;
   openPicker = null;
 }
 
@@ -1153,12 +1153,16 @@ function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
   return {
     copyRecap: recap.source !== null ? () => void navigator.clipboard.writeText(recap.source!) : undefined,
     editRecap: () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
+    shareRecap: () => {
+      ui.shareOpen = "recap";
+      repaintLatest();
+    },
   };
 }
 
 const todayHandlers: MenuHandlers = {
   shareDaily: () => {
-    ui.shareOpen = true;
+    ui.shareOpen = "daily";
     repaintLatest();
   },
 };
@@ -1355,12 +1359,26 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   const repaint = (): void => renderPanel(root, view, send);
   repaintLatest = repaint;
 
-  // 预览只在「今天」有卡时存在。卡没了（切 tab、或今天的提交被撤空）就当它关了，
-  // 免得回到「今天」时它自己又冒出来。
-  const share = ui.shareOpen ? (view.shareDaily ?? null) : null;
-  if (!share) ui.shareOpen = false;
+  // 预览只在当前 tab 有对应的卡时存在。卡没了（切 tab、换到没题解的题、今天的提交被撤空）
+  // 就当它关了，免得回来时它自己又冒出来。
+  // 点题解卡开题目页：和队列行 <a target=_blank> 同一条路（后台 openUrl 只放行 github.com）
+  const openProblem = (url: string): void => void window.open(url, "_blank", "noopener,noreferrer");
+  const daily = view.shareDaily ?? null;
+  const recap = view.shareRecap ?? null;
+  const share =
+    ui.shareOpen === "daily" && daily
+      ? { key: "share:daily", card: () => dailyCard(daily), label: "分享今天的练习", fileName: daily.fileName }
+      : ui.shareOpen === "recap" && recap
+        ? {
+            key: "share:recap",
+            card: () => recapShareCard(recap, openProblem),
+            label: "分享这道题的题解",
+            fileName: recap.fileName,
+          }
+        : null;
+  if (!share) ui.shareOpen = null;
   const closeShare = (): void => {
-    ui.shareOpen = false;
+    ui.shareOpen = null;
     repaintLatest();
   };
   reconcile(root, [
@@ -1373,9 +1391,10 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
     ...(share
       ? [
           {
-            key: "share",
-            build: () => sharePreview(share, browserShareDeps(closeShare)),
-            update: (n: HTMLElement) => updateSharePreview(n, share),
+            // key 带卡种：从一张切到另一张时整块重建，不拿上一张的按钮状态配这一张
+            key: share.key,
+            build: () => sharePreview(share.card(), share, browserShareDeps(closeShare)),
+            update: (n: HTMLElement) => updateSharePreview(n, share.card(), share.fileName),
           },
         ]
       : []),

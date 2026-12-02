@@ -336,6 +336,14 @@ describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
     expect(rules).toMatch(/\.q\.alt\s*\{[^}]*background:\s*var\(--inset\)/s);
   });
 
+  it("题解卡和每日卡同宽", () => {
+    expect(rules).toMatch(/\.share-recap\s*\{[^}]*width:\s*390px/s);
+  });
+
+  it(".chip 用 600 —— 中文只用 400 / 600（设计系统 §3.3）", () => {
+    expect(rules).toMatch(/\.chip\s*\{[^}]*font-weight:\s*var\(--w-semi\)/s);
+  });
+
   it("主动作是淡绿底墨字，和 .conn-btn 一个长相 —— 实心绿配白字已经禁了", () => {
     const m = rules.match(/\.share-actions button\.primary\s*\{([^}]*)\}/);
     expect(m?.[1]).toMatch(/background:\s*var\(--accent-soft\)/);

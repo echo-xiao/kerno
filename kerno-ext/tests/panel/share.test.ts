@@ -2,8 +2,16 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, resetUiState } from "../../src/panel/dom.js";
-import { browserShareDeps, dailyCard, sharePreview, updateSharePreview, type ShareDeps } from "../../src/panel/share.js";
-import type { PanelView, ShareDailyView } from "../../src/panel/view.js";
+import { parseMarkdown } from "../../src/content/markdown.js";
+import {
+  browserShareDeps,
+  dailyCard,
+  recapShareCard,
+  sharePreview,
+  updateSharePreview,
+  type ShareDeps,
+} from "../../src/panel/share.js";
+import { recapFor, type PanelView, type ShareDailyView, type ShareRecapView } from "../../src/panel/view.js";
 
 const card: ShareDailyView = {
   name: "echo-lc",
@@ -16,6 +24,8 @@ const card: ShareDailyView = {
   splitText: "Easy 0 · Medium 0 · Hard 1",
   fileName: "kerno-2026-12-02.png",
 };
+
+const daily = { label: "分享今天的练习", fileName: card.fileName };
 
 const deps = (over: Partial<ShareDeps> = {}): ShareDeps => ({
   loadCss: async () => ":root{}",
@@ -64,20 +74,20 @@ describe("每日清单卡", () => {
 
 describe("预览层", () => {
   it("卡 + 保存 / 复制 / 关闭", () => {
-    const o = sharePreview(card, deps());
+    const o = sharePreview(dailyCard(card), daily, deps());
     expect(o.querySelector(".share-stage .share-daily")).not.toBeNull();
     expect([...o.querySelectorAll(".share-actions button")].map((b) => b.textContent)).toEqual(["保存图片", "复制图片", "关闭"]);
   });
 
   it("浏览器没有 ClipboardItem（copy 为 null）时不出现复制按钮（§12）", () => {
-    const o = sharePreview(card, deps({ copy: null }));
+    const o = sharePreview(dailyCard(card), daily, deps({ copy: null }));
     expect([...o.querySelectorAll(".share-actions button")].map((b) => b.textContent)).toEqual(["保存图片", "关闭"]);
   });
 
   it("保存：用当前主题和 CSS 出图，按卡的文件名下载", async () => {
     const d = deps({ theme: () => "dark" });
     const toPng = vi.spyOn(d, "toPng");
-    const o = sharePreview(card, d);
+    const o = sharePreview(dailyCard(card), daily, d);
     (o.querySelector(".share-actions .primary") as HTMLButtonElement).click();
     await flush();
     expect(toPng).toHaveBeenCalledWith(o.querySelector(".share-daily"), { css: ":root{}", theme: "dark" });
@@ -86,7 +96,7 @@ describe("预览层", () => {
 
   it("出图时两个按钮都禁用、写「生成中…」，完了恢复", async () => {
     let finish!: (b: Blob) => void;
-    const o = sharePreview(card, deps({ toPng: () => new Promise<Blob>((r) => (finish = r)) }));
+    const o = sharePreview(dailyCard(card), daily, deps({ toPng: () => new Promise<Blob>((r) => (finish = r)) }));
     const [save, copy] = [...o.querySelectorAll<HTMLButtonElement>(".share-actions button")];
     save!.click();
     await flush();
@@ -100,7 +110,7 @@ describe("预览层", () => {
 
   it("复制把 Promise 交给 deps.copy（保住点击的用户手势）", async () => {
     const copy = vi.fn(async (_p: Promise<Blob>) => undefined);
-    const o = sharePreview(card, deps({ copy }));
+    const o = sharePreview(dailyCard(card), daily, deps({ copy }));
     (o.querySelectorAll<HTMLButtonElement>(".share-actions button")[1]!).click();
     expect(copy).toHaveBeenCalledTimes(1);
     expect(copy.mock.calls[0]![0]).toBeInstanceOf(Promise);
@@ -110,16 +120,16 @@ describe("预览层", () => {
   });
 
   it("预览缩放按去掉 padding 的可用宽度算", () => {
-    const o = sharePreview(card, deps());
+    const o = sharePreview(dailyCard(card), daily, deps());
     const stage = o.querySelector<HTMLElement>(".share-stage")!;
     Object.defineProperty(stage, "clientWidth", { value: 374, configurable: true });
     stage.style.padding = "12px";
-    updateSharePreview(o, card);
+    updateSharePreview(o, dailyCard(card), card.fileName);
     expect((stage.firstElementChild as HTMLElement).style.zoom).toBe(String(350 / 390));
   });
 
   it("复制失败：说一句，不弹窗", async () => {
-    const o = sharePreview(card, deps({ copy: async () => Promise.reject(new Error("not focused")) }));
+    const o = sharePreview(dailyCard(card), daily, deps({ copy: async () => Promise.reject(new Error("not focused")) }));
     (o.querySelectorAll<HTMLButtonElement>(".share-actions button")[1]!).click();
     await flush();
     await flush();
@@ -128,13 +138,13 @@ describe("预览层", () => {
 
   it("关闭按钮和 Esc 都调 close", () => {
     const d = deps();
-    const o = sharePreview(card, d);
+    const o = sharePreview(dailyCard(card), daily, d);
     document.body.append(o);
     (o.querySelectorAll<HTMLButtonElement>(".share-actions button")[2]!).click();
     expect(d.close).toHaveBeenCalledTimes(1);
 
     const d2 = deps();
-    const o2 = sharePreview(card, d2);
+    const o2 = sharePreview(dailyCard(card), daily, d2);
     document.body.append(o2);
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(d2.close).toHaveBeenCalledTimes(1);
@@ -143,9 +153,9 @@ describe("预览层", () => {
   });
 
   it("update：换卡的内容，按钮节点原地不动", () => {
-    const o = sharePreview(card, deps());
+    const o = sharePreview(dailyCard(card), daily, deps());
     const save = o.querySelector(".share-actions .primary");
-    updateSharePreview(o, { ...card, rows: card.rows.slice(0, 1) });
+    updateSharePreview(o, dailyCard({ ...card, rows: card.rows.slice(0, 1) }), card.fileName);
     expect(o.querySelectorAll(".share-daily .q")).toHaveLength(1);
     expect(o.querySelector(".share-actions .primary")).toBe(save);
   });
@@ -164,7 +174,7 @@ describe("预览层的生命周期与 CSS 读取", () => {
 
   it("预览被别的路径拿掉后，Esc 不再调 close", () => {
     const d = deps();
-    const o = sharePreview(card, d);
+    const o = sharePreview(dailyCard(card), daily, d);
     document.body.append(o);
     o.remove();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
@@ -264,6 +274,100 @@ describe("dom 接线：「今天」的 ··· → 分享 → 预览", () => {
     renderPanel(root, todayView({ tab: "settings", todayMenu: null, shareDaily: null }), () => undefined);
     expect(root.querySelector(".share-overlay")).toBeNull();
     renderPanel(root, todayView(), () => undefined);
+    expect(root.querySelector(".share-overlay")).toBeNull();
+    root.remove();
+  });
+});
+
+const blocks = parseMarkdown("# 22. 括号生成 · 复盘\n\n难点在于==条件==");
+const recapCard: ShareRecapView = {
+  heading: blocks[0]!,
+  blocks: blocks.slice(1),
+  images: {},
+  name: "echo-lc",
+  difficulty: { label: "Med.", cls: "medium" },
+  url: "https://leetcode.com/problems/generate-parentheses/",
+  fileName: "kerno-22-generate-parentheses.png",
+};
+
+describe("单题题解卡（spec 2026-12-02 share-recap）", () => {
+  it("就是题解卡：chip、标题、正文；没有 1天/3天/7天", () => {
+    const c = recapShareCard(recapCard, () => undefined);
+    expect(c.classList.contains("share-recap")).toBe(true);
+    expect(c.querySelector(".recap .recap-head .chip")!.textContent).toBe("题解");
+    expect(c.querySelector(".recap > h1, .recap > h2, .recap > h3")!.textContent).toBe("22. 括号生成 · 复盘");
+    expect(c.querySelector(".recap-body")!.textContent).toContain("难点在于");
+    expect(c.querySelector(".nextup, .pill")).toBeNull();
+  });
+
+  it("页脚：用户名 + 难度 + Kerno 标；缺哪样就不写哪样", () => {
+    const c = recapShareCard(recapCard, () => undefined);
+    expect(c.querySelector(".share-foot b")!.textContent).toBe("echo-lc");
+    expect(c.querySelector(".share-foot .difficulty")!.className).toBe("difficulty medium");
+    expect(c.querySelector(".share-foot .share-mark")).not.toBeNull();
+    const bare = recapShareCard({ ...recapCard, name: null, difficulty: null }, () => undefined);
+    expect(bare.querySelector(".share-foot b")).toBeNull();
+    expect(bare.querySelector(".share-foot .difficulty")).toBeNull();
+  });
+
+  it("点卡片、或聚焦后回车：打开题目页", () => {
+    const open = vi.fn();
+    const c = recapShareCard(recapCard, open);
+    c.click();
+    c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenCalledWith(recapCard.url);
+    expect(c.getAttribute("role")).toBe("link");
+    expect(c.tabIndex).toBe(0);
+  });
+
+  it("预览导出的是题解卡本身，文件名跟着卡", async () => {
+    const d = deps();
+    const c = recapShareCard(recapCard, () => undefined);
+    const o = sharePreview(c, { label: "分享这道题的题解", fileName: recapCard.fileName }, d);
+    (o.querySelector(".share-actions .primary") as HTMLButtonElement).click();
+    await flush();
+    expect(d.download).toHaveBeenCalledWith(expect.any(Blob), "kerno-22-generate-parentheses.png");
+    expect(o.getAttribute("aria-label")).toBe("分享这道题的题解");
+  });
+});
+
+describe("dom 接线：「本题」的 ··· → 分享 → 预览", () => {
+  beforeEach(() => resetUiState());
+
+  const problemView = (): PanelView => ({
+    tab: "problem",
+    appearance: "system",
+    rows: [],
+    empty: null,
+    notes: [],
+    settings: null,
+    recap: recapFor({
+      problemId: 22,
+      slug: "generate-parentheses",
+      title: "22. 括号生成",
+      difficulty: "Medium",
+      blocks,
+      images: {},
+      source: "x",
+      empty: null,
+      dueAt: null,
+      nextupDays: [1, 3, 7],
+      nextupCurrent: 3,
+    }),
+    recapEditor: null,
+    shareRecap: recapCard,
+  });
+
+  it("点「分享」开出题解卡预览；切到「今天」就没了", () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const v = problemView();
+    renderPanel(root, v, () => undefined);
+    (root.querySelector(".pbar .recap-menu") as HTMLButtonElement).click();
+    (root.querySelector('.recap-actions button[data-action="shareRecap"]') as HTMLButtonElement).click();
+    expect(root.querySelector(".share-overlay .share-recap")).not.toBeNull();
+    renderPanel(root, { ...v, tab: "today", recap: null, shareRecap: null, todayMenu: [], shareDaily: card }, () => undefined);
     expect(root.querySelector(".share-overlay")).toBeNull();
     root.remove();
   });

@@ -1,11 +1,15 @@
-import type { ShareDailyView } from "./view.js";
+import type { ShareDailyView, ShareRecapView } from "./view.js";
 import { EXPORT_WIDTH, nodeToPng, type ExportTheme } from "./export/png.js";
+import { renderBlocks } from "./markdownDom.js";
 
 /**
- * 每日清单卡（§12 第 2 种）和它的预览层。
+ * 两张分享卡（§12）和它们共用的预览层。
  *
- * 卡的 DOM 照设计稿 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
- * 和「今天」队列行同一套的题目行、卡尾。预览层盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」。
+ * - 每日清单卡 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
+ *   和「今天」队列行同一套的题目行、卡尾
+ * - 单题题解卡 `.share-recap`：「本题」那张题解卡 + 一条页脚
+ *
+ * 预览层不认卡种：盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」，导出 stage 里那张卡。
  *
  * 外部能力（读 CSS、出图、下载、剪贴板、关）全部从 `ShareDeps` 进来 ——
  * 测试里换成假的，生产里是 `browserShareDeps`。
@@ -70,6 +74,45 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
 }
 
 /**
+ * 单题题解卡（spec 2026-12-02 share-recap）：「本题」那张题解卡本身 + 一条页脚。
+ * 复用 `.recap` 那套结构和样式，不另写排版 —— 同一段内容两套渲染迟早分叉。
+ * 和面板那张的差别只有：没有 1天/3天/7天；正文不收。
+ *
+ * 点卡打开题目页。不用 `<a>` 包：正文里本来就可能有链接，`<a>` 套 `<a>` 不合法。
+ */
+export function recapShareCard(v: ShareRecapView, open: (url: string) => void): HTMLElement {
+  const card = h("div", "share-recap");
+  card.setAttribute("role", "link");
+  card.setAttribute("aria-label", "单题题解分享卡，打开题目");
+  card.tabIndex = 0;
+  card.addEventListener("click", () => open(v.url));
+  card.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") open(v.url);
+  });
+
+  const recap = h("section", "recap");
+  const head = h("div", "recap-head");
+  head.append(h("span", "chip", "题解"));
+  recap.append(head);
+  if (v.heading) recap.append(renderBlocks([v.heading], v.images));
+  const body = h("div", "recap-body");
+  body.append(renderBlocks(v.blocks, v.images));
+  recap.append(body);
+
+  const foot = h("div", "share-foot");
+  const who = h("span", "share-foot-who");
+  if (v.name) who.append(h("b", undefined, v.name));
+  if (v.difficulty) who.append(h("em", `difficulty ${v.difficulty.cls}`, v.difficulty.label));
+  const mark = h("span", "share-mark");
+  mark.setAttribute("role", "img");
+  mark.setAttribute("aria-label", "Kerno");
+  foot.append(who, mark);
+
+  card.append(recap, foot);
+  return card;
+}
+
+/**
  * 卡按导出宽度（390）排版；预览里用 zoom 缩到面板宽。zoom 只施在预览这一份上，
  * png.ts 克隆时会去掉它。挂进文档之前 clientWidth 是 0，什么都不做。
  */
@@ -83,15 +126,15 @@ function fitPreview(stage: HTMLElement): void {
   c.style.zoom = w > 0 && w < EXPORT_WIDTH ? String(w / EXPORT_WIDTH) : "";
 }
 
-export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
+export function sharePreview(card: HTMLElement, o: { label: string; fileName: string }, deps: ShareDeps): HTMLElement {
   const overlay = h("div", "share-overlay");
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
-  overlay.setAttribute("aria-label", "分享今天的练习");
-  overlay.dataset.fileName = v.fileName;
+  overlay.setAttribute("aria-label", o.label);
+  overlay.dataset.fileName = o.fileName;
 
   const stage = h("div", "share-stage");
-  stage.append(dailyCard(v));
+  stage.append(card);
 
   const actions = h("div", "share-actions");
   const save = h("button", "primary", "保存图片");
@@ -112,7 +155,7 @@ export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
     btn.textContent = on ? "生成中…" : label;
   };
   const render = async (): Promise<Blob> => {
-    const c = stage.querySelector<HTMLElement>(".share-daily")!;
+    const c = stage.firstElementChild as HTMLElement;
     return deps.toPng(c, { css: await deps.loadCss(), theme: deps.theme() });
   };
 
@@ -175,11 +218,11 @@ export function sharePreview(v: ShareDailyView, deps: ShareDeps): HTMLElement {
   return overlay;
 }
 
-/** 后台推来新状态（今天又交了一题）：只换卡，按钮和它们的状态原地不动 */
-export function updateSharePreview(overlay: HTMLElement, v: ShareDailyView): void {
+/** 后台推来新状态（今天又交了一题、题解刚保存）：只换卡，按钮和它们的状态原地不动 */
+export function updateSharePreview(overlay: HTMLElement, card: HTMLElement, fileName: string): void {
   const stage = overlay.querySelector<HTMLElement>(".share-stage")!;
-  stage.replaceChildren(dailyCard(v));
-  overlay.dataset.fileName = v.fileName;
+  stage.replaceChildren(card);
+  overlay.dataset.fileName = fileName;
   fitPreview(stage);
 }
 
