@@ -9,6 +9,7 @@ import {
   policyPath,
   problemDir,
   reviewsPath,
+  roundPath,
   solutionName,
   submissionsPath,
 } from "../domain/paths.js";
@@ -52,6 +53,8 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
     } else if (op.kind === "plan") {
       paths.add(dailyPlanPath(op.plan.date));
       if (op.version) paths.add(planVersionPath(op.plan.planId, op.plan.revision));
+    } else if (op.kind === "round") {
+      paths.add(roundPath(op.round.roundId));
     } else if (op.kind === "companies") {
       for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
     } else if (op.kind === "recap") {
@@ -205,6 +208,17 @@ export function planCommit(input: CommitInput): {
       if (op.version) {
         written.set(planVersionPath(op.plan.planId, op.plan.revision), jsonFile(op.version));
       }
+      continue;
+    }
+    if (op.kind === "round") {
+      // order / scope 开轮后不改；done 是投影，取并集 —— 重试、两端各记一笔都不丢。
+      // 先看 written：同一批两条 round op（停旧轮 + 开新轮不同文件；同文件连记两次）后者叠在前者上。
+      const path = roundPath(op.round.roundId);
+      const remote = parseJson<{ done?: unknown }>(written.get(path) ?? existing[path]);
+      const remoteDone = Array.isArray(remote?.done) ? (remote.done as number[]) : [];
+      const done = [...remoteDone, ...op.round.done.filter((id) => !remoteDone.includes(id))];
+      const body = jsonFile({ ...op.round, done });
+      if (body !== existing[path]) written.set(path, body);
       continue;
     }
     if (op.kind === "recap") {

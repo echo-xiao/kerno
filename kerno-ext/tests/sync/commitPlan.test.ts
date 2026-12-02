@@ -1,3 +1,5 @@
+import type { Round } from "../../src/practice/round.js";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { jsonFile, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
@@ -876,5 +878,35 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
   it("commit message 说的是题解，不是「归档 0 条提交 · 完成 0 题」", () => {
     const { message } = plan([op()], { [REVIEW]: "# 1\n\n原来的" });
     expect(message).toContain("题解 1 题");
+  });
+});
+
+
+describe("轮次快照", () => {
+  const round = (over: Partial<Round> = {}): Round => ({
+    schemaVersion: 1, roundId: "round-1-2026-11-29", number: 1, startedOn: "2026-11-29",
+    timezone: "UTC", createdAt: 1, policyVersion: "pol-r", scope: ANY_SCOPE,
+    order: [1, 2, 3], status: "active", endedOn: null, done: [1], ...over,
+  });
+  const PATH = "plans/rounds/round-1-2026-11-29.json";
+
+  it("要先读那个文件", () => {
+    expect(requiredPaths([{ kind: "round", round: round() }], "UTC")).toEqual([PATH]);
+  });
+
+  it("远端没有 → 原样写", () => {
+    const f = plan([{ kind: "round", round: round() }], { [PATH]: null }).files.find((x) => x.path === PATH);
+    expect(JSON.parse(f!.content)).toMatchObject({ done: [1], status: "active" });
+  });
+
+  it("done 取远端和本地的并集 —— 重复推、另一端多记的都不丢", () => {
+    const remote = JSON.stringify(round({ done: [2] }));
+    const f = plan([{ kind: "round", round: round({ done: [1] }) }], { [PATH]: remote }).files.find((x) => x.path === PATH);
+    expect(JSON.parse(f!.content).done).toEqual([2, 1]);
+  });
+
+  it("内容一字不差就不写", () => {
+    const body = jsonFile(round());
+    expect(plan([{ kind: "round", round: round() }], { [PATH]: body }).files.find((x) => x.path === PATH)).toBeUndefined();
   });
 });

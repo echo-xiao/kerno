@@ -1,3 +1,4 @@
+import type { Round } from "../practice/round.js";
 export type UnixSeconds = number;
 /** 本地公历日，"YYYY-MM-DD"。日历日用字符串，时刻用 unix 秒 —— 不混用。 */
 export type CivilDate = string;
@@ -224,7 +225,9 @@ export type OutboxOp =
       images: Array<{ path: string; base64: string }>;
     }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
-  | ({ kind: "plan" } & PlanPayload);
+  | ({ kind: "plan" } & PlanPayload)
+  /** 轮次快照（§8 plans/rounds）。和完成日志、计划同一个 commit */
+  | { kind: "round"; round: Round };
 
 export interface RepoFile {
   path: string;
