@@ -2,15 +2,15 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, resetUiState } from "../../src/panel/dom.js";
-import { browserShareDeps, dailyCard, sharePreview, updateSharePreview, type ShareDeps } from "../../src/panel/shareDaily.js";
+import { browserShareDeps, dailyCard, sharePreview, updateSharePreview, type ShareDeps } from "../../src/panel/share.js";
 import type { PanelView, ShareDailyView } from "../../src/panel/view.js";
 
 const card: ShareDailyView = {
   name: "echo-lc",
   dateLabel: "2026.12.02 · 今天的练习",
   rows: [
-    { id: "42", time: "21:43", title: "42. Trapping Rain Water", difficulty: { label: "Hard", cls: "hard" }, result: "Accepted", accepted: true, attempts: "3" },
-    { id: "2909", time: "18:11", title: "2909. Minimum Sum of Mountain Triplets II", difficulty: { label: "Med.", cls: "medium" }, result: "Wrong Answer", accepted: false, attempts: "4" },
+    { id: "42", title: "42. Trapping Rain Water", difficulty: { label: "Hard", cls: "hard" } },
+    { id: "2909", title: "2909. Minimum Sum of Mountain Triplets II", difficulty: { label: "Med.", cls: "medium" } },
   ],
   doneText: "今天完成 1 道题",
   splitText: "Easy 0 · Medium 0 · Hard 1",
@@ -37,21 +37,22 @@ describe("每日清单卡", () => {
     expect(anon.querySelector(".daily-card-head span")!.textContent).toBe("2026.12.02 · 今天的练习");
   });
 
-  it("四列表头，一题一行", () => {
+  it("没有表头；一题一行，难度在题名前", () => {
     const c = dailyCard(card);
-    expect([...c.querySelectorAll("th")].map((t) => t.textContent)).toEqual(["最近提交", "题目", "最近结果", "提交次数"]);
+    expect(c.querySelector("thead")).toBeNull();
     const rows = [...c.querySelectorAll("tbody tr")];
-    expect(rows.map((r) => [...r.querySelectorAll("td")].map((td) => td.textContent))).toEqual([
-      ["21:43", "✓42. Trapping Rain WaterHard", "Accepted", "3"],
-      ["18:11", "2909. Minimum Sum of Mountain Triplets IIMed.", "Wrong Answer", "4"],
+    expect(rows.map((r) => [...r.querySelectorAll(".daily-question > *")].map((n) => n.textContent))).toEqual([
+      ["Hard", "42. Trapping Rain Water"],
+      ["Med.", "2909. Minimum Sum of Mountain Triplets II"],
     ]);
+    expect(rows[1]!.querySelector(".difficulty")!.className).toBe("difficulty medium");
   });
 
-  it("✓ 只在最近一次是 AC 的行上；难度带颜色 class", () => {
-    const rows = [...dailyCard(card).querySelectorAll("tbody tr")];
-    expect(rows[0]!.querySelector(".daily-check")!.getAttribute("aria-label")).toBe("已通过");
-    expect(rows[1]!.querySelector(".daily-check")!.getAttribute("aria-hidden")).toBe("true");
-    expect(rows[1]!.querySelector(".difficulty")!.className).toBe("difficulty medium");
+  it("不再有 ✓、提交时刻、结果、次数", () => {
+    const c = dailyCard(card);
+    for (const sel of [".daily-check", ".daily-time", ".daily-accepted", ".daily-attempts", "colgroup"]) {
+      expect(c.querySelector(sel), sel).toBeNull();
+    }
   });
 
   it("卡尾：完成数和按难度分", () => {
@@ -115,7 +116,7 @@ describe("预览层", () => {
     Object.defineProperty(stage, "clientWidth", { value: 374, configurable: true });
     stage.style.padding = "12px";
     updateSharePreview(o, card);
-    expect((stage.firstElementChild as HTMLElement).style.zoom).toBe(String(350 / 700));
+    expect((stage.firstElementChild as HTMLElement).style.zoom).toBe(String(350 / 390));
   });
 
   it("复制失败：说一句，不弹窗", async () => {
@@ -151,8 +152,8 @@ describe("预览层", () => {
   });
 });
 
-it("源码审计：shareDaily.ts 里不出现 innerHTML / outerHTML / insertAdjacentHTML", () => {
-  const src = readFileSync("src/panel/shareDaily.ts", "utf8").replace(
+it("源码审计：share.ts 里不出现 innerHTML / outerHTML / insertAdjacentHTML", () => {
+  const src = readFileSync("src/panel/share.ts", "utf8").replace(
     /\/\*[\s\S]*?\*\/|\/\/.*$/gm,
     "",
   );

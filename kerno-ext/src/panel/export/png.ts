@@ -6,8 +6,8 @@
  * 自动成立；零依赖。前提是字体全是系统字体、图片都是 data URL —— 这两条面板都满足。
  */
 
-/** 导出宽度。卡按这个宽度排版；预览里缩着看（shareDaily.ts 的 fitPreview） */
-export const EXPORT_WIDTH = 700;
+/** 导出宽度。卡按这个宽度排版；预览里缩着看（share.ts 的 fitPreview） */
+export const EXPORT_WIDTH = 390;
 
 export type ExportTheme = "light" | "dark";
 

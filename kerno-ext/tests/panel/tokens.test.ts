@@ -322,8 +322,8 @@ describe("编辑区里的图不撑破编辑框（2026-12-02 真机：粘进去�
 });
 
 describe("分享卡与预览（spec 2026-12-02 share-daily）", () => {
-  it("卡按导出宽度 700 排版", () => {
-    expect(rules).toMatch(/\.share-daily\s*\{[^}]*width:\s*700px/s);
+  it("卡按导出宽度 390 排版", () => {
+    expect(rules).toMatch(/\.share-daily\s*\{[^}]*width:\s*390px/s);
   });
 
   it("预览盖住整个面板", () => {

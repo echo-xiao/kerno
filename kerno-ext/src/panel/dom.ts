@@ -20,7 +20,7 @@ import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { reconcile, type Block } from "./reconcile.js";
-import { browserShareDeps, sharePreview, updateSharePreview } from "./shareDaily.js";
+import { browserShareDeps, sharePreview, updateSharePreview } from "./share.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 

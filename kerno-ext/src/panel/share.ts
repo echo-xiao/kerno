@@ -5,7 +5,7 @@ import { EXPORT_WIDTH, nodeToPng, type ExportTheme } from "./export/png.js";
  * 每日清单卡（§12 第 2 种）和它的预览层。
  *
  * 卡的 DOM 照设计稿 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
- * 四列表格、卡尾。预览层盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」。
+ * 一列：难度 + 题名、卡尾。预览层盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」。
  *
  * 外部能力（读 CSS、出图、下载、剪贴板、关）全部从 `ShareDeps` 进来 ——
  * 测试里换成假的，生产里是 `browserShareDeps`。
@@ -45,33 +45,21 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
   mark.setAttribute("aria-label", "Kerno");
   head.append(who, mark);
 
+  // 一列「难度 + 题名」（spec 2026-12-02 share-recap）。没有表头 ——「题目」两个字不带信息；
+  // 也没有 ✓：过没过由卡尾「完成 N 道」交代
   const table = h("table", "daily-submissions");
-  const cols = h("colgroup");
-  for (const c of ["daily-col-time", "", "daily-col-result", "daily-col-attempts"]) cols.append(h("col", c || undefined));
-  const thead = h("thead");
-  const hr = h("tr");
-  for (const t of ["最近提交", "题目", "最近结果", "提交次数"]) {
-    const th = h("th", undefined, t);
-    th.scope = "col";
-    hr.append(th);
-  }
-  thead.append(hr);
-
   const tbody = h("tbody");
   for (const r of v.rows) {
     const tr = h("tr");
     tr.dataset.id = r.id;
     const cell = h("td", "daily-problem-cell");
-    const check = h("span", "daily-check", r.accepted ? "✓" : "");
-    if (r.accepted) check.setAttribute("aria-label", "已通过");
-    else check.setAttribute("aria-hidden", "true");
     const q = h("div", "daily-question");
-    q.append(h("b", undefined, r.title), h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
-    cell.append(check, q);
-    tr.append(h("td", "daily-time", r.time), cell, h("td", "daily-accepted", r.result), h("td", "daily-attempts", r.attempts));
+    q.append(h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label), h("b", undefined, r.title));
+    cell.append(q);
+    tr.append(cell);
     tbody.append(tr);
   }
-  table.append(cols, thead, tbody);
+  table.append(tbody);
 
   const foot = h("div", "daily-card-foot");
   foot.append(h("span", undefined, v.doneText), h("span", undefined, v.splitText));
@@ -81,7 +69,7 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
 }
 
 /**
- * 卡按导出宽度（700）排版；预览里用 zoom 缩到面板宽。zoom 只施在预览这一份上，
+ * 卡按导出宽度（390）排版；预览里用 zoom 缩到面板宽。zoom 只施在预览这一份上，
  * png.ts 克隆时会去掉它。挂进文档之前 clientWidth 是 0，什么都不做。
  */
 function fitPreview(stage: HTMLElement): void {

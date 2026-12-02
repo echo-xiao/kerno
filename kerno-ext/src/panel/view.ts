@@ -313,12 +313,8 @@ export interface ShareDailyView {
   dateLabel: string;
   rows: Array<{
     id: string;
-    time: string;
     title: string;
     difficulty: { label: string; cls: string };
-    result: string;
-    accepted: boolean;
-    attempts: string;
   }>;
   doneText: string;
   splitText: string;
@@ -389,12 +385,8 @@ export function shareDailyFor(d: DailyList): ShareDailyView {
     dateLabel: `${y}.${m}.${day} · 今天的练习`,
     rows: d.rows.map((r) => ({
       id: String(r.problemId),
-      time: r.time,
       title: `${r.problemId}. ${r.title}`,
       difficulty: difficultyOf(r.difficulty),
-      result: r.result,
-      accepted: r.accepted,
-      attempts: String(r.attempts),
     })),
     doneText: `今天完成 ${d.done} 道题`,
     splitText: `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}`,
