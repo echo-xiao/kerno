@@ -234,12 +234,12 @@ describe("单题改期", () => {
     expect(r).toEqual({ state: "ok" });
   });
 
-  it("轮次方式下被显式拒绝，一个字都不改（§5.2）", async () => {
+  it("轮次方式下也能改（2026-12-02 用户定）：改的是轮次里照常推进的阶梯日期", async () => {
     await setKv(db, "policy", { method: "round" });
     const d = deps();
     const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
-    expect(r).toMatchObject({ ok: false });
-    expect(d.setNextDue).not.toHaveBeenCalled();
+    expect(d.setNextDue).toHaveBeenCalledWith(33, 14);
+    expect(r).toEqual({ state: "ok" });
   });
 });
 

@@ -319,9 +319,9 @@ describe("题解卡（稿子 02 屏）", () => {
     },
   });
 
-  it("轮次方式下没有 1天 / 3天 / 7天 —— 下次什么时候由轮次决定", () => {
+  it("轮次方式下照样有三颗药丸（2026-12-02 用户定）", () => {
     const s = withRecap();
-    expect(viewFor({ ...s, policy: { ...s.policy, method: "round" } }).recap!.nextup).toEqual([]);
+    expect(viewFor({ ...s, policy: { ...s.policy, method: "round" } }).recap!.nextup.map((p) => p.label)).toEqual(["3天", "7天", "14天"]);
   });
 
   it("有题解时给出块和三颗药丸", () => {
@@ -337,9 +337,10 @@ describe("题解卡（稿子 02 屏）", () => {
     expect(v.nextup.find((p) => p.current)!.days).toBe(7);
   });
 
-  it("没写过题解：空态文案 + **可用**的「写题解」（2C-2 解禁）", () => {
+  it("没写过：「这页还没有笔记」+ **可用**的「写一条」（稿子 B 屏）", () => {
     const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
-    expect(v.emptyText).toContain("还没写");
+    expect(v.emptyText).toBe("这页还没有笔记");
+    expect(v.write.label).toBe("写一条");
     expect(v.write.disabled).toBe(false);
     expect(v.write.note).toBeNull();
   });

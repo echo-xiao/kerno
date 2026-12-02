@@ -152,20 +152,6 @@ export function isTrusted(
   return sender.id === extensionId;
 }
 
-/**
- * 轮次方式下「下次什么时候」由轮次决定 —— 单题改期没有意义。
- *
- * 改范围**不**走这里：轮次方式下范围照常保存，但今天的复习项来自冻结的那一轮，
- * 所以是「下轮生效」（用户 2026-12-02 定）。方式从策略读，不从某个单独的 kv。
- */
-async function refuseIfRound(d: KernoDb): Promise<{ ok: false; reason: string } | null> {
-  const method = (await getKv<{ method?: string }>(d, "policy"))?.method ?? "interval";
-  if (method === "round") {
-    return { ok: false, reason: "轮次方式下下次什么时候由轮次决定" };
-  }
-  return null;
-}
-
 /** https 且主机正好是 github.com（不认 github.com.evil.example 这种） */
 export function isGithubUrl(url: unknown): boolean {
   if (typeof url !== "string") return false;
@@ -338,13 +324,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return putScope(ANY_SCOPE);
     }
     case "setNextDue": {
-      // 轮次方式下「下次什么时候」由轮次说了算，改单题的日期没有意义。
-      // 显式判一次，不依赖「轮次还没做」这个外部事实（2B-3 吃过这个亏）。
-      const refused = await refuseIfRound(d);
-      if (refused) {
-        console.log("[kerno] 改期被拒：", refused.reason);
-        return refused;
-      }
+      // 轮次方式下也能改（2026-12-02 用户定）：阶梯日期在轮次里本来就照常推进
+      // （轮次 spec D：切回阶梯不用重算），这里改的就是那个日期。
       await deps.setNextDue(msg.problemId, msg.days);
       return deps.state();
     }

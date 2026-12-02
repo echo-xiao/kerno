@@ -208,11 +208,6 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
  * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
  * 分享要有正文才能点（没正文就没有卡），编辑遇到不支持的写法禁用，各带各的原因。
  */
-/** 轮次方式下「本题」不给 1天 / 3天 / 7天：下次什么时候由轮次决定（轮次 spec 界面）。 */
-function withNextup(v: RecapView, method: PanelState["policy"]["method"]): RecapView {
-  return method === "round" ? { ...v, nextup: [] } : v;
-}
-
 export function recapFor(recap: RecapState): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const emptyText =
@@ -239,7 +234,7 @@ export function recapFor(recap: RecapState): RecapView {
     })),
     // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
     // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
-    write: { label: "写笔记", disabled: blocked !== null, note: blocked },
+    write: { label: "写一条", disabled: blocked !== null, note: blocked },
     // 顺序照稿子：分享 / 编辑 / 复制
     menu: [
       // 有正文才有卡可分享；没有时原因就是空态那句话
@@ -428,7 +423,7 @@ function unsupportedNote(blocks: Block[] | null): string | null {
   return `这份题解里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
 }
 
-const NOT_WRITTEN = "这道题还没写笔记。";
+const NOT_WRITTEN = "这页还没有笔记";
 const READ_FAILED = "题解读不回来 —— 断网的话之前读过的还在，这道没读过。";
 const NO_SUBMISSIONS = "今天还没有提交";
 
@@ -1300,7 +1295,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap:
       state.tab === "problem" && state.recap
-        ? withNextup(recapFor(state.recap), state.policy.method)
+        ? recapFor(state.recap)
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,

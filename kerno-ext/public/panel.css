@@ -432,6 +432,13 @@ body {
 
 .empty { padding: var(--s4) 0; color: var(--ink-3); font-size: var(--t-meta); line-height: var(--lh-body); }
 .empty .link { margin-left: var(--s2); }
+/* 「笔记」没写过（稿子 B 屏 #card-note .empty）：居中一句话，下面整宽主按钮 */
+.empty.note-empty {
+  display: flex; flex-direction: column; align-items: center; gap: var(--s3);
+  padding: 24px 0; font-size: var(--t-body);
+}
+.empty.note-empty p { margin: 0; }
+.empty.note-empty .cta { flex: none; width: 100%; margin: 0; }
 
 .code {
   font-family: var(--mono);

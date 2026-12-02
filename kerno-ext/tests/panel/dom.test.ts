@@ -740,7 +740,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       { days: 7, label: "7天", current: true },
       { days: 14, label: "14天", current: false },
     ],
-    write: { label: "写笔记", disabled: true, note: "写题解要等编辑那一片" },
+    write: { label: "写一条", disabled: true, note: "写题解要等编辑那一片" },
     menu: [
       { label: "复制", action: "copyRecap" as const, disabled: false, note: null },
       { label: "分享", action: "shareRecap" as const, disabled: true, note: "等导出" },
@@ -785,11 +785,12 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(host.querySelector(".recap-body")).not.toBeNull();
   });
 
-  it("没题解：空态 + 禁用的「写题解」，没有正文", () => {
-    const host = mountRecap({ blocks: null, emptyText: "这道题还没写笔记。" });
+  it("没题解：居中一句「这页还没有笔记」+ 整宽主按钮「写一条」，没有正文", () => {
+    const host = mountRecap({ blocks: null, emptyText: "这页还没有笔记" });
     expect(host.querySelector(".recap-body")).toBeNull();
-    expect(host.textContent).toContain("还没写笔记");
-    const write = [...host.querySelectorAll("button")].find((b) => b.textContent === "写笔记")!;
+    expect(host.querySelector(".note-empty p")!.textContent).toBe("这页还没有笔记");
+    const write = host.querySelector<HTMLButtonElement>(".note-empty button.cta")!;
+    expect(write.textContent).toBe("写一条");
     expect(write.disabled).toBe(true);
     expect(write.title).toBeTruthy();
   });

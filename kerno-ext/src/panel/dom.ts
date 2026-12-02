@@ -1466,7 +1466,6 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     );
     nextup.append(b);
   }
-  // 轮次方式下没有这三颗：下次什么时候由轮次决定（视图给的是空数组）
   if (recap.nextup.length > 0) head.append(nextup);
   card.append(head);
 
@@ -1478,8 +1477,10 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     body.append(renderBlocks(recap.blocks, recap.images));
     card.append(body);
   } else if (recap.emptyText) {
-    card.append(el("p", "empty", recap.emptyText));
-    const write = el("button", "link", recap.write.label);
+    // 稿子 B 屏：居中一句话 + 整宽主按钮（.empty.note-empty + .cta）
+    const empty = el("div", "empty note-empty");
+    empty.append(el("p", "", recap.emptyText));
+    const write = el("button", "cta", recap.write.label);
     write.disabled = recap.write.disabled;
     if (recap.write.note) write.title = recap.write.note;
     if (!recap.write.disabled) {
@@ -1487,7 +1488,8 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
         send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
       );
     }
-    card.append(write);
+    empty.append(write);
+    card.append(empty);
   }
 
   return card;
