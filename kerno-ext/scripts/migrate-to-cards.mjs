@@ -16,7 +16,8 @@ export function planMoves(dirs) {
 }
 
 export function upgradeMeta(meta, cardId) {
-  const { schemaVersion: _old, ...rest } = meta;
+  const rest = { ...meta };
+  delete rest.schemaVersion;
   return { schemaVersion: 2, cardId, kind: "leetcode", ...rest };
 }
 
@@ -44,32 +45,73 @@ function git(repo, ...args) {
   return execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
 }
 
+// 动手前全量检查：每题 meta.json 存在且是合法 JSON，journey.json 同样。返回问题清单，不抛错。
+export function preflight(repo) {
+  const problems = [];
+  const problemsDir = join(repo, "problems");
+  if (!existsSync(problemsDir)) return { moves: [], recaps: 0, problems: ["problems/ 不存在"] };
+  const dirs = readdirSync(problemsDir).filter((d) => !d.startsWith("."));
+  let moves = [];
+  try {
+    moves = planMoves(dirs);
+  } catch (e) {
+    problems.push(e.message);
+  }
+  if (dirs.length === 0) problems.push("problems/ 是空的，没有可搬的题");
+  let recaps = 0;
+  for (const d of dirs) {
+    if (existsSync(join(problemsDir, d, "review.md"))) recaps++;
+    const mf = join(problemsDir, d, "meta.json");
+    try {
+      JSON.parse(readFileSync(mf, "utf8"));
+    } catch (e) {
+      problems.push(`problems/${d}/meta.json：${e.code === "ENOENT" ? "不存在" : "不是合法 JSON"}`);
+    }
+  }
+  try {
+    JSON.parse(readFileSync(join(repo, "journey.json"), "utf8"));
+  } catch (e) {
+    problems.push(`journey.json：${e.code === "ENOENT" ? "不存在" : "不是合法 JSON"}`);
+  }
+  return { moves, recaps, problems };
+}
+
 function main() {
   const [repo, flag] = process.argv.slice(2);
   if (!repo) throw new Error("用法：node scripts/migrate-to-cards.mjs <kerno-data 路径> [--apply]");
   if (existsSync(join(repo, "cards"))) throw new Error("cards/ 已经存在，不再搬第二次");
   if (git(repo, "status", "--porcelain").trim()) throw new Error("工作区不干净，先提交或清理");
-  const moves = planMoves(readdirSync(join(repo, "problems")).filter((d) => !d.startsWith(".")));
-  console.log(`要搬 ${moves.length} 个目录，例：${moves[0]?.from} → ${moves[0]?.to}`);
-  if (flag !== "--apply") return console.log("（只看不改。加 --apply 执行）");
-
-  mkdirSync(join(repo, "cards"), { recursive: true });
-  let recaps = 0;
-  for (const { from, to } of moves) {
-    git(repo, "mv", from, to);
-    if (existsSync(join(repo, to, "review.md"))) {
-      git(repo, "mv", `${to}/review.md`, `${to}/card.md`);
-      recaps++;
-    }
-    const metaFile = join(repo, to, "meta.json");
-    const cardId = to.slice("cards/".length);
-    writeFileSync(metaFile, jsonFile(upgradeMeta(JSON.parse(readFileSync(metaFile, "utf8")), cardId)));
+  const { moves, recaps: planned, problems } = preflight(repo);
+  console.log(`要搬 ${moves.length} 个目录（其中 ${planned} 个有 review.md），例：${moves[0]?.from} → ${moves[0]?.to}`);
+  if (problems.length) {
+    console.error(`检查发现 ${problems.length} 个问题，没有动任何文件：\n- ${problems.join("\n- ")}`);
+    process.exit(1);
   }
-  const jf = join(repo, "journey.json");
-  writeFileSync(jf, jsonFile(upgradeJourney(JSON.parse(readFileSync(jf, "utf8")))));
-  git(repo, "add", "-A", "cards", "problems", "journey.json");
-  git(repo, "commit", "-m", `kerno: 卡片格式 · ${moves.length} 题搬到 cards/ · ${recaps} 篇 review.md → card.md`);
-  console.log(`已提交：${moves.length} 题，${recaps} 篇复盘。看过 git show --stat HEAD 再 push。`);
+  if (flag !== "--apply") return console.log("（只看不改。检查通过。加 --apply 执行）");
+
+  try {
+    mkdirSync(join(repo, "cards"), { recursive: true });
+    let recaps = 0;
+    for (const { from, to } of moves) {
+      git(repo, "mv", from, to);
+      if (existsSync(join(repo, to, "review.md"))) {
+        git(repo, "mv", `${to}/review.md`, `${to}/card.md`);
+        recaps++;
+      }
+      const metaFile = join(repo, to, "meta.json");
+      const cardId = to.slice("cards/".length);
+      writeFileSync(metaFile, jsonFile(upgradeMeta(JSON.parse(readFileSync(metaFile, "utf8")), cardId)));
+    }
+    const jf = join(repo, "journey.json");
+    writeFileSync(jf, jsonFile(upgradeJourney(JSON.parse(readFileSync(jf, "utf8")))));
+    git(repo, "add", "-A", "cards", "problems", "journey.json");
+    git(repo, "commit", "-m", `kerno: 卡片格式 · ${moves.length} 题搬到 cards/ · ${recaps} 篇 review.md → card.md`);
+    console.log(`已提交：${moves.length} 题，${recaps} 篇复盘。看过 git show --stat HEAD 再 push。`);
+  } catch (e) {
+    console.error(`搬家中途失败：${e.message}`);
+    console.error(`恢复（动手前工作区是干净的，可以放心）：\n  git -C ${repo} reset --hard HEAD && rm -rf ${repo}/cards`);
+    process.exit(1);
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

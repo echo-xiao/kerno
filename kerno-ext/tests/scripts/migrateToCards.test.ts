@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error 纯 JS 脚本
-import { jsonFile, planMoves, upgradeJourney, upgradeMeta } from "../../scripts/migrate-to-cards.mjs";
+import { jsonFile, planMoves, preflight, upgradeJourney, upgradeMeta } from "../../scripts/migrate-to-cards.mjs";
 import { jsonFile as extJsonFile } from "../../src/sync/commitPlan.js";
 
 describe("planMoves", () => {
@@ -34,5 +37,36 @@ describe("jsonFile", () => {
     expect(jsonFile(v)).toBe(extJsonFile(v));
     expect(jsonFile(v).startsWith('{\n "a"')).toBe(true);
     expect(jsonFile(v).endsWith("}\n")).toBe(true);
+  });
+});
+
+describe("preflight", () => {
+  const mk = () => mkdtempSync(join(tmpdir(), "kerno-mig-"));
+  it("全部齐全：无问题，统计 review.md", () => {
+    const r = mk();
+    mkdirSync(join(r, "problems/0001-a"), { recursive: true });
+    writeFileSync(join(r, "problems/0001-a/meta.json"), "{}");
+    writeFileSync(join(r, "problems/0001-a/review.md"), "x");
+    writeFileSync(join(r, "journey.json"), "{}");
+    const p = preflight(r);
+    expect(p.problems).toEqual([]);
+    expect(p.moves).toHaveLength(1);
+    expect(p.recaps).toBe(1);
+  });
+  it("缺 meta.json、坏 JSON、缺 journey.json 都报出来", () => {
+    const r = mk();
+    mkdirSync(join(r, "problems/0001-a"), { recursive: true });
+    mkdirSync(join(r, "problems/0002-b"), { recursive: true });
+    writeFileSync(join(r, "problems/0002-b/meta.json"), "{oops");
+    const p = preflight(r).problems.join("\n");
+    expect(p).toMatch(/0001-a\/meta.json.*不存在/);
+    expect(p).toMatch(/0002-b\/meta.json.*合法/);
+    expect(p).toMatch(/journey.json.*不存在/);
+  });
+  it("problems/ 为空时拒绝", () => {
+    const r = mk();
+    mkdirSync(join(r, "problems"));
+    writeFileSync(join(r, "journey.json"), "{}");
+    expect(preflight(r).problems.join()).toMatch(/空/);
   });
 });
