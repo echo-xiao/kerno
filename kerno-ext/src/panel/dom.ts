@@ -5,6 +5,8 @@ import {
   difficultyOf,
   importResultText,
   IMPORT_PROMPT,
+  LIST_PROMPT,
+  LIST_WHERE,
   installUrl,
   minutesLeft,
   NEW_REPO_URL,
@@ -594,6 +596,16 @@ export function renderPicker(
   return section;
 }
 
+function listPromptBox(): HTMLElement {
+  const box = el("div", "list-prompt slide-in");
+  box.append(el("p", "note", LIST_WHERE), el("pre", "prompt-text", LIST_PROMPT));
+  const copy = el("button", "link", "复制");
+  copy.type = "button";
+  copy.addEventListener("click", () => copyText(copy, "复制", LIST_PROMPT));
+  box.append(copy);
+  return box;
+}
+
 function card(rows: readonly SettingRow[], send: Send): HTMLElement {
   const c = el("div", "card");
   for (const r of rows) {
@@ -618,6 +630,8 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
+    // 「新建题单」：点开在这行下面滑出 放哪 + prompt + 复制
+    if (r.kind === "link" && r.action === "toggleListPrompt" && ui.listPromptOpen) c.append(listPromptBox());
     // LeetCode 关着：开关下面一句说明（稿子 .lc-off）
     if (r.kind === "switch" && r.note) c.append(el("p", "note backfill-progress", r.note));
     // 回溯进度：「已迁移 x / 总数 道 · 正在补」写在分段下面（稿子 .backfill-progress）
@@ -1073,6 +1087,8 @@ const ui: {
   feedbackOpen: boolean;
   /** 等新仓库那几步里展开着哪一步（第 3 步的 prompt）。null = 都收着 */
   stepOpen: number | null;
+  /** 设置页「新建题单」那行的 prompt 展开着 */
+  listPromptOpen: boolean;
   feedback: { title: string; body: string };
   /**
    * 选仓库那几屏走到哪一屏（题存在哪 → 新建 / 用已有的）、问题那屏压着哪个、列表里点中了哪个。
@@ -1087,7 +1103,7 @@ const ui: {
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, stepOpen: null, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  feedbackOpen: false, stepOpen: null, listPromptOpen: false, feedback: { title: "", body: FEEDBACK_TEMPLATE },
   repo: { ...REPO_LOCAL_DEFAULT },
 };
 
@@ -1825,6 +1841,10 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
     }
     if (type === "openFeedback") {
       ui.feedbackOpen = true;
+      return repaint();
+    }
+    if (type === "toggleListPrompt") {
+      ui.listPromptOpen = !ui.listPromptOpen;
       return repaint();
     }
     if (type === "repoAsk") {

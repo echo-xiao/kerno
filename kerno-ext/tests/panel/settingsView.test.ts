@@ -94,7 +94,7 @@ describe("设置页照着设计稿的形状", () => {
   it("切到复习+新题时新题卡出现，带卡底那句说明", () => {
     const s = { ...base, practiceMode: "learn" as const };
     const v = viewFor(s).settings!;
-    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["题单", "每天新题"]);
+    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["题单", "每天新题", "新建题单"]);
     expect(v.fresh!.note).toContain("按题单顺序");
   });
 
@@ -374,7 +374,8 @@ describe("画出来的控件必须真的接着线", () => {
       .flatMap((r) => ("action" in r && r.action ? [r.action] : []))
       .filter((a) => !a.startsWith("openPicker:"))
       // 面板本地动作：攒草稿出预览，应用时发的是 applyPolicy
-      .filter((a) => a !== "pickMethod" && a !== "openFeedback")
+      // 面板本地动作（不发给后台）：复习方式草稿、反馈卡、新建题单的 prompt
+      .filter((a) => a !== "pickMethod" && a !== "openFeedback" && a !== "toggleListPrompt")
       .filter((a) => !routerSrc.includes(`case "${a}":`));
     expect([...new Set(missing)]).toEqual([]);
   });

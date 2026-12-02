@@ -1004,3 +1004,13 @@ mark { background: var(--hl); color: inherit; }
   font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
   white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 220px; overflow: auto;
 }
+
+/* 设置页「新建题单」滑出来的那块：放哪 + prompt + 复制 */
+.list-prompt { display: flex; flex-direction: column; gap: var(--s2); padding: 0 10px 10px; }
+.list-prompt .note { margin: 0; font-size: var(--t-meta); color: var(--ink-3); }
+.list-prompt .prompt-text {
+  margin: 0; padding: var(--s3); border-radius: var(--r2); background: var(--inset);
+  font-family: var(--mono); font-size: var(--t-meta); line-height: var(--lh-body); color: var(--ink-2);
+  white-space: pre-wrap; word-break: break-word; user-select: text; max-height: 220px; overflow: auto;
+}
+.list-prompt .link { align-self: flex-end; }

@@ -210,7 +210,7 @@ export type PanelAction =
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
-export type FeedbackAction = "openFeedback";
+export type FeedbackAction = "openFeedback" | "toggleListPrompt";
 export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
 
 /**
@@ -480,6 +480,19 @@ function todayMenuFor(d: DailyList): MenuItemView[] {
  * 「转换用的 prompt」：用户把 Notion 等处导出的题解交给**自己的** AI 转成导入格式（spec §9.3）。
  * Kerno 不调用 AI。格式照现在 kerno-data 里的 card.md（README 里有同一段，改一处要改两处）。
  */
+/** 新建题单那一行滑出来的说明：放哪 */
+export const LIST_WHERE = "转好的文件放进 kerno-data 的 lists/ 目录，例如 lists/秋招冲刺.md，推上去就能选";
+
+export const LIST_PROMPT = `把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
+1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
+2. 下面只放一张表，不要别的说明文字、不要分小节。
+3. 表头固定是「| 题号 | 题目 | 难度 |」，第二行是「| --- | --- | --- |」。
+4. 每道题一行：题号写 LeetCode 题号，可以写成链接，例如 [22](https://leetcode.com/problems/generate-parentheses/)；题目写题名；难度写 Easy / Medium / Hard。
+5. 行的顺序就是做题顺序；同一道题只出现一次。
+
+题目：
+<在这里粘贴题目列表，或者给一个题单链接>`;
+
 export const IMPORT_PROMPT = `把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
 1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
 2. 第一行写「题号. 题名」，例如「22. 括号生成」。
@@ -1226,6 +1239,8 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       action: "setMainList" },
     { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: "道", action: "setNewGoal" },
+    // 2026-12-02 用户：新建题单也要 prompt，并说清放哪个目录。点开在下面滑出来（面板本地）
+    { kind: "link", title: "新建题单", disabled: false, note: null, label: "看 prompt ›", action: "toggleListPrompt" },
   ];
 
   // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
