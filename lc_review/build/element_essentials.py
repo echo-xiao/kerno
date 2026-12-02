@@ -2,9 +2,7 @@
 write that kind of code.
 
 This is deliberately NOT one fixed field list applied to all eighteen cards
-(that framing was our own invention and echo corrected it twice -- see
-lc_review/elements.py's FIELDS, kept only for the legacy tests and the Anki
-elements deck). Instead every technique gets its OWN ordered tuple of two to
+(that framing was our own invention and echo corrected it twice). Instead every technique gets its OWN ordered tuple of two to
 four short questions, phrased in echo's own idiom ("什么时候停止？" /
 "主体是什么？" / "什么时候执行？").
 

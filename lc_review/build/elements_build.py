@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Call the Claude API to derive, from each problem's pseudocode.md, the answers
 to that pattern's element slots, and write them into answers.json. Afterwards
-render_elements.py renders them into elements.md.
+elements_render renders them into elements.md.
 
 The prompts below are deliberately in Chinese: they generate the Chinese
 element answers that ship as content.
 
-Usage:
-    export ANTHROPIC_API_KEY=<your key>
-    python3 fill_answers.py            # only fill problems still missing
-    python3 fill_answers.py --limit 5  # trial run on 5 problems
-    python3 fill_answers.py --force    # redo everything
+Usage (needs ANTHROPIC_API_KEY):
+    python3 -m lc_review.cli build-answers            # only fill problems still missing
+    python3 -m lc_review.cli build-answers --limit 5  # trial run on 5 problems
+    python3 -m lc_review.cli build-answers --apply    # then render elements.md
 """
 
 import os
@@ -97,7 +95,7 @@ def build_schema(slots):
     """Array minItems/maxItems are unsupported, so use one field per slot, all required."""
     props = {}
     for i, s in enumerate(slots, 1):
-        props["a{}".format(i)] = {"type": "string", "description": "第 {} 条槽位「{}」的答案".format(i, s)}
+        props[f"a{i}"] = {"type": "string", "description": f"第 {i} 条槽位「{s}」的答案"}
     return {
         "type": "object",
         "properties": props,
@@ -109,7 +107,7 @@ def build_schema(slots):
 def ask(client, folder, tag):
     _cat, slots, questions = SPEC[tag]
     slot_lines = "\n".join(
-        "{}. {}（{}）".format(i + 1, s, q) for i, (s, q) in enumerate(zip(slots, questions))
+        f"{i + 1}. {s}（{q}）" for i, (s, q) in enumerate(zip(slots, questions))
     )
     msg = client.messages.create(
         model=MODEL,
@@ -131,11 +129,10 @@ def ask(client, folder, tag):
         }],
     )
     if msg.stop_reason == "refusal":
-        raise RuntimeError("refusal: {}".format(msg.stop_details))
+        raise RuntimeError(f"refusal: {msg.stop_details}")
     text = "".join(b.text for b in msg.content if b.type == "text")
     data = json.loads(text)
-    answers = [data["a{}".format(i)] for i in range(1, len(slots) + 1)]
-    return answers
+    return [data[f"a{i}"] for i in range(1, len(slots) + 1)]
 
 
 def main():
@@ -182,7 +179,7 @@ def main():
         todo = [f for f in sorted(ymap) if force or f not in answers]
     if limit:
         todo = todo[:limit]
-    print("{} to process ({} already done, {} awaiting classification)".format(len(todo), len(answers), len(need_class)))
+    print(f"{len(todo)} to process ({len(answers)} already done, {len(need_class)} awaiting classification)")
     # Newly downloaded problems are not in ymap yet, so todo is empty until
     # they have been classified. Returning on `not todo` alone would skip the
     # classification step that is the only thing able to populate it.
@@ -197,7 +194,7 @@ def main():
     client = anthropic.Anthropic()
 
     if need_class:
-        print("Classifying {} untagged problems first...".format(len(need_class)))
+        print(f"Classifying {len(need_class)} untagged problems first...")
         cerr = []
 
         def do_class(folder):
@@ -215,8 +212,8 @@ def main():
             list(ex.map(do_class, need_class))
         with open(INFERRED_PATH, "w", encoding="utf-8") as f:
             for k in sorted(inferred):
-                f.write("{}\t{}\n".format(k, inferred[k]))
-        print("  classified {}, failed {}".format(len(inferred), len(cerr)))
+                f.write(f"{k}\t{inferred[k]}\n")
+        print(f"  classified {len(inferred)}, failed {len(cerr)}")
         for e in cerr[:5]:
             print("   ", e)
         todo = [f for f in sorted(ymap) if force or f not in answers]
@@ -233,13 +230,13 @@ def main():
             with _lock:
                 errors.append((folder, repr(e)))
                 done[0] += 1
-                print("  [{}/{}] failed {}: {}".format(done[0], len(todo), folder, e))
+                print(f"  [{done[0]}/{len(todo)}] failed {folder}: {e}")
             return
         with _lock:
             answers[folder] = res
             done[0] += 1
             if done[0] % 10 == 0 or done[0] == len(todo):
-                print("  [{}/{}] ...".format(done[0], len(todo)))
+                print(f"  [{done[0]}/{len(todo)}] ...")
                 with open(ANSWERS_PATH, "w", encoding="utf-8") as f:
                     json.dump(answers, f, ensure_ascii=False, indent=1)
 
@@ -249,11 +246,11 @@ def main():
     with open(ANSWERS_PATH, "w", encoding="utf-8") as f:
         json.dump(answers, f, ensure_ascii=False, indent=1)
 
-    print("\ndone {}, failed {}".format(len(answers), len(errors)))
+    print(f"\ndone {len(answers)}, failed {len(errors)}")
     for e in errors[:20]:
         print("  ", e)
     print("Answers saved to", ANSWERS_PATH)
-    print("Next step: python3 render_elements.py")
+    print("Next step: python3 -m lc_review.cli build-answers --apply")
 
 
 if __name__ == "__main__":

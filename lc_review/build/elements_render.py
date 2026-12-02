@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """Rewrite elements.md from the per-problem answers in answers.json.
 answers.json layout: {"<folder>": ["<answer 1>", "<answer 2>", ...], ...}
 The number of answers must match the pattern's slot count, otherwise it
@@ -45,12 +44,12 @@ def title_of(folder):
 def render(folder, tag, answers):
     _, slots, _ = SPEC[tag]
     if len(answers) != len(slots):
-        raise ValueError("{}: expected {} answers, got {}".format(folder, len(slots), len(answers)))
+        raise ValueError(f"{folder}: expected {len(slots)} answers, got {len(answers)}")
     title = title_of(folder)
     rows = []
     for i, (slot, a) in enumerate(zip(slots, answers), 1):
         label = slot.split("（")[0].strip()
-        rows.append("{}. {}：{}".format(i, label, a.strip()))
+        rows.append(f"{i}. {label}：{a.strip()}")
     return "# {} · 要素\n\n{}\n".format(title, "\n\n".join(rows))
 
 
@@ -73,7 +72,7 @@ def main():
         with open(os.path.join(PROBLEMS, folder, "elements.md"), "w", encoding="utf-8") as f:
             f.write(content)
         written += 1
-    print("wrote {} elements.md files, {} failed".format(written, len(errs)))
+    print(f"wrote {written} elements.md files, {len(errs)} failed")
     for e in errs:
         print("  ", e)
     done = set(answers)

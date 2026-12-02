@@ -214,7 +214,7 @@ def write_problem_files(folder, q_id, cn_title, difficulty, tags,
     problem.md    problem statement
     pseudocode.md approach, pseudocode and complexity
     elements.md   framework slots — only created as a placeholder here;
-                  tools/build_elements.py fills in the per-problem answers.
+                  `lc_review.cli build-answers` fills in the per-problem answers.
     """
     title = f"{q_id}. {cn_title}"
     tag_str = " ".join([f"`{t}`" for t in tags])
@@ -229,7 +229,7 @@ def write_problem_files(folder, q_id, cn_title, difficulty, tags,
     elements_path = f"{folder}/elements.md"
     if not os.path.exists(elements_path):
         with open(elements_path, 'w', encoding='utf-8') as f:
-            f.write(f"# {title} · 要素\n\n还没生成，运行 tools/build_elements.py 补上。\n")
+            f.write(f"# {title} · 要素\n\n还没生成，运行 python3 -m lc_review.cli build-answers --apply 补上。\n")
 
     with open(f"{folder}/README_CN.md", 'w', encoding='utf-8') as f:
         f.write(f"# {title}\n\n{meta}\n\n")
@@ -271,7 +271,7 @@ def ai_analyze_all_versions(title, codes_dict):
         return f"AI analysis failed: {e}"
 
 
-def classify_question(tags, title):
+def classify_question(tags):
     """
     Core classification: map a problem into the 12-category system by its LeetCode tags.
 

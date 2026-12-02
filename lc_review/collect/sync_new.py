@@ -151,7 +151,7 @@ def run(dry_run: bool = True, limit: int | None = None) -> list[dict]:
                 continue
 
             analysis = fetcher.ai_analyze_all_versions(title, codes)
-            main_cat, sub_cat = fetcher.classify_question(tags, title)
+            main_cat, sub_cat = fetcher.classify_question(tags)
             description = (prob_cn.get("translatedContent") if prob_cn else None) or "暂无描述"
             fetcher.write_problem_files(
                 str(folder), q_id, title, difficulty, tags, main_cat, sub_cat, description, analysis

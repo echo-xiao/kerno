@@ -42,7 +42,7 @@ def _block_children(block_id: str) -> list[dict]:
     blocks: list[dict] = []
     cursor = None
     while True:
-        query = f"?page_size=100" + (f"&start_cursor={cursor}" if cursor else "")
+        query = "?page_size=100" + (f"&start_cursor={cursor}" if cursor else "")
         data = _request("GET", f"/blocks/{block_id}/children{query}")
         blocks.extend(data.get("results", []))
         if not data.get("has_more"):
