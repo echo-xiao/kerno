@@ -17,7 +17,7 @@ import { scopeView } from "./scope.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, validEventsOn, type KernoDb } from "../store/db.js";
-import type { PanelState, Tab } from "../panel/view.js";
+import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";

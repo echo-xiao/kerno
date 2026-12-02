@@ -1,4 +1,4 @@
-import { countChars, extForMime, prefixLines, wrap } from "./editor.js";
+import { countChars, extForMime } from "./editor.js";
 import { minutesLeft } from "./view.js";
 import type {
   ConnectionAction,
@@ -671,20 +671,6 @@ function ladderOf(current: number[]): number[] {
   return ui.ladderDraft?.steps ?? current;
 }
 
-/** 工具按钮按下去插什么。和 editor.ts 的纯函数对上。 */
-const TOOL_MARK: Record<ToolMark, { kind: "wrap" | "prefix"; mark: string }> = {
-  bold: { kind: "wrap", mark: "**" },
-  hl: { kind: "wrap", mark: "==" },
-  code: { kind: "wrap", mark: "`" },
-  ul: { kind: "prefix", mark: "- " },
-  ol: { kind: "prefix", mark: "1. " },
-};
-
-/**
- * 编辑态（稿子 #recap-editor）。阅读态和编辑态**共用同一张卡**，只换中间那一块。
- *
- * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
- */
 /**
  * 往 contenteditable 里插一段我们自己造的片段。
  *
@@ -732,6 +718,11 @@ function cleanHtml(html: string): string {
   return [...doc.body.childNodes].map(walk).join("");
 }
 
+/**
+ * 编辑态（稿子 #recap-editor）。阅读态和编辑态**共用同一张卡**，只换中间那一块。
+ *
+ * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
+ */
 function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const card = el("section", "recap");
   const wrapEl = el("div", "recap-editor");

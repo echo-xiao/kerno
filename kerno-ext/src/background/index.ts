@@ -1,6 +1,6 @@
 import { CONFIG } from "../config.js";
 import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
-import { applyPolicy, previewPolicy, type PolicyParamsInput } from "../practice/policyChange.js";
+import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
 import {
   normalizeManual,
   resolveProblem,
@@ -10,14 +10,12 @@ import {
   tabFor,
   type ShownProblem,
 } from "./activeProblem.js";
-import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
 import { makeLcClient } from "../capture/lcClient.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath, recapPath } from "../domain/paths.js";
 import {
   allLibrary,
   commitCapture,
-  patchOutbox,
   getKv,
   libraryCount,
   openDb,
@@ -26,7 +24,7 @@ import {
   type KernoDb,
 } from "../store/db.js";
 import { flush } from "../sync/outbox.js";
-import { connect, getTokens, getWriterId, gitFor, putTokens } from "./connection.js";
+import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -57,7 +55,6 @@ import { runCapture } from "./pipeline.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
-import { ANY_SCOPE } from "../practice/candidates.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;

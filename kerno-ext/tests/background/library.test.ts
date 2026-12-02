@@ -8,7 +8,7 @@ import {
   type PlanDeps,
   type StoredList,
 } from "../../src/background/library.js";
-import { allLibrary, getKv, libraryCount, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { allLibrary, getKv, libraryCount, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 
 const META = (problemId: number, dueAt: string | null) =>
   JSON.stringify({

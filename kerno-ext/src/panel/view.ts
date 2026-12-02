@@ -813,10 +813,6 @@ const TIME_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "7", label: "最近 7 天" },
 ];
 
-function timeLabel(time: ScopeTime): string {
-  return time.kind === "all" ? "不限" : `最近 ${time.days} 天`;
-}
-
 
 function settingsFor(state: PanelState, now: number): SettingsView {
   const connected = state.connection.kind === "connected";
