@@ -15,6 +15,7 @@ import { renderBlocks, SAFE_HREF } from "./markdownDom.js";
 import { stepStates, toggleStep } from "../practice/ladder.js";
 import { domToMarkdown } from "./domToMarkdown.js";
 import { parseMarkdown } from "../content/markdown.js";
+import { reconcile, type Block } from "./reconcile.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
 
@@ -35,23 +36,68 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function bar(view: PanelView, send: Send): HTMLElement {
-  const pbar = el("div", "pbar");
-  pbar.append(el("span", "plogo", "K"));
-
-  const nav = el("nav", "pnav");
+function nav(view: PanelView, send: Send): HTMLElement {
+  const n = el("nav", "pnav");
   for (const t of TABS) {
     const b = el("button", undefined, t.label);
     // 点 tab 不在本地切 —— 该显示哪个 tab 由后台算（它要看当前标签页）。
     if (t.id === view.tab) b.setAttribute("aria-current", "true");
     b.addEventListener("click", () => send({ v: 1, type: "setTab", tab: t.id }));
-    nav.append(b);
+    n.append(b);
   }
-  pbar.append(nav);
-  // 右槽按 tab 变。「本题」那一屏放 ··· 菜单（稿子 02 屏就在这个位置），
-  // 其余 tab 留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
-  pbar.append(view.recap ? recapMenu(view.recap, send) : el("span", "pslot"));
+  return n;
+}
+
+/**
+ * 标题栏的三个槽。右槽按 tab 变：「本题」那一屏放 ··· 菜单（稿子 02 屏就在这个
+ * 位置），其余 tab 留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
+ *
+ * **右槽是这一层唯一有瞬时状态的块**：菜单开没开是 `menu.hidden`，只在 DOM 里。
+ * `menu:<problemId>` 和 `slot` 是两个不同的 key，这是故意的 —— 从题目页切走时
+ * key 变了，老那棵连同它开着的菜单一起被清掉，正是想要的。
+ */
+function barBlocks(view: PanelView, send: Send): Block[] {
+  const recap = view.recap;
+  const slot: Block = recap
+    ? {
+        key: `menu:${recap.problemId}`,
+        build: () => recapMenu(recap, send),
+        update: (node) => updateRecapMenu(node, recap),
+      }
+    : { key: "slot", build: () => el("span", "pslot") };
+  return [
+    { key: "logo", build: () => el("span", "plogo", "K") },
+    { key: "nav", build: () => nav(view, send) },
+    slot,
+  ];
+}
+
+/**
+ * **build 自己就走 reconcile**，这不是绕路。
+ *
+ * 手搓 append 的话孩子身上没有 `data-key`，下一次重画走 `update` →
+ * 对一棵没有 key 的树跑 reconcile → 什么都对不上 → 三个孩子全重建 →
+ * 菜单又被关掉。build 和 update 共用一条路，这个坑从结构上就不存在。
+ */
+function bar(view: PanelView, send: Send): HTMLElement {
+  const pbar = el("div", "pbar");
+  reconcile(pbar, barBlocks(view, send));
   return pbar;
+}
+
+/**
+ * 菜单的 `update`：**只动这两样** —— 菜单项的 disabled 和 title。
+ *
+ * 不碰 `menu.hidden`。那是「开着没」，是这一块声明 `update` 的唯一理由。
+ */
+function updateRecapMenu(wrap: HTMLElement, recap: RecapView): void {
+  for (const item of recap.menu) {
+    const b = wrap.querySelector<HTMLButtonElement>(`button[data-action="${item.action}"]`);
+    if (!b) continue;
+    b.disabled = item.disabled;
+    if (item.note) b.title = item.note;
+    else b.removeAttribute("title");
+  }
 }
 
 function list(view: PanelView): HTMLElement {
@@ -442,9 +488,6 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
  */
 let openPicker: PickerDimension | null = null;
 
-/** 当前挂在 DOM 上的那个 picker。见下面「重画要原地不动」。 */
-let pickerNode: HTMLElement | null = null;
-
 const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
 
 /**
@@ -459,7 +502,7 @@ let ladderDraft: { base: number[]; steps: number[] } | null = null;
 /**
  * 那一行横向滚到哪儿了。
  *
- * 重画会把整棵树换掉（`root.textContent = ""`），新那个 `.pills` 的 `scrollLeft`
+ * settings 那一块没有 `update`，照旧整块重建，新那个 `.pills` 的 `scrollLeft`
  * 自然是 0 —— 真机上表现为「滑得动，但一点药丸就溜回最左边」。
  * 12 档在 330px 的面板里只露得出 5 档半，所以这不是锦上添花：不记着它，
  * 右边那几档点一次就得重新滑一次。
@@ -483,7 +526,6 @@ export function resetUiState(): void {
   ladderDraft = null;
   ladderScroll = 0;
   openPicker = null;
-  pickerNode = null;
 }
 
 function ladderOf(current: number[]): number[] {
@@ -591,12 +633,15 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
   let timer: ReturnType<typeof setTimeout> | undefined;
   const dirty = (): void => {
+    // 存着的这一下别让后台的旧 footer 盖回来（见 updateEditorFoot）
+    card.dataset.saving = "1";
     // 字数按**看得见的字**算，不是按 markdown 源码 —— `**粗体**` 是 2 不是 6
     countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
     stateEl.textContent = "保存中";
     clearTimeout(timer);
     timer = setTimeout(() => {
       stateEl.textContent = "草稿已保存";
+      delete card.dataset.saving;
       send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
     }, 500);
   };
@@ -889,6 +934,119 @@ function ladderIn(view: PanelView): number[] | null {
 }
 
 /**
+ * 设置页那一串行的消息要先过一道本地闸：「选择 ›」「拧梯子」「还原」都不是
+ * 后台消息，是本地开一页 / 攒一份草稿（§5.3 (a) 要求先预览、由人应用）。
+ *
+ * 从 renderPanel 里原样搬出来的，行为不变。
+ */
+function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
+  return (msg) => {
+    const type = String(msg.type);
+    const picker = PICKER_ACTION.exec(type);
+    if (picker) {
+      openPicker = picker[1] as PickerDimension;
+      return repaint();
+    }
+    const step = LADDER_ACTION.exec(type);
+    if (step) {
+      const current = ladderIn(view);
+      if (current) {
+        ladderDraft = { base: current, steps: toggleStep(ladderOf(current), Number(step[1])) };
+      }
+      return repaint();
+    }
+    if (type === "resetLadder") {
+      ladderDraft = null;
+      return repaint();
+    }
+    send(msg);
+  };
+}
+
+function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
+  // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
+  // 这一轮的 blocks 就只有它一个 —— 等价于今天那条提前 return，
+  // 顺带让「settings 不被白建一遍」这件事也成立。
+  if (openPicker && view.settings) {
+    const dim = openPicker;
+    const scope = view.settings.scope;
+    return [
+      {
+        key: `picker:${dim}`,
+        build: () =>
+          renderPicker(dim, scope, send, () => {
+            openPicker = null;
+            repaint();
+          }),
+        // **什么都不做。** 勾选是只存在于 DOM 里的草稿（§7：点完成才提交），
+        // 重画一次就把人正在选的东西清了。声明空 update = 「这一块我自己管」,
+        // 它换掉的是 dom.ts:919 和 main.ts:105 那两条豁免。
+        update: () => {},
+      },
+    ];
+  }
+
+  const out: Block[] = [];
+  // settings 和 notes 返回的是**一串**节点，而一个 block 只产出一个节点,
+  // 所以逐个给 key。它们都是「重建」块，所以这里**先建好再包进 build** ——
+  // 多建一次的成本和今天一模一样（今天也是每次重画都建），而换成惰性
+  // 就得把 settings() 调用拆进 n 个闭包里，那才是绕路。
+  if (view.settings) {
+    const send2 = settingsSend(view, send, repaint);
+    settings(view.settings, send2).forEach((node, i) =>
+      out.push({ key: `settings:${i}`, build: () => node }),
+    );
+  }
+
+  // 阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释）
+  const editor = view.recapEditor;
+  const recap = view.recap;
+  if (editor) {
+    out.push({
+      key: `editor:${editor.problemId}`,
+      build: () => recapEditorCard(editor, send),
+      update: (node) => updateEditorFoot(node, editor),
+    });
+  } else if (recap) {
+    // 题解卡**没有瞬时状态**：菜单在 bar 里，药丸是 aria-pressed，
+    // 正文是渲染出来的。所以不声明 update，照旧重建。
+    out.push({ key: `recap:${recap.problemId}`, build: () => recapCard(recap, send) });
+  }
+
+  if (view.rows.length > 0) out.push({ key: "list", build: () => list(view) });
+  if (view.empty) {
+    const text = view.empty;
+    out.push({ key: "empty", build: () => el("p", "empty", text) });
+  }
+  notes(view, send).forEach((node, i) => out.push({ key: `notes:${i}`, build: () => node }));
+  return out;
+}
+
+function body(view: PanelView, send: Send, repaint: () => void): HTMLElement {
+  const node = el("div", "pbody");
+  reconcile(node, bodyBlocks(view, send, repaint));
+  return node;
+}
+
+/**
+ * 编辑区的 `update`：**只有 footer** —— 字数和那句状态文案。
+ *
+ * 保的是：光标、选区、撤销栈、输入法组合。它们全在 `.recap-input` 那棵里,
+ * 而这个函数一个字都不碰它。
+ *
+ * `saving` 那道闸：打字那 500ms 里面板自己写过 footer（见 dirty），后台手上
+ * 这份 view 是旧的 —— 拿它盖回去会显示「草稿已保存」而其实还没存。
+ * 正在存的那一下不碰 footer。
+ */
+function updateEditorFoot(card: HTMLElement, view: RecapEditorView): void {
+  if (card.dataset.saving === "1") return;
+  const state = card.querySelector<HTMLElement>(".draft-state");
+  if (state) state.textContent = view.stateText;
+  const count = card.querySelector<HTMLElement>(".draft-count");
+  if (count) count.textContent = `${view.count} 字`;
+}
+
+/**
  * 明暗施到 `<html data-theme>` 上。
  *
  * 为什么挂在 renderPanel 里而不是设置页那个回调上：原先「面板从来没有把
@@ -907,76 +1065,23 @@ function applyTheme(appearance: PanelView["appearance"]): void {
 export function renderPanel(root: HTMLElement, view: PanelView, send: Send): void {
   applyTheme(view.appearance);
 
-  // 清树之前把滚动位置拿下来（见 ladderScroll）
+  // 清树之前把滚动位置拿下来（见 ladderScroll）。settings 照旧整块重建,
+  // 所以这一对「读回来 / 放回去」还得留着。
   const before = root.querySelector<HTMLElement>(".pills:not(.nextup)");
   if (before) ladderScroll = before.scrollLeft;
 
-  // picker 开着的时候，**状态刷新不能重画它**。
-  //
-  // main.ts 打开面板 4 秒后会再取一次状态并重画（等后台那次采集推完）。
-  // 那一下如果重建 picker，正在勾的草稿就没了 —— 而 §7 说草稿只在
-  // 「返回 / Esc」时作废。所以这里直接返回，让已经挂着的那个继续活着。
-  if (pickerNode?.isConnected) return;
-
-  // 替换不是追加：面板会被重画很多次。
-  root.textContent = "";
-  root.append(bar(view, send));
-
-  // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
-  if (openPicker && view.settings) {
-    const body = el("div", "pbody");
-    pickerNode = renderPicker(openPicker, view.settings.scope, send, () => {
-      openPicker = null;
-      pickerNode = null;
-      renderPanel(root, view, send);
-    });
-    body.append(pickerNode);
-    root.append(body);
-    return;
-  }
-
-  const body = el("div", "pbody");
-  if (view.settings) {
-    body.append(
-      ...settings(view.settings, (msg) => {
-        const type = String(msg.type);
-        const picker = PICKER_ACTION.exec(type);
-        if (picker) {
-          // 「选择 ›」不是一条后台消息，是本地开一页
-          openPicker = picker[1] as PickerDimension;
-          return renderPanel(root, view, send);
-        }
-        // 拧梯子和还原也不是后台消息：§5.3 (a) 要求先预览、由人应用
-        const step = LADDER_ACTION.exec(type);
-        if (step) {
-          const current = ladderIn(view);
-          if (current) {
-            ladderDraft = { base: current, steps: toggleStep(ladderOf(current), Number(step[1])) };
-          }
-          return renderPanel(root, view, send);
-        }
-        if (type === "resetLadder") {
-          ladderDraft = null;
-          return renderPanel(root, view, send);
-        }
-        send(msg);
-      }),
-    );
-  }
-  // 阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释）
-  if (view.recapEditor) body.append(recapEditorCard(view.recapEditor, send));
-  else if (view.recap) body.append(recapCard(view.recap, send));
-  if (view.rows.length > 0) body.append(list(view));
-  if (view.empty) body.append(el("p", "empty", view.empty));
-  body.append(...notes(view, send));
-
-  root.append(body);
+  const repaint = (): void => renderPanel(root, view, send);
+  reconcile(root, [
+    { key: "bar", build: () => bar(view, send), update: (n) => reconcile(n, barBlocks(view, send)) },
+    {
+      key: "body",
+      build: () => body(view, send, repaint),
+      update: (n) => reconcile(n, bodyBlocks(view, send, repaint)),
+    },
+  ]);
 
   // 滚动位置要在**进了文档之后**才放得回去：对一个还没布局的节点写
   // scrollLeft，浏览器会把它夹回 0。
   const ladder = root.querySelector<HTMLElement>(".pills:not(.nextup)");
   if (ladder) ladder.scrollLeft = ladderScroll;
-
-  // （原先这里还要给 textarea 撑高 —— 换成 contenteditable 之后它本来就随
-  //   内容长高，那段连同 autosize 一起删了。）
 }

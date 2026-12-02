@@ -100,8 +100,5 @@ void paint();
 // 猜短了白取一次，猜长了还是看不见；而回填要跑十几轮，定时器根本盖不住。
 chrome.runtime.onMessage.addListener((msg: unknown) => {
   if ((msg as { type?: string } | null)?.type !== STATE_CHANGED) return;
-  // picker 开着时**不重画**：它的勾选是只存在于 DOM 里的草稿（§7：点完成才提交），
-  // 重画一次就把人正在选的东西清了。它关掉时会发消息，那一下自然会重画。
-  if (document.querySelector("#scope-picker")) return;
   void paint();
 });

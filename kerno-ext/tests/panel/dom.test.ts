@@ -1076,3 +1076,123 @@ describe("外观：手动切白天 / 黑夜", () => {
     expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });
+
+describe("keyed 复用：重画不换节点", () => {
+  /** 「本题」那一屏的夹具。recap 非空 → bar 的右槽是 ··· 菜单。 */
+  const recap: RecapView = {
+    source: "# 33\n\n正文",
+    problemId: 33,
+    title: "33. 搜索旋转排序数组",
+    heading: null,
+    blocks: parseMarkdown("正文"),
+    emptyText: null,
+    nextup: [{ days: 3, label: "3天", current: true }],
+    write: { label: "写题解", disabled: false, note: null },
+    menu: [
+      { action: "copyRecap", label: "复制", disabled: false, note: null },
+      { action: "editRecap", label: "编辑", disabled: false, note: null },
+    ],
+  };
+  const problemView: PanelView = { ...view, tab: "problem", recap, rows: [] };
+
+  beforeEach(() => resetUiState());
+
+  it("连着跑两次，同一个状态 → 顶层节点一个都没被换", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const bar = root.querySelector(".pbar");
+    const body = root.querySelector(".pbody");
+    renderPanel(root, problemView, () => {});
+    expect(root.querySelector(".pbar")).toBe(bar);
+    expect(root.querySelector(".pbody")).toBe(body);
+  });
+
+  it("**.pbody 那个容器本身也没被换** —— 不钉它的话下面所有 update 都白写", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const body = root.querySelector(".pbody")!;
+    body.setAttribute("data-mark", "1"); // 换掉就没这个标记了
+    renderPanel(root, problemView, () => {});
+    expect(root.querySelector(".pbody")!.getAttribute("data-mark")).toBe("1");
+  });
+
+  it("菜单点开 → 跑一次 renderPanel → 还开着", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const menu = root.querySelector<HTMLElement>(".recap-actions")!;
+    (root.querySelector(".recap-menu") as HTMLButtonElement).click();
+    expect(menu.hidden).toBe(false);
+    renderPanel(root, problemView, () => {});
+    expect(root.querySelector(".recap-actions")).toBe(menu);
+    expect(menu.hidden).toBe(false);
+  });
+
+  it("菜单项的 disabled / title 还是会跟着状态变（update 负责的那两样）", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    const menu = root.querySelector(".recap-actions")!;
+    const locked = {
+      ...problemView,
+      recap: {
+        ...recap,
+        menu: [
+          { action: "copyRecap" as const, label: "复制", disabled: false, note: null },
+          { action: "editRecap" as const, label: "编辑", disabled: true, note: "有处理不了的写法" },
+        ],
+      },
+    };
+    renderPanel(root, locked, () => {});
+    expect(root.querySelector(".recap-actions")).toBe(menu); // 节点没换
+    const edit = menu.querySelector<HTMLButtonElement>('[data-action="editRecap"]')!;
+    expect(edit.disabled).toBe(true);
+    expect(edit.title).toBe("有处理不了的写法");
+  });
+
+  it("切出题目页 → 右槽 key 从 menu:33 变成 slot → 开着的菜单跟着没了", () => {
+    const root = document.createElement("div");
+    renderPanel(root, problemView, () => {});
+    (root.querySelector(".recap-menu") as HTMLButtonElement).click();
+    renderPanel(root, { ...view, recap: null }, () => {});
+    expect(root.querySelector(".recap-actions")).toBeNull();
+    expect(root.querySelector(".pslot")).not.toBeNull();
+  });
+
+  it("编辑区：重画之后是同一个节点，光标所在的那棵没被动过", () => {
+    const root = document.createElement("div");
+    const editing: PanelView = {
+      ...problemView,
+      recapEditor: { problemId: 33, dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
+    };
+    renderPanel(root, editing, () => {});
+    const ta = root.querySelector(".recap-input")!;
+    renderPanel(root, editing, () => {});
+    expect(root.querySelector(".recap-input")).toBe(ta);
+  });
+
+  it("编辑态下 footer 能更新，而编辑区节点不变", () => {
+    const root = document.createElement("div");
+    const base = { problemId: 33, dir: "problems/0033-x", text: "正文", tools: [] };
+    renderPanel(root, { ...problemView, recapEditor: { ...base, count: 2, stateText: "草稿已保存" } }, () => {});
+    const ta = root.querySelector(".recap-input")!;
+    renderPanel(root, { ...problemView, recapEditor: { ...base, count: 7, stateText: "保存中" } }, () => {});
+    expect(root.querySelector(".recap-input")).toBe(ta);
+    expect(root.querySelector(".draft-count")!.textContent).toBe("7 字");
+    expect(root.querySelector(".draft-state")!.textContent).toBe("保存中");
+  });
+
+  it("**换一道题 → 编辑区节点被换掉**（复用不许跨题）", () => {
+    const root = document.createElement("div");
+    const base = { dir: "problems/0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
+    renderPanel(root, { ...problemView, recapEditor: { ...base, problemId: 33 } }, () => {});
+    const ta = root.querySelector(".recap-input")!;
+    renderPanel(root, { ...problemView, recapEditor: { ...base, problemId: 34 } }, () => {});
+    expect(root.querySelector(".recap-input")).not.toBe(ta);
+  });
+
+  it("一条审计：dom.ts 里不许再出现全树清空", () => {
+    // jsdom 环境下 import.meta.url 不是 file: URL，所以从 cwd 走相对路径
+    // （同文件 389 行那条审计一样的理由）
+    const src = readFileSync("src/panel/dom.ts", "utf8");
+    expect(src).not.toMatch(/textContent\s*=\s*""/);
+  });
+});
