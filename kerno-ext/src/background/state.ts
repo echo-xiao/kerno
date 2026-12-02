@@ -21,7 +21,7 @@ import { nextRoundNumbers, roundProgress, startRound, type Round } from "../prac
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { problemDir } from "../domain/paths.js";
-import { allLibrary, getKv, validEventsOn, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
@@ -302,8 +302,16 @@ async function recapState(
   };
 }
 
-/** 设置页「回溯历史」那一行：选了哪档 + 进度一句话。纯本地 */
-async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<{ target: "off" | "30" | "90" | "all"; label: string }> {
+/** 设置页「迁移历史」那一行的数据：目标、已迁题数、总数、状态。纯本地 */
+async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<NonNullable<PanelState["backfill"]>> {
   const s = await backfillState(d);
-  return { target: s.target ?? "off", label: backfillLabel(s, now, tz) };
+  return {
+    target: s.target ?? "off",
+    label: backfillLabel(s, now, tz),
+    // 分子是「已在仓库里的题数」（本机 library 的条数），不是 s.archived：
+    // archived 数的是提交，而总数 num_solved 数的是题
+    inRepo: await libraryCount(d),
+    solvedTotal: await getKv<number | null>(d, "lcSolvedCount"),
+    status: s.status,
+  };
 }

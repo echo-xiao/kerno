@@ -107,7 +107,7 @@ const state: PanelState = {
   policy: { method: "interval", intervals: [1, 3, 7, 14, 30, 60], dailyCap: 20, timezone: "America/Los_Angeles", policyVersion: "pol-d21f07f9c942", roundSize: 61 },
   round: null,
   appearance: "system",
-  backfill: { target: "all", label: "已补到 2025-03-14 · 新归档 1,234 条 · 正在补" },
+  backfill: { target: "all", label: "已补到 2025-03-14 · 新归档 1,234 条 · 正在补", inRepo: 312, solvedTotal: 414, status: "running" },
   practiceMode: "learn",
   newGoal: 3,
   // 标签与计数用真库里的数（414 道题、16 个标签），好让比对量到的是真实宽度

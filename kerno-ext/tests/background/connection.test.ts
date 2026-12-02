@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BACKFILL_KEY, backfillState } from "../../src/background/backfill.js";
 import { connect } from "../../src/background/connection.js";
+import { IDLE } from "../../src/capture/backfill.js";
 import { LAST_PREFLIGHT_KEY } from "../../src/background/repos.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 
@@ -45,5 +47,41 @@ describe("connect 记下前置检查的结果（spec §3.4）", () => {
     expect((await connect(db, now)).ok).toBe(false);
     expect(f).not.toHaveBeenCalled();
     expect(await getKv(db, "captureEpochStartedAt")).toBe(5);
+  });
+});
+
+/** 连得上的假 GitHub：有 head、没开强制签名、树是空的 */
+function stubHealthyGithub() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string) => {
+      const u = String(url);
+      if (u.includes("/protection/")) return new Response("{}", { status: 404 });
+      if (u.includes("/git/ref/heads/")) return new Response(JSON.stringify({ object: { sha: "h" } }), { status: 200 });
+      if (u.includes("/git/commits/")) return new Response(JSON.stringify({ tree: { sha: "t" } }), { status: 200 });
+      if (u.includes("/git/trees/")) return new Response(JSON.stringify({ truncated: false, tree: [] }), { status: 200 });
+      return new Response("{}", { status: 404 });
+    }),
+  );
+}
+
+describe("首次连上的回溯默认（onboarding：先迁 3 天，其余后台补）", () => {
+  it("回溯目标从没设过 → 连上后设成全部", async () => {
+    stubHealthyGithub();
+    expect((await connect(db, now)).ok).toBe(true);
+    expect((await backfillState(db)).target).toBe("all");
+  });
+
+  it("设过的（有进度、目标是关）→ 连上后不动", async () => {
+    stubHealthyGithub();
+    await setKv(db, BACKFILL_KEY, { ...IDLE, offset: 40 });
+    expect((await connect(db, now)).ok).toBe(true);
+    expect((await backfillState(db)).target).toBeNull();
+  });
+
+  it("连不上 → 不动回溯目标", async () => {
+    vi.stubGlobal("fetch", respond(404, { message: "Git Repository is empty." }));
+    await connect(db, now);
+    expect((await backfillState(db)).target).toBeNull();
   });
 });

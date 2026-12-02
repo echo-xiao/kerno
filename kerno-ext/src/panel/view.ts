@@ -71,7 +71,15 @@ export interface PanelState {
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
   /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
-  backfill?: { target: "off" | "30" | "90" | "all"; label: string };
+  backfill?: {
+    target: "off" | "30" | "90" | "all";
+    label: string;
+    /** 已在仓库里的题数（本机 library 的条数） */
+    inRepo: number;
+    /** 账号做过的题数（目录响应的 num_solved）。还没拉到 = null */
+    solvedTotal: number | null;
+    status: "idle" | "running" | "done" | "paused";
+  };
   /** 练习内容（§5.1）。没有主线题单时只能是 review */
   practiceMode: PracticeMode;
   /** 每天新题目标。没有主线题单时是 0 */
@@ -159,7 +167,8 @@ export type PanelAction =
   | "clearScope"
   | "setNextDue"
   | "setAppearance"
-  | "setBackfill"
+  | "pauseBackfill"
+  | "resumeBackfill"
   | "previewPolicy"
   | "applyPolicy"
   | "retry"
@@ -487,7 +496,12 @@ export type SettingRow =
       label: string; action: PickerAction }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
-      value: string; dot: "ok" | "bad" | null };
+      value: string; dot: "ok" | "bad" | null;
+      /** 进度条 0–100；缺 / null = 不画 */
+      meter?: number | null;
+      /** 行尾那个小按钮；缺 / null = 没有 */
+      action?: "pauseBackfill" | "resumeBackfill" | null;
+      actionLabel?: string };
 
 /**
  * 设置页。版面按「一份计划怎么生出来」排：一条队列一张卡，卡内从上到下是
@@ -1033,16 +1047,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       dot: null },
     { kind: "text", title: "同步状态", disabled: false, note: null,
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
-    // 回溯历史：首次只采最近 3 天，这里往回补。慢慢补（每 5 分钟一页），所以下面写进度
-    { kind: "seg", title: "回溯历史", disabled: !connected,
-      note: connected ? (state.backfill?.label ?? "只采了最近 3 天") : null,
-      current: state.backfill?.target ?? "off", action: "setBackfill",
-      options: [
-        { value: "off", label: "3天", disabled: !connected },
-        { value: "30", label: "30天", disabled: !connected },
-        { value: "90", label: "90天", disabled: !connected },
-        { value: "all", label: "全部", disabled: !connected },
-      ] },
+    migrateRow(state.backfill, connected),
   ];
 
   // 用不上的那张卡**不存在**，不是压暗：压暗的意思是「能改但今天不生效」，
@@ -1063,6 +1068,28 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     connectionNote: connectionNote(state.connection),
     connection: connectionCard(state.connection, now),
     appearance: state.appearance,
+  };
+}
+
+/**
+ * 「迁移历史」：x / 总数 + 进度条 + 暂停 / 继续。
+ * x = 已在仓库里的题数，总数 = 目录里的 num_solved（还没拉到就只写 x 道）。
+ * 暂停 = 目标关掉，进度留着；继续 = 目标全部。退避等待（status paused）时
+ * 才多一句原因，平时不放文字。
+ */
+function migrateRow(bf: PanelState["backfill"], connected: boolean): SettingRow {
+  const x = bf?.inRepo ?? 0;
+  const total = bf?.solvedTotal ?? null;
+  const done = bf?.status === "done";
+  const on = (bf?.target ?? "off") !== "off";
+  return {
+    kind: "text", title: "迁移历史", disabled: !connected,
+    note: connected && bf?.status === "paused" && on ? bf.label : null,
+    value: done ? "已补完" : total !== null ? `${x} / ${total}` : `${x} 道`,
+    dot: null,
+    meter: done ? 100 : total !== null && total > 0 ? Math.min(100, Math.round((x / total) * 100)) : null,
+    action: !connected || done ? null : on ? "pauseBackfill" : "resumeBackfill",
+    actionLabel: on ? "暂停" : "继续",
   };
 }
 

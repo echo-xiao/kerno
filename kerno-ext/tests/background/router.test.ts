@@ -493,16 +493,17 @@ describe("「今天」搜索加题 + 拖拽", () => {
   });
 });
 
-describe("setBackfill", () => {
-  it("存目标、回状态；不认的值拒绝", async () => {
+describe("pauseBackfill / resumeBackfill", () => {
+  it("暂停 = 目标关掉（进度留着）；继续 = 目标全部", async () => {
     const d = deps();
-    await handleMessage({ v: 1, type: "setBackfill", value: "90" }, d);
-    expect(d.state).toHaveBeenCalled();
     const { backfillState } = await import("../../src/background/backfill.js");
-    expect((await backfillState(db)).target).toBe("90");
-    await handleMessage({ v: 1, type: "setBackfill", value: "off" }, d);
-    expect((await backfillState(db)).status).toBe("idle");
-    expect(await handleMessage({ v: 1, type: "setBackfill", value: "7" } as never, d)).toMatchObject({ ok: false });
+    await handleMessage({ v: 1, type: "resumeBackfill" }, d);
+    expect(d.state).toHaveBeenCalled();
+    expect((await backfillState(db)).target).toBe("all");
+    await handleMessage({ v: 1, type: "pauseBackfill" }, d);
+    const s = await backfillState(db);
+    expect(s.target).toBeNull();
+    expect(s.status).toBe("idle");
   });
 });
 

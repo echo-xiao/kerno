@@ -372,6 +372,12 @@ function control(r: SettingRow, send: Send): HTMLElement {
       const wrap = el("span", "val");
       if (r.dot) wrap.append(el("i", `dot ${r.dot}`));
       wrap.append(el("span", undefined, r.value));
+      if (r.action) {
+        const act = r.action;
+        const b = el("button", "link", r.actionLabel ?? "");
+        b.addEventListener("click", () => send({ v: 1, type: act }));
+        wrap.append(b);
+      }
       return wrap;
     }
   }
@@ -552,9 +558,16 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "text" && r.title === "本轮进度" && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
-    // 回溯进度同理：「已补到哪天」要看得见（用户 2026-12-02：「进度对用户可见」）
-    if (r.kind === "seg" && r.action === "setBackfill" && r.note) {
-      c.append(el("p", "note backfill-progress", r.note));
+    // 迁移历史：进度条 + 退避时那一句原因（用户 2026-12-02：「进度对用户可见」）
+    if (r.kind === "text" && r.title === "迁移历史") {
+      if (typeof r.meter === "number") {
+        const m = el("div", "meter backfill-progress");
+        const bar = el("i");
+        bar.style.width = `${r.meter}%`;
+        m.append(bar);
+        c.append(m);
+      }
+      if (r.note) c.append(el("p", "note backfill-progress", r.note));
     }
   }
   return c;

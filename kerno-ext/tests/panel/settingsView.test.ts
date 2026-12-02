@@ -73,7 +73,7 @@ describe("设置页照着设计稿的形状", () => {
       "外观",
       "GitHub 仓库",
       "同步状态",
-      "回溯历史",
+      "迁移历史",
       "反馈",
     ]);
   });
@@ -451,14 +451,28 @@ describe("轮次复习（轮次 spec 界面）", () => {
   });
 });
 
-describe("回溯历史那一行", () => {
-  it("没开：选中 3天，说明是「只采了最近 3 天」", () => {
-    const r = row(base, "回溯历史");
-    expect(r).toMatchObject({ kind: "seg", current: "off", action: "setBackfill", note: "只采了最近 3 天" });
-    expect(r.kind === "seg" && r.options.map((o) => o.label)).toEqual(["3天", "30天", "90天", "全部"]);
+describe("迁移历史那一行", () => {
+  const bf = (over: Partial<NonNullable<PanelState["backfill"]>> = {}): PanelState =>
+    ({ ...base, backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 414, status: "running", ...over } });
+  it("进行中：x / 总数 + 进度条 + 暂停", () => {
+    expect(row(bf(), "迁移历史")).toMatchObject({
+      kind: "text", value: "312 / 414", meter: 75, action: "pauseBackfill", actionLabel: "暂停",
+    });
   });
-  it("开了：选中那档，说明是进度", () => {
-    const r = row({ ...base, backfill: { target: "all", label: "已补到 2025-03-14 · 正在补" } }, "回溯历史");
-    expect(r).toMatchObject({ current: "all", note: "已补到 2025-03-14 · 正在补" });
+  it("暂停（目标关掉）：动作是继续", () => {
+    expect(row(bf({ target: "off", status: "idle" }), "迁移历史")).toMatchObject({
+      value: "312 / 414", action: "resumeBackfill", actionLabel: "继续",
+    });
+  });
+  it("总数还不知道：只写 x 道，没有进度条", () => {
+    const r = row(bf({ solvedTotal: null }), "迁移历史");
+    expect(r).toMatchObject({ value: "312 道", meter: null });
+  });
+  it("补完：已补完，没有动作", () => {
+    const r = row(bf({ status: "done" }), "迁移历史");
+    expect(r).toMatchObject({ value: "已补完", meter: 100, action: null });
+  });
+  it("没开过（缺 backfill）：0 道、继续", () => {
+    expect(row(base, "迁移历史")).toMatchObject({ value: "0 道", action: "resumeBackfill" });
   });
 });

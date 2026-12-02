@@ -13,6 +13,7 @@ import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
 import type { Journey, Policy, UnixSeconds } from "../domain/types.js";
 import { requireRepo } from "./repo.js";
+import { backfillState, setBackfillTarget } from "./backfill.js";
 
 export async function getWriterId(db: KernoDb): Promise<string> {
   const existing = await getKv<string>(db, "writerId");
@@ -177,8 +178,15 @@ export async function connect(db: KernoDb, now: () => UnixSeconds): Promise<Conn
   }
   try {
     const r = await connectOnce(db, now);
-    if (r.ok) await setKv(db, LAST_PREFLIGHT_KEY, null);
-    else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
+    if (r.ok) {
+      await setKv(db, LAST_PREFLIGHT_KEY, null);
+      const bf = await backfillState(db);
+      // 从没设过（初值且没进度）才自动开「全部」：先迁 3 天，其余后台慢慢补（spec §7）。
+      // 用户关过的（有进度）重连不再替他打开。
+      if (bf.target === null && bf.offset === null && bf.archived === 0) {
+        await setBackfillTarget(db, "all", now());
+      }
+    } else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
     return r;
   } catch (err) {
     const detail = String(err);

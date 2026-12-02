@@ -38,8 +38,9 @@ export type Msg =
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
-  /** 设置「回溯历史」。off = 只最近 3 天。纯本地，补的活在心跳里慢慢做 */
-  | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
+  /** 「迁移历史」暂停 / 继续。纯本地，补的活在心跳里慢慢做；暂停保留进度 */
+  | { v: 1; type: "pauseBackfill" }
+  | { v: 1; type: "resumeBackfill" }
   | { v: 1; type: "openEditor"; problemId: number; slug: string }
   | { v: 1; type: "saveDraft"; problemId: number; text: string;
       images: Array<{ path: string; base64: string }> }
@@ -251,12 +252,12 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 它不是业务状态，所以不走 applyAndRebuild —— 那条路要读 414 条题库。
       await setKv(d, "appearance", msg.value);
       return deps.state();
-    case "setBackfill": {
-      const v = msg.value;
-      if (v !== "off" && v !== "30" && v !== "90" && v !== "all") return { ok: false, reason: "回溯范围不对" };
-      await setBackfillTarget(d, v === "off" ? null : v, Math.floor(Date.now() / 1000));
+    case "pauseBackfill":
+      await setBackfillTarget(d, null, Math.floor(Date.now() / 1000));
       return deps.state();
-    }
+    case "resumeBackfill":
+      await setBackfillTarget(d, "all", Math.floor(Date.now() / 1000));
+      return deps.state();
     case "restartRound":
       await deps.restartRound();
       return deps.state();
