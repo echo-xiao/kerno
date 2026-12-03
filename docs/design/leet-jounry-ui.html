@@ -1328,6 +1328,11 @@
      展开的编辑 = 设置选择页的 .picker-search / .picker-option，不画线。 */
   .pbody.notes-ground { background:var(--panel); }
   .note-card { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s2) 10px; }
+  /* 正文在浅绿底上，但正在写的时候输入区还是白的（和设置页输入框一样是 --card）：左右各让 --s2，字的左边和阅读态对齐不跳。
+     题名输入框聚焦时同样变白。工具栏一行放不下时「草稿自动保存」「N 字」不折行（底色去掉后正文区窄了 20px，原来会折成两行）。 */
+  .notes-ground .recap-input { margin:0 calc(-1 * var(--s2)); padding:var(--s2); background:var(--card); border-radius:var(--r2); }
+  .notes-ground .note-title:focus { background:var(--card); }
+  .notes-ground .draft-state, .notes-ground .draft-count { white-space:nowrap; }
   .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 10px var(--s2); }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
