@@ -367,7 +367,7 @@
   /* ··· 放标题栏：它不滚，入口永远可达。队列有 13 行，挂在队列上的话，
      「做完想打卡」那一刻入口正好滚出了视野。
      右槽跟着 tab 变：「今天」和「本题」都是 ···，各管各的分享 ——「今天」里
-     是「分享」（每日清单卡），「本题」里是分享 / 编辑 / 复制（单题题解卡）；
+     是「分享」（每日清单卡），「本题」里是分享 / 编辑 / 属性 / 跳过（单题题解卡；「复制」2026-12-02 用户去掉）；
      「设置」留空。（2026-12-02 改：原先「今天」是一个直接的打卡按钮，统一成 ···
      是为了两个 tab 的分享在同一个位置找。）
      「立即同步」整个去掉：AC 后自动同步是这个产品的前提，常驻一个手动按钮
@@ -575,11 +575,15 @@
   /* 组内贴合不画线，组与组之间靠 .pbody 的 gap + 底色反差区分 —— flomo 设置页
      的做法。整组切圆角，首尾两行自动被裁圆。 */
   .lists { display: flex; flex-direction: column; gap: 0;
-    background: var(--card); border-radius: var(--r2); overflow: hidden; }
+    background: var(--card); border-radius: var(--r2); }
+  /* 不用 overflow:hidden 裁圆角：会把行名说明（.has-tip）裁掉，卡片最后一行的说明整个看不见（2026-12-02）。
+     圆角交给首尾两行自己带，行的底色（悬停、选中）照样不出角。 */
   /* 上下内距 6 → 5：行高 = 内容 + 内距 + 边框，而最高的内容是 .text-button 28，
      6 的话算出来是 42，落不进 40 这一档。5 之后 28+10+2 = 40，其余行靠
      min-height 顶上来，整列就只有一种行高了。 */
   .lists .row { border-radius: 0; min-height: var(--h-row); padding-top: 5px; padding-bottom: 5px; }
+  .lists > .row:first-child, .lists > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+  .lists > .row:last-child, .lists > :last-child { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
   /* 统一到 --h-ctl：盒子高度一致，行里的留白才一致。
      文字按钮（选择 › / 清空）本来 28，也收进来 —— 它和 chip 同处一行。 */
   .lists .row .mode-control,
@@ -1103,7 +1107,7 @@
   .link+.link::before { height:var(--s3); top:calc(-1 * var(--s3)); }
   .plat-open { color:var(--ink); padding:0; }
   /* 2026-12-02 标签统一，照设计系统 §2.3/§3.5/§5/§6：11（--t-meta）· 400 · 圆角 --r1 · 高 --h-ctl 24 · --tag-bg/--tag-ink。
-     平台标签、#标签、候选里的类型标签一套样式一个颜色；绿淡底只给「选中态」，标签不用。中文不用 500。 */
+     来源标签、#标签、候选里的类型标签一套样式一个颜色；绿淡底只给「选中态」，标签不用。中文不用 500。 */
   .chip { display:inline-flex; align-items:center; height:var(--h-ctl); padding:0 6px; font-family:var(--sans); font-size:var(--t-meta); font-weight:400; border-radius:var(--r1); background:var(--tag-bg); color:var(--tag-ink); vertical-align:middle; }
   .drawer { background:var(--ios-ground); box-shadow:var(--shadow); border-right:0; padding-top:var(--s1); }
   .dtop { padding:var(--s1) var(--s5) var(--s6); gap:var(--s3); }
@@ -1202,7 +1206,7 @@
      优先级规则；而 §7.1 已经把额度当权威了。
      代价是「关掉」不如开关显眼，所以关掉的框压暗 + 框头写明一句。 */
 
-  #scope-overview { display:flex; flex-direction:column; gap:17px; }
+  #scope-overview { display:flex; flex-direction:column; gap:var(--s2); } /* 17 → 8（2026-12-02 用户：设置东西多，卡片间距收窄，和卡内区块间距一致） */
   #scope-overview .phead { margin:0; }
   /* .scope-group / .scope-group-head 删了：维度从「标题行 + 标签行」两行
      压成一行 .row，那两个类没人用了。
@@ -1239,7 +1243,7 @@
   .attr-row .meta, #attr-list .row .meta { font-size:var(--t-meta); color:var(--ink-3); }
   .attr-row .chev { color:var(--ink-4); width:10px; text-align:center; }
   .attr-add { color:var(--tag-ink); font-size:var(--t-body); }
-  /* 2026-12-02 用户：勾选框配色和别的「选中态」统一 —— 和间隔阶梯 / 分段控件 / 已选标签一样：
+  /* 2026-12-02 用户：勾选框、开关、「!」备注的配色和别的「选中态」统一 —— 和间隔阶梯 / 分段控件 / 已选标签一样：
      选中 = --accent-soft 底 + --ink 勾，未选 = --card 底 + --rule 边。不用原生的饱和绿。
      选择页（.picker-option input）和编辑属性（.attr-check）同一条规则。 */
   .picker-option input, .attr-check { appearance:none; -webkit-appearance:none; position:relative; width:16px; height:16px; margin:0; flex:none; cursor:pointer;
@@ -1288,10 +1292,19 @@
   .pbar .mag:hover { background:var(--accent-soft); color:var(--ink); }
   /* 回溯进度（2026-12-02）：一句话，看得见，不藏在悬停里 */
   /* LeetCode 开关（2026-12-02 讨论稿）：iOS 式拨杆，开 = 主色 */
-  .kswitch { position:relative; width:40px; height:24px; padding:0; border:0; border-radius:999px; background:var(--rule); cursor:pointer; transition:background .15s; }
-  .kswitch i { position:absolute; top:2px; left:2px; width:20px; height:20px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .15s; }
-  .kswitch[aria-checked="true"] { background:var(--accent); }
-  .kswitch[aria-checked="true"] i { transform:translateX(16px); }
+  .kswitch { position:relative; width:24px; height:14px; padding:0; border:0; border-radius:999px; background:var(--rule); cursor:pointer; transition:background .15s; }
+  .kswitch i { position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .15s; }
+  .kswitch[aria-checked="true"] { background:var(--accent-soft); }
+  .kswitch[aria-checked="true"] i { transform:translateX(10px); background:var(--accent-text); box-shadow:none; }
+  /* 行名的说明：不放图标，鼠标停在行名上（或键盘聚焦）才出；灰色小字（--t-meta，字阶最小一档）、一行、白底无边；圆角 --r2（--r1 只给选中态）（2026-12-02 用户） */
+  .attr-show { display:flex; flex-direction:column; gap:2px; padding:2px 7px 6px 20px; }
+  .attr-show label { display:flex; align-items:center; gap:7px; padding:3px 0; font-size:var(--t-body); color:var(--ink); cursor:pointer; }
+  /* 属性显示位：多个值并排，放不下就截断（2026-12-02 用户），悬停看全 */
+  .qsub .qattr { font-style:normal; color:var(--ink-3); display:inline-block; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
+  #recap-chip { max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .row:has(.has-tip) { position:relative; }
+  .row .has-tip { position:static; }
+  .row .has-tip:hover::after, .row .has-tip:focus-visible::after { content:attr(data-tip); position:absolute; left:50%; transform:translateX(-50%); top:calc(100% - 4px); padding:2px 6px; border-radius:var(--r2); background:var(--card); color:var(--ink-3); font:400 var(--t-meta)/1.4 var(--sans, inherit); white-space:nowrap; z-index:5; }
   .backfill-progress { margin:0; padding:0 10px 8px; font-size:var(--t-meta); color:var(--ink-3); line-height:var(--lh-snug); }
   .picker-hint { font-size:var(--t-meta); color:var(--ink-3); margin:14px 0 8px; }
   .picker-options { height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
@@ -1723,7 +1736,7 @@
       <div class="unit">
         <div class="cap"><b>01</b> 打开浏览器时</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b class="here">今天</b><b>笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b class="here">今天</b><b>笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><!-- 2026-12-02 用户：属性 = 单选，每行难度那一格显示哪个属性（默认难度）。选项和设置里属性卡同一份、同一顺序（含用户新增的属性；不含标签：标签是正文里自己写的，放这里和内容重复）。多个值并排，放不下截断。只能选、不能改值；改值在 设置 › 属性 › 编辑 --><button role="menuitem" id="today-attrs" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg><span>属性</span></button><div class="attr-show" data-scope="today" hidden><label><input type="radio" name="attr-today" class="attr-check" value="来源"><span>来源</span></label><label><input type="radio" name="attr-today" class="attr-check" value="公司"><span>公司</span></label><label><input type="radio" name="attr-today" class="attr-check" value="题型"><span>题型</span></label><label><input type="radio" name="attr-today" class="attr-check" value="难度" checked><span>难度</span></label><label><input type="radio" name="attr-today" class="attr-check" value="清单"><span>清单</span></label></div></div></div></div>
           <div class="pbody">
             <!-- 2026-12-02：左上放大镜点开，整条标题栏变成搜索框（搜题号或题名，加到今天）。没做完的行可拖拽排序、悬停时右边出 × 从今天移出（盖住难度那一格），都只管今天。 -->
             <div class="today-reviews"><div class="qlist">
@@ -1760,11 +1773,11 @@
       <div class="unit">
         <div class="cap"><b>02</b> 做题中</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" id="recap-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6"/></svg><span>复制</span></button><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>不复习这张</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><!-- 2026-12-02 用户：属性 = 单选，卡片左上那个标签显示哪个属性（默认来源）。选项和设置里属性卡同一份、同一顺序（含用户新增的属性；不含标签：标签是正文里自己写的，放这里和内容重复）。多个值并排，放不下截断。只能选、不能改值；改值在 设置 › 属性 › 编辑 --><button role="menuitem" id="recap-attrs-open" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg><span>属性</span></button><div class="attr-show" data-scope="note" hidden><label><input type="radio" name="attr-note" class="attr-check" value="来源" checked><span>来源</span></label><label><input type="radio" name="attr-note" class="attr-check" value="公司"><span>公司</span></label><label><input type="radio" name="attr-note" class="attr-check" value="题型"><span>题型</span></label><label><input type="radio" name="attr-note" class="attr-check" value="难度"><span>难度</span></label><label><input type="radio" name="attr-note" class="attr-check" value="清单"><span>清单</span></label></div><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
           <div class="pbody">
             <div class="recap">
               <div class="recap-head">
-                <span class="chip">LeetCode</span>
+                <span class="chip" id="recap-chip">LeetCode</span>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
@@ -1803,28 +1816,36 @@
                点哪一档，看到的就只有那一档用得上的设置。 -->
           <div class="lists">
             <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
-                 选项按仓库里实际有的来源生成，不预置；勾上 = 加入复习（spec §9.2）：默认勾 LeetCode，笔记 / 网页不勾；单张例外在笔记页 ··· 里「不复习这张」。
-                 右边「选择 ›」打开平台选择页（2026-12-02 用户）：勾选 = 出题来源；每行右边「改名」只改显示名。 -->
+                 选项按仓库里实际有的来源生成，不预置；勾上 = 加入复习（spec §9.2）：默认勾 LeetCode，笔记 / 网页不勾；单张例外在笔记页 ··· 里「跳过」。
+                 右边「选择 ›」打开来源选择页（2026-12-02 用户；「平台」改叫「来源」：这张卡从哪来，按链接自动认出，不能改）：勾选 = 出题来源；每行右边「改名」只改显示名。 -->
             <!-- 2026-12-02 用户：平台也改成「选择 ›」，和标签 / 题单同一套选择页（多选、可搜） -->
             <div class="row"><span class="ttl">内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="new" aria-pressed="false">新</button><button type="button" data-mode="review" aria-pressed="false">旧</button><button type="button" data-mode="learn" aria-pressed="true">新+旧</button></div></div>
           </div>
           <!-- 2026-12-02 用户：属性单独一张卡，新、旧共用（spec §13 待做「属性和标签分开」）。
-               属性 = 题目本身的事实（平台在上面那张卡；公司 / 题型 / 难度）；标签 = 正文里的 #hashtag。
+               属性 = 题目本身的事实（来源 / 公司 / 题型 / 难度）；标签 = 正文里的 #hashtag。
                同一属性里取或，不同属性之间取且。底部「编辑属性 ›」在同一面板里换页。 -->
           <section class="qbox" id="box-attrs">
             <div class="qbox-body">
               <div class="lists">
-                <!-- 2026-12-02 用户：平台也是属性，从最上面那张卡挪进来，排第一。只有一个平台时整行不显示。 -->
-                <div class="row"><span class="ttl">平台</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
+                <!-- 2026-12-02 用户：来源（原「平台」）也是属性，从最上面那张卡挪进来，排第一。只有一个来源时整行不显示。 -->
+                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="这张卡从哪来，按链接自动认出；勾上的才进复习">来源</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span><button class="text-button picker-open" data-dimension="difficulty" aria-haspopup="dialog">选择 ›</button></div>
-                <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span><button class="text-button picker-open" data-dimension="tag" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">重置</span><button class="text-button" id="clear-scope">清空</button></div>
-                <div class="row"><span class="ttl">属性</span><button class="text-button" id="attr-open" type="button" aria-haspopup="dialog">编辑 ›</button></div>
+                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="text-button" id="attr-open" type="button" aria-haspopup="dialog">编辑 ›</button></div>
               </div>
-              <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按平台、难度、清单筛。说明文字用户要求不显示。 -->
+              <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
+            </div>
+          </section>
+
+          <!-- 2026-12-02 用户：标签单独一张卡（画线太丑）。筛选上仍和属性一起算（不同卡之间取且）；「属性 编辑 ›」只管属性，标签在正文里改。「重置」清空两张卡 -->
+          <section class="qbox" id="box-tags">
+            <div class="qbox-body">
+              <div class="lists">
+                <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span><button class="text-button picker-open" data-dimension="tag" aria-haspopup="dialog">选择 ›</button></div>
+              </div>
             </div>
           </section>
 
@@ -1832,10 +1853,10 @@
           <section class="qbox" id="box-review">
             <div class="qbox-body">
               <div class="lists">
-                <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
+                <label class="row"><span class="ttl has-tip" tabindex="0" data-tip="只复习这段时间里做过的">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
                 <label class="row keep"><span class="ttl">每日上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：条"><em>条</em></span></label>
-                <div class="row"><span class="ttl">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
-                <div class="row" id="interval-settings"><span class="ttl">间隔阶梯</span><span class="interval-preview" id="interval-ladder" role="group" aria-label="复习间隔阶梯"></span></div>
+                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="阶梯按间隔到期；轮次全部过一遍算一轮">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
+                <div class="row" id="interval-settings"><span class="ttl has-tip" tabindex="0" data-tip="每完成一次升一级，点一下开关这一档">间隔阶梯</span><span class="interval-preview" id="interval-ladder" role="group" aria-label="复习间隔阶梯"></span></div>
                 <div class="row" id="round-settings" hidden><span class="ttl">本轮进度</span><span class="pg">18 / 61</span></div>
               </div>
             </div>
@@ -1847,7 +1868,7 @@
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
-                <div class="row keep"><span class="ttl">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row keep"><span class="ttl has-tip" tabindex="0" data-tip="按清单顺序取新内容，跳过做过的">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新增数量，单位：条"><em>条</em></span></label>
               </div>
               <!-- 按学习计划的顺序往下取，跳过已经有卡片的（说明文字用户要求不显示） -->
@@ -1866,14 +1887,14 @@
             <div class="row"><span class="ttl">同步状态</span><span class="pg"><span class="state">已同步</span></span></div>
           </div>
           <!-- 2026-12-02 讨论稿：LeetCode 是笔记之上的「平台更新器」，单独一组、一个开关。
-               开：每 5 分钟看一次新提交，AC 了自动建卡 / 刷新 updatedAt / 排复习，新题补公司标签（tags 里的「公司/…」）；回溯历史也归这里。
+               开：每 5 分钟看一次新提交，AC 了自动建卡 / 刷新 updatedAt / 排复习，新题补公司标签（tags 里的「公司/…」）；回溯也归这里。
                关：插件一个 LeetCode 请求都不发，Kerno 就是纯笔记 + 复习；已有的 LeetCode 卡照常显示、照常复习，只是不再自动更新。
                默认开。以后接别的平台（Codeforces…）就是这里多一组，笔记层不动。 -->
           <div class="lists" id="lc-group">
-            <div class="row"><span class="ttl">LeetCode</span><button class="kswitch" type="button" role="switch" aria-checked="true" aria-label="LeetCode 自动同步"><i></i></button></div>
+            <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="每 5 分钟拉一次 AC，自动建卡、排复习">LeetCode</span><button class="kswitch" type="button" role="switch" aria-checked="true" aria-label="LeetCode 自动同步"><i></i></button></div>
             <div class="row lc-on"><span class="ttl">账号</span><span class="pg">echo · 3 分钟前同步</span></div>
-            <!-- 回溯历史（spec history-backfill）：首次只采最近 3 天，这里往回补，每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
-            <div class="row lc-on"><span class="ttl">回溯历史</span><div class="schedule-control" role="group" aria-label="回溯历史"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
+            <!-- 回溯（spec history-backfill）：首次只采最近 3 天，这里往回补，每 5 分钟一页、失败就退避，所以下面一直写着进度。 -->
+            <div class="row lc-on"><span class="ttl has-tip" tabindex="0" data-tip="往回补的 LeetCode 提交，每 5 分钟一页">回溯</span><div class="schedule-control" role="group" aria-label="回溯"><button type="button" aria-pressed="false">3天</button><button type="button" aria-pressed="false">30天</button><button type="button" aria-pressed="false">90天</button><button type="button" aria-pressed="true">全部</button></div></div>
             <p class="backfill-progress lc-on">已迁移 312 / 500 道 · 正在补</p>
             <p class="backfill-progress lc-off" hidden>关着不发 LeetCode 请求，已有的题照常复习</p>
           </div>
@@ -1891,7 +1912,7 @@
           </section>
           <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑属性 ›」进来，同一面板换页。
                ⋮⋮ 拖动 = 属性卡里的顺序；开关 = 显不显示（隐藏不删笔记里的值）；「改名」只改属性名。
-               平台 / 难度由卡片来源决定，只读，不能改值。点一个可改的属性 → 它的值，每个值下面列着笔记，可加可移除。
+               来源 / 难度由链接决定，只读，不能改值。点一个可改的属性 → 它的值，每个值下面列着笔记，可加可移除。
                写请求：顺序 / 显示只写 journey.json；给笔记加减值攒成一个 commit。 -->
           <section id="attr-editor" role="dialog" aria-modal="true" aria-labelledby="attr-title" hidden>
             <div class="picker-head"><button class="text-button" id="attr-back" type="button">‹ 设置</button><h3 id="attr-title">编辑属性</h3></div>
@@ -2370,7 +2391,7 @@
     tag:['易错','组合','路径填充','面试','面试/字节','面试/字节/二面'],
     list:['秋招冲刺','基础巩固','面试高频','二刷计划','本周练习']
   };
-  const dimensionNames={platform:'平台',company:'公司',technique:'题型',difficulty:'难度',tag:'标签',list:'清单'};
+  const dimensionNames={platform:'来源',company:'公司',technique:'题型',difficulty:'难度',tag:'标签',list:'清单'};
   let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null,pickerPrefix='';
   const parentOf=v=>v.includes('/')?v.slice(0,v.lastIndexOf('/')):'';
   function updateScope() {
@@ -2406,7 +2427,7 @@
     /* 标签：不搜时只列当前这一层，搜索时平铺完整标签 */
     const browsing=pickerDimension==='tag'&&query==='';
     $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'标签'):'‹ 设置';
-    $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:pickerDimension==='platform'?'复习哪些平台':'选择'+dimensionNames[pickerDimension];
+    $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:pickerDimension==='platform'?'复习哪些来源':'选择'+dimensionNames[pickerDimension];
     const options=catalog.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===pickerPrefix));
     const container=$('#picker-options');container.replaceChildren();
     options.forEach(value=>{
@@ -2420,13 +2441,13 @@
       }
       input.addEventListener('change',()=>{if(input.checked)pickerDraft.add(value);else pickerDraft.delete(value);$('#picker-done').textContent='完成（'+pickerDraft.size+'）';const selected=row.querySelector('small');if(selected)selected.remove();if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}});
       row.append(input,text);
-      /* 平台：右边「改名」，点了名字变输入框，回车 / 点别处保存，Esc 取消。
+      /* 来源：右边「改名」，点了名字变输入框，回车 / 点别处保存，Esc 取消。
          只改显示名（存 journey.json 的 platformNames，两台电脑一致）；卡片的 cardId 前缀不变 */
       if(pickerDimension==='platform'){
         const rename=document.createElement('button');rename.type='button';rename.className='text-button po-rename';rename.textContent='改名';
         rename.addEventListener('click',e=>{
           e.preventDefault();
-          const box=document.createElement('input');box.className='po-name-input';box.value=value;box.setAttribute('aria-label','平台名称');
+          const box=document.createElement('input');box.className='po-name-input';box.value=value;box.setAttribute('aria-label','来源名称');
           text.replaceWith(box);rename.hidden=true;box.focus();box.select();
           let done=false;
           const finish=save=>{
@@ -2511,12 +2532,12 @@
   /* 编辑属性（2026-12-02）：列表 → 点一个可改的属性看它的值 → 值下面的笔记可加可移除 */
   (function(){
     const attrs=[
-      {key:'platform',name:'平台',fixed:true,on:true},
+      {key:'platform',name:'来源',fixed:true,on:true},
       {key:'company',name:'公司',on:true},
       {key:'technique',name:'题型',on:true},
       {key:'difficulty',name:'难度',on:true},
       {key:'list',name:'清单',fixed:true,on:true},
-      {key:'source',name:'来源',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
+      {key:'source',name:'出处',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
     ];
     let open=null,openValue=null;
     const titleOf=id=>{const r=records.find(x=>x.id===id);return id+'. '+({198:'打家劫舍',70:'爬楼梯',322:'零钱兑换',104:'二叉树的最大深度',239:'滑动窗口最大值',1004:'最大连续1的个数 III',226:'翻转二叉树',20:'有效的括号'}[id]||'');};
@@ -2544,7 +2565,7 @@
       const chk=el('input','attr-check');chk.type='checkbox';chk.checked=a.on;chk.setAttribute('aria-label','在属性卡里显示'+a.name);
       chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();});
       /* 2026-12-02 用户：和属性卡同一写法 —— 值是带 × 的绿框（横向滚动），右边「选择 ›」进这个属性的详情页。
-         × = 把这个值从所有笔记里去掉（攒成一个 commit）；平台 / 清单的值来自卡片来源和 lists/，绿框不带 ×。 */
+         × = 把这个值从所有笔记里去掉（攒成一个 commit）；来源 / 清单的值来自链接和 lists/，绿框不带 ×。 */
       const ttl=el('span','ttl',a.name);
       const tags=el('span','selected-tags');
       const vals=valuesOf(a);
@@ -2584,7 +2605,7 @@
       /* 显示开关只在列表的小圆勾上，详情页不重复 */
       box.appendChild(g1);
       /* 2026-12-02 用户：不写「只读 / 由谁决定」的说明。没有这个字段的笔记就是没有值。
-         平台、清单的值来自卡片来源和 lists/，这里只列不改（没有 × / ＋），不另作解释。 */
+         来源、清单的值来自链接和 lists/，这里只列不改（没有 × / ＋），不另作解释。 */
       note.textContent=a.fixed?'':'改动攒成一个 commit，离开这页或停手 3 秒后提交。';
       /* 第二组：值 → 展开看笔记 */
       box.appendChild(el('p','attr-cap','值'));
@@ -2925,8 +2946,28 @@
     if(mod&&e.key==='Enter'){ e.preventDefault(); $('#recap-save').click(); }
     if(e.key==='Escape'){ e.preventDefault(); closeEditor(); }
   });
-  /* 不复习这张 ↔ 恢复复习（meta.review:false 的开关） */
-  $('#recap-noreview')?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));b.querySelector('span').textContent=on?'恢复复习':'不复习这张';});
+  /* ··· → 属性（单选）：选这个位置显示哪个属性，只能选、不能改值。
+     「今天」= 每行难度那一格（默认难度）；「笔记」= 卡片左上的标签（默认来源）。稿子里的属性是示例数据 */
+  (function(){
+    const demo={'max-consecutive-ones-iii':{来源:'LeetCode',公司:'Google · Meta',题型:'滑动窗口',标签:'#易错',清单:'秋招冲刺'},
+      'sliding-window-maximum':{来源:'LeetCode',公司:'Amazon',题型:'单调队列',清单:'秋招冲刺'},'maximum-depth-of-binary-tree':{来源:'LeetCode',题型:'二叉树'},
+      'lru-cache':{来源:'LeetCode',公司:'Meta · Amazon',题型:'设计',标签:'#易错'},'coin-change':{来源:'LeetCode',公司:'Google',题型:'动态规划',清单:'NeetCode 250'},
+      '3sum':{来源:'LeetCode',公司:'Meta',题型:'双指针',清单:'NeetCode 250'}};
+    const noteCard={...demo['max-consecutive-ones-iii'],难度:'中等'};
+    const pick=scope=>document.querySelector(`.attr-show[data-scope="${scope}"] input:checked`)?.value;
+    function renderToday(){const k=pick('today');
+      $$('.today-reviews .q').forEach(q=>{const sub=q.querySelector('.qsub');if(!sub)return;
+        const diff=sub.querySelector('.difficulty');let alt=sub.querySelector('.qattr');
+        if(k==='难度'){if(diff)diff.hidden=false;alt?.remove();return;}
+        const slug=(q.getAttribute('href')||'').split('/problems/')[1]?.replace(/\/$/,'');const v=(demo[slug]||{来源:'LeetCode'})[k]||'—';
+        if(diff)diff.hidden=true;if(!alt){alt=document.createElement('em');alt.className='qattr';sub.prepend(alt);}alt.textContent=v;alt.title=v;});}
+    function renderNote(){const k=pick('note');const v=noteCard[k]||'—';$('#recap-chip').textContent=v;$('#recap-chip').title=v;}
+    ['today-attrs','recap-attrs-open'].forEach(id=>$('#'+id)?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';
+      b.setAttribute('aria-pressed',String(on));b.parentElement.querySelector('.attr-show').hidden=!on;}));
+    $$('.attr-show input').forEach(i=>i.addEventListener('change',()=>i.closest('.attr-show').dataset.scope==='today'?renderToday():renderNote()));
+  })();
+  /* 跳过 ↔ 恢复复习（meta.review:false 的开关） */
+  $('#recap-noreview')?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));b.querySelector('span').textContent=on?'恢复复习':'跳过';});
   /* ··· 菜单。页面上现在有 5 个（4 条标题栏 + 题解卡），所以按类绑而不是按 id。
      打开任一个之前先关掉其余的，否则会同时挂着两个浮层。 */
   const closeMenus=()=>{ $$('.recap-actions').forEach(m=>m.hidden=true);
@@ -2964,7 +3005,7 @@
 </script>
 
 <script>
-/* LeetCode 开关：关掉只剩一句说明，账号 / 回溯历史 收起 */
+/* LeetCode 开关：关掉只剩一句说明，账号 / 回溯 收起 */
 document.querySelectorAll('#lc-group .kswitch').forEach(function (sw) {
   sw.addEventListener('click', function () {
     var on = sw.getAttribute('aria-checked') !== 'true';
