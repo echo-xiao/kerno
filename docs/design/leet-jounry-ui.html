@@ -1299,11 +1299,11 @@
   /* 同日用户：「变成一张绿底卡」→ 开着的行 + 搜索 + 选项合成一张 --accent-soft 的浅绿卡，--r2，左右离白卡边 6（行内距 10 = 6 + 4，名字 / 值标签 / 勾选框的 x 不变；
      下拉右边让出的 27 = 6 + 21，⌄ 下面照旧空着）。绿底上为了看得清：值标签换成 --card 白底、搜索框 --card 无边、
      勾选框 --card 无边（勾上也是白底上的勾，不是绿上绿）。 */
-  #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { margin:0 6px; padding-left:4px; padding-right:4px;
-    background:var(--chrome); border-radius:var(--r2) var(--r2) 0 0; }
-  #scope-overview .sf-row[aria-expanded="true"] .selected-tag { background:var(--card); }
+  /* 同日用户：「下拉框不要包括题型，只有下拉框那个」→ 标题行（名字 + 值标签 + ⌄）留在白卡上、和收起的行一模一样（绿标签照旧），
+     只有下面的搜索 + 选项是一张卡，四角 --r2。 */
   /* 同日用户：「属性卡下拉框里面的绿色应该改成bar的绿色吧」→ 底色从 --accent-soft 换成顶栏的 --chrome；白标签 / 白搜索框 / 白勾选框照旧 */
-  .sf-pop { margin:0 6px; padding-left:4px; padding-right:21px; background:var(--chrome); border-radius:0 0 var(--r2) var(--r2); }
+  .sf-pop { margin:0 6px; padding-left:4px; padding-right:21px; background:var(--chrome); border-radius:var(--r2); }
+  .sf-pop.is-open { padding-top:var(--s1); margin-bottom:var(--s1); }
   .sf-pop .picker-search { background:var(--card); }
   /* --chrome 在浅色下几乎是白的，没边的白勾选框会看不见 → 没勾的留 1px --rule 边，勾上的白底无边 */
   .sf-pop .picker-option input { background:var(--card); }
