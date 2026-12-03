@@ -81,6 +81,7 @@ kerno-ext/src/platforms/
 - 改法机械：先改 `domain/types.ts` 里的类型，让 `tsc` 报出每一处。
 - 只在三处还需要从题号找卡片：采集（提交只带 slug / 题号）、LeetCode 页面上的「笔记」tab、清单（旧格式 `lists/` 里是题号链接）。用 LeetCode 适配器的 `cardIdFor` 解决（§3）。
 - 只追加的旧记录（`reviews/`、`plans/daily/`、`activity/submissions/`）不改写，读的时候按 `problemId` 换算成 `cardId`。
+- **已完成（2026-12-02，plan `2026-12-02-kerno-cardid-rekey.md`，commit 1bb251d）**：题库、同日推进、计划项、轮次、事件、outbox op、面板消息以 `cardId` 为键；IndexedDB v4 升级在本地一次换完（不发请求，换不出来的单条丢掉）。和设计的出入：事件只**加**了 `cardId`，`problemId` / `slug` / `submissionId` 留到第 4 步再改可选；编辑器 / 草稿 / 题解缓存仍按题号（「本题」页目前只有 LeetCode）；推到仓库的轮次文件里旧的数字 `done` 在合并时按单子换回 cardId。
 
 ## 5. 来源、链接与 Chrome 上的显示
 
