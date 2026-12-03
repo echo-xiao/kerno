@@ -1300,11 +1300,14 @@
      下拉右边让出的 27 = 6 + 21，⌄ 下面照旧空着）。绿底上为了看得清：值标签换成 --card 白底、搜索框 --card 无边、
      勾选框 --card 无边（勾上也是白底上的勾，不是绿上绿）。 */
   #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { margin:0 6px; padding-left:4px; padding-right:4px;
-    background:var(--accent-soft); border-radius:var(--r2) var(--r2) 0 0; }
+    background:var(--chrome); border-radius:var(--r2) var(--r2) 0 0; }
   #scope-overview .sf-row[aria-expanded="true"] .selected-tag { background:var(--card); }
-  .sf-pop { margin:0 6px; padding-left:4px; padding-right:21px; background:var(--accent-soft); border-radius:0 0 var(--r2) var(--r2); }
+  /* 同日用户：「属性卡下拉框里面的绿色应该改成bar的绿色吧」→ 底色从 --accent-soft 换成顶栏的 --chrome；白标签 / 白搜索框 / 白勾选框照旧 */
+  .sf-pop { margin:0 6px; padding-left:4px; padding-right:21px; background:var(--chrome); border-radius:0 0 var(--r2) var(--r2); }
   .sf-pop .picker-search { background:var(--card); }
-  .sf-pop .picker-option input, .sf-pop .picker-option input:checked { background:var(--card); border-color:transparent; }
+  /* --chrome 在浅色下几乎是白的，没边的白勾选框会看不见 → 没勾的留 1px --rule 边，勾上的白底无边 */
+  .sf-pop .picker-option input { background:var(--card); }
+  .sf-pop .picker-option input:checked { background:var(--card); border-color:transparent; }
   /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
      底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
   .sf-pop .picker-options { scrollbar-width:none; }
