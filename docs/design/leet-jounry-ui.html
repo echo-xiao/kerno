@@ -2016,7 +2016,7 @@
                属性 = 题目本身的事实（来源 / 公司 / 题型 / 难度）；标签 = 正文里的 #hashtag。
                同一属性里取或，不同属性之间取且。底部「编辑属性 ›」在同一面板里换页。
                2026-12-03 用户：「选择和编辑是否可以去掉了？编辑是否也可以换成logo？」→ 去掉每行的「选择 ›」，整行可点（点 / Enter / 空格；原来是滑开下拉，同日改回换页挑值，见 #scope-picker），
-               空出来的地方给值标签；「重置」并进「属性」一行：「属性 … ↻ ✎」—— ↻ 清空筛选、✎ 进编辑属性（去别页的放最右，和原来「编辑 ›」同位）。 -->
+               空出来的地方给值标签；「重置」并进「属性」一行：「属性 … ↻ ✎」—— ↻ 清空属性筛选（只管这张卡）、✎ 进编辑属性（去别页的放最右，和原来「编辑 ›」同位）。 -->
           <section class="qbox" id="box-attrs">
             <div class="qbox-body">
               <div class="lists">
@@ -2026,7 +2026,7 @@
                 <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
                 <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
                 <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
-                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空筛选" data-tip="清空筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" data-tip="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
+                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" data-tip="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
             </div>
@@ -3415,12 +3415,15 @@
   /* 上限也要刷底部那条：它参与「今天排几道」和「到期的有没有被压住」两个判断 */
   $('#daily-cap')?.addEventListener('input',updateScope);
   /* 2026-12-03 用户：「清空改成一个旋转的refresh的那个图可以吗？」→ 「重置」行右边的「清空」二字换成 ↻：点了清空属性卡 + 标签卡 + 时间（和原来一样），
-     图转一圈（减弱动效时不转），转完再看要不要变淡；什么都没选时 .3、不能点（和阶梯里不可点的药丸一样）。 */
-  const syncReset=()=>{const b=$('#clear-scope');if(b&&!b.classList.contains('spin'))b.disabled=!Object.values(scopeSelections).some(x=>x.size)&&$('#scope-time').value==='all';};
-  document.addEventListener('scope-change',syncReset);$('#scope-time')?.addEventListener('change',syncReset);
+     图转一圈（减弱动效时不转），转完再看要不要变淡；什么都没选时 .3、不能点（和阶梯里不可点的药丸一样）。
+     2026-12-03 定：卡里的按钮只管这张卡 → ↻ 只把属性卡自己的五项（来源 / 公司 / 题型 / 难度 / 清单）放回「不限」，
+     标签卡、时间、内容（新 / 旧）都不碰；这五项都是「不限」时才 .3。 */
+  const ATTR_DIMS=['platform','company','technique','difficulty','list'];
+  const syncReset=()=>{const b=$('#clear-scope');if(b&&!b.classList.contains('spin'))b.disabled=!ATTR_DIMS.some(d=>scopeSelections[d]?.size);};
+  document.addEventListener('scope-change',syncReset);
   $('#clear-scope').addEventListener('click',e=>{const b=e.currentTarget;
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){b.classList.add('spin');b.addEventListener('animationend',()=>{b.classList.remove('spin');syncReset();},{once:true});}
-    Object.values(scopeSelections).forEach(set=>set.clear());$('#scope-time').value='all';updateScope();});
+    ATTR_DIMS.forEach(d=>scopeSelections[d]?.clear());updateScope();});
   syncQueues();
   /* 顶栏说的是「在读哪一类」，不是「在读哪道题」—— 题名归卡片，顶栏不重复。
      维度名从当前选中的那个 radio 对应的 label 上取，所以点公司面里的行会
