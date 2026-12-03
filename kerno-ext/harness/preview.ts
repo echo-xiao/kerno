@@ -110,6 +110,8 @@ const state: PanelState = {
   policy: { method: "interval", intervals: [1, 3, 7, 14, 30, 60], dailyCap: 20, timezone: "America/Los_Angeles", policyVersion: "pol-d21f07f9c942", roundSize: 61 },
   round: null,
   appearance: "system",
+  lang: new URLSearchParams(location.search).get("lang") === "en" ? "en" : "zh",
+  language: new URLSearchParams(location.search).get("lang") === "en" ? "en" : "zh",
   firstCapture: new URLSearchParams(location.search).has("fc") ? { total: 5, done: 3, finished: false } : null,
   // ?import=1：连上之后那张「有以前的题解吗？」
   importOffer: { show: new URLSearchParams(location.search).has("import"), queued: 0 },
@@ -209,7 +211,7 @@ const attrsParam = Number(new URLSearchParams(location.search).get("attrs") ?? "
 if (attrsParam > 0) {
   const click = (sel: string, text?: string) =>
     [...root.querySelectorAll<HTMLElement>(sel)].find((b) => text === undefined || b.textContent?.includes(text))?.click();
-  click("button", "编辑 ›");
+  click("button", new URLSearchParams(location.search).get("lang") === "en" ? "Edit ›" : "编辑 ›");
   if (attrsParam >= 2) click("#attr-list .attr-row:nth-child(2) button.link");
   if (attrsParam >= 3) click("#attr-list button.attr-row", "Google");
   if (attrsParam >= 4) click(".attr-notes button.add");

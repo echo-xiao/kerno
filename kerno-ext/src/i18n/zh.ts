@@ -266,6 +266,7 @@ export const zh = {
   "ae.nameAria": "属性名称",
   "ae.values": "值",
   "ae.noteCount": "{n} 条笔记",
+  "ae.noteCount1": "{n} 条笔记",
   "ae.removeNote": "把这条笔记从 {v} 移除",
   "ae.noValuesYet": "还没有值",
   "ae.newValue": "＋ 新值",

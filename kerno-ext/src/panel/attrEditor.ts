@@ -229,7 +229,7 @@ export function renderAttrEditor(
       const row = el("button", "row attr-row");
       row.type = "button";
       row.setAttribute("aria-expanded", String(open));
-      row.append(el("span", "ttl", valueLabel(key, v, scope.topicNames)), el("span", "meta", t("ae.noteCount", { n: cards.length })), el("span", "chev", open ? "⌄" : "›"));
+      row.append(el("span", "ttl", valueLabel(key, v, scope.topicNames)), el("span", "meta", t(cards.length === 1 ? "ae.noteCount1" : "ae.noteCount", { n: cards.length })), el("span", "chev", open ? "⌄" : "›"));
       row.addEventListener("click", () => nav(() => Object.assign(ui, { openValue: open ? null : v, adding: false, query: "" })));
       g2.append(row);
       if (!open) continue;

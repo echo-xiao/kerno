@@ -266,6 +266,7 @@ export const en: Record<keyof typeof zh, string> = {
   "ae.nameAria": "Attribute name",
   "ae.values": "Values",
   "ae.noteCount": "{n} notes",
+  "ae.noteCount1": "{n} note",
   "ae.removeNote": "Remove this note from {v}",
   "ae.noValuesYet": "No values yet",
   "ae.newValue": "＋ New value",
