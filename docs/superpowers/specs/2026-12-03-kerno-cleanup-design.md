@@ -1,6 +1,6 @@
 # Kerno 子项目 0：清理 —— 设计
 
-日期：2026-12-03 · 状态：待审 · 路线图：`2026-12-03-kerno-generic-product-roadmap.md`
+日期：2026-12-03 · 状态：待审 · 总体 spec：`2026-12-03-kerno-generic-product-design.md`
 
 ## 1. 目标
 
