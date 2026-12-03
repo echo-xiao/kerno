@@ -5,7 +5,8 @@ import { COMPANY_BATCH } from "../../../src/platforms/leetcode/tags.js";
 import { PAGES_PER_TICK } from "../../../src/platforms/leetcode/history.js";
 import { LC_PAGE_SIZE } from "../../../src/platforms/leetcode/lcClient.js";
 import { jobAllowed } from "../../../src/background/runSources.js";
-import type { AdapterJob, JobFacts } from "../../../src/platforms/types.js";
+import type { AdapterJob, JobFacts, SourceHost } from "../../../src/platforms/types.js";
+import type { LibraryEntry } from "../../../src/domain/libraryEntry.js";
 
 /**
  * LeetCode 四个 job 的闸（原 background/tickRules.ts + tickBody 里的内联条件，照抄；
@@ -108,5 +109,60 @@ describe("history：alarm、过了闸、非 legacy、开、这一轮标签 0 请
     for (const reason of ["online", "startup", "lcSubmissionObserved", "retry", "connect"]) {
       expect([reason, can("history", { reason })]).toEqual([reason, false]);
     }
+  });
+});
+
+describe("tags 报的 requests = 真发出去的请求数（host.fetch 数的）", () => {
+  // 拆分前报的是 backfillLcTags 返回的 asked：问完 LeetCode、本机落盘（intake / putLibrary）抛了的话
+  // asked 停在 0，同一轮回溯照翻 —— 刚问过 LeetCode 又接着翻 5 页。改成数 fetch，这条路径只少不多
+  const card = {
+    kind: "leetcode",
+    lc: { problemId: 1, slug: "two-sum" },
+    cardId: "p-1",
+    path: "problems/1-two-sum/meta.json",
+    blobSha: "a",
+    title: "Two Sum",
+    attrs: {},
+    tags: [],
+    createdAt: null,
+    updatedAt: null,
+    lastCompletedAt: 100,
+  } as unknown as LibraryEntry;
+  const tagsBody = { data: { question: { title: "Two Sum", companyTags: [], topicTags: [], difficulty: "Easy" } } };
+  const host = (intake: SourceHost["intake"]) => {
+    const fetches: unknown[] = [];
+    const h: SourceHost = {
+      now: () => 1000,
+      sleep: async () => {},
+      kv: { get: async () => null, put: async () => {} },
+      coreKv: { get: async () => null },
+      library: async () => [card],
+      putLibrary: async () => {},
+      readMeta: async () => null,
+      intake,
+      submissions: { knownIds: async () => new Set() },
+      fetch: (async (input: unknown) => {
+        fetches.push(input);
+        return new Response(JSON.stringify(tagsBody));
+      }) as typeof fetch,
+    };
+    return { h, fetches };
+  };
+
+  it("问过 LeetCode 之后本机写失败：requests 仍是 1，同一轮不再翻历史", async () => {
+    const { h, fetches } = host(async () => {
+      throw new Error("IDB 写失败");
+    });
+    const out = await byName("tags").run(h, ok);
+    expect(fetches).toHaveLength(1);
+    expect(out.requests).toBe(1);
+    expect(can("history", { earlier: { tags: out } })).toBe(false);
+  });
+
+  it("正常路径：一题一个请求，和原来的 asked 一样", async () => {
+    const { h, fetches } = host(async () => ({ opId: "op-1", completions: 0, unclassified: 0 }));
+    const out = await byName("tags").run(h, ok);
+    expect(fetches).toHaveLength(1);
+    expect(out.requests).toBe(1);
   });
 });

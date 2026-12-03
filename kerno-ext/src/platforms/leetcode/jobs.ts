@@ -81,18 +81,18 @@ const tags: AdapterJob = {
   maxRequests: COMPANY_BATCH,
   allowed: (f) => f.capture && !f.legacy && f.enabled && f.loginState !== "signedOut",
   async run(host): Promise<JobOutcome> {
-    const lc = makeLcClient(host.fetch);
+    const c = counted(host);
+    const lc = makeLcClient(c.fetch);
     try {
       const r = await backfillLcTags(host, { questionTags: (slug) => lc.questionTags(slug), limit: COMPANY_BATCH });
       if (r.asked > 0) console.log("[kerno] LeetCode 标签 ->", r);
-      // 「问过几道」= 拆分前喂给回溯闸的 companiesAsked（每道一个请求）
-      return { requests: r.asked };
     } catch (err) {
-      // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
-      // 拆分前这里 companiesAsked 停在 0（回溯照样能跑）：照抄
+      // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件
       swallow("LeetCode 标签回填失败", err);
-      return { requests: 0 };
     }
+    // 报真发出去的请求数，不报 asked：正常路径两者相等（一题一个请求）；问完 LeetCode、本机落盘抛了的话
+    // 拆分前 companiesAsked 停在 0，同一轮回溯照翻 —— 刚问过又接着翻 5 页。数 fetch 就堵上了，只少不多
+    return { requests: c.n() };
   },
 };
 
