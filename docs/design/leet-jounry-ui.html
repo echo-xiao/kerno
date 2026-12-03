@@ -1783,8 +1783,9 @@
               <!-- 一个队列 = 一张卡，卡内不画线：组内贴合不画线是这份稿子
                    既有的规矩，顺序本身已经把三段说清楚了（范围 → 额度 → 节奏）。 -->
               <div class="lists">
-                <!-- 2026-12-02（spec §13）：公司并进标签。选择页一次一层：「公司 ›」「题型 ›」点进去，勾组名 = 选整组，搜索时平铺 -->
-                <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
+                <!-- 2026-12-02 用户：拆回两行。数据还是一维分层标签（公司/… 题型/… 正文标签）；公司页只列公司，题型页把 题型/… 摊平、加上正文标签和别的组（面试 ›） -->
+                <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">题单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
                 <div class="row"><span class="ttl">重置筛选</span><button class="text-button" id="clear-scope">清空</button></div>
@@ -2303,23 +2304,25 @@
     {id:226,company:['Google'],technique:'二叉树',list:['基础巩固'],days:60,due:false},
     {id:20,company:['Amazon'],technique:'栈',list:['基础巩固'],days:15,due:true}
   ];
-  const scopeSelections={platform:new Set(['LeetCode','deep-ml']),technique:new Set(['公司/Google','公司/Meta','题型/动态规划']),list:new Set(['秋招冲刺'])};
+  const scopeSelections={platform:new Set(['LeetCode','deep-ml']),company:new Set(['Google','Meta']),technique:new Set(['动态规划']),list:new Set(['秋招冲刺'])};
   /* 分层标签（spec §13）：存平（字符串，/ 分层），看分层（一次一层） */
   const tagsOfRecord=r=>[...r.company.map(c=>'公司/'+c),'题型/'+r.technique];
   const tagHit=(sel,owned)=>owned.some(v=>sel.some(x=>v===x||v.startsWith(x+'/')));
   const pickerCatalog={
     platform:['LeetCode','deep-ml','笔记'],
-    technique:['公司',...['Google','Meta','Amazon','Apple','Microsoft','ByteDance','Bloomberg','Uber','LinkedIn','Netflix'].map(c=>'公司/'+c),
-      '题型',...['动态规划','滑动窗口','二叉树','二分查找','双指针','哈希表','栈','堆','链表','回溯','贪心','图论'].map(t=>'题型/'+t),
+    company:['Google','Meta','Amazon','Apple','Microsoft','ByteDance','Bloomberg','Uber','LinkedIn','Netflix'],
+    /* 题型页：LeetCode 题型（题型/… 去掉前缀摊平）+ 正文标签 + 别的组 */
+    technique:['动态规划','滑动窗口','二叉树','二分查找','双指针','哈希表','栈','堆','链表','回溯','贪心','图论',
       '面试','面试/字节','面试/字节/二面','组合','路径填充'],
     list:['秋招冲刺','基础巩固','面试高频','二刷计划','本周练习']
   };
-  const dimensionNames={platform:'平台',technique:'标签',list:'题单'};
+  const dimensionNames={platform:'平台',company:'公司',technique:'题型',list:'题单'};
   let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null,pickerPrefix='';
   const parentOf=v=>v.includes('/')?v.slice(0,v.lastIndexOf('/')):'';
   function updateScope() {
-    const dimensions=['platform','technique','list'];
-    const tags=[...scopeSelections.technique],lists=[...scopeSelections.list];
+    const dimensions=['platform','company','technique','list'];
+    /* 两行拼回一维分层标签再筛 */
+    const tags=[...[...scopeSelections.company].map(c=>'公司/'+c),...[...scopeSelections.technique].map(t=>t.includes('/')||!pickerCatalog.technique.slice(0,12).includes(t)?t:'题型/'+t)],lists=[...scopeSelections.list];
     const days=$('#scope-time').value;
     const matches=records.filter(r=>(!tags.length||tagHit(tags,tagsOfRecord(r)))&&(!lists.length||lists.some(l=>r.list.includes(l)))&&(days==='all'||r.days<=Number(days)));
     /* 设置页**不报**「今天排几道」：真正的答案在「今天」tab 上，那里列的是
@@ -2347,7 +2350,7 @@
     const catalog=pickerCatalog[pickerDimension];
     /* 标签：不搜时只列当前这一层，搜索时平铺完整标签 */
     const browsing=pickerDimension==='technique'&&query==='';
-    $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'全部标签'):'‹ 复习范围';
+    $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'题型'):'‹ 复习范围';
     $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:'选择'+dimensionNames[pickerDimension];
     const options=catalog.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===pickerPrefix));
     const container=$('#picker-options');container.replaceChildren();
