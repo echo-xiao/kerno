@@ -1242,6 +1242,9 @@
   #box-attrs:hover .row.sf-tools, #box-attrs:focus-within .row.sf-tools { min-height:var(--h-row); max-height:var(--h-row); padding-top:5px; padding-bottom:5px; opacity:1; overflow:visible; }
   @media (prefers-reduced-motion: reduce) { #box-attrs .row.sf-tools { transition:none; } }
   #box-attrs .sf-tools #clear-scope { margin-left:auto; margin-right:-10px; } /* 图心对着上面各行的 › */
+  /* 同日用户：「refresh的logo小一些」→「refresh图标跟>一样大小吧」：↻ 和行尾 › 一样大 —— 高 = --t-meta 下 › 的字形高（约 .75em），
+     线粗约 1.1px（viewBox 16 缩到 9 时 stroke 2），--ink-3；可点区仍是 28 的按钮 */
+  #box-attrs .sf-tools #clear-scope svg { width:calc(var(--t-meta) * .75); height:calc(var(--t-meta) * .75); }
   .sf-edit { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0; border:0; border-radius:var(--r1); background:none; color:var(--ink-3); font:inherit; font-size:var(--t-body); cursor:pointer; }
   .sf-edit:hover { color:var(--ink); }
   .sf-edit:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
@@ -1283,7 +1286,6 @@
      名字和值的字直接点了改（光标是文字光标，悬停有一条淡底线提示能改）。可点区靠伪元素外扩到 28（§6）。 */
   #attr-list .row.attr-row { cursor:default; gap:var(--s2); }
   #attr-list .row.attr-row:hover { background:var(--card); }
-  #attr-list .row.attr-row.dragging { opacity:.5; }
   #attr-list button.ae-new { color:var(--tag-ink); font-size:var(--t-body); cursor:pointer; }
   #attr-list [role="button"].ttl, #attr-list .ae-text[role="button"] { cursor:text; border-radius:var(--r1); }
   #attr-list [role="button"].ttl:hover, #attr-list .ae-text[role="button"]:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
@@ -1328,8 +1330,13 @@
   #attr-list .ae-confirm { display:flex; align-items:center; gap:var(--s3); padding:0 var(--s3) var(--s3); font-size:var(--t-meta); color:var(--ink-2); }
   #attr-list .ae-confirm span { flex:1; min-width:0; text-wrap:pretty; }
   #attr-list .ae-confirm .ae-ok { color:var(--overdue); }
-  #scope-overview .lists > .row[draggable="true"] { cursor:grab; }
-  #scope-overview .lists > .row.dragging { opacity:.5; }
+  /* 拖动排序（makeSortable）：拖着时别的行 transform 过渡让位；被拖的那行浮起、不过渡（跟手），松手时再过渡滑进空位 */
+  .is-sorting { user-select:none; -webkit-user-select:none; }
+  .is-sorting > * { transition:transform .18s var(--ease); }
+  .is-sorting > .is-lifted { position:relative; z-index:3; transition:none; background:var(--card); box-shadow:var(--lift); border-radius:var(--r2); cursor:grabbing; }
+  .is-sorting > .is-lifted.is-dropping { transition:transform .18s var(--ease); }
+  .is-sorting.no-anim > * { transition:none; }
+  @media (prefers-reduced-motion: reduce) { .is-sorting > *, .is-sorting > .is-lifted.is-dropping { transition:none; } }
 
   /* 选择题单页（2026-12-02 讨论稿） */
   :is(#list-picker, #scope-picker):not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
@@ -2074,7 +2081,7 @@
                 <!-- 2026-12-03 用户（指着「属性 ↻ ✎」这一行）：「改成🖊️属性，然后最右边是小符号的refresh logo…同时这一行，是鼠标移动到属性卡才会下拉出来，跟笔记里面的属性卡一样」
                      → 左边「✎ 属性」一个按钮（--ink-3 图 + 字，点了进编辑属性）；最右小 ↻（只清这张卡的五项）。平时高度 0，悬停属性卡 / 焦点在卡里时滑出，同笔记紫卡的「＋ 属性」。
                      原来名字上的长提示（卡片固有的信息…）放不下一行，去掉；按钮自己就写着「属性」。 -->
-                <div class="row sf-tools"><button class="sf-edit" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg><span>属性</span></button><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button></div>
+                <div class="row sf-tools"><button class="sf-edit" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg><span>属性</span></button><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
             </div>
@@ -2805,23 +2812,80 @@
   $$('.sf-row[data-dimension]').forEach(r=>{const ch=spMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);r.removeAttribute('aria-expanded');r.setAttribute('aria-haspopup','dialog');
     r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;spOpen(r.dataset.dimension);});
     r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();spOpen(r.dataset.dimension);});});
+  /* 拖动排序（设置里各卡的行、编辑属性的行共用）。2026-12-03 用户：「上下移动不同属性的位置，感觉有点卡」
+     —— 原来两处都用原生 HTML5 拖放：浏览器半透明的拖影、经过别的行时它们瞬间跳位、没有动画。→ 换成指针事件自己做：
+       · 按下（编辑属性按 ≡；设置卡按行本身，按在输入框 / 按钮 / 值标签上不算）移动过 4px 才算拖：setPointerCapture，
+         这一行「浮起」（translateY 跟着指针、--lift 阴影、压在上面），指针越过别的行的中线时，那些行用 transform .18s 让开一个行高；
+       · 松手：被拖的行先滑进空位，再改 DOM 顺序（FLIP 的最后一步），然后照旧发 scope-reorder / attrs-change；
+       · 拖着按 Esc = 取消，所有行滑回原位；拖完紧跟的那次 click 吞掉（设置卡的行点了会换页挑值）；
+       · 键盘：焦点在 ≡（或设置卡的行）上按 Alt+↑ / Alt+↓ 挪一格；
+       · 拖到面板上下边缘 32px 内自动滚；减弱动效时不过渡、直接到位。
+       · follower：编辑属性开着的那一片标签云跟着它的行一起走。
+     插件 kerno-ext 的 dom.ts（约 860–880 行，也是原生拖放）该照这个改。 */
+  window.makeSortable=function(group,{items,canStart,canKey,follower=()=>null,onDrop}){
+    const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const unitOf=r=>[r,follower(r)].filter(Boolean);
+    const scroller=(()=>{let n=group.parentElement;while(n&&n!==document.body){const o=getComputedStyle(n).overflowY;if((o==='auto'||o==='scroll')&&n.scrollHeight>n.clientHeight)return n;n=n.parentElement;}return document.scrollingElement;})();
+    let st=null;
+    const setY=(r,y)=>unitOf(r).forEach(e=>{e.style.transform=y?'translateY('+y+'px)':'';});
+    function measure(){
+      const list=items().filter(r=>r.getClientRects().length);
+      return list.map(r=>{const u=unitOf(r),a=u[0].getBoundingClientRect(),b=u[u.length-1].getBoundingClientRect();return {r,top:a.top,h:b.bottom-a.top};});
+    }
+    function begin(){
+      st.units=measure();st.from=st.units.findIndex(u=>u.r===st.row);st.to=st.from;st.scroll0=scroller.scrollTop;
+      group.classList.add('is-sorting');unitOf(st.row).forEach(e=>e.classList.add('is-lifted'));st.active=true;
+      try{st.row.setPointerCapture(st.id);}catch(_){}
+      const tick=()=>{if(!st||!st.active)return;const vh=scroller===document.scrollingElement?innerHeight:scroller.getBoundingClientRect().bottom;
+        const top=scroller===document.scrollingElement?0:scroller.getBoundingClientRect().top;
+        const v=st.y<top+32?-6:st.y>vh-32?6:0;if(v){scroller.scrollTop+=v;layout();}st.raf=requestAnimationFrame(tick);};st.raf=requestAnimationFrame(tick);
+    }
+    function layout(){
+      const {units,from}=st,me=units[from],dy=st.y-st.y0+(scroller.scrollTop-st.scroll0),c=me.top+me.h/2+dy;
+      let to=from;units.forEach((u,i)=>{const mid=u.top+u.h/2;if(i>from&&c>mid)to=i;if(i<from&&c<mid&&i<to)to=i;});st.to=to;
+      units.forEach((u,i)=>{if(i===from)return;setY(u.r,from<i&&i<=to?-me.h:to<=i&&i<from?me.h:0);});
+      setY(me.r,dy);
+    }
+    function finish(commit){
+      const {units,from,row}=st;const to=commit?st.to:from;cancelAnimationFrame(st.raf);
+      const slot=to>from?units.slice(from+1,to+1).reduce((s,u)=>s+u.h,0):to<from?-units.slice(to,from).reduce((s,u)=>s+u.h,0):0;
+      unitOf(row).forEach(e=>e.classList.add('is-dropping'));setY(row,slot);
+      if(!commit)units.forEach((u,i)=>{if(i!==from)setY(u.r,0);});
+      const done=()=>{group.classList.add('no-anim');units.forEach(u=>setY(u.r,0));unitOf(row).forEach(e=>e.classList.remove('is-lifted','is-dropping'));
+        if(to!==from){const mine=unitOf(row),ref=to>from?unitOf(units[to].r).pop().nextSibling:units[to].r;mine.forEach(e=>group.insertBefore(e,ref));}
+        void group.offsetHeight;group.classList.remove('is-sorting','no-anim');if(to!==from)onDrop(items(),{row});};
+      st=null;reduce()?done():setTimeout(done,180);
+    }
+    group.addEventListener('pointerdown',e=>{
+      if(e.button!==0||st)return;const row=items().find(r=>r.contains(e.target));if(!row||!canStart(e,row))return;
+      st={row,id:e.pointerId,y0:e.clientY,y:e.clientY,active:false};
+    });
+    group.addEventListener('pointermove',e=>{
+      if(!st||e.pointerId!==st.id)return;st.y=e.clientY;
+      if(!st.active){if(Math.abs(st.y-st.y0)<4)return;begin();}
+      e.preventDefault();layout();
+    });
+    const up=e=>{if(!st||e.pointerId!==st.id)return;if(!st.active){st=null;return;}
+      const eat=ev=>{ev.stopPropagation();ev.preventDefault();};addEventListener('click',eat,{capture:true,once:true});setTimeout(()=>removeEventListener('click',eat,{capture:true}),0);
+      finish(e.type==='pointerup');};
+    group.addEventListener('pointerup',up);group.addEventListener('pointercancel',up);
+    addEventListener('keydown',e=>{if(st&&st.active&&e.key==='Escape'){e.preventDefault();e.stopPropagation();finish(false);}},true);
+    group.addEventListener('keydown',e=>{
+      if(!e.altKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;
+      const list=items().filter(r=>r.getClientRects().length),row=list.find(r=>r.contains(e.target));if(!row||!canKey(e,row))return;
+      const i=list.indexOf(row),j=i+(e.key==='ArrowUp'?-1:1);if(j<0||j>=list.length)return;e.preventDefault();
+      const mine=unitOf(row),ref=j<i?list[j]:unitOf(list[j]).pop().nextSibling;mine.forEach(x=>group.insertBefore(x,ref));
+      e.target.focus();onDrop(items(),{row,key:true});
+    });
+  };
   /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
      只在同一张卡里换位置；按在按钮 / 输入框 / 下拉框上不算拖。顺序存 journey.json。 */
-  (function(){
-    let dragging=null;
-    $$('#scope-overview .lists').forEach(group=>{
-      [...group.children].filter(r=>r.classList.contains('row')).forEach(row=>{
-        row.addEventListener('pointerdown',e=>{row.draggable=!e.target.closest('input,select,button,textarea,.selected-tags');});
-        row.addEventListener('dragstart',e=>{dragging=row;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');});
-        row.addEventListener('dragend',()=>{row.classList.remove('dragging');row.draggable=false;dragging=null;document.dispatchEvent(new Event('scope-reorder'));});
-        row.addEventListener('dragover',e=>{
-          if(!dragging||dragging===row||dragging.parentNode!==group)return;e.preventDefault();
-          const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;
-          group.insertBefore(dragging,after?row.nextSibling:row);
-        });
-      });
-    });
-  })();
+  $$('#scope-overview .lists').forEach(group=>makeSortable(group,{
+    /* 「✎ 属性 … ↻」那行不参与排序，永远在卡底 */
+    items:()=>[...group.children].filter(r=>r.classList.contains('row')&&!r.classList.contains('sf-tools')),
+    canStart:e=>!e.target.closest('input,select,button,textarea,a,.selected-tags,[role="group"]'),
+    canKey:(e,row)=>e.target===row,
+    onDrop:()=>document.dispatchEvent(new Event('scope-reorder'))}));
   /* 选择题单：单选、可搜，点一行就回设置 */
   (function(){
     const lists=[['NeetCode 250','63/250'],['秋招冲刺','12/40'],['Blind 75','38/75']];
@@ -2986,7 +3050,6 @@
       const ok=el('button','text-button ae-ok','确定');ok.type='button';ok.addEventListener('click',apply);
       line.append(no,ok);return line;
     }
-    let dragging=null;
     function attrRow(a,group){
       const open=openKey===a.key;
       const row=el('div','row attr-row'+(a.on?'':' off'));row.dataset.key=a.key;row.tabIndex=0;row.setAttribute('role','button');
@@ -3005,17 +3068,9 @@
       const meta=el('span','ae-count',Object.keys(valuesOf(a)).length+' 个值');
       const chev=el('span','sf-chev','›');chev.setAttribute('aria-hidden','true');
       const grip=el('button','ae-grip','≡');grip.type='button';grip.setAttribute('aria-label','拖动排序 '+a.name);
-      grip.addEventListener('pointerdown',()=>{row.draggable=true;});
       const toggle=()=>{pending=null;openKey=open?null:a.key;justOpened=openKey;render();$('#attr-list .attr-row[data-key="'+a.key+'"]')?.focus({preventScroll:true});};
       row.addEventListener('click',e=>{if(e.target.closest('input,button,[role="button"].ttl'))return;toggle();});
       row.addEventListener('keydown',e=>{if(e.target!==row||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();toggle();});
-      row.addEventListener('dragstart',e=>{dragging=row;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');});
-      row.addEventListener('dragend',()=>{row.classList.remove('dragging');row.draggable=false;dragging=null;
-        const order=[...group.querySelectorAll('.attr-row')].map(r=>r.dataset.key);
-        attrs.sort((x,y)=>order.indexOf(x.key)-order.indexOf(y.key));syncCardOrder();render();emit();});
-      row.addEventListener('dragover',e=>{if(!dragging||dragging===row)return;e.preventDefault();
-        const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;
-        const ref=after?(row.nextSibling?.classList?.contains('ae-pop')?row.nextSibling.nextSibling:row.nextSibling):row;group.insertBefore(dragging,ref);});
       row.append(...head,meta,chev,grip);
       return row;
     }
@@ -3043,6 +3098,13 @@
           if(justOpened!==a.key)pop.classList.add('is-open');}
       });
       box.append(g);
+      /* 拖 ≡ 排序（见 makeSortable）；开着的那片标签云跟着它的行走 */
+      makeSortable(g,{items:()=>[...g.querySelectorAll(':scope > .attr-row')],
+        canStart:e=>!!e.target.closest('.ae-grip'),canKey:e=>!!e.target.closest('.ae-grip'),
+        follower:r=>r.nextElementSibling?.classList.contains('ae-pop')?r.nextElementSibling:null,
+        onDrop:(rows,{row,key})=>{const order=rows.map(r=>r.dataset.key);const k=row.dataset.key;
+          attrs.sort((x,y)=>order.indexOf(x.key)-order.indexOf(y.key));syncCardOrder();render();emit();
+          if(key)$('#attr-list .attr-row[data-key="'+k+'"] .ae-grip')?.focus();}});
       /* 刚点开的那片：先进文档、强制排一次版，再加 is-open，才有滑开的过渡 */
       const fresh=justOpened&&g.querySelector('.ae-pop:not(.is-open)');if(fresh){void fresh.offsetHeight;fresh.classList.add('is-open');}
       justOpened=null;
