@@ -1238,11 +1238,8 @@
   #attr-editor:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
   #attr-editor .picker-head { padding-bottom:0; }
   #attr-list { display:flex; flex-direction:column; gap:var(--s3); }
-  .attr-cap { margin:0 0 calc(-1 * var(--s2)) 10px; font-size:var(--t-meta); color:var(--ink-3); }
   button.row { width:100%; font:inherit; text-align:left; border:0; }
   .attr-row .meta, #attr-list .row .meta { font-size:var(--t-meta); color:var(--ink-3); }
-  .attr-row .chev { color:var(--ink-4); width:10px; text-align:center; }
-  .attr-add { color:var(--tag-ink); font-size:var(--t-body); }
   /* 2026-12-02 用户：勾选框、开关、「!」备注的配色和别的「选中态」统一 —— 和间隔阶梯 / 分段控件 / 已选标签一样：
      选中 = --accent-soft 底 + --ink 勾，未选 = --card 底 + --rule 边。不用原生的饱和绿。
      选择页（.picker-option input）和编辑属性（.attr-check）同一条规则。 */
@@ -1252,19 +1249,41 @@
   .picker-option input:checked::after, .attr-check:checked::after { content:""; position:absolute; left:5px; top:2px; width:4px; height:8px;
     border:solid var(--ink); border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
   .picker-option input:focus-visible, .attr-check:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-  .attr-go { flex:1; min-width:0; display:flex; align-items:center; gap:9px; border:0; background:none; padding:0; font:inherit; text-align:left; cursor:pointer; color:inherit; }
   .attr-row.off .ttl { color:var(--ink-3); }
   #attr-note:empty { display:none; }
+  /* 2026-12-03 编辑属性重做（「那就都改吧，然后设置也跟这边」）：和笔记紫卡同一套交互，但用设置自己的白卡 / --panel 底和字号。
+     名字一列定宽，值标签紧跟着左对齐（所有行的值从同一个 x 开始）；× 在标签里右边一直显示；
+     悬停 / 聚焦一行才露出最后一个值后的 ＋、最右的 ≡、名字后的小 ×（删属性），透明度渐显、不挪位置。
+     名字和值的字直接点了改（光标是文字光标，悬停有一条淡底线提示能改）。可点区靠伪元素外扩到 28（§6）。 */
+  #attr-list .row.attr-row { cursor:default; gap:var(--s2); }
+  #attr-list .row.attr-row:hover { background:var(--card); }
+  #attr-list .row.attr-row.dragging { opacity:.5; }
+  #attr-list .ae-name { flex:none; width:5.5em; display:flex; align-items:center; gap:2px; min-width:0; }
+  #attr-list .ae-name .ttl { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
+  #attr-list .row .selected-tags { flex:1 1 auto; }
+  #attr-list [role="button"].ttl, #attr-list .ae-text[role="button"] { cursor:text; border-radius:var(--r1); }
+  #attr-list [role="button"].ttl:hover, #attr-list .ae-text[role="button"]:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
+  #attr-list .ae-n { font-size:var(--t-meta); color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  #attr-list .selected-tag > button { position:relative; cursor:pointer; }
+  #attr-list .selected-tag > button:hover { color:var(--ink); }
+  #attr-list :is(.ae-x, .ae-del, .ae-plus, .ae-grip)::after { content:""; position:absolute; inset:-5px -3px; }
+  #attr-list :is(.ae-plus, .ae-grip, .ae-del) { opacity:0; pointer-events:none; transition:opacity .12s; }
+  #attr-list .row:hover :is(.ae-plus, .ae-grip, .ae-del), #attr-list .row:focus-within :is(.ae-plus, .ae-grip, .ae-del) { opacity:1; pointer-events:auto; }
+  @media (prefers-reduced-motion: reduce) { #attr-list :is(.ae-plus, .ae-grip, .ae-del) { transition:none; } }
+  #attr-list .ae-del { position:relative; flex:none; border:0; background:none; padding:0 2px; color:var(--ink-3); font-size:var(--t-body); cursor:pointer; }
+  #attr-list .ae-del:hover { color:var(--ink); }
+  #attr-list .ae-plus { position:relative; flex:none; border:0; padding:2px 6px; border-radius:var(--r1); background:var(--accent-soft); color:var(--tag-ink); font:inherit; font-size:var(--t-meta); cursor:pointer; }
+  #attr-list .ae-grip { position:relative; flex:none; margin-left:auto; border:0; background:none; padding:0 2px; color:var(--ink-3); font-size:var(--t-body); cursor:grab; }
+  #attr-list .ae-inline { width:calc(var(--n, 4) * 1em + 2 * var(--s1)); min-width:3em; max-width:10em; height:var(--h-ctl); padding:0 var(--s1);
+    border:1px solid var(--accent); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:inherit; outline:none; }
+  #attr-list .selected-tag .ae-inline { height:auto; padding:0 2px; margin:-1px 0; }
+  /* 「会改 N 张卡 · 取消 / 确定」：就在这一行下面，缩进到值那一列 */
+  #attr-list .ae-confirm { display:flex; align-items:center; gap:var(--s3); padding:0 10px var(--s2) calc(10px + 16px + var(--s2)); font-size:var(--t-meta); color:var(--ink-2); }
+  #attr-list .ae-confirm span { flex:1; min-width:0; text-wrap:pretty; }
+  #attr-list .ae-confirm .ae-ok { color:var(--overdue); }
   #scope-overview .lists > .row[draggable="true"] { cursor:grab; }
   #scope-overview .lists > .row.dragging { opacity:.5; }
 
-  #attr-list input.attr-name { font:inherit; font-size:var(--t-body); width:9em; text-align:right; padding:0 6px; height:var(--h-ctl); border:1px solid transparent; border-radius:var(--r1); background:transparent; color:var(--ink); }
-  #attr-list input.attr-name:hover, #attr-list input.attr-name:focus { border-color:var(--rule); outline:none; }
-  .attr-notes { display:flex; flex-direction:column; padding:0 10px 6px 26px; background:var(--card); }
-  .attr-notes .note { display:flex; align-items:center; gap:8px; min-height:30px; font-size:var(--t-meta); color:var(--ink-2); border-top:1px solid var(--rule); }
-  .attr-notes .note span { flex:1; }
-  .attr-notes .note button { border:0; background:none; color:var(--ink-3); font-size:var(--t-body); padding:0 2px; cursor:pointer; }
-  .attr-notes .add { color:var(--tag-ink); }
   /* 选择题单页（2026-12-02 讨论稿） */
   #list-picker:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
   #list-picker .picker-head { padding-bottom:0; }
@@ -1434,6 +1453,8 @@
   .picker-options { height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
   .picker-option { display:flex; gap:10px; align-items:center; min-height:45px; padding:10px 7px; border-bottom:1px solid var(--rule); font-size:var(--t-body); cursor:pointer; color:var(--ink); }
   .picker-option span { flex:1; }
+  .picker-option .po-name { flex:0 1 auto; margin-right:auto; cursor:text; }
+  .picker-option .po-name:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
   .picker-option small { font-size:var(--t-meta); color:var(--ink-3); }
   .picker-option .po-into { font-size:var(--t-body); padding:0 4px; }
   .picker-option .po-name-input { flex:1; min-width:0; font:inherit; font-size:var(--t-body); color:var(--ink); background:var(--card); border:1px solid var(--accent); border-radius:6px; padding:4px 8px; }
@@ -2051,14 +2072,14 @@
             <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
             <div class="picker-footer"><button class="text-button" id="picker-clear">清空</button><button class="cta" id="picker-done">完成（0）</button></div>
           </section>
-          <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑属性 ›」进来，同一面板换页。
-               ⋮⋮ 拖动 = 属性卡里的顺序；开关 = 显不显示（隐藏不删笔记里的值）；「改名」只改属性名。
-               来源 / 难度由链接决定，只读，不能改值。点一个可改的属性 → 它的值，每个值下面列着笔记，可加可移除。
-               写请求：顺序 / 显示只写 journey.json；给笔记加减值攒成一个 commit。 -->
+          <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑 ›」进来，同一面板换页。
+               2026-12-03 用户：「笔记里面只能够选择，但是设置里面可以直接修改」「那就都改吧，然后设置也跟这边」
+               → 一页、没有详情页：每行 = 勾选（显示）· 名字 · 值标签（左对齐，字后小字 = 卡数，× 在右）· 悬停 ＋ / ≡。
+               点名字或值的字直接改；改成已有的值 = 合并；对所有卡生效的改动先问「会改 N 张卡」。见脚本里那段注释。 -->
           <section id="attr-editor" role="dialog" aria-modal="true" aria-labelledby="attr-title" hidden>
             <div class="picker-head"><button class="text-button" id="attr-back" type="button">‹ 设置</button><h3 id="attr-title">编辑属性</h3></div>
             <div id="attr-list"></div>
-            <p class="aside" id="attr-note">拖动 ⋮⋮ 排序。关掉开关只是不在属性卡里显示，笔记里的值不动。</p>
+            <p class="aside" id="attr-note">点名字或值直接改，× 删除，拖 ≡ 排序；改到别的卡之前会先问一句。不勾只是不显示，值不动。</p>
           </section>
           <!-- 2026-12-02 讨论稿：选择题单。设置 → 新题卡「题单 · 选择 ›」进来，同一个面板里换页（和复习范围的选择页一样）。
                可搜索、单选：点一行就选中并回设置。「不选」= 今天不排新题。
@@ -2634,14 +2655,15 @@
       }
       input.addEventListener('change',()=>{if(input.checked)pickerDraft.add(value);else pickerDraft.delete(value);$('#picker-done').textContent='完成（'+pickerDraft.size+'）';const selected=row.querySelector('small');if(selected)selected.remove();if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}});
       row.append(input,text);
-      /* 来源：右边「改名」，点了名字变输入框，回车 / 点别处保存，Esc 取消。
-         只改显示名（存 journey.json 的 platformNames，两台电脑一致）；卡片的 cardId 前缀不变 */
+      /* 来源：原来右边一个「改名」按钮；2026-12-03 和编辑属性同一套（「那就都改吧，然后设置也跟这边」）：
+         直接点名字的字就变输入框，回车 / 点别处保存，Esc 取消；勾选框照旧点勾选框。
+         只改显示名（存 journey.json 的 platformNames，两台电脑一致）；卡片的 cardId 前缀不变，所以不问「会改 N 张卡」 */
       if(pickerDimension==='platform'){
-        const rename=document.createElement('button');rename.type='button';rename.className='text-button po-rename';rename.textContent='改名';
-        rename.addEventListener('click',e=>{
+        text.classList.add('po-name');text.title='点了改名';
+        text.addEventListener('click',e=>{
           e.preventDefault();
           const box=document.createElement('input');box.className='po-name-input';box.value=value;box.setAttribute('aria-label','来源名称');
-          text.replaceWith(box);rename.hidden=true;box.focus();box.select();
+          text.replaceWith(box);box.focus();box.select();
           let done=false;
           const finish=save=>{
             if(done)return;done=true;
@@ -2657,8 +2679,8 @@
           box.addEventListener('blur',()=>finish(true));
           box.addEventListener('click',k=>k.preventDefault());
         });
-        row.appendChild(rename);
-      } else if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}
+      }
+      if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}
       container.appendChild(row);
     });
     $('#picker-no-results').hidden=options.length>0;
@@ -2722,7 +2744,18 @@
     $('#list-picker-query').addEventListener('input',render);
     $('#list-picker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
   })();
-  /* 编辑属性（2026-12-02）：列表 → 点一个可改的属性看它的值 → 值下面的笔记可加可移除 */
+  /* 编辑属性（2026-12-02 起；2026-12-03 重做）。
+     2026-12-03 用户：「笔记里面只能够选择，但是设置里面可以直接修改」「那就都改吧，然后设置也跟这边」
+     → 分工：笔记页只给这一张卡挑值（×、＋、图钉、「＋ 属性」）；对所有卡生效的改名 / 合并 / 删除只在这里。
+       交互和笔记紫卡同一套：名字一列定宽，值标签紧跟着左对齐；× 在标签里右边一直显示；悬停一行才露出 ＋ 和最右的 ≡（拖动排序）。
+       · 改名：直接点值的字或属性名，就地变成同样大小的输入框，回车 / 点别处 = 改，Esc 取消。没有「改名」按钮、没有「名称」行、没有点进去的详情页。
+       · 改成这个属性里已有的值 = 合并。
+       · 标签里的 × = 从所有卡上删掉这个值；悬停时名字后面的小 × = 删掉这个属性（= 删掉它所有的值）。
+       · 每个对所有卡生效的改动都先在这一行下面问一句「会改 N 张卡 · 取消 / 确定」，N = 用到它的卡数。
+       · 标签里字后面小字是用到这个值的卡数，如「Google 12 ×」。
+       · 属性来自各卡的 meta.json：一行的值删光了，这一行就没了；笔记里新建的属性会自己出现在这里（最后一行「面试轮次」就是例子）。
+       · 来源、清单的值来自链接和 lists/：名字和值都不能改，没有 ×。
+     写请求：顺序 / 显示只写 journey.json；改名 / 合并 / 删除攒成一个 commit。 */
   (function(){
     const attrs=[
       {key:'platform',name:'来源',fixed:true,on:true},
@@ -2730,111 +2763,136 @@
       {key:'technique',name:'题型',on:true},
       {key:'difficulty',name:'难度',on:true},
       {key:'list',name:'清单',fixed:true,on:true},
-      {key:'course',name:'课程',on:true,values:{'6.006':['如何理解动态规划中的「状态」']}},
-      {key:'source',name:'出处',on:false,values:{'书':['322. 零钱兑换'],'面经':[]}}
+      {key:'course',name:'课程',on:true,custom:true,values:{'6.006':['如何理解动态规划中的「状态」']}},
+      {key:'source',name:'出处',on:false,custom:true,values:{'书':['322. 零钱兑换'],'面经':['239. 滑动窗口最大值']}},
+      /* 演示：在笔记页「＋ 属性 › 新建属性…」建的属性，这里自动多一行，默认显示 */
+      {key:'round',name:'面试轮次',on:true,custom:true,values:{'二面':['239. 滑动窗口最大值']}}
     ];
-    /* 2026-12-03 用户（对比笔记卡「来源 难度 公司 题型 清单」和设置属性卡「来源 公司 题型 难度 清单」）：「这两个模块可是要耦合的啊」
+    /* 2026-12-03 用户（对比笔记卡和设置属性卡的顺序）：「这两个模块可是要耦合的啊」
        → 属性的顺序、名字、显示只有一份：就是这里（journey.json 的顺序 / 隐藏）。笔记卡按这个顺序列、不勾的不出、改名两边一起变；
-       笔记页「＋ 属性 › 新建属性…」也加到这份的末尾（显示）。有变化就发 attrs-change，笔记卡听着重画。 */
-    window.attrModel={list:attrs,emit:detail=>document.dispatchEvent(new CustomEvent('attrs-change',{detail:detail||{}}))};
-    let open=null,openValue=null;
-    const titleOf=id=>{const r=records.find(x=>x.id===id);return id+'. '+({198:'打家劫舍',70:'爬楼梯',322:'零钱兑换',104:'二叉树的最大深度',239:'滑动窗口最大值',1004:'最大连续1的个数 III',226:'翻转二叉树',20:'有效的括号'}[id]||'');};
+       笔记页「＋ 属性 › 新建属性…」也加到这份的末尾（显示）。这里有变化就发 attrs-change，笔记卡听着重画。
+       use：笔记卡改了自建属性（custom）的值，这里的值 / 卡数跟着变（不发事件，下次进这页就是新的）。 */
+    window.attrModel={list:attrs,emit:detail=>document.dispatchEvent(new CustomEvent('attrs-change',{detail:detail||{}})),
+      use(name,vals,card){const a=attrs.find(x=>x.name===name);if(!a||!a.custom)return;
+        Object.keys(a.values).forEach(v=>{a.values[v]=a.values[v].filter(c=>c!==card);});
+        vals.forEach(v=>{(a.values[v]=a.values[v]||[]).includes(card)||a.values[v].push(card);});}};
+    const emit=d=>window.attrModel.emit({from:'editor',...d});
+    const titleOf=id=>id+'. '+({198:'打家劫舍',70:'爬楼梯',322:'零钱兑换',104:'二叉树的最大深度',239:'滑动窗口最大值',1004:'最大连续1的个数 III',226:'翻转二叉树',20:'有效的括号'}[id]||'');
     function valuesOf(a){
       if(a.values) return a.values;
       const map={};
       records.forEach(r=>{const vs=a.key==='company'?r.company:a.key==='technique'?[r.technique]:a.key==='difficulty'?[r.difficulty]:a.key==='list'?r.list:a.key==='platform'?['LeetCode']:[];vs.forEach(v=>(map[v]=map[v]||[]).push(titleOf(r.id)));});
       return a.values=map;
     }
+    const cardsOf=a=>new Set(Object.values(valuesOf(a)).flat()).size;
     const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
-    /* 2026-12-02 用户：原来每行 ⋮⋮ + 计数 + 改名 + 开关 + › 太挤。改成 iOS 设置的写法：
-       列表每行只有「名字 …… 摘要 ›」；显示 / 隐藏靠分组（显示在属性卡 / 不显示），
-       改名、开关、值都收进点进去的那一页。排序：悬停时右边出现 ≡，拖动。 */
-    /* 2026-12-02 用户：拖动排序不放在这页，挪到设置里各张卡内部直接拖。
-       属性卡里拖完，这里的顺序跟着卡片走。 */
+    /* editing = 正在就地改的那个方块 {a, v}（v 为 null = 属性名，v 为 '' = ＋ 新值）；pending = 等确认的改动 */
+    let editing=null,pending=null;
+    /* 设置里属性卡拖完，这里跟着走；这里拖完，属性卡也跟着走 */
     document.addEventListener('scope-reorder',()=>{
       const order=[...$$('#box-attrs .row')].map(r=>{const t=r.querySelector('[id^="selected-"]');return t&&t.id.slice(9);});
       attrs.sort((x,y)=>{const i=order.indexOf(x.key),j=order.indexOf(y.key);return (i<0?99:i)-(j<0?99:j);});
       window.attrModel.emit();
     });
     document.addEventListener('attrs-change',e=>{if(e.detail.from!=='editor'&&!$('#attr-editor').hidden)render();});
-    /* 2026-12-02 用户：显示 / 隐藏不再分两组，改成行首勾选框（和选择页同款）：
-       勾上 = 显示在属性卡，不勾 = 不显示（名字变淡）。点勾选框只切换，点其余部分进详情。 */
-    function attrRow(a){
-      const row=el('div','row attr-row'+(a.on?'':' off'));
-      /* 2026-12-02 用户：和选择页的勾选框统一 —— 同一个原生 checkbox，同一条 .picker-option input 规格 */
+    function syncCardOrder(){
+      const rows=attrs.map(a=>$('#selected-'+a.key)?.closest('.row')).filter(Boolean);
+      const slots=[...rows].sort((x,y)=>x.compareDocumentPosition(y)&Node.DOCUMENT_POSITION_FOLLOWING?-1:1);
+      const marks=slots.map(r=>{const m=document.createComment('');r.before(m);return m;});
+      rows.forEach((r,i)=>marks[i].replaceWith(r));
+    }
+    /* 就地改：把字换成同样宽的输入框；回车 / 失焦 = 交给 done，Esc 取消 */
+    function inline(textEl,val,label,done){
+      const inp=el('input','ae-inline');inp.value=val;inp.setAttribute('aria-label',label);
+      const size=()=>inp.style.setProperty('--n',Math.max(2,[...inp.value].length));size();
+      textEl.replaceWith(inp);queueMicrotask(()=>{inp.focus();inp.select();});
+      let over=false;const finish=ok=>{if(over)return;over=true;editing=null;const v=inp.value.trim();ok&&v&&v!==val?done(v):render();};
+      inp.addEventListener('input',size);
+      inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();finish(true);}if(e.key==='Escape'){e.preventDefault();finish(false);}});
+      inp.addEventListener('blur',()=>finish(true));
+    }
+    function ask(p){pending=p;render();$('#attr-list .ae-confirm .ae-ok')?.focus();}
+    function apply(){
+      const p=pending,a=p.a,vals=valuesOf(a);pending=null;
+      if(p.kind==='rename'){vals[p.next]=vals[p.v];delete vals[p.v];emit({value:[a.name,p.v,p.next]});}
+      if(p.kind==='merge'){vals[p.next]=[...new Set([...vals[p.next],...vals[p.v]])];delete vals[p.v];emit({value:[a.name,p.v,p.next]});}
+      if(p.kind==='delete'){delete vals[p.v];emit({value:[a.name,p.v,null]});}
+      if(p.kind==='attr-rename'){const old=a.name;a.name=p.next;emit({rename:[old,p.next]});}
+      /* 删属性 = 删光它的值，这一行就没了，笔记卡上也没了 */
+      if(p.kind==='attr-delete'){attrs.splice(attrs.indexOf(a),1);emit({remove:a.name});}
+      render();
+    }
+    function tag(a,v,notes){
+      const chip=el('span','selected-tag');
+      const tx=el('span','ae-text',v);chip.append(tx,el('small','ae-n',String(notes.length)));
+      if(a.fixed)return chip;
+      tx.tabIndex=0;tx.setAttribute('role','button');tx.setAttribute('aria-label','改名 '+v);
+      const start=()=>{editing={a,v};inline(tx,v,'改 '+v,next=>ask({a,v,next,kind:next in valuesOf(a)?'merge':'rename',n:notes.length}));};
+      tx.addEventListener('click',start);tx.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();start();}});
+      const x=el('button','ae-x','×');x.type='button';x.setAttribute('aria-label','从所有卡删除 '+v);
+      x.addEventListener('click',()=>ask({a,v,kind:'delete',n:notes.length}));chip.append(x);
+      return chip;
+    }
+    function confirmLine(p){
+      const msg={rename:'「'+p.v+'」改成「'+p.next+'」',merge:'「'+p.v+'」并进「'+p.next+'」',delete:'删除「'+p.v+'」',
+        'attr-rename':'「'+p.a.name+'」改成「'+p.next+'」','attr-delete':'删除「'+p.a.name+'」'}[p.kind];
+      const line=el('div','ae-confirm');line.setAttribute('role','alert');
+      line.append(el('span',null,msg+' · 会改 '+p.n+' 张卡'));
+      const no=el('button','text-button ae-no','取消');no.type='button';no.addEventListener('click',()=>{pending=null;render();});
+      const ok=el('button','text-button ae-ok','确定');ok.type='button';ok.addEventListener('click',apply);
+      line.append(no,ok);return line;
+    }
+    let dragging=null;
+    function attrRow(a,group){
+      const row=el('div','row attr-row'+(a.on?'':' off'));row.dataset.key=a.key;
       const chk=el('input','attr-check');chk.type='checkbox';chk.checked=a.on;chk.setAttribute('aria-label','在属性卡里显示'+a.name);
-      chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();window.attrModel.emit({from:'editor'});});
-      /* 2026-12-02 用户：和属性卡同一写法 —— 值是带 × 的绿框（横向滚动），右边「选择 ›」进这个属性的详情页。
-         × = 把这个值从所有笔记里去掉（攒成一个 commit）；来源 / 清单的值来自链接和 lists/，绿框不带 ×。 */
-      const ttl=el('span','ttl',a.name);
+      chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();emit();});
+      /* 名字一列定宽：名字（可点了改）+ 悬停才出的小 ×（删属性） */
+      const nameCol=el('span','ae-name');const ttl=el('span','ttl',a.name);nameCol.append(ttl);
+      if(!a.fixed){
+        ttl.tabIndex=0;ttl.setAttribute('role','button');ttl.setAttribute('aria-label','改属性名 '+a.name);
+        const start=()=>{editing={a,v:null};inline(ttl,a.name,'改属性名 '+a.name,next=>ask({a,next,kind:'attr-rename',n:cardsOf(a)}));};
+        ttl.addEventListener('click',start);ttl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();start();}});
+        const del=el('button','ae-del','×');del.type='button';del.setAttribute('aria-label','删除属性 '+a.name);
+        del.addEventListener('click',()=>ask({a,kind:'attr-delete',n:cardsOf(a)}));nameCol.append(del);
+      }
       const tags=el('span','selected-tags');
-      const vals=valuesOf(a);
-      Object.entries(vals).sort((x,y)=>y[1].length-x[1].length).forEach(([v])=>{
-        const chip=el('span','selected-tag');chip.appendChild(el('span',null,v));
-        if(!a.fixed){const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','删除值 '+v);
-          x.addEventListener('click',e=>{e.stopPropagation();delete vals[v];render();});chip.appendChild(x);}
-        tags.appendChild(chip);
-      });
-      if(!tags.children.length)tags.appendChild(el('span','scope-unlimited','没有值'));
-      const pick=el('button','text-button','选择 ›');pick.type='button';pick.setAttribute('aria-label','打开'+a.name);
-      pick.addEventListener('click',()=>{open=a;openValue=null;render();});
-      row.append(chk,ttl,tags,pick);
+      Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>tags.append(tag(a,v,notes)));
+      /* ＋ 新值：0 张卡，先进候选（journey.json），笔记页挑值时就能勾 */
+      if(!a.fixed){
+        const pl=el('button','ae-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+a.name+'加值');
+        pl.addEventListener('click',()=>{const t=el('span');pl.before(t);editing={a,v:''};
+          inline(t,'','新'+a.name,next=>{if(!(next in valuesOf(a)))valuesOf(a)[next]=[];render();});});
+        tags.append(pl);
+      }
+      const grip=el('button','ae-grip','≡');grip.type='button';grip.setAttribute('aria-label','拖动排序 '+a.name);
+      grip.addEventListener('pointerdown',()=>{row.draggable=true;});
+      row.addEventListener('dragstart',e=>{dragging=row;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');});
+      row.addEventListener('dragend',()=>{row.classList.remove('dragging');row.draggable=false;dragging=null;
+        const order=[...group.querySelectorAll('.attr-row')].map(r=>r.dataset.key);
+        attrs.sort((x,y)=>order.indexOf(x.key)-order.indexOf(y.key));syncCardOrder();render();emit();});
+      row.addEventListener('dragover',e=>{if(!dragging||dragging===row)return;e.preventDefault();
+        const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;group.insertBefore(dragging,after?row.nextSibling:row);});
+      row.append(chk,nameCol,tags,grip);
       return row;
     }
     function render(){
       const box=$('#attr-list');box.replaceChildren();
-      $('#attr-title').textContent=open?open.name:'编辑属性';
-      $('#attr-back').textContent=open?'‹ 编辑属性':'‹ 设置';
-      const note=$('#attr-note');
-      if(!open){
-        note.textContent='';
-        const g1=el('div','lists');attrs.forEach(a=>g1.appendChild(attrRow(a)));box.appendChild(g1);
-        const g3=el('div','lists');const add=el('button','row attr-add','＋ 新属性');add.type='button';
-        add.addEventListener('click',()=>{const n='新属性 '+(attrs.length-4);const a={key:'custom'+attrs.length,name:n,on:true,values:{}};attrs.push(a);open=a;render();window.attrModel.emit({from:'editor'});});
-        g3.appendChild(add);box.appendChild(g3);
-        return;
-      }
-      const a=open;
-      /* 第一组：名字 */
-      const g1=el('div','lists');
-      const nameRow=el('label','row');nameRow.appendChild(el('span','ttl','名称'));
-      if(a.fixed){nameRow.appendChild(el('span','meta',a.name));}
-      else{const inp=el('input','attr-name');inp.value=a.name;inp.setAttribute('aria-label','属性名称');
-        inp.addEventListener('change',()=>{const v=inp.value.trim();if(v&&v!==a.name){const old=a.name;a.name=v;$('#attr-title').textContent=v;window.attrModel.emit({from:'editor',rename:[old,v]});}});nameRow.appendChild(inp);}
-      g1.appendChild(nameRow);
-      /* 显示开关只在列表的小圆勾上，详情页不重复 */
-      box.appendChild(g1);
-      /* 2026-12-02 用户：不写「只读 / 由谁决定」的说明。没有这个字段的笔记就是没有值。
-         来源、清单的值来自链接和 lists/，这里只列不改（没有 × / ＋），不另作解释。 */
-      note.textContent=a.fixed?'':'改动攒成一个 commit，离开这页或停手 3 秒后提交。';
-      /* 第二组：值 → 展开看笔记 */
-      box.appendChild(el('p','attr-cap','值'));
-      const g2=el('div','lists');const vals=valuesOf(a);
-      Object.entries(vals).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>{
-        const row=el('button','row attr-row');row.type='button';row.setAttribute('aria-expanded',String(openValue===v));
-        row.appendChild(el('span','ttl',v));row.appendChild(el('span','meta',notes.length+' 条笔记'));row.appendChild(el('span','chev',openValue===v?'⌄':'›'));
-        row.addEventListener('click',()=>{openValue=openValue===v?null:v;render();});
-        g2.appendChild(row);
-        if(openValue===v){
-          const list=el('div','attr-notes');
-          notes.forEach((n,i)=>{const r=el('div','note');r.appendChild(el('span',null,n));if(a.fixed){list.appendChild(r);return;}const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','把这条笔记从 '+v+' 移除');x.addEventListener('click',()=>{notes.splice(i,1);render();});r.appendChild(x);list.appendChild(r);});
-          const add=el('div','note');const ab=el('button','text-button add','＋ 添加笔记');ab.type='button';
-          ab.addEventListener('click',()=>{notes.push(titleOf([20,226,104][notes.length%3]));render();});
-          add.appendChild(ab);if(!a.fixed)list.appendChild(add);g2.appendChild(list);
-        }
+      const g=el('div','lists');
+      attrs.forEach(a=>{
+        /* 值删光 = 这个属性没了（属性来自 meta.json） */
+        if(!Object.keys(valuesOf(a)).length)return;
+        g.append(attrRow(a,g));
+        if(pending&&pending.a===a)g.append(confirmLine(pending));
       });
-      const addv=el('button','row attr-add','＋ 新值');addv.type='button';
-      addv.addEventListener('click',()=>{vals['新值 '+(Object.keys(vals).length+1)]=[];render();});
-      if(!a.fixed)g2.appendChild(addv);box.appendChild(g2);
+      box.append(g);
     }
-    function show(){open=null;openValue=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
-    function back(){
-      if(open){open=null;openValue=null;render();return;}
-      $('#attr-editor').hidden=true;$('#scope-overview').hidden=false;$('#attr-open').focus();
-    }
+    function show(){editing=null;pending=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
+    function back(){pending=null;$('#attr-editor').hidden=true;$('#scope-overview').hidden=false;$('#attr-open').focus();}
     $('#attr-open').addEventListener('click',show);
     $('#attr-back').addEventListener('click',back);
-    $('#attr-editor').addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.tagName!=='INPUT'){e.preventDefault();back();}});
+    $('#attr-editor').addEventListener('keydown',e=>{if(e.key!=='Escape'||e.target.tagName==='INPUT')return;e.preventDefault();
+      if(pending){pending=null;render();return;}back();});
   })();
   $('#picker-query').addEventListener('input',renderPicker);
   $('#picker-clear').addEventListener('click',()=>{pickerDraft.clear();renderPicker();});
@@ -3178,9 +3236,9 @@
       题型:['滑动窗口','双指针','单调队列','二叉树','动态规划','设计','哈希表','图','回溯','二分查找'],
       清单:['秋招冲刺','NeetCode 250','Blind 75','LeetCode 75'],课程:['CS61B','6.006','算法导论']};
     const cards={
-      lc:{domain:'leetcode.com',show:'来源',v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
-      web:{domain:'zhihu.com',show:'来源',v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
-      webnew:{domain:'sspai.com',show:'来源',v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
+      lc:{domain:'leetcode.com',label:'1004. 最大连续1的个数 III',show:'来源',v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
+      web:{domain:'zhihu.com',label:'如何理解动态规划中的「状态」',show:'来源',v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
+      webnew:{domain:'sspai.com',label:'sspai.com',show:'来源',v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
     /* 来源三选一：LeetCode / 网页（这页的域名）/ 笔记 */
     const optionsOf=(c,k)=>k==='来源'?[['LeetCode',''],[c.domain==='leetcode.com'?'leetcode.com':c.domain,'网页'],['笔记','']]
       :(catalog[k]||[]).map(x=>[x,'']);
@@ -3188,7 +3246,8 @@
     const ensure=()=>Object.values(cards).forEach(c=>model.forEach(a=>{c.v[a.name]=c.v[a.name]||[];}));ensure();
     const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
     /* 钉住的属性这张卡上没值 → 胶囊退回显示来源（来源必有） */
-    function chipText(btn){const c=cards[btn.dataset.card];const key=c.v[c.show]?.length&&visible().includes(c.show)?c.show:'来源';const vs=c.v[key];
+    /* 值一变就告诉设置那份（只对自建属性有用：那里的值 / 卡数跟着变） */
+    function chipText(btn){const c=cards[btn.dataset.card];model.forEach(a=>window.attrModel.use(a.name,c.v[a.name]||[],c.label));const key=c.v[c.show]?.length&&visible().includes(c.show)?c.show:'来源';const vs=c.v[key];
       const t=vs.join(' · ');const el=btn.querySelector('.ac-text');el.textContent=t;btn.title=key+'：'+vs.join('、');}
     /* 2026-12-03「这两张卡片是否可以保持一致」：行和设置 › 属性卡同一份 DOM（.row / .ttl / .selected-tags）。
        同日用户：「抖动的形式，在电脑上好像不好操作，还是算了吧」—— 长按 / 抖动 / 红色 − 全部去掉（这是鼠标用的侧栏），
@@ -3271,6 +3330,11 @@
       const r=e.detail.rename;
       if(r)Object.values(cards).forEach(c=>{c.v[r[1]]=c.v[r[0]]||[];delete c.v[r[0]];if(c.show===r[0])c.show=r[1];if(c.open===r[0])c.open=r[1];});
       if(r&&catalog[r[0]]){catalog[r[1]]=catalog[r[0]];delete catalog[r[0]];}
+      /* 设置里改名 / 合并 / 删一个值（对所有卡）：[属性, 旧值, 新值或 null] */
+      const vv=e.detail.value;
+      if(vv){const [k,from,to]=vv;Object.values(cards).forEach(c=>{if(!c.v[k]?.includes(from))return;c.v[k]=[...new Set(c.v[k].map(x=>x===from?to:x).filter(Boolean))];});
+        if(catalog[k])catalog[k]=[...new Set(catalog[k].map(x=>x===from?to:x).filter(Boolean))];}
+      if(e.detail.remove)Object.values(cards).forEach(c=>{delete c.v[e.detail.remove];if(c.show===e.detail.remove)c.show='来源';});
       ensure();$$('.attr-chip').forEach(b=>{chipText(b);if(b.getAttribute('aria-expanded')==='true')render(b);});});
     $$('.attr-chip').forEach(btn=>{
       chipText(btn);
