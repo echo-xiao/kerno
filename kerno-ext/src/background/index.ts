@@ -52,6 +52,7 @@ import {
 } from "./scope.js";
 import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
+import { connectJourneyKeys, syncJourney } from "./journey.js";
 import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
 import { getRepo, migrateRepo, requireRepo } from "./repo.js";
 import {
@@ -839,6 +840,8 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
   // SHA 没变时是 0 个请求。
   const l = await syncLists(libraryDeps);
+  // 另一台改了属性排列（scopeRows 等）：journey.json 的 sha 变了才读，没变零请求
+  await syncJourney(libraryDeps).catch((err: unknown) => console.log("[kerno] 拉 journey.json 失败:", String(err)));
   // 只放了 card.md 的 lc- 文件夹：补 meta（spec §13；一次最多 10 份、一个请求）
   const seeded = await seedOrphanCards({
     ...libraryDeps,
@@ -1071,7 +1074,8 @@ async function applySettings(
     entry: {
       opId: `op-${crypto.randomUUID()}`,
       writerId,
-      ops: [{ kind: "connect", journey, policy, event }],
+      // 只带连接 / 规则那几个键：带整份会拿本机旧的 scopeRows 盖掉另一台刚写的
+      ops: [{ kind: "connect", journey: connectJourneyKeys(journey), policy, event }],
       status: "pending",
       attempts: 0,
       nextAttemptAt: null,
