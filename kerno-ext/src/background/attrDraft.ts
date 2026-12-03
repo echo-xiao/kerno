@@ -9,7 +9,8 @@
  */
 import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, difficultyValueOk, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 import { t } from "../i18n/index.js";
 
@@ -219,7 +220,7 @@ const errText = (c: AttrErrorCode): string => t(`bg.attr${c[0]!.toUpperCase()}${
 
 export type AttrResult = { ok: true; scopeChanged: boolean } | { ok: false; reason: string };
 
-/** 一次改动落到本地 + 草稿。校验名字 / 值；只读属性（@…、难度）不能改值、不能改名 */
+/** 一次改动落到本地 + 草稿。校验名字 / 值；只读属性（@…）不能改值、不能改名；难度能改值（只能 Easy / Medium / Hard，单值），不能改名 */
 export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSeconds): Promise<AttrResult> {
   const journey = (await getKv<Layout>(d, "journey")) ?? {};
   const library = await allLibrary(d);
@@ -229,7 +230,15 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       if (isReadonlyAttr(c.group)) return { ok: false, reason: t("bg.attrNoEditValue") };
       const bad = c.add.map(valueErrorCode).find((x) => x !== null);
       if (bad) return { ok: false, reason: errText(bad) };
-      await applyAttrEdits(d, [{ cardId: c.cardId, group: c.group, add: c.add.map((v) => v.trim()), remove: c.remove }], now);
+      const add = c.add.map((v) => v.trim());
+      let remove = c.remove;
+      if (c.group === DIFFICULTY_ATTR) {
+        // 难度单值：只能加一个、只能是三个存储值之一；加了就换掉这张卡原来的
+        if (add.length > 1 || !add.every(difficultyValueOk)) return { ok: false, reason: t("bg.attrDifficultyValue") };
+        const card = library.find((e) => e.cardId === c.cardId);
+        if (add.length === 1 && card) remove = [...new Set([...remove, ...valuesOf(card, DIFFICULTY_ATTR).filter((v) => v !== add[0])])];
+      }
+      await applyAttrEdits(d, [{ cardId: c.cardId, group: c.group, add, remove }], now);
       return { ok: true, scopeChanged: false };
     }
     case "removeValue": {
@@ -246,7 +255,8 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       return { ok: true, scopeChanged: true };
     }
     case "rename": {
-      if (isReadonlyAttr(c.from)) return { ok: false, reason: t("bg.attrNoRename") };
+      // 难度是内建名（存储键就是「难度」、LeetCode 卡写进 leetcode 块），不能改名
+      if (isReadonlyAttr(c.from) || c.from === DIFFICULTY_ATTR) return { ok: false, reason: t("bg.attrNoRename") };
       const to = c.to.trim();
       if (to === c.from) return { ok: true, scopeChanged: false };
       // 公司 / 题型改显示名：不和 meta 键冲突，只查空和斜杠

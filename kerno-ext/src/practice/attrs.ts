@@ -6,7 +6,7 @@
  */
 import type { LibraryEntry } from "../store/db.js";
 
-import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 
 // 名字只定义在 domain/attrNames.ts（core-generic §3）；这里转出去，老的 import 不用改
 export { COMPANY_ATTR, TECHNIQUE_ATTR };
@@ -39,10 +39,13 @@ const RESERVED = [...Object.values(FIXED_NAME), DIFFICULTY_ATTR];
 export const isBuiltinAttr = (key: string): boolean => key === COMPANY_ATTR || key === TECHNIQUE_ATTR;
 
 /**
- * 编辑属性页里只列不改的：`@…` 占位，和难度（值只能是 Easy / Medium / Hard，
- * 可编辑 + 校验留给后续任务；这一步界面行为不变）
+ * 编辑属性页里只列不改的：`@…` 占位（来源 / 清单）。难度是普通属性，可改值（只能 Easy / Medium / Hard，
+ * 见 difficultyValueOk），但和公司 / 题型一样是内建名，属性本身不能改名（core-generic §7）
  */
-export const isReadonlyAttr = (key: string): boolean => key.startsWith("@") || key === DIFFICULTY_ATTR;
+export const isReadonlyAttr = (key: string): boolean => key.startsWith("@");
+
+/** 难度的值只能是 Easy / Medium / Hard（存储值，界面再本地化） */
+export const difficultyValueOk = (v: string): boolean => (DIFFICULTIES as readonly string[]).includes(v);
 
 /** 顺序 = scopeRows（没写用缺省），再追加题库里出现、scopeRows 没有的（按名字）——另一台新建的不丢 */
 export function attrOrder(layout: AttrLayout, seen: readonly string[]): string[] {

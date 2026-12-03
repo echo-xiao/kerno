@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attrOrder, displayName, isReadonlyAttr, nameError, rowKeysV5, seenAttrs, valuesOf } from "../../src/practice/attrs.js";
+import { attrOrder, difficultyValueOk, displayName, isReadonlyAttr, nameError, rowKeysV5, seenAttrs, valuesOf } from "../../src/practice/attrs.js";
 
 describe("attrOrder", () => {
   it("没写 scopeRows：缺省五行 + 题库里的其余属性按名字", () => {
@@ -34,8 +34,12 @@ describe("displayName / nameError", () => {
     // 难度不再是 @ 占位，但用户属性仍不能叫这个名字
     expect(nameError("难度", [])).not.toBeNull();
   });
-  it("难度在编辑页只读（和 @ 占位一样）；值对所有卡都取 attrs.难度", () => {
-    expect(isReadonlyAttr("难度")).toBe(true);
+  it("只有 @ 占位只读；难度可编辑，值只能是 Easy / Medium / Hard；值对所有卡都取 attrs.难度", () => {
+    expect(isReadonlyAttr("难度")).toBe(false);
+    expect(isReadonlyAttr("@platform")).toBe(true);
+    expect(difficultyValueOk("Hard")).toBe(true);
+    expect(difficultyValueOk("Super hard")).toBe(false);
+    expect(difficultyValueOk("hard")).toBe(false);
     expect(isReadonlyAttr("@lists")).toBe(true);
     expect(isReadonlyAttr("课程")).toBe(false);
     expect(valuesOf({ attrs: { 难度: ["Hard"] }, lc: { problemId: 1, slug: "a" } }, "难度")).toEqual(["Hard"]);

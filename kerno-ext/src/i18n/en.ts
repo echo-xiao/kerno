@@ -313,6 +313,7 @@ export const en: Record<keyof typeof zh, string> = {
   "bg.planNotReady": "Today's plan hasn't been built yet",
   "bg.unknownProblem": "Problem {id} isn't known locally yet (the problem list hasn't loaded)",
   "bg.attrNoEditValue": "This attribute's values can't be edited",
+  "bg.attrDifficultyValue": "Difficulty must be one of Easy / Medium / Hard",
   "bg.attrNoRename": "This attribute can't be renamed",
   "bg.noteUnsupported": "This note contains syntax Kerno can't handle. Edit it on GitHub first.",
   "bg.remoteChanged": "The remote copy has changed. You edited the version from when the editor opened; saving will overwrite it (the old version stays in git history).",

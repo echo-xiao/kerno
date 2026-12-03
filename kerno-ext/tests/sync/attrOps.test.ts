@@ -31,6 +31,23 @@ describe("attrEdit：在远端那份上加减", () => {
   it("@ 只读属性不写", () => {
     expect(run([edit("@difficulty", ["Hard"])], { [P]: meta({}) }).files).toEqual([]);
   });
+  it("难度：LeetCode 卡写 leetcode.difficulty，不进 groups；笔记写 groups.难度；单值", () => {
+    const lc = JSON.stringify({ schemaVersion: 4, cardId: "n-1", kind: "leetcode", title: "Two Sum", tags: [], groups: { 题型: ["Array"] }, leetcode: { problemId: 1, slug: "two-sum", difficulty: "Easy", firstAcceptedAt: null, lastAcceptedAt: null }, schedule: SCHED });
+    const out = written(run([edit("难度", ["Hard"], ["Easy"])], { [P]: lc }));
+    expect(out.leetcode.difficulty).toBe("Hard");
+    expect(out.groups).toEqual({ 题型: ["Array"] });
+    // 远端已被另一台改成 Medium：加一个值就是换掉，不留两个
+    const remoteMedium = lc.replace('"Easy"', '"Medium"');
+    expect(written(run([edit("难度", ["Hard"], ["Easy"])], { [P]: remoteMedium })).leetcode.difficulty).toBe("Hard");
+    expect(written(run([edit("难度", [], ["Easy"])], { [P]: lc })).leetcode.difficulty).toBeNull();
+    const note = written(run([edit("难度", ["Medium"], ["Hard"])], { [P]: meta({ 难度: ["Hard"], 课程: ["书"] }) }));
+    expect(note.groups).toEqual({ 难度: ["Medium"], 课程: ["书"] });
+    expect(note).not.toHaveProperty("leetcode");
+    expect(written(run([edit("难度", ["Hard"])], { [P]: meta({ 难度: ["Easy"] }) })).groups.难度).toEqual(["Hard"]);
+  });
+  it("难度：不是 Easy / Medium / Hard 的值不写", () => {
+    expect(run([edit("难度", ["Super hard"])], { [P]: meta({}) }).files).toEqual([]);
+  });
   it("requiredPaths 带上每张卡的 meta", () => {
     expect(requiredPaths([{ kind: "attrEdit", edits: [{ cardId: "a", group: "课程", add: ["x"], remove: [] }, { cardId: "b", group: "课程", add: ["x"], remove: [] }] }], "UTC")).toEqual(["cards/a/meta.json", "cards/b/meta.json"]);
   });

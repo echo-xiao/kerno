@@ -103,7 +103,8 @@ function attrsOf(entries: Array<[string, unknown]>): Record<string, string[]> {
  * 已经是 v5 的照样过一遍（去掉空数组的属性、坏字段回退成不限）。读不懂的整个回退成 ANY_SCOPE。
  */
 export function scopeV5(old: unknown): Scope {
-  if (!isRecord(old)) return { ...ANY_SCOPE, attrs: {} };
+  // 新数组：调用方改结果不能改到 ANY_SCOPE 本身
+  if (!isRecord(old)) return { ...ANY_SCOPE, attrs: {}, tags: [], lists: [] };
   const lists = strings(old.lists) ?? [];
   const time = timeOf(old.time);
   if (old.v === 5) {

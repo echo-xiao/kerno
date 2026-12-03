@@ -231,6 +231,12 @@ describe("scopeV5（kv scope 换形，纯函数）", () => {
       expect(() => scopeV5(junk)).not.toThrow();
     }
     expect(scopeV5(null)).toEqual(ANY_SCOPE);
+    // 回的是新数组：改它不动 ANY_SCOPE
+    const fresh = scopeV5(null);
+    fresh.tags.push("x");
+    fresh.lists.push("y");
+    expect(ANY_SCOPE.tags).toEqual([]);
+    expect(ANY_SCOPE.lists).toEqual([]);
     expect(scopeV5({ v: 3, techniques: "x", time: { kind: "recentDays", days: -1 } })).toEqual(ANY_SCOPE);
   });
 });

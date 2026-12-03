@@ -125,13 +125,28 @@ describe("改名 / 隐藏", () => {
     expect((await getKv<{ attrs: Record<string, string[]> }>(db, "scope"))!.attrs).toEqual({ 课程: ["课"] });
   });
 
-  it("难度只读：不能改值、不能改名", async () => {
+  it("难度可编辑：值只能是 Easy / Medium / Hard；单值（加一个就换掉旧的）；属性本身不能改名", async () => {
     const { applyAttrChange } = await import("../../src/background/attrDraft.js");
-    await putLibrary(db, [card(1, { 难度: ["Hard"] })]);
-    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: ["Easy"], remove: [] }, NOW)).toMatchObject({ ok: false });
-    expect(await applyAttrChange(db, { op: "removeValue", group: "难度", value: "Hard" }, NOW)).toMatchObject({ ok: false });
+    await putLibrary(db, [card(1, { 难度: ["Easy"] })]);
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: ["Hard"], remove: [] }, NOW)).toEqual({ ok: true, scopeChanged: false });
+    expect((await byId("n-1")).attrs).toEqual({ 难度: ["Hard"] });
+    expect((await attrDraft(db)).edits).toEqual([{ cardId: "n-1", group: "难度", add: ["Hard"], remove: ["Easy"] }]);
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: ["Super hard"], remove: [] }, NOW)).toMatchObject({ ok: false });
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: ["Easy", "Medium"], remove: [] }, NOW)).toMatchObject({ ok: false });
+    expect((await byId("n-1")).attrs).toEqual({ 难度: ["Hard"] });
     expect(await applyAttrChange(db, { op: "rename", from: "难度", to: "级别" }, NOW)).toMatchObject({ ok: false });
     expect((await byId("n-1")).attrs).toEqual({ 难度: ["Hard"] });
+  });
+
+  it("笔记自己的 groups.难度 又能改、能移除了（Task 3 的回归）", async () => {
+    const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+    await putLibrary(db, [card(1, { 难度: ["Hard"] }), card(2, { 难度: ["Hard"] })]);
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: ["Medium"], remove: ["Hard"] }, NOW)).toMatchObject({ ok: true });
+    expect((await byId("n-1")).attrs).toEqual({ 难度: ["Medium"] });
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: [], remove: ["Medium"] }, NOW)).toMatchObject({ ok: true });
+    expect((await byId("n-1")).attrs).toEqual({});
+    expect(await applyAttrChange(db, { op: "removeValue", group: "难度", value: "Hard" }, NOW)).toMatchObject({ ok: true });
+    expect((await byId("n-2")).attrs).toEqual({});
   });
 });
 

@@ -56,12 +56,12 @@ function attrChangeOf(c: unknown): AttrChange | null {
   }
 }
 
-/** setScope 改哪一组：属性名非空、≤ 50 字；不认识的整条丢掉 */
+/** setScope 改哪一组：属性名非空、≤ 50 字、不以 @ 开头（只读占位）、不含 /；不认识的整条丢掉 */
 function scopeTargetOf(x: unknown): ScopeTarget | null {
   if (!x || typeof x !== "object") return null;
   const o = x as Record<string, unknown>;
   if (o.kind === "tags" || o.kind === "lists") return { kind: o.kind };
-  if (o.kind === "attr" && typeof o.attr === "string" && o.attr.trim().length > 0 && o.attr.length <= 50) {
+  if (o.kind === "attr" && typeof o.attr === "string" && o.attr.trim().length > 0 && o.attr.length <= 50 && !o.attr.startsWith("@") && !o.attr.includes("/")) {
     return { kind: "attr", attr: o.attr };
   }
   return null;

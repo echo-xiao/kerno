@@ -2,7 +2,7 @@
  * 编辑属性页（spec 2026-12-03-kerno-attr-editor §1、§5；稿子 #attr-editor）。
  *
  * 两层：列表（每行 勾选框 + 名字 + 值 + 选择 ›，末尾 ＋ 新属性）→ 一个属性的详情
- * （名称、值 → 展开看笔记，可加可移除，＋ 新值）。来源 / 难度 / 清单只列不改。
+ * （名称、值 → 展开看笔记，可加可移除，＋ 新值）。来源 / 清单只列不改；难度能改值、不能改名。
  *
  * 每一下改动立刻发 `attrChange`（后台当场改本地、攒草稿，停手 3 秒一个 commit）；
  * 离开这页发 `commitAttrDraft`。数据全来自 `scope.attrs`（本地题库），打开、搜索都零请求。
@@ -200,7 +200,8 @@ export function renderAttrEditor(
     const g1 = el("div", "lists");
     const nameRow = el("label", "row");
     nameRow.append(el("span", "ttl", t("ae.name")));
-    if (ro) nameRow.append(el("span", "meta", nameOf(a, key)));
+    // 难度是内建名：值能改，名字不能改（后台也拒）
+    if (ro || key === DIFFICULTY_ATTR) nameRow.append(el("span", "meta", nameOf(a, key)));
     else {
       const inp = el("input", "attr-name");
       inp.value = nameOf(a, key);
