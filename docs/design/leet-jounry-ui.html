@@ -1314,15 +1314,35 @@
   .attr-pop { display:grid; grid-template-rows:0fr; margin-top:-8px; transition:grid-template-rows .22s ease, margin-top .22s ease; }
   .attr-pop.is-open { grid-template-rows:1fr; margin-top:0; }
   .ap-inner { min-height:0; overflow:hidden; }
-  /* 2026-12-03 用户：「笔记下滑，是否可以延展卡片呢？保证风格统一？」—— 滑开的不是另一块东西，是卡片自己变长：
-     直接用设置 › 属性卡那套 .lists / .row / .ttl / .selected-tags / .text-button.picker-open「选择 ›」/ .row.attr-add「＋ 新属性」，
-     展开后的搜索和勾选列表用设置选择页的 .picker-search / .picker-options / .picker-option。不另起样式、不加底色块和描边。
-     行有 10px 左右内距，往外让 10px，行名和标签、正文左边对齐。 */
-  .ap-box { margin:0 -10px; }
-  .ap-edit { display:flex; flex-direction:column; gap:4px; padding:2px 10px 8px; }
-  .ap-edit .picker-options { height:auto; max-height:180px; }
-  button.picker-option.ap-new { width:100%; border:0; border-bottom:1px solid var(--rule); background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
-  .ap-box .row .ap-add-input { flex:1; min-width:0; height:var(--h-ctl); padding:0 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); }
+  /* 2026-12-03 用户：「笔记下滑，是否可以延展卡片呢？保证风格统一？」—— 滑开的是卡片自己变长，写法和设置 › 属性卡同一套：
+     .lists / .row / .ttl / .selected-tags / .text-button.picker-open「选择 ›」/ .row.attr-add「＋ 新属性」，
+     展开后的搜索和勾选列表用设置选择页的 .picker-search / .picker-options / .picker-option。
+     同日再改，用户：「但是这个是笔记上的卡片，是否要小一点呢？卡片没有体现出来，都是纯白的」——
+     所以它是白卡里的一张小卡：底色用设置页垫底的 --panel（白卡放在它上面才浮出来，这里反过来，小卡沉下去一层），圆角 --r2，
+     行之间 --rule 细线；比设置紧凑一档：行高约 30、名字和值都用 --t-meta、小标签和勾选框缩小、内距收紧。不加新颜色。 */
+  .lists.ap-box { background:var(--panel); border-radius:var(--r2); }
+  .ap-box > * + * { border-top:1px solid var(--rule); }
+  .lists.ap-box .row { min-height:30px; padding:3px 8px; gap:7px; background:transparent; border-left:0; border-right:0; border-bottom:0; }
+  .lists.ap-box > .row:first-child { border-top:0; }
+  .lists.ap-box .row:hover { background:var(--accent-soft); }
+  .ap-box .row .ttl, .ap-box .row.attr-add { font-size:var(--t-meta); }
+  .ap-box .row .selected-tags { gap:4px; }
+  .lists.ap-box .row .selected-tags > * { min-height:20px; }
+  .ap-box .selected-tag { padding:0 5px; }
+  .ap-box .selected-tag button { font-size:var(--t-meta); }
+  .lists.ap-box .row .text-button { height:20px; }
+  .ap-box .attr-check, .ap-box .picker-option input { width:14px; height:14px; }
+  .ap-box .attr-check:checked::after, .ap-box .picker-option input:checked::after { left:4px; top:1.5px; width:3.5px; height:7px; }
+  .ap-edit { display:flex; flex-direction:column; gap:2px; padding:5px 8px 4px 29px; }
+  .ap-edit .picker-search { height:26px; padding:0 8px; gap:6px; border-radius:var(--r2); }
+  .ap-edit .picker-search svg { width:12px; height:12px; }
+  .ap-edit .picker-search input { font-size:var(--t-meta); }
+  .ap-edit .picker-options { height:auto; max-height:150px; }
+  .ap-edit .picker-option { min-height:28px; padding:0 2px; gap:7px; font-size:var(--t-meta); }
+  .ap-edit .picker-option:last-child { border-bottom:0; }
+  .ap-edit .picker-option small { font-size:var(--t-meta); }
+  button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-meta); color:var(--tag-ink); text-align:left; }
+  .ap-box .row .ap-add-input { flex:1; min-width:0; height:22px; padding:0 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-meta); }
   .ap-box .row .ap-add-input:focus { outline:none; border-color:var(--accent); }
   @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition:none; } }
   /* 网页上的笔记（2026-12-03 用户：只存链接 + 自己写的，不摘文章）：题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边 */
