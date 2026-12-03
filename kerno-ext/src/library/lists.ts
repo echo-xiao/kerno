@@ -6,7 +6,16 @@
 //   - 永不抛异常：坏行进 errors，整份仍然可用（§6.5）
 
 export interface ListItem {
-  problemId: number;
+  /**
+   * LeetCode 题号。旧格式（第一列是题号 / 题号链接）一定有；新格式（spec any-content §8：
+   * 每行一个链接）里 LeetCode 链接从文字「22. 括号生成」取题号，取不到就只有 slug。
+   * 别的平台的网址、`[[cardId]]` 没有题号。
+   */
+  problemId?: number;
+  /** `[[cardId]]` / `[[cardId|别名]]`：指向一张已有的卡片 */
+  cardId?: string;
+  /** 不是 LeetCode 题目页的网址（任意网页 / 别的平台） */
+  url?: string;
   /** Markdown 里的行号（1 起）。错误提示要用 */
   line: number;
   /**
@@ -43,7 +52,8 @@ const ID = /^(?:\[\s*(\d+)\s*\]\([^)]*\)|(\d+))\s*\.?$/;
 
 /** 一行拆成单元格。"| 1 | x |" split 出来首尾是空串，去掉。 */
 function cellsOf(line: string): string[] {
-  const parts = line.split("|");
+  // 表格里的 `\|` 是字面的竖线（[[cardId\|别名]]），不是列分隔
+  const parts = line.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|"));
   if (parts[0]!.trim() === "") parts.shift();
   if (parts.length > 0 && parts[parts.length - 1]!.trim() === "") parts.pop();
   return parts.map((c) => c.trim());
@@ -53,6 +63,36 @@ function firstCell(line: string): string | null {
   if (!line.includes("|")) return null;
   for (const t of cellsOf(line)) if (t !== "") return t;
   return null;
+}
+
+const CARD_LINK = /^\[\[\s*([^\]|/\\]+?)\s*(?:\|\s*([^\]]*?)\s*)?\]\]$/;
+const MD_LINK = /^\[([^\]]*)\]\(\s*(https?:\/\/[^)\s]+)\s*\)$/;
+/** 链接文字开头的题号：「22. 括号生成」「22 括号生成」 */
+const LEADING_ID = /^\s*(\d{1,5})\s*[.．、:：]?\s*(.*)$/;
+
+/**
+ * 新格式的第一列（spec any-content §8）：`[[cardId]]`、`[文字](网址)`。
+ * LeetCode 题目页 → 题号（从文字里取）+ slug；别的网址原样留着，交给调用方按本地卡片的 source.url 对。
+ * 只看字符串，不访问网址。
+ */
+function linkRef(cell: string): (Pick<ListItem, "problemId" | "cardId" | "url" | "slug"> & { label?: string }) | null {
+  const c = CARD_LINK.exec(cell);
+  if (c) return { cardId: c[1]!, ...(c[2] ? { label: c[2] } : {}) };
+  const l = MD_LINK.exec(cell);
+  if (!l) return null;
+  const text = l[1]!.trim();
+  const url = l[2]!;
+  const slug = LC_SLUG.exec(url)?.[1];
+  if (slug) {
+    const n = LEADING_ID.exec(text);
+    const problemId = n ? Number(n[1]) : undefined;
+    return {
+      slug,
+      ...(problemId && problemId > 0 ? { problemId } : {}),
+      ...(text ? { label: n && problemId ? n[2] || undefined : text } : {}),
+    };
+  }
+  return { url, ...(text ? { label: text } : {}) };
 }
 
 /** 题号列写成链接时，从 leetcode 题目地址里取 slug。别的站点一律不认。 */
@@ -108,6 +148,7 @@ export function parseList(listId: string, markdown: string): ParsedList {
   const items: ListItem[] = [];
   const errors: ListError[] = [];
   const seen = new Set<number>();
+  const seenRef = new Set<string>();
   let headerSeen = false;
   /** 表头在哪一列写了题目 / 难度。没有表头或没写就一直是 null */
   let labelAt: number | null = null;
@@ -134,6 +175,28 @@ export function parseList(listId: string, markdown: string): ParsedList {
 
     const m = ID.exec(cell);
     const id = m ? Number(m[1] ?? m[2]) : NaN;
+
+    // 新格式：每行一个链接（spec any-content §8）。旧格式的题号行走下面原来那条路
+    if (!(Number.isInteger(id) && id > 0)) {
+      const ref = linkRef(cell);
+      if (ref) {
+        const key = ref.problemId !== undefined ? `#${ref.problemId}` : ref.cardId ? `[[${ref.cardId}` : ref.slug ? `lc:${ref.slug}` : `url:${ref.url}`;
+        const slugKey = ref.slug ? `lc:${ref.slug}` : null;
+        if (seenRef.has(key) || (slugKey && seenRef.has(slugKey)) || (ref.problemId !== undefined && seen.has(ref.problemId))) {
+          errors.push({ line, kind: "duplicate" });
+          return;
+        }
+        seenRef.add(key);
+        if (slugKey) seenRef.add(slugKey);
+        if (ref.problemId !== undefined) seen.add(ref.problemId);
+        const cells = cellsOf(text);
+        const label = (labelAt === null ? undefined : cells[labelAt] || undefined) ?? ref.label;
+        const difficulty = difficultyAt === null ? undefined : cells[difficultyAt] || undefined;
+        const { label: _l, ...rest } = ref;
+        items.push({ ...rest, line, label, difficulty });
+        return;
+      }
+    }
 
     if (!Number.isInteger(id) || id <= 0) {
       // 分隔行之前的那一行是表头（「题号」/「id」），不算错误

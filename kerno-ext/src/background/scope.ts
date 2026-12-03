@@ -4,7 +4,7 @@ import { countsByValue, matchedCount } from "../practice/scopeCount.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import type { StoredList } from "./library.js";
 import type { CardId, CivilDate } from "../domain/types.js";
-import { cardIdResolver, type CardIdOf } from "./cardIds.js";
+import { listRefResolver, type ListRefOf } from "./cardIds.js";
 import type { ScopeListRef, ScopeView } from "../panel/view.js";
 
 /**
@@ -51,10 +51,10 @@ export async function storedLists(d: KernoDb): Promise<StoredList[]> {
 export async function listMembersFor(
   d: KernoDb,
   scope: Scope,
-  cardIdOf?: CardIdOf,
+  refOf?: ListRefOf,
 ): Promise<ReadonlySet<CardId> | null> {
   if (scope.lists.length === 0) return null;
-  const idOf = cardIdOf ?? (await cardIdResolver(d));
+  const idOf = refOf ?? (await listRefResolver(d));
   const out = new Set<CardId>();
   for (const l of await storedLists(d)) {
     if (!scope.lists.includes(l.listId)) continue;
@@ -64,11 +64,11 @@ export async function listMembersFor(
 }
 
 /** 一份题单里的 cardId，按题单顺序。换算不出来的行跳过（见 cardIds.ts） */
-export function listCardIds(list: StoredList, cardIdOf: CardIdOf): CardId[] {
+export function listCardIds(list: StoredList, refOf: ListRefOf): CardId[] {
   const out: CardId[] = [];
   for (const i of list.items) {
-    const id = cardIdOf(i.problemId, i.slug);
-    if (id !== null) out.push(id);
+    const id = refOf(i);
+    if (id !== null && !out.includes(id)) out.push(id);
   }
   return out;
 }
@@ -86,7 +86,7 @@ export async function mainListItems(d: KernoDb): Promise<CardId[]> {
   const id = await mainListIdOf(d);
   if (!id) return [];
   const list = (await storedLists(d)).find((l) => l.listId === id);
-  return list ? listCardIds(list, await cardIdResolver(d)) : [];
+  return list ? listCardIds(list, await listRefResolver(d)) : [];
 }
 
 function unionOf(library: readonly LibraryEntry[], key: "techniques" | "companies"): string[] {
@@ -110,7 +110,7 @@ export async function scopeView(
   const library = await allLibrary(d);
   const lists = await storedLists(d);
   const scope = await currentScope(d);
-  const cardIdOf = await cardIdResolver(d);
+  const cardIdOf = await listRefResolver(d);
   const ctx: ScopeContext = {
     listMembers: await listMembersFor(d, scope, cardIdOf),
     today,

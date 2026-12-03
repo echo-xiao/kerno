@@ -105,7 +105,7 @@ export async function searchFor(
         difficulty: e.difficulty as CatalogItem["difficulty"], paidOnly: false,
       })),
       ...((await getKv<StoredList[]>(db, "lists")) ?? []).flatMap((l) =>
-        l.items.map((i) => ({
+        l.items.filter((i): i is typeof i & { problemId: number } => i.problemId !== undefined).map((i) => ({
           id: i.problemId, slug: i.slug ?? "", title: i.label ?? String(i.problemId),
           difficulty: (i.difficulty ?? null) as CatalogItem["difficulty"], paidOnly: false,
         })),

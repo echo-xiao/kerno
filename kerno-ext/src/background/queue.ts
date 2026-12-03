@@ -8,8 +8,8 @@ import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import type { Limits } from "../practice/quota.js";
 import type { Round } from "../practice/round.js";
 import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
-import { cardIdResolver } from "./cardIds.js";
-import { cardIdFor } from "../domain/paths.js";
+import { listRefResolver } from "./cardIds.js";
+import { cardIdFor, problemIdOfCard } from "../domain/paths.js";
 
 export interface QueueDeps {
   db: KernoDb;
@@ -44,13 +44,13 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
  */
 async function newProblemMeta(db: KernoDb): Promise<Map<CardId, NewProblemMeta>> {
   const out = new Map<CardId, NewProblemMeta>();
-  const cardIdOf = await cardIdResolver(db);
+  const refOf = await listRefResolver(db);
   for (const list of (await getKv<StoredList[]>(db, "lists")) ?? []) {
     for (const i of list.items) {
-      const id = cardIdOf(i.problemId, i.slug);
+      const id = refOf(i);
       // 先写进去的那份赢：一道题出现在多份题单里时，顺序是稳定的
       if (id === null || out.has(id)) continue;
-      out.set(id, { problemId: i.problemId, label: i.label, slug: i.slug, difficulty: i.difficulty });
+      out.set(id, { problemId: i.problemId ?? problemIdOfCard(id) ?? undefined, label: i.label, slug: i.slug, difficulty: i.difficulty });
     }
   }
   // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）
