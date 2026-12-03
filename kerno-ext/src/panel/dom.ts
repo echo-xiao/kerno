@@ -698,7 +698,7 @@ export function renderPicker(
   section.addEventListener("keydown", (e) => {
     if (e.key === "Escape") onClose(); // 草稿作废
   });
-  if (layered) hint.textContent = "一次一层 · 勾组名 = 选整组 · 支持多选";
+  if (layered) hint.textContent = "点 › 看组里的标签；勾上组名 = 这一组全要";
 
   paint();
   section.append(head, search, hint, options, empty, footer);

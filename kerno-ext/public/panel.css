@@ -1026,3 +1026,7 @@ a.link { text-decoration: none; }
 .main-list-options .main-list-row .po-label { flex: 1; }
 .main-list-options .main-list-row[aria-pressed="true"] .po-label::after { content: " ✓"; color: var(--accent); }
 .main-list-options .main-list-new, .main-list-options .main-list-new .po-count { color: var(--tag-ink); }
+/* 手动选了白天 / 黑夜：原生控件（勾选框、下拉）也跟着走。只写 light dark 的话，
+   系统是深色、面板选了白天时，勾选框会画成深色方块（2026-12-02 真机） */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
