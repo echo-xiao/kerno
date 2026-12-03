@@ -413,7 +413,22 @@ function control(r: SettingRow, send: Send): HTMLElement {
       // 放进去的后果真机上见过：容器是横向滚动的，标签一多按钮就跟着滚没了。
       const wrap = el("span", "val tags-cell");
       const tags = el("span", "selected-tags");
-      for (const t of r.tags) tags.append(el("span", "selected-tag", t));
+      r.tags.forEach((t, i) => {
+        const chip = el("span", "selected-tag");
+        chip.append(el("span", undefined, t));
+        const msg = r.removes?.[i];
+        // 稿子：每个已选值带 ×，点了只去掉这一个
+        if (msg) {
+          const x = el("button", "chip-x", "×");
+          x.type = "button";
+          x.disabled = r.disabled;
+          x.setAttribute("aria-label", `移除${t}`);
+          x.addEventListener("click", () => send(msg));
+          chip.append(x);
+        }
+        tags.append(chip);
+      });
+      if (r.tags.length === 0 && r.empty) tags.append(el("span", "scope-unlimited", r.empty));
       wrap.append(tags);
       const b = el("button", "link picker-open", r.label);
       b.disabled = r.disabled;

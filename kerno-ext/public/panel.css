@@ -1137,3 +1137,13 @@ button.row.attr-add { color: var(--tag-ink); }
 }
 .row.draggable:hover .drag-handle, .row.draggable:focus-visible .drag-handle { opacity: 1; }
 .row.dragging { opacity: .5; }
+
+/* 设置页已选值的 ×、空时的「不限」（稿子 .selected-tag button / .scope-unlimited） */
+.selected-tag { gap: 4px; }
+.selected-tag .chip-x {
+  border: 0; background: none; color: var(--ink-2); padding: 0 1px; margin: 0;
+  font: inherit; font-size: var(--t-body); cursor: pointer;
+}
+.selected-tag .chip-x:hover:not(:disabled) { color: var(--ink); }
+.selected-tag .chip-x:disabled { cursor: default; }
+.scope-unlimited { color: var(--ink-3); font-size: var(--t-meta); }

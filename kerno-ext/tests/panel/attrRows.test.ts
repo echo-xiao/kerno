@@ -38,7 +38,7 @@ describe("属性卡按 scopeRows（spec 2026-12-03）", () => {
 
   it("用户属性的值不进标签卡；正文标签照旧在", () => {
     const t = tagRow(state({ order: ["课程"] }, ["课程/书", "易错"], ["课程/书", "易错"]));
-    expect(t.kind === "tags" && t.tags).toEqual(["易错"]);
+    expect(t.kind === "tags" && t.tags).toEqual(["#易错"]);
   });
 
   it("公司改了显示名 → 行名跟着变", () => {
@@ -57,5 +57,16 @@ describe("··· › 属性 的选项跟属性卡走", () => {
     expect(slotOptions({ order: ["@platform", "公司", "课程", "@difficulty"], hidden: ["@difficulty"], names: { 公司: "雇主" }, values: {}, titles: {} }))
       .toEqual([{ value: "来源", label: "来源" }, { value: "公司", label: "雇主" }, { value: "课程", label: "课程" }]);
     expect(slotOptions().map((o) => o.value)).toEqual(["来源", "公司", "题型", "难度", "清单"]);
+  });
+});
+
+describe("已选值的 × 和「不限」（稿子）", () => {
+  it("每个值带自己的 ×：只去掉这一个；空行写「不限」", () => {
+    const r = rows(state({ order: ["公司", "@lists"] }, ["公司/Meta", "公司/Google"], ["公司/Meta", "公司/Google", "易错"]));
+    const company = r[0]!;
+    expect(company.kind === "tags" && company.removes?.[0]).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Google", "易错"] });
+    const lists = r[1]!;
+    expect(lists.kind === "tags" && lists.tags).toEqual([]);
+    expect(lists.kind === "tags" && lists.empty).toBe("不限");
   });
 });

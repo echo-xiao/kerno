@@ -326,7 +326,7 @@ describe("2B-3 的解禁判据", () => {
     const g = row(s, "标签");
     expect(c.kind === "tags" && c.tags).toEqual(["Meta"]);
     expect(t.kind === "tags" && t.tags).toEqual(["回溯"]);
-    expect(g.kind === "tags" && g.tags).toEqual(["组合"]);
+    expect(g.kind === "tags" && g.tags).toEqual(["#组合"]);
   });
 
   it("公司还在回填：进度说在「公司」那一行下面", () => {
@@ -353,9 +353,9 @@ describe("2B-3 的解禁判据", () => {
     expect(row(s, "重置")).toMatchObject({ kind: "link", label: "清空", action: "clearScope" });
   });
 
-  it("来源只有一个时不出；多于一个时排在属性卡第一行，显示已勾的来源名", () => {
+  it("来源常显示（2026-12-03 用户：照稿子），排在属性卡第一行，显示已勾的来源名", () => {
     const one = withScope({ platforms: { selected: ["leetcode"], options: { values: ["leetcode"], counts: { leetcode: 3 }, reason: null } } });
-    expect(titles(one)).not.toContain("来源");
+    expect(titles(one)).toContain("来源");
     const many = withScope({
       platforms: { selected: ["leetcode", "note"], options: { values: ["leetcode", "note", "web"], counts: {}, reason: null } },
     });
@@ -382,7 +382,8 @@ describe("2B-3 的解禁判据", () => {
   it("已选项全部渲染成 tag，不折叠", () => {
     const many = Array.from({ length: 12 }, (_, i) => `标签${i}`);
     const r = row(withScope({ techniques: many }), "标签");
-    expect(r.kind === "tags" && r.tags).toEqual(many);
+    // 标签带 #（稿子）
+    expect(r.kind === "tags" && r.tags).toEqual(many.map((t) => `#${t}`));
   });
 
   it("已选清单显示标题而不是文件路径", () => {

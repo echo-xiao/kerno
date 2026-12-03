@@ -645,7 +645,11 @@ type SettingRowKind =
        */
       apply: { dailyCap: number; timezone: string } }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
-      label: string; action: PickerAction }
+      label: string; action: PickerAction;
+      /** 每个已选值的 × 发什么（和 tags 一一对应；稿子：点 × 直接去掉这一个）。没有 = 不带 × */
+      removes?: Array<Record<string, unknown>>;
+      /** 一个都没选时那一格写什么（稿子：筛选行写「不限」） */
+      empty?: string }
   | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction | PickerAction;
       /** 标题下面一行小字（「新建题单」：复制 prompt，让 AI 排成表格） */
       sub?: string }
@@ -1294,40 +1298,52 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const platforms = sc.platforms;
   const PLATFORM_NAME: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
   // 属性卡（新旧共用的筛选，spec any-content §7–§8）：行按 scopeRows（spec 2026-12-03），
-  // 隐藏的不出；来源只有一个时整行不显示（稿子）。末尾 重置、属性 编辑 ›
+  // 隐藏的不出。末尾 重置、属性 编辑 ›
   const attrs = sc.attrs;
   const nameOf = (k: string): string => attrs?.names[k] ?? k;
   const hasGroup = (g: string): boolean => sc.options.techniques.values.some((t) => t.startsWith(`${g}/`));
   const picked = (g: string): string[] => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map((t) => t.slice(g.length + 1));
+  // × = 筛选里去掉这一个值，别的原样（setScope 是整组替换）
+  const dropTech = (raw: string) => ({ v: 1, type: "setScope", dimension: "techniques", values: sc.techniques.filter((t) => t !== raw) });
+  const pickedRemoves = (g: string) => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map(dropTech);
+  const UNLIMITED = "不限";
   const rowFor = (key: string): SettingRow | null => {
     switch (key) {
       case "@platform":
-        return platforms && platforms.options.values.length > 1
+        // 常显示（2026-12-03 用户：自建的内容总会有，照稿子）。旧状态里没有 platforms 才不出
+        return platforms
           ? { kind: "tags", title: "来源", disabled: false, note: null, tip: "这张卡从哪来，按链接自动认出；勾上的才进复习",
               tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => PLATFORM_NAME[p] ?? p),
+              removes: platforms.selected.filter((p) => platforms.options.values.includes(p))
+                .map((p) => ({ v: 1, type: "setReviewPlatforms", values: platforms.selected.filter((x) => x !== p) })),
+              empty: UNLIMITED,
               label: "选择 ›", action: "openPicker:platforms" }
           : null;
       case "公司":
         return { kind: "tags", title: nameOf("公司"), disabled: !hasGroup("公司"),
           note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
             : hasGroup("公司") ? null : sc.options.companies.reason,
-          tags: picked("公司"), label: "选择 ›", action: "openPicker:companies" };
+          tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, label: "选择 ›", action: "openPicker:companies" };
       case "题型":
         return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.techniques.reason,
-          tags: picked("题型"), label: "选择 ›", action: "openPicker:techniques" };
+          tags: picked("题型"), removes: pickedRemoves("题型"), empty: UNLIMITED, label: "选择 ›", action: "openPicker:techniques" };
       // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
       case "@difficulty":
         return sc.difficultyOptions
           ? { kind: "tags", title: "难度", disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
-              tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label), label: "选择 ›", action: "openPicker:difficulties" }
+              tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label),
+              removes: (sc.difficulties ?? []).map((d) => ({ v: 1, type: "setScope", dimension: "difficulties", values: (sc.difficulties ?? []).filter((x) => x !== d) })),
+              empty: UNLIMITED, label: "选择 ›", action: "openPicker:difficulties" }
           : null;
       case "@lists":
         return { kind: "tags", title: "清单", disabled: !hasLists, note: listsReason,
-          tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" };
+          tags: sc.lists.map((l) => l.title),
+          removes: sc.lists.map((l) => ({ v: 1, type: "setScope", dimension: "lists", values: sc.lists.filter((x) => x.listId !== l.listId).map((x) => x.listId) })),
+          empty: UNLIMITED, label: "选择 ›", action: "openPicker:lists" };
       default:
         // 用户建的属性：和公司 / 题型同一套（筛选按「属性/值」）。还没有值的新属性也出，灰着
         return { kind: "tags", title: key, disabled: !hasGroup(key), note: hasGroup(key) ? null : "还没有笔记有这个属性",
-          tags: picked(key), label: "选择 ›", action: `openPicker:attr:${key}` };
+          tags: picked(key), removes: pickedRemoves(key), empty: UNLIMITED, label: "选择 ›", action: `openPicker:attr:${key}` };
     }
   };
   const order = attrs?.order ?? ["@platform", "公司", "题型", "@difficulty", "@lists"];
@@ -1351,7 +1367,10 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const tagRows: SettingRow[] = [
     { kind: "tags", title: "标签", disabled: !sc.options.techniques.values.some((t) => !isAttr(t)),
       note: sc.options.techniques.values.some((t) => !isAttr(t)) ? null : "正文里还没有 #标签",
-      tags: sc.techniques.filter((t) => !isAttr(t)), label: "选择 ›", action: "openPicker:tags" },
+      // 稿子：标签带 #（正文里就是这么写的），和属性的值区分开
+      tags: sc.techniques.filter((t) => !isAttr(t)).map((t) => `#${t}`),
+      removes: sc.techniques.filter((t) => !isAttr(t)).map(dropTech),
+      empty: UNLIMITED, label: "选择 ›", action: "openPicker:tags" },
   ];
 
   // 复习卡 = 这条队列的整条管道：范围（从题库里挑哪些）→ 额度（今天几道）
