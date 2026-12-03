@@ -1250,9 +1250,8 @@ function notesFor(state: PanelState): NoteView[] {
       break;
   }
 
-  if (state.capture.kind === "incomplete") {
-    notes.push({ text: t("note.incomplete", { reason: state.capture.reason }), bad: false, actions: [] });
-  }
+  // 「更早的历史未采集（首次只回溯了 N 天）」不再出提示（2026-12-03 用户：删掉）——
+  // 回溯范围和补到哪了，设置 › LeetCode 的「回溯」行已经写着，这条和它重复、而且不跟着设置变。
 
   // 题单读坏了要说出来（§8.2：保留上次有效版本**并显示错误**）。不标 bad ——
   // 题单还能用，只是有几行没读懂，这不是一个需要立刻处理的故障。

@@ -91,7 +91,6 @@ export const en: Record<keyof typeof zh, string> = {
   "note.synced": "Synced to GitHub · just now",
   "note.overwrote": "This note was also edited elsewhere. Your version replaced it (the old one is in git history).",
   "note.syncFailed": "Sync failed: {reason}",
-  "note.incomplete": "Earlier history not captured ({reason})",
   "round.empty": "No solved problems in scope yet, so this round would be empty",
   "round.preview": "{size} per round, {cap} a day, about {days} days to finish",
   "set.notConnected": "Not connected to a data repo. Changing rules needs an event that can be pushed.",

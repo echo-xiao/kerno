@@ -91,7 +91,6 @@ export const zh = {
   "note.synced": "已同步到 GitHub · 刚刚",
   "note.overwrote": "这条笔记在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
   "note.syncFailed": "同步失败：{reason}",
-  "note.incomplete": "更早的历史未采集（{reason}）",
   "round.empty": "范围里还没有做过的题，这一轮会是空的",
   "round.preview": "一轮 {size} 道，每天 {cap} 道，约 {days} 天过完",
   "set.notConnected": "还没连上数据仓库 —— 改规则要产生一条推得上去的事件",

@@ -126,9 +126,9 @@ describe("同步状态文案", () => {
     expect(v.notes.map((n) => n.text).join()).not.toContain("已同步");
   });
 
-  it("采集不完整要明示", () => {
+  it("回溯没补完不在提示条里说 —— 设置 › LeetCode 的「回溯」行已经写着", () => {
     const v = viewFor({ ...base, capture: { kind: "incomplete", reason: "首次只回溯了 3 天" } });
-    expect(v.notes.map((n) => n.text).join()).toContain("更早的历史未采集");
+    expect(v.notes.map((n) => n.text).join()).not.toContain("更早的历史未采集");
   });
 });
 
