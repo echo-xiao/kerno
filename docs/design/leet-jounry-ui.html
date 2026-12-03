@@ -1490,12 +1490,12 @@
   .lists.ap-box .ap-edit .picker-search svg { width:12px; height:12px; }
   .lists.ap-box .ap-edit .picker-search input { font-size:var(--t-meta); }
   .lists.ap-box .ap-edit .picker-options { max-height:calc(6 * var(--t-body) * 1.75); }
-  /* 2026-12-03 用户看到紫卡里挑值列表（.ap-edit .picker-options，行展开后超过 6 行才滚）的滚动条是灰绿的：「是不是要改成跟字体一样的紫色？」
-     → 紫卡里能滚的地方滚动条用 --tag-ink（和属性名同色），半透明（同拖动中 .5 的做法），轨道透明；深浅色都跟 token 走。 */
-  .lists.ap-box .picker-options { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--tag-ink) 50%, transparent) transparent; }
-  .lists.ap-box .picker-options::-webkit-scrollbar { width:6px; }
-  .lists.ap-box .picker-options::-webkit-scrollbar-track { background:transparent; }
-  .lists.ap-box .picker-options::-webkit-scrollbar-thumb { border-radius:var(--rp); background:color-mix(in srgb, var(--tag-ink) 50%, transparent); }
+  /* 紫卡里挑值列表的滚动条：先改成 --tag-ink 半透明（「是不是要改成跟字体一样的紫色？」）；
+     同日用户指着它：「只要你改这一个地方，去掉这个，下面改成渐变色，其他的不要动」
+     → 不画滚动条（不占位），下面还有、没滚到底时底边用 .pills 同一种遮罩竖着渐隐（和设置下拉一样；black 是透明通道不是颜色）。 */
+  .lists.ap-box .picker-options { scrollbar-width:none; }
+  .lists.ap-box .picker-options::-webkit-scrollbar { display:none; }
+  .lists.ap-box .picker-options.is-more { mask-image:linear-gradient(to bottom, black calc(100% - var(--s4)), transparent); }
   .lists.ap-box .ap-edit .picker-option { min-height:calc(var(--t-body) * 1.75); padding:0; gap:var(--s2); font-size:var(--t-meta); color:var(--ink); }
   .lists.ap-box .ap-edit .picker-option small { font-size:var(--t-meta); }
   .lists.ap-box .ap-edit .picker-option input { width:14px; height:14px; background:var(--card); }
@@ -3365,11 +3365,15 @@
             const n=mk('button','picker-option ap-new','新建「'+term+'」');n.type='button';
             n.addEventListener('click',()=>{(catalog[k]=catalog[k]||[]).push(term);c.v[k]=[...c.v[k],term];chipText(btn);q.value='';render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});
             list.append(n);}
+          more();
         }
+        /* 下面还有、没滚到底 → 底边渐隐 */
+        const more=()=>list.classList.toggle('is-more',list.scrollTop+list.clientHeight<list.scrollHeight-1);
+        list.addEventListener('scroll',more);
         fill();
         if(q){q.addEventListener('input',fill);
           q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .picker-option input:not(:checked)')?.click();}});}
-        pop.append(ed);
+        pop.append(ed);more();
       });
       /* 卡片底部「＋ 属性」：悬停这张卡才出（位置一直留着，不跳）；点开 = 这张卡上还没值的属性 + 新建属性 */
       const add=mk('button','row ap-add-row'+(c.adding?' is-open':''));add.type='button';add.append(mk('span','ttl','＋ 属性'));
