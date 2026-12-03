@@ -838,6 +838,37 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 设置页 LeetCode 开关关着：采集、公司回填、回溯一个都不跑 —— 不发任何 LeetCode 请求
   const lcOn = await lcEnabled(d);
   if (!lcOn) console.log("[kerno] LeetCode 关着：这一轮不打 LeetCode");
+  // 题库索引与题单**先于采集**（2026-12-02 真机：连上之后设置页一片灰、笔记页空着——
+  // 首轮采集要翻好几分钟，索引排在它后面）。这一段只读不写，放前面不影响采集。
+  //
+  // 题库索引与题单：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
+  // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上。
+  //
+  // 守门的是 **HEAD 有没有变**，而不是「这次是什么理由触发的」。
+  // 原先按理由挡（只在 alarm / connect / startup 刷），后果是：往仓库里加一份
+  // 题单之后重载扩展、打开面板，什么都不会发生 —— reason 是 "panel"，
+  // 而重载扩展不触发 onStartup，于是要等到五分钟后的那次心跳。
+  // 按 HEAD 挡便宜得多：没变就只花一个 getHead 请求。
+  const haveLibrary = (await libraryCount(d)) > 0;
+  const syncedHead = await getKv<string>(d, "syncedHead");
+  let head: string | null = null;
+  try {
+    head = await git.getHead();
+  } catch (err) {
+    console.log("[kerno] 读 HEAD 失败:", String(err));
+  }
+  // 旧格式旗子：HEAD 变了（多半是搬完家推上来了）就放开，下面的 flush 按新树再判。
+  // 用的是上面这一个 getHead，不多发请求。
+  if (head !== null) await resumeIfHeadMoved(d, head);
+  if (head !== null && (!haveLibrary || head !== syncedHead)) {
+    try {
+      await syncLibraryAt(d, head);
+    } catch (err) {
+      // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
+      console.log("[kerno] library 同步失败:", String(err));
+    }
+  }
+
   if (reason !== "startup" && !capture) {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
@@ -869,34 +900,6 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       await chrome.storage.local.set({ lastRun: { ...r, at: now(), reason } });
       await setKv(d, "firstRunDone", true);
       await setKv(d, LC_LAST_RUN_KEY, now());
-    }
-  }
-
-  // 题库索引与题单：一次 tree（实测 975ms）拿全部 blob SHA，只重读变了的那几个。
-  // 全量逐个读 blob 是 78 秒 / 414 个请求 —— 那不能挂在任何用户动作上。
-  //
-  // 守门的是 **HEAD 有没有变**，而不是「这次是什么理由触发的」。
-  // 原先按理由挡（只在 alarm / connect / startup 刷），后果是：往仓库里加一份
-  // 题单之后重载扩展、打开面板，什么都不会发生 —— reason 是 "panel"，
-  // 而重载扩展不触发 onStartup，于是要等到五分钟后的那次心跳。
-  // 按 HEAD 挡便宜得多：没变就只花一个 getHead 请求。
-  const haveLibrary = (await libraryCount(d)) > 0;
-  const syncedHead = await getKv<string>(d, "syncedHead");
-  let head: string | null = null;
-  try {
-    head = await git.getHead();
-  } catch (err) {
-    console.log("[kerno] 读 HEAD 失败:", String(err));
-  }
-  // 旧格式旗子：HEAD 变了（多半是搬完家推上来了）就放开，下面的 flush 按新树再判。
-  // 用的是上面这一个 getHead，不多发请求。
-  if (head !== null) await resumeIfHeadMoved(d, head);
-  if (head !== null && (!haveLibrary || head !== syncedHead)) {
-    try {
-      await syncLibraryAt(d, head);
-    } catch (err) {
-      // 索引刷不动不该挡住同步 —— 队列里可能正压着一条完成事件。
-      console.log("[kerno] library 同步失败:", String(err));
     }
   }
 
