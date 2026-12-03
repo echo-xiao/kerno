@@ -10,15 +10,16 @@ const members = (...ids: number[]): Set<string> => new Set(ids.map(cid));
 
 const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
   cardId: cid(problemId),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"], ...(techniques ? { 题型: techniques } : {}) },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",

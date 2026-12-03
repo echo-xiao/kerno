@@ -21,7 +21,7 @@ import {
 } from "../store/db.js";
 import type { CardId, CivilDate, CardMeta, Schedule, UnixSeconds } from "../domain/types.js";
 import { decodeMeta, decodeMetaAt } from "../domain/metaCodec.js";
-import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
 export interface LibraryDeps {
@@ -125,17 +125,6 @@ function sourceOf(meta: CardMeta): { platform: string; url: string | null } {
   return { platform, url };
 }
 
-/**
- * LibraryEntry 还是旧的分字段形状（换形是 core-generic §4，下一步）：这里把 CardMeta 映射回去，
- * 结果和改造前逐字段一样 —— 难度只有 LeetCode 卡进 `difficulty`（以前笔记的 `groups.难度`
- * 留在 groups 里），`lastAcceptedAt` 也只有 LeetCode 卡有。
- */
-function userGroups(meta: CardMeta): Record<string, string[]> {
-  const { [TECHNIQUE_ATTR]: _t, [COMPANY_ATTR]: _c, ...rest } = meta.attrs;
-  if (meta.lc) delete rest[DIFFICULTY_ATTR];
-  return rest;
-}
-
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   // v1–v4 都读成 CardMeta（core-generic §3.1）。身份 = 文件夹名（spec any-content §4）；
   // 不是 cards/<x>/meta.json 的路径就退回 meta 里写的 / 题号算的
@@ -144,27 +133,23 @@ export function entryFrom(path: string, sha: string, raw: string): LibraryEntry 
   if (!meta) return null;
   const cardId = dirId ?? meta.cardId;
   const { platform, url } = sourceOf(meta);
-  const groups = userGroups(meta);
   return {
     cardId,
-    problemId: meta.lc ? meta.lc.problemId : null,
-    platform,
-    url,
-    ...(meta.review === false ? { skip: true as const } : {}),
-    cardSha: typeof meta.cardSha === "string" ? meta.cardSha : null,
+    kind: meta.kind,
     path,
     blobSha: sha,
-    slug: meta.lc && typeof meta.lc.slug === "string" ? meta.lc.slug : "",
     title: typeof meta.title === "string" && meta.title ? meta.title : cardId,
-    difficulty: meta.lc ? (meta.attrs[DIFFICULTY_ATTR]?.[0] ?? null) : null,
-    techniques: meta.attrs[TECHNIQUE_ATTR] ?? null,
-    companies: meta.attrs[COMPANY_ATTR] ?? null,
-    lastAcceptedAt: meta.lc ? meta.lastCompletedAt : null,
+    // LeetCode 卡没写 source 的，网址按 slug 拼（点卡片 = 打开它）
+    ...(url ? { source: { url, platform } } : {}),
+    attrs: meta.attrs,
+    tags: meta.tags,
     schedule: meta.schedule && typeof meta.schedule === "object" ? meta.schedule : UNSCHEDULED,
-    noteTags: meta.tags,
-    ...(Object.keys(groups).length > 0 ? { groups } : {}),
     createdAt: meta.createdAt,
     updatedAt: meta.updatedAt,
+    lastCompletedAt: meta.lastCompletedAt,
+    cardSha: typeof meta.cardSha === "string" ? meta.cardSha : null,
+    ...(meta.review === false ? { skip: true as const } : {}),
+    ...(meta.lc ? { lc: { problemId: meta.lc.problemId, slug: typeof meta.lc.slug === "string" ? meta.lc.slug : "" } } : {}),
   };
 }
 

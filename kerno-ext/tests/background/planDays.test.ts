@@ -6,9 +6,9 @@ import { defaultPolicyParams } from "../../src/practice/policy.js";
 let db: KernoDb;
 let n = 0;
 const note: LibraryEntry = {
-  cardId: "n-1", problemId: null, platform: "note", url: null, cardSha: "c1",
-  path: "cards/n-1/meta.json", blobSha: "m", slug: "", title: "t", difficulty: null,
-  techniques: null, companies: null, lastAcceptedAt: null,
+  cardId: "n-1", kind: "note", cardSha: "c1",
+  path: "cards/n-1/meta.json", blobSha: "m", title: "t",
+  attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: null,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-05", lastCompletedAt: 1, timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
 };
 const plan = (date: string, ids: string[]) => JSON.stringify({ planId: `plan-${date}`, date, items: ids.map((cardId) => ({ cardId, kind: "review", status: "pending" })) });

@@ -58,7 +58,7 @@ describe("IndexedDB v3 → v4（题号 → cardId）", () => {
 
     const lib = await allLibrary(db);
     expect(lib.map((e) => e.cardId).sort()).toEqual(["lc-0001-two-sum", "lc-0022-generate-parentheses"]);
-    expect(await db.get("library", "lc-0022-generate-parentheses")).toMatchObject({ problemId: 22, title: "括号生成" });
+    expect(await db.get("library", "lc-0022-generate-parentheses")).toMatchObject({ lc: { problemId: 22, slug: "generate-parentheses" }, title: "括号生成", attrs: { 难度: ["Medium"] } });
     expect(await lastAdvanceDay(db, "lc-0022-generate-parentheses")).toBe("2026-12-01");
     expect((await db.get("events", "e1"))?.cardId).toBe("lc-0022-generate-parentheses");
 
@@ -83,7 +83,7 @@ describe("IndexedDB v3 → v4（题号 → cardId）", () => {
     db.close();
   });
 
-  it("全新安装直接是 v4", async () => {
+  it("全新安装直接到最新版", async () => {
     const db = await openDb(`kerno-mig-${n++}`);
     expect(db.objectStoreNames.contains("library")).toBe(true);
     expect(await allLibrary(db)).toEqual([]);

@@ -16,15 +16,16 @@ const cids = (ids: number[]): string[] => ids.map(cid);
 
 const lib = (problemId: number, dueAt: string | null = "2026-11-01"): LibraryEntry => ({
   cardId: cid(problemId),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: dueAt ? "interval" : null,
     state: dueAt ? "scheduled" : "waitingForFirstReview",

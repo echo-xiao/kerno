@@ -2,6 +2,8 @@ import { activityDay, daysBetween, isOnOrBefore } from "../domain/dates.js";
 import { tagMatches, tagsOf } from "./tags.js";
 import type { CardId, CivilDate } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
+import { difficultyOf } from "./attrs.js";
+import { COMPANY_ATTR } from "../domain/attrNames.js";
 
 /** 时间维度（§7）。判别联合而不是 days: number | null —— 「最近 0 天」不该存在。 */
 export type ScopeTime = { kind: "all" } | { kind: "recentDays"; days: number };
@@ -47,13 +49,13 @@ export interface ScopeContext {
 
 export const DEFAULT_REVIEW_PLATFORMS: readonly string[] = ["leetcode"];
 
-/** 卡片的来源。旧索引条目没有 platform：有题号就是 LeetCode，没有算笔记 */
-export function platformOf(e: Pick<LibraryEntry, "platform" | "problemId">): string {
-  return e.platform ?? (e.problemId !== null ? "leetcode" : "note");
+/** 卡片的来源：meta.source.platform；没有 source 的 LeetCode 卡是 "leetcode"，其余看 kind */
+export function platformOf(e: Pick<LibraryEntry, "source" | "lc" | "kind">): string {
+  return e.source?.platform ?? (e.lc ? "leetcode" : e.kind ?? "note");
 }
 
 /** 进不进复习：来源勾上了，且这张没被「跳过」（spec §6） */
-export function inReview(e: Pick<LibraryEntry, "platform" | "problemId" | "skip">, platforms?: readonly string[]): boolean {
+export function inReview(e: Pick<LibraryEntry, "source" | "lc" | "kind" | "skip">, platforms?: readonly string[]): boolean {
   return e.skip !== true && (platforms ?? DEFAULT_REVIEW_PLATFORMS).includes(platformOf(e));
 }
 
@@ -78,15 +80,18 @@ function overlaps(selected: readonly string[], owned: readonly string[] | null |
  */
 export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContext): boolean {
   if (!inReview(entry, ctx.reviewPlatforms)) return false;
-  if (!overlaps(scope.companies, entry.companies)) return false;
+  if (!overlaps(scope.companies, entry.attrs[COMPANY_ATTR])) return false;
   // 「标签」一维 = 分层标签（spec §13）：正文标签 ∪ 题型/… ∪ 公司/…，选父级 = 选整组
   if (scope.techniques.length > 0 && !tagMatches(scope.techniques, tagsOf(entry))) return false;
   if (ctx.listMembers !== null && !ctx.listMembers.has(entry.cardId)) return false;
   // 难度：同组取或；没有难度的卡（笔记）选了难度就不匹配（空值不是通配符）
-  if (scope.difficulties && scope.difficulties.length > 0 && !(entry.difficulty !== null && scope.difficulties.includes(entry.difficulty))) return false;
+  const difficulty = difficultyOf(entry);
+  if (scope.difficulties && scope.difficulties.length > 0 && !(difficulty !== null && scope.difficulties.includes(difficulty))) return false;
   if (scope.time.kind === "recentDays") {
-    if (entry.lastAcceptedAt === null) return false;
-    const day = activityDay(entry.lastAcceptedAt, ctx.timezone);
+    // 「最近 N 天做过」数的是 AC：笔记的保存不算（和换形前一样，子项目 3 再议）
+    const last = entry.lc ? entry.lastCompletedAt : null;
+    if (last === null) return false;
+    const day = activityDay(last, ctx.timezone);
     // 当地日历日差，不是毫秒差（§5.2：避免夏令时跨日错误）
     if (daysBetween(day, ctx.today) > scope.time.days) return false;
   }
@@ -125,8 +130,8 @@ export function waitingPool(library: readonly LibraryEntry[]): LibraryEntry[] {
     .filter((e) => e.schedule.state === "waitingForFirstReview")
     .sort((a, b) => {
       // 按最后修改（spec §13：AC 或保存笔记）；旧索引条目没有 updatedAt 就用最后 AC
-      const at = a.updatedAt ?? a.lastAcceptedAt ?? -1;
-      const bt = b.updatedAt ?? b.lastAcceptedAt ?? -1;
+      const at = a.updatedAt ?? a.lastCompletedAt ?? -1;
+      const bt = b.updatedAt ?? b.lastCompletedAt ?? -1;
       return bt !== at ? bt - at : a.cardId.localeCompare(b.cardId);
     });
 }

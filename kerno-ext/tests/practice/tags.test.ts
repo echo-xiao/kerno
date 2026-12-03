@@ -3,8 +3,8 @@ import { tagMatches, tagsOf, upgradeScopeTags, withAncestors } from "../../src/p
 
 describe("分层标签（spec §13）", () => {
   it("tagsOf：正文标签 ∪ 题型/… ∪ 公司/…；旧条目缺字段也行", () => {
-    expect(tagsOf({ noteTags: ["组合"], techniques: ["回溯"], companies: ["Meta"] })).toEqual(["组合", "题型/回溯", "公司/Meta"]);
-    expect(tagsOf({ techniques: null, companies: null })).toEqual([]);
+    expect(tagsOf({ tags: ["组合"], attrs: { 题型: ["回溯"], 公司: ["Meta"] } })).toEqual(["组合", "题型/回溯", "公司/Meta"]);
+    expect(tagsOf({ tags: [], attrs: {} })).toEqual([]);
   });
   it("withAncestors 带父级", () => {
     expect(withAncestors(["公司/Meta", "面试/字节/二面"])).toEqual(["公司", "公司/Meta", "面试", "面试/字节", "面试/字节/二面"]);
@@ -38,8 +38,12 @@ describe("tagMatches：同组或、跨组且", () => {
 });
 
 describe("用户建的属性也能筛（meta v4 groups）", () => {
+  it("LeetCode 卡的 难度 不进标签（它是只读的「@difficulty」）；笔记填的 难度 进", () => {
+    expect(tagsOf({ tags: [], attrs: { 难度: ["Medium"] }, lc: { problemId: 1, slug: "a" } })).toEqual([]);
+    expect(tagsOf({ tags: [], attrs: { 难度: ["Hard"] } })).toEqual(["难度/Hard"]);
+  });
   it("「属性/值」并进标签，同组或、异组且照旧", () => {
-    const owned = tagsOf({ noteTags: ["易错"], techniques: ["回溯"], companies: null, groups: { 课程: ["CS61B"] } });
+    const owned = tagsOf({ tags: ["易错"], attrs: { 题型: ["回溯"], 课程: ["CS61B"] } });
     expect(owned).toEqual(["易错", "题型/回溯", "课程/CS61B"]);
     expect(tagMatches(["课程/CS61B", "题型/回溯"], owned)).toBe(true);
     expect(tagMatches(["课程/CS106"], owned)).toBe(false);
@@ -47,8 +51,8 @@ describe("用户建的属性也能筛（meta v4 groups）", () => {
 });
 
 describe("过渡期：题型新旧值混在一起（2026-12-03 起题型 = LeetCode 英文 topicTags）", () => {
-  const old = tagsOf({ techniques: ["数组双指针"], companies: null });
-  const fresh = tagsOf({ techniques: ["Array", "Two Pointers"], companies: null });
+  const old = tagsOf({ tags: [], attrs: { 题型: ["数组双指针"] } });
+  const fresh = tagsOf({ tags: [], attrs: { 题型: ["Array", "Two Pointers"] } });
   it("英文值按原样进标签，和旧中文值互不干扰", () => {
     expect(fresh).toEqual(["题型/Array", "题型/Two Pointers"]);
     expect(tagMatches(["题型/Array"], fresh)).toBe(true);

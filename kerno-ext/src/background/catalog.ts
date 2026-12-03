@@ -5,6 +5,7 @@ import type { StoredList } from "./library.js";
 import { allLibrary, getKv, lcEntries, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
 import { cardIdFor } from "../domain/paths.js";
+import { difficultyOf } from "../practice/attrs.js";
 import { t } from "../i18n/index.js";
 
 /**
@@ -67,7 +68,7 @@ export async function ensureCatalog(
 /** 有 LeetCode 卡缺难度、本机还没有清单 → 该拉一次（只看本机，零请求） */
 export async function needsDifficultyCatalog(db: KernoDb): Promise<boolean> {
   if (await getKv<StoredCatalog>(db, CATALOG_KEY)) return false;
-  return (await db.getAll("library")).some((e) => e.difficulty == null && e.problemId != null);
+  return (await db.getAll("library")).some((e) => e.lc !== undefined && difficultyOf(e) === null);
 }
 
 /** 已经存在本机的那份（不触发拉取）。新题的标题 / 难度回退用 */
@@ -98,7 +99,7 @@ export async function searchFor(
   offline = false,
 ): Promise<SearchResults> {
   const library = await allLibrary(db);
-  const solved = new Set(library.map((e) => e.problemId));
+  const solved = new Set(lcEntries(library).map((e) => e.lc.problemId));
   const plan = await getKv<DailyPlan>(db, "dailyPlan");
   const today = new Set((plan?.items ?? []).map((i) => i.cardId));
 
@@ -108,8 +109,8 @@ export async function searchFor(
     catalog ??
     [
       ...lcEntries(library).map((e) => ({
-        id: e.problemId, slug: e.slug, title: e.title,
-        difficulty: e.difficulty as CatalogItem["difficulty"], paidOnly: false,
+        id: e.lc.problemId, slug: e.lc.slug, title: e.title,
+        difficulty: difficultyOf(e) as CatalogItem["difficulty"], paidOnly: false,
       })),
       ...((await getKv<StoredList[]>(db, "lists")) ?? []).flatMap((l) =>
         l.items.filter((i): i is typeof i & { problemId: number } => i.problemId !== undefined).map((i) => ({

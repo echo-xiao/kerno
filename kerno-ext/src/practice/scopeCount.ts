@@ -1,6 +1,8 @@
 import { tagsOf, withAncestors } from "./tags.js";
 import { matchesScope, type Scope, type ScopeContext } from "./candidates.js";
 import type { LibraryEntry } from "../store/db.js";
+import { difficultyOf } from "./attrs.js";
+import { COMPANY_ATTR } from "../domain/attrNames.js";
 import type { CardId } from "../domain/types.js";
 
 /** 「匹配 N 题」= 范围内的全部入库题数。筛错条件时这个数最能报警。 */
@@ -63,8 +65,8 @@ export function countsByValue(
       dimension === "techniques"
         ? withAncestors(tagsOf(e))
         : dimension === "difficulties"
-          ? (e.difficulty ? [e.difficulty] : [])
-          : (e[dimension] ?? []);
+          ? [difficultyOf(e)].filter((d): d is string => d !== null)
+          : (e.attrs[COMPANY_ATTR] ?? []);
     for (const v of owned) {
       const seen = out.get(v);
       if (seen !== undefined) out.set(v, seen + 1);

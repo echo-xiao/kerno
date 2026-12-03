@@ -1,5 +1,5 @@
 import { allTags } from "../domain/metaCodec.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+import { userAttrs } from "./attrs.js";
 import type { LibraryEntry } from "../store/db.js";
 
 /**
@@ -9,11 +9,10 @@ import type { LibraryEntry } from "../store/db.js";
  * 一道题的全部标签、带上父级（「公司/Meta」→「公司」「公司/Meta」）、
  * 选中的标签是否命中（选父级 = 选整组）。
  */
-export function tagsOf(e: Pick<LibraryEntry, "noteTags" | "techniques" | "companies" | "groups">): string[] {
-  // LibraryEntry 还是分字段的（core-generic §4 下一步才换），这里拼回 attrs 交给 allTags
-  const base = allTags({ tags: e.noteTags ?? [], attrs: { [TECHNIQUE_ATTR]: e.techniques ?? [], [COMPANY_ATTR]: e.companies ?? [] } });
-  // 用户建的属性（meta v4 groups）按「属性/值」参与筛选，和 题型/… 公司/… 同一套（spec any-content §7）
-  const own = Object.entries(e.groups ?? {}).flatMap(([k, vs]) => vs.map((v) => `${k}/${v}`));
+export function tagsOf(e: Pick<LibraryEntry, "tags" | "attrs" | "lc">): string[] {
+  const base = allTags(e);
+  // 用户建的属性按「属性/值」参与筛选，和 题型/… 公司/… 同一套（spec any-content §7）
+  const own = Object.entries(userAttrs(e)).flatMap(([k, vs]) => vs.map((v) => `${k}/${v}`));
   return own.length === 0 ? base : [...new Set([...base, ...own])];
 }
 

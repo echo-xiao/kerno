@@ -12,16 +12,17 @@ beforeEach(async () => {
 });
 
 const entry = (problemId: number, dueAt: string | null): LibraryEntry => ({
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Medium",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Medium"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: dueAt ? "interval" : null,
     state: dueAt ? "scheduled" : "waitingForFirstReview",

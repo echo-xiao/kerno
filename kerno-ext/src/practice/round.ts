@@ -91,7 +91,7 @@ function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" |
     .filter((e) => matchesScope(e, i.scope, ctx))
     .sort(
       (a, b) =>
-        (a.updatedAt ?? a.lastAcceptedAt ?? -Infinity) - (b.updatedAt ?? b.lastAcceptedAt ?? -Infinity) ||
+        (a.updatedAt ?? a.lastCompletedAt ?? -Infinity) - (b.updatedAt ?? b.lastCompletedAt ?? -Infinity) ||
         a.cardId.localeCompare(b.cardId),
     )
     .map((e) => e.cardId);

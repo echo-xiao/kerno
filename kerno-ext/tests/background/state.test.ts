@@ -25,16 +25,17 @@ const env: StateEnv = {
 const fresh = () => openDb(`kerno-state-${Math.random()}`);
 
 const entry = (problemId: number): LibraryEntry => ({
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",
@@ -113,7 +114,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
 
   it("范围存在 kv 里，读出来就是它", async () => {
     const db = await fresh();
-    await putLibrary(db, [entry(1), { ...entry(2), techniques: ["二叉树"] }]);
+    await putLibrary(db, [entry(1), { ...entry(2), attrs: { 难度: ["Easy"], 题型: ["二叉树"] } }]);
     await setKv(db, "scope", {
       companies: [],
       techniques: ["二叉树"],
@@ -135,16 +136,17 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
 
 describe("本题那一屏的当前档（真机上「点了没反应」就出在这里）", () => {
   const withSchedule = (over: Partial<LibraryEntry["schedule"]>): LibraryEntry => ({
-    problemId: 33,
+    kind: "leetcode",
+    lc: { problemId: 33, slug: "p33" },
     cardId: "lc-0033-p33",
     path: "cards/lc-0033-p33/meta.json",
     blobSha: "a",
-    slug: "p33",
     title: "33. 搜索旋转排序数组",
-    difficulty: "Medium",
-    techniques: null,
-    companies: null,
-    lastAcceptedAt: 100,
+    attrs: { 难度: ["Medium"] },
+    tags: [],
+    createdAt: null,
+    updatedAt: null,
+    lastCompletedAt: 100,
     schedule: {
       method: "interval",
       state: "scheduled",

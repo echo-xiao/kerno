@@ -17,17 +17,20 @@ import { cardIdFor } from "../../src/domain/paths.js";
 const cid = (problemId: number): string => cardIdFor(problemId, `p${problemId}`);
 const members = (...ids: number[]): Set<string> => new Set(ids.map(cid));
 
+const pid = (e: LibraryEntry): number | undefined => e.lc?.problemId;
+
 const base = (problemId: number): LibraryEntry => ({
   cardId: cid(problemId),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",
@@ -45,9 +48,9 @@ const sched = (problemId: number, dueAt: string): LibraryEntry => ({
   schedule: { ...base(problemId).schedule, method: "interval", state: "scheduled", stage: 1, dueAt },
 });
 
-const waiting = (problemId: number, lastAcceptedAt: number): LibraryEntry => ({
+const waiting = (problemId: number, lastCompletedAt: number): LibraryEntry => ({
   ...base(problemId),
-  lastAcceptedAt,
+  lastCompletedAt,
 });
 
 describe("到期题", () => {
@@ -56,7 +59,7 @@ describe("到期题", () => {
       [sched(1, "2026-11-28"), sched(2, "2026-11-20"), sched(3, "2026-11-29")],
       "2026-11-29",
     );
-    expect(got.map((e) => e.problemId)).toEqual([2, 1, 3]);
+    expect(got.map(pid)).toEqual([2, 1, 3]);
   });
 
   it("还没到期的不进候选", () => {
@@ -65,7 +68,7 @@ describe("到期题", () => {
 
   it("同一天到期的按题号升序 —— 顺序必须是确定的，否则重启会重新抽一遍", () => {
     const got = dueFirst([sched(9, "2026-11-29"), sched(2, "2026-11-29")], "2026-11-29");
-    expect(got.map((e) => e.problemId)).toEqual([2, 9]);
+    expect(got.map(pid)).toEqual([2, 9]);
   });
 
   it("坏投影（scheduled 但 dueAt 为 null）不进候选，也不崩", () => {
@@ -77,12 +80,12 @@ describe("到期题", () => {
 describe("待开始池（§7.4）", () => {
   it("按最近实际 AC 时间降序、题号升序", () => {
     const got = waitingPool([waiting(1, 100), waiting(2, 300), waiting(3, 300)]);
-    expect(got.map((e) => e.problemId)).toEqual([2, 3, 1]);
+    expect(got.map(pid)).toEqual([2, 3, 1]);
   });
 
   it("有 updatedAt 的按它排（spec §13：刚改过笔记的靠前）", () => {
     const got = waitingPool([waiting(1, 100), { ...waiting(2, 300), updatedAt: 50 }, { ...waiting(3, 10), updatedAt: 900 }]);
-    expect(got.map((e) => e.problemId)).toEqual([3, 1, 2]);
+    expect(got.map(pid)).toEqual([3, 1, 2]);
   });
 
   it("已经排过的题不在池里", () => {
@@ -90,8 +93,8 @@ describe("待开始池（§7.4）", () => {
   });
 
   it("从没 AC 过的排在最后，不排在最前", () => {
-    const got = waitingPool([{ ...waiting(1, 100), lastAcceptedAt: null }, waiting(2, 50)]);
-    expect(got.map((e) => e.problemId)).toEqual([2, 1]);
+    const got = waitingPool([{ ...waiting(1, 100), lastCompletedAt: null }, waiting(2, 50)]);
+    expect(got.map(pid)).toEqual([2, 1]);
   });
 });
 
@@ -105,8 +108,9 @@ const ctx = (over: Partial<ScopeContext> = {}): ScopeContext => ({
 
 const tagged = (problemId: number, techniques: string[] | null): LibraryEntry => ({
   ...base(problemId),
-  techniques,
+  attrs: { ...base(problemId).attrs, ...(techniques ? { 题型: techniques } : {}) },
 });
+const withAttrs = (e: LibraryEntry, attrs: Record<string, string[]>): LibraryEntry => ({ ...e, attrs: { ...e.attrs, ...attrs } });
 
 describe("reviewCandidates", () => {
   it("先到期题，再待开始池 —— 不是混在一起排", () => {
@@ -116,12 +120,12 @@ describe("reviewCandidates", () => {
       ANY_SCOPE,
       ctx(),
     );
-    expect(got.map((e) => e.problemId)).toEqual([1, 9]);
+    expect(got.map(pid)).toEqual([1, 9]);
   });
 
   it("同一道题不会同时出现在两段里", () => {
     const got = reviewCandidates([sched(1, "2026-11-01")], "2026-11-29", ANY_SCOPE, ctx());
-    expect(got.map((e) => e.problemId)).toEqual([1]);
+    expect(got.map(pid)).toEqual([1]);
   });
 
   it("范围「不限」时谁都不过滤", () => {
@@ -131,12 +135,12 @@ describe("reviewCandidates", () => {
 
   it("范围把候选集缩小，但两段顺序不变（到期在前、待开始池在后）", () => {
     const lib = [
-      { ...sched(1, "2026-11-20"), techniques: ["二叉树"] },
-      { ...sched(2, "2026-11-21"), techniques: ["贪心"] },
-      { ...waiting(3, 500), techniques: ["二叉树"] },
+      withAttrs(sched(1, "2026-11-20"), { 题型: ["二叉树"] }),
+      withAttrs(sched(2, "2026-11-21"), { 题型: ["贪心"] }),
+      withAttrs(waiting(3, 500), { 题型: ["二叉树"] }),
     ];
     const got = reviewCandidates(lib, "2026-11-30", scope({ techniques: ["题型/二叉树"] }), ctx());
-    expect(got.map((e) => e.problemId)).toEqual([1, 3]);
+    expect(got.map(pid)).toEqual([1, 3]);
   });
 });
 
@@ -168,7 +172,7 @@ describe("范围筛选（§7）", () => {
   });
 
   it("公司按 OR 匹配", () => {
-    const e = { ...base(1), companies: ["Amazon", "Google"] };
+    const e = withAttrs(base(1), { 公司: ["Amazon", "Google"] });
     expect(matchesScope(e, scope({ companies: ["Google"] }), ctx())).toBe(true);
     expect(matchesScope(e, scope({ companies: ["Meta"] }), ctx())).toBe(false);
   });
@@ -176,13 +180,13 @@ describe("范围筛选（§7）", () => {
   it("时间筛的是最近 N 天内 AC 过（第 3 条产品决定）", () => {
     // 2026-11-24 12:00 太平洋时间 = 距 11-30 六天
     const sixDaysAgo = Math.floor(Date.parse("2026-11-24T20:00:00Z") / 1000);
-    const e = { ...base(1), lastAcceptedAt: sixDaysAgo };
+    const e = { ...base(1), lastCompletedAt: sixDaysAgo };
     expect(matchesScope(e, scope({ time: { kind: "recentDays", days: 7 } }), ctx())).toBe(true);
     expect(matchesScope(e, scope({ time: { kind: "recentDays", days: 3 } }), ctx())).toBe(false);
   });
 
-  it("选了时间时 lastAcceptedAt 为 null 的题不匹配", () => {
-    const e = { ...base(1), lastAcceptedAt: null };
+  it("选了时间时 lastCompletedAt 为 null 的题不匹配", () => {
+    const e = { ...base(1), lastCompletedAt: null };
     expect(matchesScope(e, scope({ time: { kind: "recentDays", days: 30 } }), ctx())).toBe(false);
   });
 
@@ -190,7 +194,7 @@ describe("范围筛选（§7）", () => {
     // 2026-11-01 是太平洋时区回拨那天（当地日多一小时）。当地日历日差正好 7 天；
     // 用 (now - 7*86400) 的毫秒口径会把它算成 7 天多一小时而漏掉这道题。
     const onDstDay = Math.floor(Date.parse("2026-11-01T20:00:00Z") / 1000);
-    const e = { ...base(1), lastAcceptedAt: onDstDay };
+    const e = { ...base(1), lastCompletedAt: onDstDay };
     const got = matchesScope(
       e,
       scope({ time: { kind: "recentDays", days: 7 } }),
@@ -211,11 +215,7 @@ describe("缺字段和「字段是 null」都算「这道题没有」", () => {
   // 索引按 blob SHA 增量：某个字段加进 LibraryEntry 之前写下的条目里压根没有这个键。
   // 判据写成 === null 的那一版会往下走到 .some，对 undefined 调用它直接抛 ——
   // 筛选当场崩，而不是少筛出几道。真机上 414 条索引全是这个形状。
-  const withoutCompanies = () => {
-    const e = { ...tagged(1, ["二叉树"]) } as Partial<LibraryEntry>;
-    delete e.companies;
-    return e as LibraryEntry;
-  };
+  const withoutCompanies = () => tagged(1, ["二叉树"]);
 
   it("选了公司时，缺字段的题不匹配，而且不抛", () => {
     expect(() =>
@@ -235,16 +235,17 @@ describe("缺字段和「字段是 null」都算「这道题没有」", () => {
 
 describe("来源进不进复习（阶段 5 第 3 步，spec any-content §6）", () => {
   const sched = { method: "interval" as const, state: "scheduled" as const, stage: 1, dueAt: "2026-12-01", lastCompletedAt: 1, timezone: "UTC", policyVersion: "p", projectionVersion: 1 };
-  const base = { path: "x", blobSha: "s", slug: "", title: "t", difficulty: null, techniques: null, companies: null, lastAcceptedAt: null, schedule: sched };
-  const lc = { ...base, cardId: "lc-0001-two-sum", problemId: 1, slug: "two-sum" };
-  const note = { ...base, cardId: "n-1", problemId: null, platform: "note" };
-  const web = { ...base, cardId: "n-2", problemId: null, platform: "web" };
-  const skipped = { ...lc, cardId: "lc-0002-x", problemId: 2, skip: true as const };
+  const base = { path: "x", blobSha: "s", title: "t", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: null, schedule: sched };
+  const lc: LibraryEntry = { ...base, cardId: "lc-0001-two-sum", kind: "leetcode", lc: { problemId: 1, slug: "two-sum" } };
+  const note: LibraryEntry = { ...base, cardId: "n-1", kind: "note" };
+  const web: LibraryEntry = { ...base, cardId: "n-2", kind: "web", source: { url: "https://example.com/", platform: "web" } };
+  const skipped: LibraryEntry = { ...lc, cardId: "lc-0002-x", lc: { problemId: 2, slug: "x" }, skip: true };
   const ctx = { listMembers: null, today: "2026-12-02", timezone: "UTC" };
 
-  it("缺省只有 LeetCode；旧条目没写 platform 按题号推", () => {
+  it("缺省只有 LeetCode；没有 source 的按 lc / kind 推", () => {
     expect(platformOf(lc)).toBe("leetcode");
-    expect(platformOf({ problemId: null })).toBe("note");
+    expect(platformOf({ kind: "note" })).toBe("note");
+    expect(platformOf({ kind: "web", source: { url: "u", platform: "deepml" } })).toBe("deepml");
     expect(reviewCandidates([lc, note, web], "2026-12-02", ANY_SCOPE, ctx).map((e) => e.cardId)).toEqual(["lc-0001-two-sum"]);
   });
 
@@ -258,9 +259,9 @@ describe("来源进不进复习（阶段 5 第 3 步，spec any-content §6）",
 describe("难度筛选（属性卡「难度」）", () => {
   it("同组取或；没选 = 不限；没有难度的卡选了难度就不匹配", () => {
     const easy = base(1);
-    const hard = { ...base(2), difficulty: "Hard" };
-    const none = { ...base(3), difficulty: null };
-    const pick = (difficulties: string[]) => [easy, hard, none].filter((e) => matchesScope(e, scope({ difficulties }), ctx())).map((e) => e.problemId);
+    const hard = withAttrs(base(2), { 难度: ["Hard"] });
+    const none = { ...base(3), attrs: {} };
+    const pick = (difficulties: string[]) => [easy, hard, none].filter((e) => matchesScope(e, scope({ difficulties }), ctx())).map(pid);
     expect(pick([])).toEqual([1, 2, 3]);
     expect(pick(["Hard"])).toEqual([2]);
     expect(pick(["Easy", "Hard"])).toEqual([1, 2]);

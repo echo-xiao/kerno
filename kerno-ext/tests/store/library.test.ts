@@ -13,15 +13,16 @@ import { cardIdFor } from "../../src/domain/paths.js";
 
 const entry = (problemId: number, sha = "a"): LibraryEntry => ({
   cardId: cardIdFor(problemId, "x"),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: "x" },
   path: `cards/lc-${String(problemId).padStart(4, "0")}-x/meta.json`,
   blobSha: sha,
-  slug: "x",
   title: "题",
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",
@@ -43,7 +44,7 @@ beforeEach(async () => {
 describe("library 表", () => {
   it("批量写进去能全量读回来", async () => {
     await putLibrary(db, [entry(1), entry(2)]);
-    expect((await allLibrary(db)).map((e) => e.problemId).sort()).toEqual([1, 2]);
+    expect((await allLibrary(db)).map((e) => e.lc?.problemId).sort()).toEqual([1, 2]);
   });
 
   it("同一道题重复写是覆盖，不是追加", async () => {
@@ -73,15 +74,15 @@ describe("缺难度用本机 LeetCode 清单补（2026-12-03 真机：难度计�
   it("缺的补上，有的不动，清单里没有的仍是 null", async () => {
     const d = await openDb(`lib-diff-${Math.random()}`);
     await putLibrary(d, [
-      { ...entry(5), difficulty: null },
-      { ...entry(212), difficulty: null },
+      { ...entry(5), attrs: {} },
+      { ...entry(212), attrs: {} },
       entry(1),
-      { ...entry(9999), difficulty: null },
+      { ...entry(9999), attrs: {} },
     ]);
     await setKv(d, "lcCatalog", { fetchedAt: 1, items: [
       { id: 5, difficulty: "Medium" }, { id: 212, difficulty: "Hard" }, { id: 1, difficulty: "Medium" },
     ] });
-    const got = Object.fromEntries((await allLibrary(d)).map((e) => [e.problemId, e.difficulty]));
+    const got = Object.fromEntries((await allLibrary(d)).map((e) => [e.lc?.problemId, e.attrs["难度"]?.[0] ?? null]));
     expect(got).toEqual({ 1: "Easy", 5: "Medium", 212: "Hard", 9999: null });
   });
 });

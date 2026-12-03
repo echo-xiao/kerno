@@ -623,8 +623,8 @@ describe("轮次：AC 抵扣本轮（§6）", () => {
     order: [C1, C2], status: "active", endedOn: null, done: [], ...over,
   });
   const libEntry = (problemId: number): LibraryEntry => ({
-    problemId, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
-    title: `题${problemId}`, difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt: 1,
+    kind: "leetcode", lc: { problemId, slug: `p${problemId}` }, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a",
+    title: `题${problemId}`, attrs: { 难度: ["Easy"] }, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
     schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2099-01-01",
       lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-x", projectionVersion: 1 },
   });

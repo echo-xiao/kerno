@@ -13,18 +13,20 @@ import type { StoredList } from "../../src/background/library.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 
 const fresh = () => openDb(`kerno-scope-${Math.random()}`);
+const co = (e: LibraryEntry, companies: string[]): LibraryEntry => ({ ...e, attrs: { ...e.attrs, 公司: companies } });
 
 const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"], ...(techniques ? { 题型: techniques } : {}) },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",
@@ -179,7 +181,7 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
   it("填了一部分 → 说的是还剩几题", async () => {
     const db = await fresh();
     await putLibrary(db, [
-      { ...entry(1, ["二叉树"]), companies: ["Google"] },
+      co(entry(1, ["二叉树"]), ["Google"]),
       entry(2, ["贪心"]),
       entry(3, ["贪心"]),
     ]);
@@ -189,7 +191,7 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
 
   it("问过但这题没有标签（空数组）也算填过了", async () => {
     const db = await fresh();
-    await putLibrary(db, [{ ...entry(1, ["二叉树"]), companies: [] }, entry(2, ["贪心"])]);
+    await putLibrary(db, [co(entry(1, ["二叉树"]), []), entry(2, ["贪心"])]);
     expect((await scopeView(db, "2026-12-01", "UTC")).options.companies.reason).toBe(
       "正在补公司标签，还剩 1 题",
     );
@@ -198,8 +200,8 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
   it("全填完了 → 这一维解禁，没有理由", async () => {
     const db = await fresh();
     await putLibrary(db, [
-      { ...entry(1, ["二叉树"]), companies: ["Google"] },
-      { ...entry(2, ["贪心"]), companies: [] },
+      co(entry(1, ["二叉树"]), ["Google"]),
+      co(entry(2, ["贪心"]), []),
     ]);
     const v = await scopeView(db, "2026-12-01", "UTC");
     expect(v.options.companies.reason).toBeNull();
@@ -208,16 +210,14 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
 
   it("全问完但一家公司都没有 → 继续说「还没有公司数据」，不解禁一个空列表", async () => {
     const db = await fresh();
-    await putLibrary(db, [{ ...entry(1, ["二叉树"]), companies: [] }]);
+    await putLibrary(db, [co(entry(1, ["二叉树"]), [])]);
     const v = await scopeView(db, "2026-12-01", "UTC");
     expect(v.options.companies.reason).toContain("还没有公司数据");
   });
 
-  it("旧条目没有 companies 这个字段时也算「没问过」", async () => {
+  it("attrs 里没有 公司 这个键也算「没问过」", async () => {
     const db = await fresh();
-    const old = { ...entry(2, ["贪心"]) } as Partial<LibraryEntry>;
-    delete old.companies;
-    await putLibrary(db, [{ ...entry(1, ["二叉树"]), companies: ["Google"] }, old as LibraryEntry]);
+    await putLibrary(db, [co(entry(1, ["二叉树"]), ["Google"]), entry(2, ["贪心"])]);
     expect((await scopeView(db, "2026-12-01", "UTC")).options.companies.reason).toBe(
       "正在补公司标签，还剩 1 题",
     );

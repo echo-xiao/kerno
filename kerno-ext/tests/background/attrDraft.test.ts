@@ -9,11 +9,10 @@ const NOW = 1_800_000_000;
 let db: KernoDb;
 let n = 0;
 const card = (i: number, groups?: Record<string, string[]>): LibraryEntry => ({
-  cardId: `n-${i}`, problemId: null, platform: "note", url: null,
-  path: `cards/n-${i}/meta.json`, blobSha: "m", slug: "", title: `笔记 ${i}`, difficulty: null,
-  techniques: null, companies: null, lastAcceptedAt: null,
+  cardId: `n-${i}`, kind: "note",
+  path: `cards/n-${i}/meta.json`, blobSha: "m", title: `笔记 ${i}`,
+  attrs: groups ?? {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: null,
   schedule: { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 },
-  ...(groups ? { groups } : {}),
 });
 const byId = async (id: string) => (await allLibrary(db)).find((e) => e.cardId === id)!;
 const outbox = () => db.getAll("outbox");
@@ -33,12 +32,11 @@ describe("mergeEdit", () => {
 });
 
 describe("applyAttrEdits / commitAttrDraft", () => {
-  it("本地题库当场变；公司走 companies 字段", async () => {
+  it("本地题库当场变；公司和用户属性都在 attrs 里", async () => {
     await putLibrary(db, [card(1)]);
     await applyAttrEdits(db, [{ cardId: "n-1", group: "课程", add: ["书"], remove: [] }, { cardId: "n-1", group: "公司", add: ["Meta"], remove: [] }], NOW);
     const e = await byId("n-1");
-    expect(e.groups).toEqual({ 课程: ["书"] });
-    expect(e.companies).toEqual(["Meta"]);
+    expect(e.attrs).toEqual({ 课程: ["书"], 公司: ["Meta"] });
   });
 
   it("300 张卡改完 → outbox 里只有一个条目、一个 attrEdit op", async () => {
@@ -51,7 +49,7 @@ describe("applyAttrEdits / commitAttrDraft", () => {
     expect(all[0]!.ops[0]).toMatchObject({ kind: "attrEdit" });
     expect((all[0]!.ops[0] as unknown as { edits: unknown[] }).edits).toHaveLength(300);
     expect(await getKv(db, "attrDraft")).toBeNull();
-    expect((await byId("n-7")).groups).toBeUndefined();
+    expect((await byId("n-7")).attrs).toEqual({});
   });
 
   it("空草稿不入队；加了又减回去也不入队", async () => {
@@ -87,7 +85,7 @@ describe("改名 / 隐藏", () => {
     await setKv(db, "journey", { scopeRows: ["课程", "公司"] });
     await applyAttrEdits(db, [{ cardId: "n-1", group: "课程", add: ["课"], remove: [] }], NOW);
     await applyAttrRename(db, "课程", "出处", NOW);
-    expect((await byId("n-1")).groups).toEqual({ 出处: ["书", "课"] });
+    expect((await byId("n-1")).attrs).toEqual({ 出处: ["书", "课"] });
     expect((await getKv<{ techniques: string[] }>(db, "scope"))!.techniques).toEqual(["出处/书"]);
     expect((await getKv<{ scopeRows: string[] }>(db, "journey"))!.scopeRows).toEqual(["出处", "公司"]);
     await commitAttrDraft(db, "w", NOW);
@@ -97,9 +95,9 @@ describe("改名 / 隐藏", () => {
   });
 
   it("公司改名只写显示名", async () => {
-    await putLibrary(db, [{ ...card(1), companies: ["Meta"] }]);
+    await putLibrary(db, [card(1, { 公司: ["Meta"] })]);
     await applyAttrRename(db, "公司", "雇主", NOW);
-    expect((await byId("n-1")).companies).toEqual(["Meta"]);
+    expect((await byId("n-1")).attrs["公司"]).toEqual(["Meta"]);
     expect((await getKv<{ attrNames: Record<string, string> }>(db, "journey"))!.attrNames).toEqual({ 公司: "雇主" });
   });
 

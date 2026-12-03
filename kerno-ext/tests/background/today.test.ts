@@ -24,8 +24,8 @@ const plan = (): DailyPlan => ({
   ],
 });
 const lib = (problemId: number): LibraryEntry => ({
-  problemId, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`, title: `题${problemId}`,
-  difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt: 1,
+  kind: "leetcode", lc: { problemId, slug: `p${problemId}` }, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", title: `题${problemId}`,
+  attrs: { 难度: ["Easy"] }, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
     timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
 });

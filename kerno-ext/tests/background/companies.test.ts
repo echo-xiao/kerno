@@ -20,16 +20,17 @@ beforeEach(async () => {
 });
 
 const entry = (problemId: number, companies: string[] | null): LibraryEntry => ({
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"], ...(companies ? { 公司: companies } : {}) },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",
@@ -65,11 +66,11 @@ describe("pendingLcTags", () => {
   it("只挑没问过的（不在 done 里），按题号升序 —— 不看 companies / techniques 的值", () => {
     const done = new Set([cardIdFor(2, "p2")]);
     const picked = pendingLcTags([entry(3, ["X"]), entry(1, []), entry(2, null)], done, 10);
-    expect(picked.map((e) => e.problemId)).toEqual([1, 3]);
+    expect(picked.map((e) => e.lc.problemId)).toEqual([1, 3]);
   });
 
   it("笔记 / 网页卡片（没有题号）不问", () => {
-    expect(pendingLcTags([{ ...entry(1, null), problemId: null }], new Set(), 10)).toEqual([]);
+    expect(pendingLcTags([{ ...entry(1, null), kind: "note", lc: undefined }], new Set(), 10)).toEqual([]);
   });
 
   it("一次最多 limit 条", () => {
@@ -93,7 +94,7 @@ describe("backfillLcTags", () => {
     await putLibrary(db, [entry(1, ["Meta"])]);
     await backfillLcTags(deps({ questionTags: vi.fn(async () => ({ companies: [], topics: ["Array"], difficulty: null })) }));
     const [e] = await allLibrary(db);
-    expect(e).toMatchObject({ companies: ["Meta"], techniques: ["Array"], difficulty: "Easy" });
+    expect(e!.attrs).toEqual({ 公司: ["Meta"], 题型: ["Array"], 难度: ["Easy"] });
   });
 
   it("LeetCode 没有题型的题也算问过 —— 下一轮不再问", async () => {

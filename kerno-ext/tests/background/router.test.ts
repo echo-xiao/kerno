@@ -47,16 +47,17 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
 });
 
 const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"], ...(techniques ? { 题型: techniques } : {}) },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",
@@ -124,13 +125,13 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
 
     const ctx = { today: "2026-12-01" as const, listMembers: null, timezone: "UTC" };
     const narrowed = reviewCandidates(library, ctx.today, (await getKv<Scope>(db, "scope"))!, ctx);
-    expect(narrowed.map((e) => e.problemId)).toEqual([1]); // 先确认它真的被筛窄了
+    expect(narrowed.map((e) => e.lc?.problemId)).toEqual([1]); // 先确认它真的被筛窄了
 
     await handleMessage({ v: 1, type: "clearScope" }, deps());
 
     const scope = (await getKv<Scope>(db, "scope"))!;
     expect(scope).toEqual({ ...ANY_SCOPE, v: 3 });
-    expect(reviewCandidates(library, ctx.today, scope, ctx).map((e) => e.problemId)).toEqual([1, 2, 3]);
+    expect(reviewCandidates(library, ctx.today, scope, ctx).map((e) => e.lc?.problemId)).toEqual([1, 2, 3]);
   });
 
   it("清空也要重建 —— 不然队列还停在被筛窄的那一版", async () => {

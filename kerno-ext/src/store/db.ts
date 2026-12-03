@@ -1,5 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 import { makeCardIdOf } from "../domain/cardIdOf.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import {
   libraryCardId,
   migrateEvent,
@@ -9,10 +10,12 @@ import {
   migrateRound,
   migrateSchedules,
 } from "./migrateV4.js";
+import { upgradeToV5 } from "./migrateV5.js";
 import type {
   CardId,
   CivilDate,
   CompletionEvent,
+  LcIdentity,
   OutboxOp,
   Schedule,
   SubmissionRecord,
@@ -20,50 +23,49 @@ import type {
 } from "../domain/types.js";
 
 /**
- * 本地题库索引的一条。`planToday` 读它，不读网络 —— 实测全量读仓库是 78s /
- * 414 个请求，而这张表配合 blob SHA 增量，平时一次 tree（975ms）就够。
+ * 本地题库索引的一条（spec 2026-12-03-kerno-core-generic §4）。`planToday` 读它，不读网络 ——
+ * 实测全量读仓库是 78s / 414 个请求，而这张表配合 blob SHA 增量，平时一次 tree（975ms）就够。
+ *
+ * 形状跟着 CardMeta：属性都在 `attrs`（键见 domain/attrNames.ts），LeetCode 身份在 `lc`。
+ * v4 之前写下的条目在 IndexedDB v5 升级时原地换过形（store/migrateV5.ts），blobSha 不变。
  */
 export interface LibraryEntry {
   /** 键。= path 里 `cards/<cardId>/meta.json` 那一段 */
   cardId: CardId;
-  /** LeetCode 题号；不是 LeetCode 的卡片（笔记 / 网页）是 null */
-  problemId: number | null;
-  /** = meta.source.platform（spec any-content §5 表）："leetcode" | "deepml" | "web" | "note"。旧索引条目没有：按 problemId 推 */
-  platform?: string;
-  /** 来源网址（点卡片 = 打开它）。纯笔记没有 */
-  url?: string | null;
+  /** = meta.kind："leetcode" | "web" | "note" | … */
+  kind: string;
+  path: string;
+  /** 缓存键：和仓库 tree 里的 blob SHA 一致就不用重读 */
+  blobSha: string;
+  title: string;
+  /** = meta.source（spec any-content §5）。LeetCode 卡 meta 里没写的，entryFrom 按 lc.slug 拼一个（点卡片 = 打开它）；纯笔记没有 */
+  source?: { url: string; platform: string };
+  /** 键不存在 = 没填过；[] = 填过、没有（公司：问过了，这题没有公司） */
+  attrs: Record<string, string[]>;
+  /** 正文里的 #标签（spec §13） */
+  tags: string[];
+  schedule: Schedule;
   /**
    * meta.json 里的那一份 schedule（笔记 / 网页卡片用）。`schedule` 可能是本地推算的自动升级
    * （spec any-content §6），推算总是从这一份开始。没有 = 和 schedule 一样
    */
   metaSchedule?: Schedule;
+  createdAt: UnixSeconds | null;
+  updatedAt: UnixSeconds | null;
+  /** 最近一次「完成」（LeetCode = AC；笔记 = 保存） */
+  lastCompletedAt: UnixSeconds | null;
   /** meta.cardSha：上次计过的那一版 card.md（只有笔记 / 网页卡片用） */
   cardSha?: string | null;
   /** meta.review === false：这张一直跳过，不进复习（spec §6「跳过」） */
   skip?: true;
-  path: string;
-  /** 缓存键：和仓库 tree 里的 blob SHA 一致就不用重读 */
-  blobSha: string;
-  slug: string;
-  title: string;
-  difficulty: string | null;
-  techniques: string[] | null;
-  /** 三值：null 没问过（或那次问失败了）；[] 问过了，这题没有公司；数组是真数据 */
-  companies: string[] | null;
-  lastAcceptedAt: UnixSeconds | null;
-  schedule: Schedule;
-  /** spec §13。旧索引条目没有这几个键（按 blob SHA 增量，不重读）—— 用的地方要兜 undefined */
-  noteTags?: string[];
-  /** 题型 / 公司以外、用户建的属性（meta v4 groups 的其余键） */
-  groups?: Record<string, string[]>;
-  createdAt?: UnixSeconds | null;
-  updatedAt?: UnixSeconds | null;
+  /** LeetCode 卡才有 */
+  lc?: LcIdentity;
 }
 
-/** 有题号的那些（LeetCode 卡片）。公司、题解导入、「本题」页只认它们 */
-export type LcLibraryEntry = LibraryEntry & { problemId: number };
+/** LeetCode 卡片。公司、题解导入、「本题」页只认它们 */
+export type LcLibraryEntry = LibraryEntry & { lc: LcIdentity };
 export function lcEntries(library: readonly LibraryEntry[]): LcLibraryEntry[] {
-  return library.filter((e): e is LcLibraryEntry => e.problemId !== null);
+  return library.filter((e): e is LcLibraryEntry => e.lc !== undefined);
 }
 
 export type OpStatus = "pending" | "sending" | "retryWait" | "authRequired" | "conflict" | "synced";
@@ -100,7 +102,7 @@ export type KernoDb = IDBPDatabase<KernoSchema>;
 export function openDb(name = "kerno"): Promise<KernoDb> {
   // 按 oldVersion 增量升级：已经装着的那份扩展里有未同步的 outbox 和全部事件，
   // 无脑重建会把它们抹掉。
-  return openDB<KernoSchema>(name, 4, {
+  return openDB<KernoSchema>(name, 5, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
@@ -122,6 +124,8 @@ export function openDb(name = "kerno"): Promise<KernoDb> {
         // 重建会连带抹掉还没同步的 outbox 和事件。
       }
       if (oldVersion < 4) await upgradeToCardIds(db, tx);
+      // v5：library 原地换成 attrs + lc（core-generic §4）。全新安装走到这里时表是空的
+      if (oldVersion < 5) await upgradeToV5(tx);
     },
   });
 }
@@ -141,17 +145,18 @@ async function upgradeToCardIds(db: IDBPDatabase<KernoSchema>, tx: any): Promise
   const catalog = ((await kvGet("lcCatalog")) as { items?: Array<{ id: number; slug: string }> } | null)?.items ?? [];
   const slugMap = ((await kvGet("slugMap")) as Record<string, number> | null) ?? {};
 
-  const library: LibraryEntry[] = [];
+  // 还是 v3 的分字段形状（v5 那一步再换成 attrs + lc）
+  const library: Array<Record<string, unknown> & { cardId: CardId; problemId: number | null }> = [];
   for (const e of oldLib) {
     const cardId = libraryCardId(e);
-    if (cardId !== null) library.push({ ...(e as unknown as LibraryEntry), cardId });
+    if (cardId !== null) library.push({ ...e, cardId, problemId: typeof e.problemId === "number" ? e.problemId : null });
   }
   const idOf = makeCardIdOf(library, catalog, slugMap);
 
   db.deleteObjectStore("library");
   const lib = db.createObjectStore("library", { keyPath: "cardId" });
   lib.createIndex("byPath", "path");
-  for (const e of library) await lib.put(e);
+  for (const e of library) await lib.put(e as unknown as LibraryEntry);
 
   db.deleteObjectStore("advances");
   const adv = db.createObjectStore("advances", { keyPath: "cardId" });
@@ -206,11 +211,12 @@ export async function putLibrary(db: KernoDb, entries: LibraryEntry[]): Promise<
  */
 export async function allLibrary(db: KernoDb): Promise<LibraryEntry[]> {
   const all = await db.getAll("library");
-  if (!all.some((e) => e.difficulty == null && e.problemId != null)) return all;
+  const missing = (e: LibraryEntry): boolean => e.lc !== undefined && !e.attrs[DIFFICULTY_ATTR]?.[0];
+  if (!all.some(missing)) return all;
   const known = await catalogDifficulty(db);
   if (known.size === 0) return all;
   return all.map((e) =>
-    e.difficulty == null && e.problemId != null && known.has(e.problemId) ? { ...e, difficulty: known.get(e.problemId)! } : e,
+    missing(e) && known.has(e.lc!.problemId) ? { ...e, attrs: { ...e.attrs, [DIFFICULTY_ATTR]: [known.get(e.lc!.problemId)!] } } : e,
   );
 }
 

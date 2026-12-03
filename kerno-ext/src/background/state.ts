@@ -1,3 +1,4 @@
+import { difficultyOf } from "../practice/attrs.js";
 import { attrsOf } from "../practice/queueView.js";
 import { listsByCard } from "./queue.js";
 import { LIBRARY_PROGRESS_KEY } from "./library.js";
@@ -125,7 +126,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const languagePref = (await getKv<LangPref>(d, "language")) ?? "system";
   const lang = await currentLang(d);
   const titles = new Map(
-    lcEntries(library).map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
+    lcEntries(library).map((e) => [e.lc.problemId, { title: e.title, difficulty: difficultyOf(e) }]),
   );
   const daily = dailyList({
     records: allRecords,
@@ -309,7 +310,7 @@ async function recapState(
 ): Promise<PanelState["recap"]> {
   if (!problem) return null;
   const content = await env.loadRecap(problem.problemId, problem.slug);
-  const entry = (await allLibrary(d)).find((e) => e.problemId === problem.problemId) ?? null;
+  const entry = (await allLibrary(d)).find((e) => e.lc?.problemId === problem.problemId) ?? null;
   // 当前档：**先看实际到期日**，它落在梯子上就用它；否则回落到阶段对应的那一档。
   //
   // 为什么不能只看阶段：改期**不动阶段**（那是定下来的 —— 日期是日期、阶段是阶段），
@@ -331,7 +332,7 @@ async function recapState(
     slug: problem.slug,
     title: problem.title,
     // 分享卡页脚用。entry 上面已经读出来了 —— 零新读
-    difficulty: entry?.difficulty ?? null,
+    difficulty: entry ? difficultyOf(entry) : null,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
     images:
       content.recap === null

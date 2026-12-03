@@ -1,12 +1,11 @@
 /**
  * 属性卡 / 编辑属性页的行（spec 2026-12-03-kerno-attr-editor §2）。纯函数。
  *
- * 键：`@platform` / `@difficulty` / `@lists` 是只读属性的占位名；其余是 meta v4 `groups` 的键
- * （公司 / 题型 在本地索引里是 companies / techniques 两个字段，键名照旧）。
+ * 键：`@platform` / `@difficulty` / `@lists` 是只读属性的占位名；其余是 `LibraryEntry.attrs` 的键。
  */
 import type { LibraryEntry } from "../store/db.js";
 
-import { COMPANY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 
 // 名字只定义在 domain/attrNames.ts（core-generic §3）；这里转出去，老的 import 不用改
 export { COMPANY_ATTR, TECHNIQUE_ATTR };
@@ -99,20 +98,34 @@ export function orderByKeys<T extends { rowKey?: string }>(rows: readonly T[], o
   return rows.map((r, i) => [r, rank(r, i)] as const).sort((a, b) => a[1] - b[1]).map(([r]) => r);
 }
 
-/** 题库里出现过的属性键：groups 里有值的键 + 有值的公司 / 题型 */
-export function seenAttrs(library: readonly Pick<LibraryEntry, "companies" | "techniques" | "groups">[]): string[] {
+/**
+ * 用户建的属性（meta v4 `groups` 的那些）：attrs 去掉 公司 / 题型；LeetCode 卡的 难度 也去掉 ——
+ * 它走只读的「@difficulty」那一行，笔记自己填的 难度 才算用户属性（和换形前一样）。
+ */
+export function userAttrs(e: Pick<LibraryEntry, "attrs" | "lc">): Record<string, string[]> {
+  const { [TECHNIQUE_ATTR]: _t, [COMPANY_ATTR]: _c, ...rest } = e.attrs;
+  if (e.lc) delete rest[DIFFICULTY_ATTR];
+  return rest;
+}
+
+/** LeetCode 卡的难度（"Easy" | "Medium" | "Hard"）；笔记的 难度 是用户属性，这里不算（显示和筛选照旧） */
+export function difficultyOf(e: Pick<LibraryEntry, "attrs" | "lc">): string | null {
+  return e.lc ? (e.attrs[DIFFICULTY_ATTR]?.[0] ?? null) : null;
+}
+
+/** 题库里出现过的属性键：用户属性里有值的键 + 有值的公司 / 题型 */
+export function seenAttrs(library: readonly Pick<LibraryEntry, "attrs" | "lc">[]): string[] {
   const out = new Set<string>();
   for (const e of library) {
-    if (e.companies && e.companies.length > 0) out.add(COMPANY_ATTR);
-    if (e.techniques && e.techniques.length > 0) out.add(TECHNIQUE_ATTR);
-    for (const [k, vs] of Object.entries(e.groups ?? {})) if (vs.length > 0) out.add(k);
+    if ((e.attrs[COMPANY_ATTR]?.length ?? 0) > 0) out.add(COMPANY_ATTR);
+    if ((e.attrs[TECHNIQUE_ATTR]?.length ?? 0) > 0) out.add(TECHNIQUE_ATTR);
+    for (const [k, vs] of Object.entries(userAttrs(e))) if (vs.length > 0) out.add(k);
   }
   return [...out];
 }
 
-/** 一张卡在某个属性上的值（公司 / 题型走索引里的两个字段） */
-export function valuesOf(e: Pick<LibraryEntry, "companies" | "techniques" | "groups">, key: string): string[] {
-  if (key === COMPANY_ATTR) return e.companies ?? [];
-  if (key === TECHNIQUE_ATTR) return e.techniques ?? [];
-  return e.groups?.[key] ?? [];
+/** 一张卡在某个属性上的值 */
+export function valuesOf(e: Pick<LibraryEntry, "attrs" | "lc">, key: string): string[] {
+  if (key === COMPANY_ATTR || key === TECHNIQUE_ATTR) return e.attrs[key] ?? [];
+  return userAttrs(e)[key] ?? [];
 }

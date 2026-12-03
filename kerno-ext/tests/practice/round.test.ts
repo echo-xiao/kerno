@@ -12,15 +12,16 @@ const cs = (...ids: number[]) => ids.map(c);
 
 const lib = (problemId: number, lastAcceptedAt: number | null, over: Partial<LibraryEntry> = {}): LibraryEntry => ({
   cardId: c(problemId),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: lastAcceptedAt,
   schedule: {
     method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30",
     lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-x", projectionVersion: 1,
@@ -44,8 +45,8 @@ describe("开一轮", () => {
 
   it("只收范围内的题；待开始池的旧题也收", () => {
     const r = start(
-      [lib(1, 100, { techniques: ["dp"] }), lib(2, 100, { techniques: ["graph"] }),
-       lib(3, 100, { techniques: ["dp"], schedule: { ...lib(3, 1).schedule, state: "waitingForFirstReview", dueAt: null, stage: null, method: null } })],
+      [lib(1, 100, { attrs: { 题型: ["dp"] } }), lib(2, 100, { attrs: { 题型: ["graph"] } }),
+       lib(3, 100, { attrs: { 题型: ["dp"] }, schedule: { ...lib(3, 1).schedule, state: "waitingForFirstReview", dueAt: null, stage: null, method: null } })],
       { scope: { ...ANY_SCOPE, techniques: ["题型/dp"] } },
     );
     expect(r.order).toEqual(cs(1, 3));

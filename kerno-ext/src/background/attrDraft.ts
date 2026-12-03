@@ -9,7 +9,7 @@
  */
 import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameErrorCode, seenAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameErrorCode, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 import { t } from "../i18n/index.js";
 
@@ -49,12 +49,10 @@ export function mergeEdit(draft: AttrDraft, e: AttrEdit): AttrDraft {
 }
 
 function withValues(e: LibraryEntry, group: string, next: string[]): LibraryEntry {
-  if (group === COMPANY_ATTR) return { ...e, companies: next };
-  if (group === TECHNIQUE_ATTR) return { ...e, techniques: next };
-  const { [group]: _old, ...rest } = e.groups ?? {};
-  const groups = next.length > 0 ? { ...rest, [group]: next } : rest;
-  const { groups: _g, ...base } = e;
-  return Object.keys(groups).length > 0 ? { ...base, groups } : base;
+  if (group === COMPANY_ATTR || group === TECHNIQUE_ATTR) return { ...e, attrs: { ...e.attrs, [group]: next } };
+  // 用户属性清空了就不留这个键（和 meta 里 groups 的写法一致）
+  const { [group]: _old, ...rest } = e.attrs;
+  return { ...e, attrs: next.length > 0 ? { ...rest, [group]: next } : rest };
 }
 
 /** 改本地题库 + 并进草稿。不在本地题库里的卡跳过（不凭属性造卡） */
@@ -129,11 +127,11 @@ export async function applyAttrRename(d: KernoDb, from: string, to: string, now:
   const cardIds: CardId[] = [];
   const changed: LibraryEntry[] = [];
   for (const e of library) {
-    const vs = e.groups?.[from];
+    const vs = userAttrs(e)[from];
     if (!vs) continue;
     cardIds.push(e.cardId);
-    const { [from]: _old, ...rest } = e.groups!;
-    changed.push({ ...e, groups: { ...rest, [to]: [...new Set([...(rest[to] ?? []), ...vs])] } });
+    const { [from]: _old, ...rest } = e.attrs;
+    changed.push({ ...e, attrs: { ...rest, [to]: [...new Set([...(rest[to] ?? []), ...vs])] } });
   }
   if (changed.length > 0) await putLibrary(d, changed);
   const draft = await attrDraft(d);

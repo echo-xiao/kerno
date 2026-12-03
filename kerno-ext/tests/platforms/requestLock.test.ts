@@ -78,15 +78,16 @@ const meta = (problemId: number, slug: string, companies: string[] | null): Card
 
 const entry = (problemId: number, companies: string[] | null): LibraryEntry => ({
   cardId: cardIdFor(problemId, `p${problemId}`),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   path: `cards/lc-${problemId}/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `p${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"], ...(companies ? { 公司: companies } : {}) },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: null,
     state: "waitingForFirstReview",

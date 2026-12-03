@@ -11,9 +11,9 @@ let n = 0;
 let seq = 0;
 beforeEach(async () => { db = await openDb(`kerno-round-${n++}`); });
 
-const lib = (problemId: number, lastAcceptedAt: number): LibraryEntry => ({
-  problemId, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
-  title: `题${problemId}`, difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt,
+const lib = (problemId: number, lastCompletedAt: number): LibraryEntry => ({
+  kind: "leetcode", lc: { problemId, slug: `p${problemId}` }, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a",
+  title: `题${problemId}`, attrs: { 难度: ["Easy"] }, tags: [], createdAt: null, updatedAt: null, lastCompletedAt,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30",
     lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-r", projectionVersion: 1 },
 });
@@ -92,7 +92,7 @@ describe("restartRound", () => {
 
 describe("改范围立刻生效（ensureRound）", () => {
   it("范围变了：同一轮按新范围重排、写一条 round op；做过的照样在 done 里", async () => {
-    await putLibrary(db, [lib(1, 1), { ...lib(2, 2), companies: ["Google"] }]);
+    await putLibrary(db, [lib(1, 1), { ...lib(2, 2), attrs: { 难度: ["Easy"], 公司: ["Google"] } }]);
     const r = (await ensureRound(deps()))!;
     await setKv(db, ROUND_KEY, { ...r, done: ["lc-0002-p2"] });
     const google = { ...ANY_SCOPE, companies: ["Google"] };

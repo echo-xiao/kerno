@@ -7,9 +7,9 @@ const NOW = Math.floor(Date.UTC(2026, 11, 10, 12) / 1000);
 let db: KernoDb;
 let n = 0;
 const note: LibraryEntry = {
-  cardId: "n-1", problemId: null, platform: "note", url: null, cardSha: "old",
-  path: "cards/n-1/meta.json", blobSha: "m", slug: "", title: "堆模板", difficulty: null,
-  techniques: null, companies: null, lastAcceptedAt: null,
+  cardId: "n-1", kind: "note", cardSha: "old",
+  path: "cards/n-1/meta.json", blobSha: "m", title: "堆模板",
+  attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: null,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-05", lastCompletedAt: 1, timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
 };
 

@@ -2,12 +2,15 @@ import {
   allLibrary,
   commitCapture,
   getKv,
+  lcEntries,
   setKv,
   putLibrary,
   type KernoDb,
+  type LcLibraryEntry,
   type LibraryEntry,
   type OutboxEntry,
 } from "../store/db.js";
+import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 import type { CardId, CompanyUpdate, UnixSeconds } from "../domain/types.js";
 import type { QuestionTags } from "../platforms/leetcode/lcClient.js";
 
@@ -72,10 +75,10 @@ export function pendingLcTags(
   entries: readonly LibraryEntry[],
   done: ReadonlySet<CardId>,
   limit: number,
-): LibraryEntry[] {
-  return entries
-    .filter((e) => e.problemId !== null && !done.has(e.cardId))
-    .sort((a, b) => a.problemId! - b.problemId!)
+): LcLibraryEntry[] {
+  return lcEntries(entries)
+    .filter((e) => !done.has(e.cardId))
+    .sort((a, b) => a.lc.problemId - b.lc.problemId)
     .slice(0, limit);
 }
 
@@ -94,7 +97,7 @@ export async function backfillLcTags(
   const failedAt = (await getKv<Record<number, UnixSeconds>>(deps.db, COMPANY_FAILED_KEY)) ?? {};
   const failCount = (await getKv<Record<number, number>>(deps.db, LC_TAGS_FAILS_KEY)) ?? {};
   const resting = (e: LibraryEntry): boolean => {
-    const at = e.problemId === null ? undefined : failedAt[e.problemId];
+    const at = e.lc === undefined ? undefined : failedAt[e.lc.problemId];
     return at !== undefined && deps.now() - at < RETRY_AFTER;
   };
   const batch = pendingLcTags(all.filter((e) => !resting(e)), done, deps.limit);
@@ -107,32 +110,36 @@ export async function backfillLcTags(
   for (const [i, e] of batch.entries()) {
     if (i > 0 && deps.sleep) await deps.sleep(LC_TAGS_GAP_MS);
     try {
-      const tags = await deps.questionTags(e.slug);
+      const tags = await deps.questionTags(e.lc.slug);
       updates.push({
         cardId: e.cardId,
-        problemId: e.problemId!,
-        slug: e.slug,
+        problemId: e.lc.problemId,
+        slug: e.lc.slug,
         companies: tags.companies,
         techniques: tags.topics,
         difficulty: tags.difficulty,
         title: tags.title,
       });
+      const companies = e.attrs[COMPANY_ATTR];
       filled.push({
         ...e,
-        companies: tags.companies.length > 0 || !e.companies ? tags.companies : e.companies,
-        techniques: tags.topics,
-        difficulty: tags.difficulty ?? e.difficulty,
+        attrs: {
+          ...e.attrs,
+          [COMPANY_ATTR]: tags.companies.length > 0 || !companies ? tags.companies : companies,
+          [TECHNIQUE_ATTR]: tags.topics,
+          ...(tags.difficulty ? { [DIFFICULTY_ATTR]: [tags.difficulty] } : {}),
+        },
         title: tags.title ?? e.title,
       });
       newlyDone.push(e.cardId);
     } catch (err) {
       failed += 1;
-      const n = (failCount[e.problemId!] ?? 0) + 1;
-      failCount[e.problemId!] = n;
-      failedAt[e.problemId!] = deps.now();
+      const n = (failCount[e.lc.problemId] ?? 0) + 1;
+      failCount[e.lc.problemId] = n;
+      failedAt[e.lc.problemId] = deps.now();
       // 问了 3 次（每次隔 24 小时以上）都问不到：会员题 / 下架题，放弃，不再问
       if (n >= MAX_FAILURES) newlyDone.push(e.cardId);
-      console.log("[kerno] LeetCode 标签没问到（24 小时内不再问）:", e.slug, n, String(err));
+      console.log("[kerno] LeetCode 标签没问到（24 小时内不再问）:", e.lc.slug, n, String(err));
     }
   }
   if (failed > 0) {
@@ -159,6 +166,6 @@ export async function backfillLcTags(
   await markLcTagsDone(deps.db, newlyDone);
   for (const id of newlyDone) done.add(id);
 
-  const remaining = all.filter((e) => e.problemId !== null && !done.has(e.cardId)).length;
+  const remaining = lcEntries(all).filter((e) => !done.has(e.cardId)).length;
   return { asked: batch.length, failed, remaining };
 }

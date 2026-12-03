@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ANY_SCOPE } from "../../src/practice/candidates.js";
+import { ANY_SCOPE, platformOf } from "../../src/practice/candidates.js";
 import {
   ensureTodayPlan,
   entryFrom,
@@ -128,16 +128,17 @@ function planDeps(over: Partial<PlanDeps> = {}): PlanDeps {
 }
 
 const entry = (problemId: number, dueAt: string | null): LibraryEntry => ({
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: dueAt ? "interval" : null,
     state: dueAt ? "scheduled" : "waitingForFirstReview",
@@ -291,7 +292,7 @@ describe("companies 收口", () => {
     };
     await syncLibrary(deps);
     const [entry] = await allLibrary(db);
-    expect(entry?.companies).toEqual(expected);
+    expect(entry?.attrs["公司"] ?? null).toEqual(expected);
   });
 });
 
@@ -304,7 +305,9 @@ describe("entryFrom", () => {
       leetcode: { problemId: 22, slug: "generate-parentheses", difficulty: "Medium", firstAcceptedAt: 100, lastAcceptedAt: 300, techniques: ["回溯"], companies: null, companiesFetched: false },
     });
     const e = entryFrom("cards/lc-0022-generate-parentheses/meta.json", "s", raw)!;
-    expect(e).toMatchObject({ problemId: 22, slug: "generate-parentheses", techniques: ["回溯"], companies: null, noteTags: ["组合"], updatedAt: 500, lastAcceptedAt: 300 });
+    expect(e).toMatchObject({ kind: "leetcode", lc: { problemId: 22, slug: "generate-parentheses" }, tags: ["组合"], updatedAt: 500, lastCompletedAt: 300 });
+    // companies: null = 没问过 → attrs 里没有 公司 这个键
+    expect(e.attrs).toEqual({ 难度: ["Medium"], 题型: ["回溯"] });
   });
 
   it("没有题号的卡片（笔记）也进题库索引：来源 note、没有题号、没排过期（阶段 5 第 3 步）", () => {
@@ -312,13 +315,15 @@ describe("entryFrom", () => {
     const e = entryFrom("cards/n-20261201-1501-堆模板/meta.json", "s", raw);
     expect(e).toMatchObject({
       cardId: "n-20261201-1501-堆模板",
-      problemId: null,
-      platform: "note",
-      url: null,
+      kind: "note",
       title: "堆模板",
-      slug: "",
+      attrs: {},
+      tags: [],
       schedule: { state: "waitingForFirstReview", dueAt: null },
     });
+    expect(e!.lc).toBeUndefined();
+    expect(e!.source).toBeUndefined();
+    expect(platformOf(e!)).toBe("note");
     expect(e!.skip).toBeUndefined();
   });
 
@@ -330,19 +335,21 @@ describe("entryFrom", () => {
       source: { platform: "web", url: "https://arxiv.org/abs/1706.03762" },
       review: false,
     });
-    expect(entryFrom("cards/n-20261202-0900-attention/meta.json", "s", raw)).toMatchObject({
-      platform: "web",
-      url: "https://arxiv.org/abs/1706.03762",
+    const e = entryFrom("cards/n-20261202-0900-attention/meta.json", "s", raw)!;
+    expect(e).toMatchObject({
+      kind: "note",
+      source: { platform: "web", url: "https://arxiv.org/abs/1706.03762" },
       skip: true,
     });
+    expect(platformOf(e)).toBe("web");
   });
 
   it("LeetCode 卡片：来源 leetcode，网址按 slug 拼；标题缺了退回 cardId", () => {
     const raw = JSON.stringify({ schemaVersion: 3, cardId: "lc-0022-generate-parentheses", leetcode: { problemId: 22, slug: "generate-parentheses" } });
     expect(entryFrom("cards/lc-0022-generate-parentheses/meta.json", "s", raw)).toMatchObject({
-      problemId: 22,
-      platform: "leetcode",
-      url: "https://leetcode.com/problems/generate-parentheses/",
+      kind: "leetcode",
+      lc: { problemId: 22, slug: "generate-parentheses" },
+      source: { platform: "leetcode", url: "https://leetcode.com/problems/generate-parentheses/" },
       title: "lc-0022-generate-parentheses",
     });
   });
@@ -374,7 +381,7 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     expect(read).toHaveBeenCalledWith("sha1", ["cards/lc-0022-generate-parentheses/card.md"]);
     const lib = await allLibrary(db);
     // 题名不取 card.md 的标题（2026-12-03：一律用 leetcode.com 英文名）；本机没清单 → 先用 slug，补标签时 LeetCode 给
-    expect(lib.map((e) => [e.problemId, e.title, e.noteTags])).toEqual([[22, "generate-parentheses", ["组合", "回溯"]]]);
+    expect(lib.map((e) => [e.lc?.problemId, e.title, e.tags])).toEqual([[22, "generate-parentheses", ["组合", "回溯"]]]);
     const out = await dueOutbox(db, 2_000_000_000 as never);
     expect(out[0]!.ops[0]).toMatchObject({ kind: "seedCards", cards: [{ problemId: 22, slug: "generate-parentheses" }] });
     expect(await seedOrphanCards(d)).toEqual({ seeded: 0, left: 0 });
@@ -387,7 +394,7 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     const read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])));
     await seedOrphanCards(seedDeps(["cards/lc-0022-generate-parentheses/card.md"], read));
     const [e] = await allLibrary(db);
-    expect([e!.title, e!.difficulty]).toEqual(["Generate Parentheses", "Medium"]);
+    expect([e!.title, e!.attrs["难度"]?.[0]]).toEqual(["Generate Parentheses", "Medium"]);
   });
 
   it("一次最多 10 份", async () => {

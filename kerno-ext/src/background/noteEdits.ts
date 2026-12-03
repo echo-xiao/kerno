@@ -1,4 +1,5 @@
 import { detectNoteEdits } from "../practice/noteEdits.js";
+import { platformOf } from "../practice/candidates.js";
 import { creditCompletion } from "../practice/credit.js";
 import { creditRound } from "../practice/round.js";
 import type { DailyPlan } from "../practice/planToday.js";
@@ -41,7 +42,7 @@ export async function recordNoteEdits(deps: NoteEditDeps): Promise<{ edits: numb
 
   const library = await allLibrary(deps.db);
   const advanced = new Map<string, CivilDate | null>();
-  for (const e of library) if (e.platform === "note" || e.platform === "web") advanced.set(e.cardId, await lastAdvanceDay(deps.db, e.cardId));
+  for (const e of library) if (platformOf(e) === "note" || platformOf(e) === "web") advanced.set(e.cardId, await lastAdvanceDay(deps.db, e.cardId));
   const edits = detectNoteEdits({
     tree: deps.tree,
     library,

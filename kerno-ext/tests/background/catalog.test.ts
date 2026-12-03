@@ -68,8 +68,8 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
 });
 
 const lib = (problemId: number, slug: string, title: string): LibraryEntry => ({
-  problemId, cardId: cardIdFor(problemId, slug), path: `problems/${problemId}/meta.json`, blobSha: "a", slug, title, difficulty: "Easy",
-  techniques: null, companies: null, lastAcceptedAt: 1,
+  kind: "leetcode", lc: { problemId, slug }, cardId: cardIdFor(problemId, slug), path: `problems/${problemId}/meta.json`, blobSha: "a", title,
+  attrs: { 难度: ["Easy"] }, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
     timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
 });
@@ -106,11 +106,11 @@ describe("LeetCode 关着（offline）", () => {
 
 describe("needsDifficultyCatalog（心跳里补难度用：只看本机，零请求）", () => {
   it("有卡缺难度、本机没清单 → 要拉", async () => {
-    await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), difficulty: null }]);
+    await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), attrs: {} }]);
     expect(await needsDifficultyCatalog(db)).toBe(true);
   });
   it("清单已在本机 → 不拉（刷新交给 ensureCatalog 的 7 天规则）", async () => {
-    await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), difficulty: null }]);
+    await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), attrs: {} }]);
     await setKv(db, CATALOG_KEY, { fetchedAt: NOW, items });
     expect(await needsDifficultyCatalog(db)).toBe(false);
   });

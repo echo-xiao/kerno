@@ -3,6 +3,9 @@ import { daysBetween } from "../domain/dates.js";
 import type { CardId, CivilDate, CompletionEvent } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
 import type { DailyPlan } from "./planToday.js";
+import { platformOf } from "./candidates.js";
+import { difficultyOf, userAttrs } from "./attrs.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 
 export interface QueueItem {
   cardId: CardId;
@@ -87,17 +90,18 @@ const platformLabel = (p: string): string =>
 
 /** 属性显示位的值。只取手上已有的数据，空的不放 */
 export function attrsOf(
-  e: Pick<LibraryEntry, "problemId" | "platform" | "companies" | "techniques" | "groups"> | null,
+  e: Pick<LibraryEntry, "kind" | "source" | "lc" | "attrs"> | null,
   lists: readonly string[] | undefined,
   isLc: boolean,
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
-  const platform = e ? (e.platform ?? (e.problemId !== null ? "leetcode" : "note")) : isLc ? "leetcode" : null;
+  const platform = e ? platformOf(e) : isLc ? "leetcode" : null;
   if (platform) out["来源"] = [platformLabel(platform)];
-  const companies = e && Array.isArray(e.companies) ? (e.companies as string[]) : [];
+  const companies = e?.attrs[COMPANY_ATTR] ?? [];
   if (companies.length > 0) out["公司"] = companies;
-  if (e?.techniques && e.techniques.length > 0) out["题型"] = e.techniques;
-  for (const [k, vs] of Object.entries(e?.groups ?? {})) if (vs.length > 0) out[k] = vs;
+  const techniques = e?.attrs[TECHNIQUE_ATTR] ?? [];
+  if (techniques.length > 0) out["题型"] = techniques;
+  for (const [k, vs] of Object.entries(e ? userAttrs(e) : {})) if (vs.length > 0) out[k] = vs;
   if (lists && lists.length > 0) out["清单"] = [...lists];
   return out;
 }
@@ -167,12 +171,12 @@ export function queueView(input: QueueInput): QueueState {
     const dueAt = input.method === "round" ? null : ladderDue;
     items.push({
       cardId,
-      problemId: entry.problemId,
-      slug: entry.slug,
-      url: entry.url ?? null,
+      problemId: entry.lc?.problemId ?? null,
+      slug: entry.lc?.slug ?? "",
+      url: entry.source?.url ?? null,
       // 卡片里缺的（老数据：难度 null、标题是 slug）用本机那份 LeetCode 清单补上，只补显示，零请求
-      title: entry.title && entry.title !== entry.slug ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title),
-      difficulty: entry.difficulty ?? input.newMeta.get(cardId)?.difficulty ?? null,
+      title: entry.title && entry.title !== (entry.lc?.slug ?? "") ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title),
+      difficulty: difficultyOf(entry) ?? input.newMeta.get(cardId)?.difficulty ?? null,
       kind,
       done: isDone,
       nextDueAt: isDone ? ladderDue : null,
@@ -180,7 +184,7 @@ export function queueView(input: QueueInput): QueueState {
       overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
       inPlan,
       eventId: eventIdOf(cardId, isDone),
-      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.problemId !== null),
+      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.lc !== undefined),
     });
   };
 

@@ -13,15 +13,16 @@ const TODAY = "2026-11-29";
 
 const entry = (problemId: number, dueAt: string | null, over: Partial<LibraryEntry> = {}): LibraryEntry => ({
   cardId: c(problemId),
-  problemId,
+  kind: "leetcode",
+  lc: { problemId, slug: `p${problemId}` },
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
-  slug: `p${problemId}`,
   title: `题 ${problemId}`,
-  difficulty: "Easy",
-  techniques: null,
-  companies: null,
-  lastAcceptedAt: 100,
+  attrs: { 难度: ["Easy"] },
+  tags: [],
+  createdAt: null,
+  updatedAt: null,
+  lastCompletedAt: 100,
   schedule: {
     method: dueAt ? "interval" : null,
     state: dueAt ? "scheduled" : "waitingForFirstReview",
@@ -409,7 +410,7 @@ describe("属性显示位要的值（spec any-content §7）", () => {
     const q = queueView({
       plan: plan([item(1), item(2)]),
       library: [
-        entry(1, "2026-11-20", { companies: ["Meta"], techniques: ["回溯"], groups: { 课程: ["CS61B"] } }),
+        entry(1, "2026-11-20", { attrs: { 难度: ["Easy"], 公司: ["Meta"], 题型: ["回溯"], 课程: ["CS61B"] } }),
         entry(2, "2026-11-20"),
       ],
       events: [], today: TODAY, cap: 20, newMeta: new Map(),
@@ -425,7 +426,7 @@ describe("卡片里缺难度 / 标题是 slug：用本机 LeetCode 清单补显�
   it("缺的补上，有的不动", () => {
     const r = run({
       plan: plan([item(1), item(2)]),
-      library: [entry(1, TODAY, { difficulty: null, title: "p1" }), entry(2, TODAY)],
+      library: [entry(1, TODAY, { attrs: {}, title: "p1" }), entry(2, TODAY)],
       newMeta: new Map([
         [c(1), { label: "Correct a Binary Tree", difficulty: "Medium" }],
         [c(2), { label: "别的名字", difficulty: "Hard" }],

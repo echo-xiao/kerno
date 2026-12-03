@@ -12,9 +12,9 @@ const sched = (over: Partial<Schedule> = {}): Schedule => ({
   timezone: "UTC", policyVersion: "p", projectionVersion: 1, ...over,
 });
 const note = (over: Partial<LibraryEntry> = {}): LibraryEntry => ({
-  cardId: "n-1", problemId: null, platform: "note", url: null, cardSha: "old",
-  path: "cards/n-1/meta.json", blobSha: "m", slug: "", title: "堆模板", difficulty: null,
-  techniques: null, companies: null, lastAcceptedAt: null, schedule: sched(), ...over,
+  cardId: "n-1", kind: "note", cardSha: "old",
+  path: "cards/n-1/meta.json", blobSha: "m", title: "堆模板",
+  attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: null, schedule: sched(), ...over,
 });
 const input = (over: Partial<NoteEditInput> = {}): NoteEditInput => ({
   tree: [{ path: "cards/n-1/card.md", sha: "new" }],
@@ -40,7 +40,7 @@ describe("笔记改动 = 完成（spec any-content §3、§6）", () => {
 
   it("没改（sha 一样）/ 不是笔记 / 树里没有 card.md → 什么都不出", () => {
     expect(detectNoteEdits(input({ tree: [{ path: "cards/n-1/card.md", sha: "old" }] }))).toEqual([]);
-    expect(detectNoteEdits(input({ library: [note({ platform: "leetcode", problemId: 1 })] }))).toEqual([]);
+    expect(detectNoteEdits(input({ library: [note({ kind: "leetcode", lc: { problemId: 1, slug: "x" } })] }))).toEqual([]);
     expect(detectNoteEdits(input({ tree: [] }))).toEqual([]);
   });
 

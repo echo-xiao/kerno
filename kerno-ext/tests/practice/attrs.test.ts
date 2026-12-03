@@ -32,7 +32,11 @@ describe("displayName / nameError", () => {
 
 describe("seenAttrs", () => {
   it("groups 的键 + 有值的公司 / 题型；空数组不算出现", () => {
-    expect(seenAttrs([{ companies: [], techniques: ["回溯"], groups: { 课程: ["书"], 空: [] } }]).sort()).toEqual(["课程", "题型"]);
+    expect(seenAttrs([{ attrs: { 公司: [], 题型: ["回溯"], 课程: ["书"], 空: [] } }]).sort()).toEqual(["课程", "题型"]);
+  });
+  it("LeetCode 卡的 难度 不算用户属性；笔记的算", () => {
+    expect(seenAttrs([{ attrs: { 难度: ["Easy"] }, lc: { problemId: 1, slug: "a" } }])).toEqual([]);
+    expect(seenAttrs([{ attrs: { 难度: ["Easy"] } }])).toEqual(["难度"]);
   });
 });
 

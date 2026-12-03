@@ -7,7 +7,8 @@ import type { StoredList } from "./library.js";
 import type { CardId, CivilDate } from "../domain/types.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
 import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
-import { attrOrder, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
+import { attrOrder, difficultyOf, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
+import { COMPANY_ATTR } from "../domain/attrNames.js";
 import { t } from "../i18n/index.js";
 
 /**
@@ -114,9 +115,9 @@ export async function mainListItems(d: KernoDb): Promise<CardId[]> {
   return list ? listCardIds(list, await listRefResolver(d)) : [];
 }
 
-function unionOf(library: readonly LibraryEntry[], key: "techniques" | "companies"): string[] {
+function unionOf(library: readonly LibraryEntry[], key: string): string[] {
   const out = new Set<string>();
-  for (const e of library) for (const v of e[key] ?? []) out.add(v);
+  for (const e of library) for (const v of e.attrs[key] ?? []) out.add(v);
   return [...out].sort();
 }
 
@@ -148,7 +149,7 @@ export async function scopeView(
     return l ? new Set(listCardIds(l, cardIdOf)) : null;
   };
 
-  const companies = unionOf(library, "companies");
+  const companies = unionOf(library, COMPANY_ATTR);
   // 分层标签，带父级：「公司」「公司/Meta」都是可选项（界面一次只展开一层）
   const techniques = [...new Set(library.flatMap((e) => withAncestors(tagsOf(e))))].sort();
   const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title, size: l.items.length }));
@@ -162,7 +163,7 @@ export async function scopeView(
   // 等于题库总数 = 一条都没问过；小于 = 正在补。索引会先于仓库变绿（回填当场写回），
   // 所以这个数说的**不是**「仓库里有多少」—— 推送成功前两者不一致，而用户关心前者。
   // `== null` 不是手滑：旧索引条目里压根没有这个字段，它和 null 都是「没问过」。
-  const unfilled = library.filter((e) => e.companies == null).length;
+  const unfilled = library.filter((e) => e.attrs[COMPANY_ATTR] == null).length;
   const companyReason =
     companies.length > 0 && unfilled === 0
       ? null
@@ -200,9 +201,9 @@ export async function scopeView(
     },
     difficulties: scope.difficulties ?? [],
     difficultyOptions: {
-      values: DIFFICULTY_ORDER.filter((v) => library.some((e) => e.difficulty === v)),
+      values: DIFFICULTY_ORDER.filter((v) => library.some((e) => difficultyOf(e) === v)),
       counts: count("difficulties", DIFFICULTY_ORDER),
-      reason: library.some((e) => e.difficulty) ? null : t("bg.noDifficulty"),
+      reason: library.some((e) => difficultyOf(e)) ? null : t("bg.noDifficulty"),
     },
     mainListId: await mainListIdOf(d),
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
@@ -249,7 +250,8 @@ async function attrsView(
   };
   for (const e of library) {
     add("@platform", platformLabel(platformOf(e)), e.cardId);
-    if (e.difficulty) add("@difficulty", e.difficulty, e.cardId);
+    const difficulty = difficultyOf(e);
+    if (difficulty) add("@difficulty", difficulty, e.cardId);
     for (const key of order) if (!key.startsWith("@")) for (const v of valuesOf(e, key)) add(key, v, e.cardId);
   }
   for (const l of lists) for (const id of listCardIds(l, refOf)) add("@lists", l.title, id);
@@ -260,7 +262,7 @@ async function attrsView(
     cardRows: (layout as { cardRows?: Record<string, string[]> }).cardRows ?? {},
     names: Object.fromEntries(order.filter(isBuiltinAttr).map((k) => [k, displayName(layout, k)])),
     values,
-    titles: Object.fromEntries(library.map((e) => [e.cardId, e.title || e.slug || e.cardId])),
+    titles: Object.fromEntries(library.map((e) => [e.cardId, e.title || e.lc?.slug || e.cardId])),
   };
 }
 

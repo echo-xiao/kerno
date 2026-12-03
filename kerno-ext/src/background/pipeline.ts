@@ -16,6 +16,7 @@ import {
   getKv,
   knownSubmissionIds,
   lastAdvanceDay,
+  lcEntries,
   setKv,
   type KernoDb,
   type OutboxEntry,
@@ -109,7 +110,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // creditRound 还要知道「剩下的还读不读得到」。纯本地读。
   const library = await allLibrary(deps.db);
   const inLibrary = new Set(library.map((e) => e.cardId));
-  const cardOfProblem = new Map(library.map((e) => [e.problemId, e.cardId]));
+  const cardOfProblem = new Map(lcEntries(library).map((e) => [e.lc.problemId, e.cardId]));
   const cardOf = (problemId: number, slug: string): CardId => cardOfProblem.get(problemId) ?? cardIdFor(problemId, slug);
 
   const ops: OutboxOp[] = [];
