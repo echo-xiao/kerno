@@ -1,8 +1,39 @@
 # leetcode-journey
 
-My LeetCode practice log: code, problems, approach notes, elements, and retrospectives — one folder per problem.
+My LeetCode practice log. Day-to-day work now lives in the **Kerno Chrome extension**
+(`kerno-ext/`): it captures accepted submissions, fills in company tags, schedules
+reviews, and keeps each problem's recap as `card.md` in a separate data repository
+(`kerno-data`). See `kerno-ext/README.md`.
 
-## What each problem folder contains
+## What changed on 2026-12-02: the Python pipeline is retired
+
+The old daily Python pipeline (`lc_review/`, `scripts/sync_daily.sh`, a launchd job at
+3:00 AM) is gone. What each of its jobs became is listed in
+`docs/superpowers/specs/2026-12-02-python-retirement-inventory.md`. In short:
+
+- New ACs, accepted-at dates, company tags, recaps: the extension.
+- Notion sync (review rows, retrospective column, `review.md` from Notion): dropped.
+  Old Notion notes can be imported once through the extension's import card.
+- Downloaded code, problem statements, AI pseudocode, element answers, Anki decks:
+  no longer produced.
+- `Problems/` and `app/content.json` stay in the repo, **frozen** at their last version.
+  Nothing writes to them any more.
+
+### Remove the launchd job (once, by hand)
+
+If the old scheduled job was installed on this Mac, unload it and delete the link.
+Until you do, it still fires at 3:00 AM, finds no script, and logs a failure to
+`logs/launchd.err` — harmless, but noise.
+
+```bash
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.echoxiao.leetcode-journey.sync.plist
+rm ~/Library/LaunchAgents/com.echoxiao.leetcode-journey.sync.plist
+```
+
+`.env` (LeetCode cookie, Claude and Notion keys) and `logs/` were only used by the
+pipeline; delete them locally whenever you like.
+
+## Frozen data
 
 ```
 Problems/104_maximum-depth-of-binary-tree/
@@ -12,119 +43,21 @@ Problems/104_maximum-depth-of-binary-tree/
   elements.md     This problem's "elements" — the blanks you must fill in before writing code
   review.md       My own retrospective; highlighted parts are where I got stuck at the time
   solution_*.py   Every accepted version of my code
+Problems/_ac_times.json, _first_ac.json   last / first accepted time per folder
+app/content.json                          the iOS app's payload, built from Problems/
 ```
 
-The slots in `elements.md` are maintained per problem pattern (18 patterns, defined in
-`lc_review/build/element_essentials.py`); the answers are filled in per problem. For example,
-the four slots for binary-tree problems are: function definition, base case, per-level
-body, and code position.
-
-## Daily workflow
-
-After solving problems and writing the retrospective in Notion, run one command:
-
-```bash
-python3 -m lc_review.cli sync-all --apply
-```
-
-It performs seven steps in a fixed order — the order matters: a problem has to exist
-before its retrospective has somewhere to go; the review-tracker row has to exist before
-the retrospective column can be written; and the app content bundle must be packaged
-last, otherwise it would still contain the previous round's `Problems/*/review.md` and
-the phone would receive stale content:
-
-1. Refresh accepted-submission times for recently re-solved problems
-2. Pull newly accepted problems from LeetCode, generate the four files, and create a
-   row in the Notion review-tracker database
-3. Refresh old problems whose solution changed: take the 20 most recent accepted
-   submissions from LeetCode and compare each problem's code structure; only when a
-   structurally new solution appears does it re-download the code and regenerate the
-   pseudocode and elements. Renaming a variable doesn't count; switching to a
-   different approach does
-4. Generate element answers for new problems (one Claude call per problem)
-5. Write the Notion retrospectives into each problem's `review.md`
-6. Write the retrospectives into the review-tracker's retrospective column in Notion,
-   carrying the orange highlights along
-7. Package `Problems/` into `app/content.json` for the iOS app to download
-
-### No need to run it by hand
-
-`scripts/sync_daily.sh` runs the pipeline above automatically at 3:00 AM every day via
-launchd, then commits only `Problems/`, `app/content.json`, and
-`lc_review/data_elements/` and pushes. If the Mac is asleep the run isn't skipped — it
-catches up after waking. Logs live in `logs/` and are kept for 14 days.
-
-A failure pops a macOS notification; success stays silent. The most common failure is
-an expired LeetCode session — once every few weeks; log back in on Chrome and put the
-cookie back into `.env`. The other one is not being on `main` at the time — the
-scheduled job refuses to commit on any other branch, skips the run, and notifies.
-
-Install:
-
-```bash
-ln -sf "$PWD/scripts/com.echoxiao.leetcode-journey.sync.plist" \
-   ~/Library/LaunchAgents/com.echoxiao.leetcode-journey.sync.plist
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.echoxiao.leetcode-journey.sync.plist
-```
-
-Uninstall:
-
-```bash
-launchctl bootout gui/$(id -u)/com.echoxiao.leetcode-journey.sync
-```
-
-Without `--apply` it's a dry run: it only reports what it would do and writes nothing,
-including the final `app/content.json`. Three of the first four steps write outside the
-working tree (Notion has no undo), so writing is explicit.
-
-Run a single step on its own:
-
-```bash
-python3 -m lc_review.cli sync-new --apply        # only pull new problems
-python3 -m lc_review.cli build-answers --apply   # only fill in element answers
-python3 -m lc_review.cli sync-review-md --apply  # only update review.md
-python3 -m lc_review.cli sync-fupan --apply      # only update the Notion retrospective column
-```
-
-## Flashcards
-
-```bash
-python3 -m lc_review.cli export-anki
-```
-
-Generates `anki/elements.tsv`; import it in Anki via File → Import. One card per
-problem: the front is the problem, the back is how this problem's elements are filled
-in. Cards are tagged by problem pattern, so you can drill a single category.
-
-`anki/` is not under version control — it is generated from `Problems/` and one command
-recreates it.
-
-## Content for the phone app
-
-```bash
-python3 -m lc_review.cli export-app
-```
-
-Generates `app/content.json`: each problem's statement, elements, pseudocode,
-retrospective, and real code packed into one file, which the iOS app pulls from GitHub
-Raw on launch. This is already hooked in as the last step of `sync-all`.
-
-**This file must be committed and pushed** — the opposite of `anki/`. GitHub Raw can
-only serve committed files, so this generated artifact is a deliberate exception; don't
-add `app/` to `.gitignore`. If the file is regenerated but not pushed, the phone keeps
-getting stale content, with no error to tell you.
-
-When the content hasn't changed the command doesn't rewrite the file, so the daily
-`sync-all` run doesn't produce empty diffs.
+`app/content.json` is fetched by the iOS app from GitHub Raw, so it must stay committed
+at this path — don't move it or add `app/` to `.gitignore`.
 
 ## The phone app
 
 `app/ios/LCReview.xcodeproj`, SwiftUI, iOS 17+, zero third-party dependencies.
 
 Open it in Xcode, select your iPhone, hit Run, and it's installed. On launch it pulls
-`app/content.json` from GitHub Raw, so after adding new problems you only need to let
-`sync-all` finish and push — no reinstall needed. (GitHub Raw has CDN caching; a push
-takes a few minutes to take effect.)
+`app/content.json` from GitHub Raw. That file is now frozen (see above), so the app
+shows the 414 problems it had on 2026-12-02 and nothing newer. Moving it onto the data
+repository is a separate decision.
 
 Review state lives on the phone only — no cloud, no account. Deleting the app loses
 the schedule but not the problem content — reinstall and it re-downloads.
@@ -155,49 +88,20 @@ cd app/ios
 xcodebuild test -scheme LCReview -destination 'platform=iOS Simulator,name=iPhone 12 mini'
 ```
 
-## Configuration
+## Tests
 
-`.env` (already in `.gitignore`, never committed):
-
+```bash
+cd kerno-ext && npm test                                 # the extension
+python3 -m pytest tests/                                 # doc/mock wording invariants
 ```
-LEETCODE_SESSION=...     # cookie after logging in to leetcode.com in Chrome
-LEETCODE_CSRFTOKEN=...
-CLAUDE_TOKEN=sk-ant-...  # generates approach notes and element answers
-NOTION_TOKEN=ntn_...     # Notion internal integration; share both databases with it
-```
-
-The LeetCode session expires every few weeks. After expiry the API doesn't error — it
-returns zero accepted problems — so `sync-new` verifies first and exits with an error
-on an empty username instead of silently doing nothing. Log back in to leetcode.com in
-Chrome and put the new cookie into `.env`.
-
-## How retrospectives flow in
-
-Retrospectives are written in two Notion pages as running logs:
-
-- easy page: `20、valid parentheses：<body>`
-- medium page: `3、LC 1004 <problem title>：<body>`, split into sections by
-  `--- Day N | <topic> ---`
-
-`lc_review/exports/fupan.py` parses them. Orange highlights are extracted separately — those
-are the tricky spots I marked myself. When written to markdown they become
-`==highlighted text==` (GitHub renders a yellow background); when written back to
-Notion they are restored to orange.
 
 ## Layout
 
 ```
-lc_review/            the old daily pipeline (Python)
-  cli.py              command entry point
-  paths.py, config.py every path and secret, defined once
-  sources/            LeetCode, Notion and problem-statement clients
-  collect/            new problems, changed solutions, AC times -> Problems/
-  build/              element definitions (element_essentials.py) and answers
-  exports/            review.md, Notion retrospectives, Anki, app/content.json
-  data_elements/      generated element answers and tag maps
-tests/                pytest
 kerno-ext/            the Chrome extension (TypeScript); see kerno-ext/README.md
-app/ios/              the iOS reader (SwiftUI)
-docs/                 architecture spec, design system, plans
-Problems/             one folder per problem
+app/ios/              the iOS reader (SwiftUI), reads the frozen app/content.json
+app/content.json      frozen
+Problems/             frozen, one folder per problem
+tests/                doc/mock wording checks (pytest)
+docs/                 architecture spec, design system, specs
 ```

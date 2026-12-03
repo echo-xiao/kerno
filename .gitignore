@@ -18,11 +18,9 @@ docs/*
 docs/superpowers/*
 !docs/superpowers/specs/
 .DS_Store
-/data/
+# logs/：已退休的 launchd 同步脚本写的日志，本机可能还留着
 logs/
-review_state.json
 .superpowers/
-anki/
 
 # Xcode
 app/ios/**/xcuserdata/

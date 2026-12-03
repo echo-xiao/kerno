@@ -8,7 +8,8 @@ struct Solution: Codable, Hashable {
 
 /// One typed piece of a `pseudocode.md` article.
 ///
-/// The exporter (`lc_review/app_export.py`) parses the hand-written article
+/// The exporter (`lc_review/exports/app_export.py`, retired 2026-12-02;
+/// `app/content.json` is frozen at its last version) parsed the hand-written article
 /// (headings, prose, one fenced pseudocode block, a complexity section) into
 /// these before shipping it, so the app never has to interpret raw markdown:
 /// a `heading` is a section title with its `#`s stripped, `text` is prose
