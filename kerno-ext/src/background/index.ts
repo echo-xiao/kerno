@@ -34,7 +34,8 @@ import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } fro
 import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
-import { cnCatalogTick, shouldTickCn } from "./cnCatalog.js";
+import { cnCatalogTick, cnLookup, shouldTickCn } from "./cnCatalog.js";
+import { fillTechniques } from "./techniques.js";
 import { fetchCnPage } from "../platforms/leetcode/cnCatalog.js";
 import { backfillTick } from "./backfill.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
@@ -1063,6 +1064,10 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
         sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
       });
       if (r.pages > 0) console.log("[kerno] leetcode.cn 题目清单 ->", r);
+      if (r.done) {
+        const f = await fillTechniques({ db: d, lookup: await cnLookup(d), now, writerId: await getWriterId(d), newId: (p) => `${p}-${crypto.randomUUID()}` });
+        if (f.cards > 0) { console.log("[kerno] 题型回填 ->", f); flushSoon(d); }
+      }
     } catch (err) {
       console.log("[kerno] leetcode.cn 题目清单失败:", String(err));
     }

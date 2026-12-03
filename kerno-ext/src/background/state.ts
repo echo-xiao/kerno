@@ -350,7 +350,7 @@ async function recapState(
     // ···「跳过」↔「恢复复习」。不在题库里的题（还没做过）没有可跳的卡片
     skip: entry === null ? null : entry.skip === true,
     // 卡片左上那个显示位（··· › 属性）要的值；难度另给（difficulty）
-    attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true),
+    attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true, (zh) => cn.topicName(zh, lang)),
   };
 }
 

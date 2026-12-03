@@ -1,3 +1,4 @@
+import { cnLookup } from "./cnCatalog.js";
 import { storedCatalog } from "./catalog.js";
 import { cardIdFor } from "../domain/paths.js";
 import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
@@ -247,7 +248,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       code,
       metaSeed:
         outcome.kind === "completion" && meta === null && problemId !== null
-          ? seedMeta(problemId, slug, record, catalogBySlug.get(slug))
+          ? seedMeta(problemId, slug, record, catalogBySlug.get(slug), (await cnLookup(deps.db)).topicsZhOf(problemId))
           : null,
     };
     ops.push(op);
@@ -366,6 +367,7 @@ export function seedMeta(
   slug: string,
   record: SubmissionRecord,
   known?: { title: string; difficulty: string | null },
+  techniques?: string[] | null,
 ): ProblemMeta {
   return {
     schemaVersion: 2,
@@ -376,7 +378,7 @@ export function seedMeta(
     slug,
     title: known?.title || slug,
     difficulty: known?.difficulty ?? null,
-    techniques: null,
+    techniques: techniques?.length ? techniques : null,
     companies: null,
     firstAcceptedAt: record.submittedAt,
     lastAcceptedAt: record.submittedAt,

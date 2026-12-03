@@ -28,6 +28,8 @@ export interface QueueDeps {
  * **不读网络** —— 实测全量读仓库是 78s / 414 个请求，面板每次打开都读是不可接受的。
  */
 export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
+  const lang = await currentLang(deps.db);
+  const cn = await cnLookup(deps.db);
   return queueView({
     plan: (await getKv<DailyPlan>(deps.db, "dailyPlan")) ?? null,
     library: await allLibrary(deps.db),
@@ -35,7 +37,8 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     today: deps.today,
     cap: deps.cap,
     method: deps.method,
-    newMeta: await newProblemMeta(deps.db, await currentLang(deps.db)),
+    newMeta: await newProblemMeta(deps.db, lang),
+    topicName: (zh) => cn.topicName(zh, lang),
     listsOf: await listsByCard(deps.db),
   });
 }

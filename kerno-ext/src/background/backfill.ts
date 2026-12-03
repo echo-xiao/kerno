@@ -1,3 +1,4 @@
+import { cnLookup } from "./cnCatalog.js";
 import {
   afterFailure, afterPage, IDLE, pageToTake, resumeIfDue, retarget,
   type BackfillState, type BackfillTarget,
@@ -116,7 +117,7 @@ export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResu
       let metaSeed = null;
       if (accepted && problemId !== null) {
         const c = catalog.get(slug);
-        metaSeed = { ...seedMeta(problemId, slug, record), ...(c ? { title: c.title, difficulty: c.difficulty } : {}) };
+        metaSeed = { ...seedMeta(problemId, slug, record, undefined, (await cnLookup(deps.db)).topicsZhOf(problemId)), ...(c ? { title: c.title, difficulty: c.difficulty } : {}) };
       }
       ops.push({ kind: "captured", record, event: null, schedule: null, code, metaSeed });
     }
