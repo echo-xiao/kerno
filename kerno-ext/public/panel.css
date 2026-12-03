@@ -1008,7 +1008,7 @@ mark { background: var(--hl); color: inherit; }
 .kswitch { position: relative; flex: none; width: 24px; height: 14px; padding: 0; border: 0; border-radius: var(--rp); background: var(--rule); cursor: pointer; transition: background .15s; }
 .kswitch i { position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--card); box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
 .kswitch[aria-checked="true"] { background: var(--accent-soft); }
-.kswitch[aria-checked="true"] i { transform: translateX(10px); background: var(--accent-text); box-shadow: none; }
+.kswitch[aria-checked="true"] i { transform: translateX(10px); background: var(--accent); box-shadow: none; }
 .kswitch:disabled { opacity: .45; cursor: default; }
 /* 拨杆只有 24×14，点击区域撑到 28px 高（spec any-content §9），外观不变 */
 .kswitch::before { content: ""; position: absolute; inset: -7px -4px; }
