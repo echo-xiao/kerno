@@ -132,7 +132,7 @@ export async function scopeView(
   const techniques = [...new Set(library.flatMap((e) => withAncestors(tagsOf(e))))].sort();
   const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title, size: l.items.length }));
 
-  const count = (dim: "companies" | "techniques" | "lists", values: readonly string[]) =>
+  const count = (dim: "companies" | "techniques" | "lists" | "difficulties", values: readonly string[]) =>
     Object.fromEntries(countsByValue(library, scope, ctx, dim, values, membersOf));
 
   const titleOf = (listId: string) => lists.find((l) => l.listId === listId)?.title ?? listId;
@@ -177,6 +177,12 @@ export async function scopeView(
         reason: lists.length === 0 ? NO_LISTS : null,
       },
     },
+    difficulties: scope.difficulties ?? [],
+    difficultyOptions: {
+      values: DIFFICULTY_ORDER.filter((v) => library.some((e) => e.difficulty === v)),
+      counts: count("difficulties", DIFFICULTY_ORDER),
+      reason: library.some((e) => e.difficulty) ? null : "题库里还没有难度",
+    },
     mainListId: await mainListIdOf(d),
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
     platforms: platformsView(library, ctx.reviewPlatforms),
@@ -185,6 +191,8 @@ export async function scopeView(
       .map((l) => ({ listId: l.listId, text: errorTextFor(l) })),
   };
 }
+
+const DIFFICULTY_ORDER = ["Easy", "Medium", "Hard"];
 
 /** 学习计划做到哪了：清单里本地已有卡片的条数（做过 = 有卡片，spec any-content §8）。零请求 */
 async function mainListProgressOf(

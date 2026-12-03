@@ -47,7 +47,7 @@ export type Msg =
   | { v: 1; type: "setAttrSlot"; value: string; where?: "today" | "note" }
   /** 笔记页 ···「跳过」/「恢复复习」 */
   | { v: 1; type: "setSkip"; cardId: string; skip: boolean }
-  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
+  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists" | "difficulties"; values: string[] }
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; cardId: string; days: number }

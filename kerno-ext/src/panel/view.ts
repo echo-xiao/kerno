@@ -51,6 +51,9 @@ export interface ScopeView {
    * 只有一个来源时那一行不显示。旧状态里没有
    */
   platforms?: { selected: string[]; options: ScopeOptionGroup<string> };
+  /** 属性卡「难度」：已选（原值）和候选。旧状态里没有 */
+  difficulties?: string[];
+  difficultyOptions?: ScopeOptionGroup<string>;
   /** 学习计划做到哪了：清单里本地已有卡片的条数。旧状态里没有 */
   mainListProgress?: { done: number };
   /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
@@ -229,7 +232,7 @@ export type PanelAction =
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
 export type FeedbackAction = "openFeedback" | "copyListPrompt";
-export type PickerAction = `openPicker:${"companies" | "techniques" | "tags" | "platforms" | "lists" | "mainList"}`;
+export type PickerAction = `openPicker:${"companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList"}`;
 
 /**
  * 题解卡的视图模型。
@@ -1270,6 +1273,11 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       note: sc.options.techniques.reason,
       tags: sc.techniques.filter((t) => t.startsWith("题型/")).map((t) => t.slice(3)),
       label: "选择 ›", action: "openPicker:techniques" },
+    // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
+    ...(sc.difficultyOptions
+      ? [{ kind: "tags", title: "难度", disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
+           tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label), label: "选择 ›", action: "openPicker:difficulties" } as SettingRow]
+      : []),
     { kind: "tags", title: "清单", disabled: !hasLists, note: listsReason,
       tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
     // 「重置」清空属性和标签两张卡（稿子）

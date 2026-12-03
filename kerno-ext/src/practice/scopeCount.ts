@@ -14,7 +14,7 @@ export function matchedCount(
   return n;
 }
 
-export type CountableDimension = "companies" | "techniques" | "lists";
+export type CountableDimension = "companies" | "techniques" | "lists" | "difficulties";
 
 /**
  * picker 里每个候选值旁边那个数：**选它会筛出多少题**。
@@ -59,7 +59,12 @@ export function countsByValue(
   const base: Scope = { ...scope, [dimension]: [] };
   for (const e of library) {
     if (!matchesScope(e, base, ctx)) continue;
-    const owned = dimension === "techniques" ? withAncestors(tagsOf(e)) : (e[dimension] ?? []);
+    const owned =
+      dimension === "techniques"
+        ? withAncestors(tagsOf(e))
+        : dimension === "difficulties"
+          ? (e.difficulty ? [e.difficulty] : [])
+          : (e[dimension] ?? []);
     for (const v of owned) {
       const seen = out.get(v);
       if (seen !== undefined) out.set(v, seen + 1);

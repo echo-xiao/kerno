@@ -254,3 +254,15 @@ describe("来源进不进复习（阶段 5 第 3 步，spec any-content §6）",
     expect(inReview(skipped, ["leetcode"])).toBe(false);
   });
 });
+
+describe("难度筛选（属性卡「难度」）", () => {
+  it("同组取或；没选 = 不限；没有难度的卡选了难度就不匹配", () => {
+    const easy = base(1);
+    const hard = { ...base(2), difficulty: "Hard" };
+    const none = { ...base(3), difficulty: null };
+    const pick = (difficulties: string[]) => [easy, hard, none].filter((e) => matchesScope(e, scope({ difficulties }), ctx())).map((e) => e.problemId);
+    expect(pick([])).toEqual([1, 2, 3]);
+    expect(pick(["Hard"])).toEqual([2]);
+    expect(pick(["Easy", "Hard"])).toEqual([1, 2]);
+  });
+});

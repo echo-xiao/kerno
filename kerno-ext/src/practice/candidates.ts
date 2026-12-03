@@ -13,6 +13,8 @@ export interface Scope {
   /** listId = 仓库里的文件路径（§8.2「题单按文件路径稳定识别」） */
   lists: string[];
   time: ScopeTime;
+  /** 难度（属性卡「难度」，原值 Easy / Medium / Hard）。没有 = 不限；旧范围里没有这个键 */
+  difficulties?: string[];
   /** 3 = techniques 已是分层标签（spec §13）。没有 = 旧版，读的时候换算一次 */
   v?: 3;
 }
@@ -22,6 +24,7 @@ export const ANY_SCOPE: Scope = {
   techniques: [],
   lists: [],
   time: { kind: "all" },
+  difficulties: [],
 };
 
 export interface ScopeContext {
@@ -79,6 +82,8 @@ export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContex
   // 「标签」一维 = 分层标签（spec §13）：正文标签 ∪ 题型/… ∪ 公司/…，选父级 = 选整组
   if (scope.techniques.length > 0 && !tagMatches(scope.techniques, tagsOf(entry))) return false;
   if (ctx.listMembers !== null && !ctx.listMembers.has(entry.cardId)) return false;
+  // 难度：同组取或；没有难度的卡（笔记）选了难度就不匹配（空值不是通配符）
+  if (scope.difficulties && scope.difficulties.length > 0 && !(entry.difficulty !== null && scope.difficulties.includes(entry.difficulty))) return false;
   if (scope.time.kind === "recentDays") {
     if (entry.lastAcceptedAt === null) return false;
     const day = activityDay(entry.lastAcceptedAt, ctx.timezone);

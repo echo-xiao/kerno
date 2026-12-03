@@ -468,12 +468,13 @@ function control(r: SettingRow, send: Send): HTMLElement {
   }
 }
 
-export type PickerDimension = "companies" | "techniques" | "tags" | "platforms" | "lists" | "mainList";
+export type PickerDimension = "companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList";
 
 const PICKER_NAME: Record<PickerDimension, string> = {
   companies: "公司",
   techniques: "题型",
   tags: "标签",
+  difficulties: "难度",
   platforms: "来源",
   lists: "清单",
   mainList: "学习计划",
@@ -622,12 +623,23 @@ export function renderPicker(
     !tagRow ? true : GROUP === "" ? !isAttr(v) : v.startsWith(`${GROUP}/`);
   /** 显示用的路径：去掉本行那个组名 */
   const disp = (v: string): string => (GROUP && v.startsWith(`${GROUP}/`) ? v.slice(GROUP.length + 1) : v);
-  const group = tagRow ? scope.options.techniques : scope.options[dimension as "lists"];
+  const NO_OPTIONS = { values: [] as string[], counts: {} as Record<string, number>, reason: null };
+  const group: { values: Array<string | ScopeListRef>; counts: Record<string, number>; reason: string | null } = tagRow
+    ? scope.options.techniques
+    : dimension === "difficulties"
+      ? (scope.difficultyOptions ?? NO_OPTIONS)
+      : scope.options.lists;
   const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
   const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? disp(v) : v.title);
 
   const selectedNow =
-    dimension === "lists" ? scope.lists.map((l) => l.listId) : tagRow ? scope.techniques : (scope[dimension] as string[]);
+    dimension === "lists"
+      ? scope.lists.map((l) => l.listId)
+      : tagRow
+        ? scope.techniques
+        : dimension === "difficulties"
+          ? (scope.difficulties ?? [])
+          : [];
   const keep = selectedNow.filter((v) => !mine(v));
   const draft = new Set(selectedNow.filter(mine));
 
@@ -1244,7 +1256,7 @@ export function tickCountdowns(root: ParentNode, now: number): void {
  */
 let openPicker: PickerDimension | null = null;
 
-const PICKER_ACTION = /^openPicker:(companies|techniques|tags|platforms|lists|mainList)$/;
+const PICKER_ACTION = /^openPicker:(companies|techniques|difficulties|tags|platforms|lists|mainList)$/;
 
 /**
  * 面板本地的瞬时状态，收在一处。
