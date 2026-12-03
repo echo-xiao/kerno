@@ -378,7 +378,10 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     }
     case "setAttrSlot": {
-      if (!(ATTR_SLOTS as readonly string[]).includes(msg.value)) return { ok: false, reason: "没有这个属性" };
+      // 五个内置的 + 用户建的属性（名字规则同 nameError：不含 /、不以 @ 开头）
+      if (!(ATTR_SLOTS as readonly string[]).includes(msg.value) && !(typeof msg.value === "string" && /^[^/@][^/]{0,39}$/.test(msg.value))) {
+        return { ok: false, reason: "没有这个属性" };
+      }
       // 只是怎么显示：不重排、不发请求
       await setKv(d, msg.where === "note" ? "attrSlotNote" : "attrSlot", msg.value);
       return deps.state();

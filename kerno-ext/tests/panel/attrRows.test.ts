@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { viewFor, type AttrsView, type PanelState } from "../../src/panel/view.js";
+import { emptyDaily, emptyScope } from "./fixtures.js";
+
+const state = (attrs?: Partial<AttrsView>, techniques: string[] = [], selected: string[] = []): PanelState => {
+  const sc = emptyScope();
+  return {
+    tab: "settings", notice: null, currentProblem: null,
+    connection: { kind: "connected", owner: "o", repo: "r" },
+    sync: { kind: "synced", at: 1 }, capture: { kind: "ok" },
+    policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },
+    round: null, appearance: "system", practiceMode: "review", newGoal: 0,
+    scope: {
+      ...sc,
+      techniques: selected,
+      options: { ...sc.options, techniques: { values: techniques, counts: {}, reason: null } },
+      ...(attrs ? { attrs: { order: [], hidden: [], names: {}, values: {}, titles: {}, ...attrs } } : {}),
+    },
+    queue: { kind: "empty" } as unknown as PanelState["queue"],
+    todayAc: [], daily: emptyDaily(), recap: null, recapEditor: null,
+  };
+};
+const rows = (s: PanelState) => viewFor(s).settings!.attrs!.rows;
+const tagRow = (s: PanelState) => viewFor(s).settings!.tags!.rows[0]!;
+
+describe("属性卡按 scopeRows（spec 2026-12-03）", () => {
+  it("顺序照 order；隐藏的不出；末尾 重置、属性 编辑 ›", () => {
+    const r = rows(state({ order: ["@lists", "题型", "课程", "公司"], hidden: ["公司"] }, ["课程/书"]));
+    expect(r.map((x) => x.title)).toEqual(["清单", "题型", "课程", "重置", "属性"]);
+    expect(r.at(-1)).toMatchObject({ label: "编辑 ›", action: "openPicker:attrEditor" });
+  });
+
+  it("用户属性一行：已选值去掉前缀，选择页是 attr:<名>；没值灰着", () => {
+    const r = rows(state({ order: ["课程", "出处"] }, ["课程/书", "课程/面经"], ["课程/书"]));
+    expect(r[0]).toMatchObject({ title: "课程", tags: ["书"], action: "openPicker:attr:课程", disabled: false });
+    expect(r[1]).toMatchObject({ title: "出处", disabled: true });
+  });
+
+  it("用户属性的值不进标签卡；正文标签照旧在", () => {
+    const t = tagRow(state({ order: ["课程"] }, ["课程/书", "易错"], ["课程/书", "易错"]));
+    expect(t.kind === "tags" && t.tags).toEqual(["易错"]);
+  });
+
+  it("公司改了显示名 → 行名跟着变", () => {
+    expect(rows(state({ order: ["公司"], names: { 公司: "雇主" } }, ["公司/Meta"]))[0]!.title).toBe("雇主");
+  });
+
+  it("旧状态（没有 attrs）：照缺省顺序，没有「编辑 ›」", () => {
+    const r = rows(state(undefined));
+    expect(r.map((x) => x.title)).toEqual(["公司", "题型", "清单", "重置"]);
+  });
+});
+
+describe("··· › 属性 的选项跟属性卡走", () => {
+  it("顺序同属性卡、隐藏的不出、用户属性也在、公司用显示名", async () => {
+    const { slotOptions } = await import("../../src/panel/view.js");
+    expect(slotOptions({ order: ["@platform", "公司", "课程", "@difficulty"], hidden: ["@difficulty"], names: { 公司: "雇主" }, values: {}, titles: {} }))
+      .toEqual([{ value: "来源", label: "来源" }, { value: "公司", label: "雇主" }, { value: "课程", label: "课程" }]);
+    expect(slotOptions().map((o) => o.value)).toEqual(["来源", "公司", "题型", "难度", "清单"]);
+  });
+});

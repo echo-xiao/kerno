@@ -32,6 +32,18 @@ export interface ScopeListRef {
 }
 
 /** 复习范围的界面视图。后台一次给全（数据流 §5.1）。 */
+export interface AttrsView {
+  /** 行顺序（scopeRows + 题库里出现的其余属性）；@platform / @difficulty / @lists 是只读属性 */
+  order: string[];
+  hidden: string[];
+  /** 公司 / 题型的显示名 */
+  names: Record<string, string>;
+  /** 属性 → 值 → 有这个值的卡（只读属性也有，编辑页只列不改） */
+  values: Record<string, Record<string, string[]>>;
+  /** 卡 → 标题（编辑页列笔记、「＋ 添加笔记」搜索用；全本地） */
+  titles: Record<string, string>;
+}
+
 export interface ScopeView {
   companies: string[];
   techniques: string[];
@@ -56,6 +68,8 @@ export interface ScopeView {
   difficultyOptions?: ScopeOptionGroup<string>;
   /** 学习计划做到哪了：清单里本地已有卡片的条数。旧状态里没有 */
   mainListProgress?: { done: number };
+  /** 属性卡的行 + 编辑属性页的数据（spec 2026-12-03）。旧状态里没有 → 照缺省五行 */
+  attrs?: AttrsView;
   /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
   listErrors: Array<{ listId: string; text: string }>;
 }
@@ -232,7 +246,7 @@ export type PanelAction =
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
 export type FeedbackAction = "openFeedback" | "copyListPrompt";
-export type PickerAction = `openPicker:${"companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList"}`;
+export type PickerAction = `openPicker:${"companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList" | "attrEditor" | `attr:${string}`}`;
 
 /**
  * 题解卡的视图模型。
@@ -240,7 +254,19 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "difficult
  * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
  * 分享要有正文才能点（没正文就没有卡），编辑遇到不支持的写法禁用，各带各的原因。
  */
-export function recapFor(recap: RecapState, noteSlot = "来源"): RecapView {
+/**
+ * 「属性」单选的选项 = 属性卡那份列表、同一顺序（spec any-content §6），隐藏的不出。
+ * value 是显示位存的名字（只读属性用中文名，公司 / 题型 / 用户属性用键），label 用显示名
+ */
+export function slotOptions(attrs?: AttrsView): Array<{ value: string; label: string }> {
+  if (!attrs) return ATTR_SLOTS.map((a) => ({ value: a, label: a }));
+  const FIXED: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
+  return attrs.order
+    .filter((k) => !attrs.hidden.includes(k))
+    .map((k) => ({ value: FIXED[k] ?? k, label: FIXED[k] ?? attrs.names[k] ?? k }));
+}
+
+export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOptions()): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const emptyText =
     recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null;
@@ -279,8 +305,8 @@ export function recapFor(recap: RecapState, noteSlot = "来源"): RecapView {
       },
       { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
       // 属性（单选）：卡片左上那个标签显示哪个属性（稿子 #recap-attrs-open）
-      ...ATTR_SLOTS.map((a) => ({
-        label: `显示${a}`, action: "pickNoteAttr" as const, value: a, checked: a === noteSlot, disabled: false, note: null,
+      ...slots.map((a) => ({
+        label: `显示${a.label}`, action: "pickNoteAttr" as const, value: a.value, checked: a.value === noteSlot, disabled: false, note: null,
       })),
       // 跳过 = 这张卡不再进复习（meta.review:false），再点一次恢复
       recap.skip === true
@@ -520,13 +546,13 @@ export function shareRecapFor(recap: RecapState, account: string | null): ShareR
 }
 
 /** 「今天」的 `···`：只有一项。和「本题」那一项同名 —— 在哪个 tab 就分享哪个 */
-function todayMenuFor(d: DailyList, slot = "难度"): MenuItemView[] {
+function todayMenuFor(d: DailyList, slot = "难度", slots = slotOptions()): MenuItemView[] {
   const none = d.rows.length === 0;
   return [
     { label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null },
     // 属性（单选）：每行难度那一格显示哪个属性。只能选、不能改值（改值在 设置 › 属性）
-    ...ATTR_SLOTS.map((a) => ({
-      label: `显示${a}`, action: "pickAttr" as const, value: a, checked: a === slot, disabled: false, note: null,
+    ...slots.map((a) => ({
+      label: `显示${a.label}`, action: "pickAttr" as const, value: a.value, checked: a.value === slot, disabled: false, note: null,
     })),
   ];
 }
@@ -613,7 +639,7 @@ type SettingRowKind =
       apply: { dailyCap: number; timezone: string } }
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
       label: string; action: PickerAction }
-  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction;
+  | { kind: "link"; title: string; disabled: boolean; note: string | null; label: string; action: PanelAction | FeedbackAction | PickerAction;
       /** 标题下面一行小字（「新建题单」：复制 prompt，让 AI 排成表格） */
       sub?: string }
   /** 「导入题解 · 选文件 ›」：藏着一个 <input type=file>，选完由面板读文件发 importRecaps */
@@ -1256,35 +1282,56 @@ function settingsFor(state: PanelState, now: number): SettingsView {
 
   const platforms = sc.platforms;
   const PLATFORM_NAME: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
-  // 属性卡（新旧共用的筛选，spec any-content §7–§8）：来源 → 公司 → 题型 → 清单 → 重置。
-  // 来源只有一个时整行不显示（稿子）
+  // 属性卡（新旧共用的筛选，spec any-content §7–§8）：行按 scopeRows（spec 2026-12-03），
+  // 隐藏的不出；来源只有一个时整行不显示（稿子）。末尾 重置、属性 编辑 ›
+  const attrs = sc.attrs;
+  const nameOf = (k: string): string => attrs?.names[k] ?? k;
+  const hasGroup = (g: string): boolean => sc.options.techniques.values.some((t) => t.startsWith(`${g}/`));
+  const picked = (g: string): string[] => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map((t) => t.slice(g.length + 1));
+  const rowFor = (key: string): SettingRow | null => {
+    switch (key) {
+      case "@platform":
+        return platforms && platforms.options.values.length > 1
+          ? { kind: "tags", title: "来源", disabled: false, note: null, tip: "这张卡从哪来，按链接自动认出；勾上的才进复习",
+              tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => PLATFORM_NAME[p] ?? p),
+              label: "选择 ›", action: "openPicker:platforms" }
+          : null;
+      case "公司":
+        return { kind: "tags", title: nameOf("公司"), disabled: !hasGroup("公司"),
+          note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
+            : hasGroup("公司") ? null : sc.options.companies.reason,
+          tags: picked("公司"), label: "选择 ›", action: "openPicker:companies" };
+      case "题型":
+        return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.techniques.reason,
+          tags: picked("题型"), label: "选择 ›", action: "openPicker:techniques" };
+      // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
+      case "@difficulty":
+        return sc.difficultyOptions
+          ? { kind: "tags", title: "难度", disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
+              tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label), label: "选择 ›", action: "openPicker:difficulties" }
+          : null;
+      case "@lists":
+        return { kind: "tags", title: "清单", disabled: !hasLists, note: listsReason,
+          tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" };
+      default:
+        // 用户建的属性：和公司 / 题型同一套（筛选按「属性/值」）。还没有值的新属性也出，灰着
+        return { kind: "tags", title: key, disabled: !hasGroup(key), note: hasGroup(key) ? null : "还没有笔记有这个属性",
+          tags: picked(key), label: "选择 ›", action: `openPicker:attr:${key}` };
+    }
+  };
+  const order = attrs?.order ?? ["@platform", "公司", "题型", "@difficulty", "@lists"];
   const attrRows: SettingRow[] = [
-    ...(platforms && platforms.options.values.length > 1
-      ? [{ kind: "tags", title: "来源", disabled: false, note: null, tip: "这张卡从哪来，按链接自动认出；勾上的才进复习",
-           tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => PLATFORM_NAME[p] ?? p),
-           label: "选择 ›", action: "openPicker:platforms" } as SettingRow]
-      : []),
-    { kind: "tags", title: "公司", disabled: !sc.options.techniques.values.some((t) => t.startsWith("公司/")),
-      note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
-        : sc.options.techniques.values.some((t) => t.startsWith("公司/")) ? null : sc.options.companies.reason,
-      tags: sc.techniques.filter((t) => t.startsWith("公司/")).map((t) => t.slice(3)),
-      label: "选择 ›", action: "openPicker:companies" },
-    { kind: "tags", title: "题型", disabled: !sc.options.techniques.values.some((t) => t.startsWith("题型/")),
-      note: sc.options.techniques.reason,
-      tags: sc.techniques.filter((t) => t.startsWith("题型/")).map((t) => t.slice(3)),
-      label: "选择 ›", action: "openPicker:techniques" },
-    // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
-    ...(sc.difficultyOptions
-      ? [{ kind: "tags", title: "难度", disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
-           tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label), label: "选择 ›", action: "openPicker:difficulties" } as SettingRow]
-      : []),
-    { kind: "tags", title: "清单", disabled: !hasLists, note: listsReason,
-      tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
+    ...order.filter((k) => !(attrs?.hidden ?? []).includes(k)).map(rowFor).filter((r): r is SettingRow => r !== null),
     // 「重置」清空属性和标签两张卡（稿子）
     { kind: "link", title: "重置", disabled: false, note: null, label: "清空", action: "clearScope" },
+    ...(attrs
+      ? [{ kind: "link", title: "属性", disabled: false, note: null, label: "编辑 ›", action: "openPicker:attrEditor",
+           tip: "卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增" } as SettingRow]
+      : []),
   ];
-  // 标签卡：正文里的 #标签（公司 / 题型以外的都算在这里，包括用户建的属性 课程/…）
-  const isAttr = (t: string): boolean => t === "公司" || t === "题型" || t.startsWith("公司/") || t.startsWith("题型/");
+  // 标签卡：只有正文里的 #标签。属性（公司 / 题型 / 用户建的）的值不算（spec any-content §7）
+  const attrKeys = new Set(["公司", "题型", ...order.filter((k) => !k.startsWith("@"))]);
+  const isAttr = (t: string): boolean => attrKeys.has(t.split("/")[0]!);
   const tagRows: SettingRow[] = [
     { kind: "tags", title: "标签", disabled: !sc.options.techniques.values.some((t) => !isAttr(t)),
       note: sc.options.techniques.values.some((t) => !isAttr(t)) ? null : "正文里还没有 #标签",
@@ -1522,11 +1569,11 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap:
       state.tab === "problem" && state.recap
-        ? recapFor(state.recap, state.attrSlotNote)
+        ? recapFor(state.recap, state.attrSlotNote, slotOptions(state.scope.attrs))
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
-    todayMenu: state.tab === "today" ? todayMenuFor(state.daily, state.attrSlot) : null,
+    todayMenu: state.tab === "today" ? todayMenuFor(state.daily, state.attrSlot, slotOptions(state.scope.attrs)) : null,
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
     search: state.tab === "today" && state.queue.kind === "ready",

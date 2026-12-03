@@ -5,7 +5,8 @@ import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.
 import type { StoredList } from "./library.js";
 import type { CardId, CivilDate } from "../domain/types.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
-import type { ScopeListRef, ScopeView } from "../panel/view.js";
+import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
+import { attrOrder, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
 
 /**
  * 探针实测（`docs/acceptance.md` 的 2B-3 #27）：公司标签**拿得到** ——
@@ -186,6 +187,7 @@ export async function scopeView(
     mainListId: await mainListIdOf(d),
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
     platforms: platformsView(library, ctx.reviewPlatforms),
+    attrs: await attrsView(d, library, lists, cardIdOf),
     listErrors: lists
       .filter((l) => l.errors.length > 0)
       .map((l) => ({ listId: l.listId, text: errorTextFor(l) })),
@@ -206,6 +208,38 @@ async function mainListProgressOf(
   if (!list) return undefined;
   const have = new Set(library.map((e) => e.cardId));
   return { done: listCardIds(list, refOf).filter((c) => have.has(c)).length };
+}
+
+const PLATFORM_LABEL: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+
+/** 属性卡的行 + 编辑属性页的数据。只读本地，零请求 */
+async function attrsView(
+  d: KernoDb,
+  library: readonly LibraryEntry[],
+  lists: readonly StoredList[],
+  refOf: ListRefOf,
+): Promise<AttrsView> {
+  const layout = (await getKv<AttrLayout>(d, "journey")) ?? {};
+  const order = attrOrder(layout, seenAttrs(library));
+  const values: Record<string, Record<string, string[]>> = {};
+  const add = (key: string, value: string, cardId: string) => {
+    const byValue = (values[key] ??= {});
+    (byValue[value] ??= []).push(cardId);
+  };
+  for (const e of library) {
+    add("@platform", PLATFORM_LABEL[platformOf(e)] ?? platformOf(e), e.cardId);
+    if (e.difficulty) add("@difficulty", e.difficulty, e.cardId);
+    for (const key of order) if (!key.startsWith("@")) for (const v of valuesOf(e, key)) add(key, v, e.cardId);
+  }
+  for (const l of lists) for (const id of listCardIds(l, refOf)) add("@lists", l.title, id);
+  for (const key of order) values[key] ??= {};
+  return {
+    order,
+    hidden: layout.scopeHidden ?? [],
+    names: Object.fromEntries(order.filter(isBuiltinAttr).map((k) => [k, displayName(layout, k)])),
+    values,
+    titles: Object.fromEntries(library.map((e) => [e.cardId, e.title || e.slug || e.cardId])),
+  };
 }
 
 /** 题库里有的来源（LeetCode 在前，其余按名字）+ 每个来源几张卡 + 勾了哪些 */

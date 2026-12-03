@@ -608,12 +608,15 @@ describe("跳过 / 来源（阶段 5 第 6 步）", () => {
 });
 
 describe("属性显示位（今天 ··· › 属性）", () => {
-  it("只认那五个；存 kv，不重排", async () => {
+  it("内置五个 + 用户建的属性；存 kv，不重排；带 / 或 @ 开头的拒绝", async () => {
     const d = deps();
     await handleMessage({ v: 1, type: "setAttrSlot", value: "公司" }, d);
     expect(await getKv(d.db, "attrSlot")).toBe("公司");
+    await handleMessage({ v: 1, type: "setAttrSlot", value: "课程", where: "note" }, d);
+    expect(await getKv(d.db, "attrSlotNote")).toBe("课程");
     expect(d.applyAndRebuild).not.toHaveBeenCalled();
-    expect(await handleMessage({ v: 1, type: "setAttrSlot", value: "x" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "setAttrSlot", value: "a/b" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "setAttrSlot", value: "@lists" }, d)).toMatchObject({ ok: false });
   });
 });
 

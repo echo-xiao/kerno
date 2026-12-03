@@ -19,6 +19,8 @@ export interface AttrLayout {
 }
 
 const FIXED_NAME: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
+/** 只读属性的显示名：用户属性不能叫这几个（显示位按名字存，会撞） */
+const RESERVED = Object.values(FIXED_NAME);
 
 export const isReadonlyAttr = (key: string): boolean => key.startsWith("@");
 export const isBuiltinAttr = (key: string): boolean => key === COMPANY_ATTR || key === TECHNIQUE_ATTR;
@@ -47,7 +49,7 @@ export function nameError(name: string, existing: readonly string[]): string | n
   if (!n) return "名字不能为空";
   if (n.startsWith("@")) return "名字不能以 @ 开头";
   if (n.includes("/")) return "名字里不能有 /";
-  if (existing.includes(n)) return "已经有这个属性了";
+  if (existing.includes(n) || RESERVED.includes(n)) return "已经有这个属性了";
   return null;
 }
 

@@ -468,14 +468,16 @@ function control(r: SettingRow, send: Send): HTMLElement {
   }
 }
 
-export type PickerDimension = "companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList";
+/** `attr:<名>` = 用户建的属性那一行（和公司 / 题型同一套分层标签筛选） */
+export type PickerDimension = "companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList" | "attrEditor" | `attr:${string}`;
 
-const PICKER_NAME: Record<PickerDimension, string> = {
+const PICKER_NAME: Record<Exclude<PickerDimension, `attr:${string}`>, string> = {
   companies: "公司",
   techniques: "题型",
   tags: "标签",
   difficulties: "难度",
   platforms: "来源",
+  attrEditor: "属性",
   lists: "清单",
   mainList: "学习计划",
 };
@@ -616,9 +618,12 @@ export function renderPicker(
   // 「公司」「题型」「标签」三行是**同一维**分层标签的三份（spec any-content §7–§8）：
   // 公司 = 公司/…；题型 = 题型/…；标签 = 其余（正文标签、用户建的属性）。
   // 选择页只管自己这一份，完成时另外两份原样带上。
-  const tagRow = dimension === "companies" || dimension === "techniques" || dimension === "tags";
-  const GROUP = dimension === "companies" ? "公司" : dimension === "techniques" ? "题型" : "";
-  const isAttr = (v: string): boolean => v === "公司" || v === "题型" || v.startsWith("公司/") || v.startsWith("题型/");
+  const attrKey = dimension.startsWith("attr:") ? dimension.slice(5) : null;
+  const tagRow = dimension === "companies" || dimension === "techniques" || dimension === "tags" || attrKey !== null;
+  const GROUP = attrKey ?? (dimension === "companies" ? "公司" : dimension === "techniques" ? "题型" : "");
+  // 属性的值不算标签：公司 / 题型 + 用户建的属性（scope.attrs 里非 @ 的键）
+  const attrKeys = new Set(["公司", "题型", ...(scope.attrs?.order ?? []).filter((k) => !k.startsWith("@"))]);
+  const isAttr = (v: string): boolean => attrKeys.has(v.split("/")[0]!);
   const mine = (v: string): boolean =>
     !tagRow ? true : GROUP === "" ? !isAttr(v) : v.startsWith(`${GROUP}/`);
   /** 显示用的路径：去掉本行那个组名 */
@@ -651,7 +656,7 @@ export function renderPicker(
   const head = el("div", "picker-head");
   const back = el("button", "link", "‹ 设置");
   back.id = "picker-back";
-  const title = el("h3", undefined, `选择${PICKER_NAME[dimension]}`);
+  const title = el("h3", undefined, `选择${pickerName(dimension, scope)}`);
   // 分层标签一次只展开一层（spec §13）：prefix = 现在在哪一组里，"" = 顶层。
   // 在组里时「‹」先回上一层，草稿不丢；在顶层才是放弃草稿、回复习范围
   let prefix = "";
@@ -670,8 +675,8 @@ export function renderPicker(
   query.id = "picker-query";
   query.type = "search";
   query.autocomplete = "off";
-  query.placeholder = `搜索${PICKER_NAME[dimension]}`;
-  query.setAttribute("aria-label", `搜索${PICKER_NAME[dimension]}`);
+  query.placeholder = `搜索${pickerName(dimension, scope)}`;
+  query.setAttribute("aria-label", `搜索${pickerName(dimension, scope)}`);
   search.append(query);
 
   const options = el("div", "picker-options");
@@ -717,8 +722,8 @@ export function renderPicker(
     options.replaceChildren();
     // 搜索时不分层，直接列匹配的完整标签；不搜时只列当前这一层
     const browsing = layered && q === "";
-    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? PICKER_NAME[dimension] : parentOf(prefix)}` : "‹ 设置";
-    title.textContent = browsing && prefix !== "" ? prefix : `选择${PICKER_NAME[dimension]}`;
+    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? pickerName(dimension, scope) : parentOf(prefix)}` : "‹ 设置";
+    title.textContent = browsing && prefix !== "" ? prefix : `选择${pickerName(dimension, scope)}`;
     let shown = 0;
     for (const v of ordered) {
       const label = labelOf(v);
@@ -1256,7 +1261,7 @@ export function tickCountdowns(root: ParentNode, now: number): void {
  */
 let openPicker: PickerDimension | null = null;
 
-const PICKER_ACTION = /^openPicker:(companies|techniques|difficulties|tags|platforms|lists|mainList)$/;
+const PICKER_ACTION = /^openPicker:(companies|techniques|difficulties|tags|platforms|lists|mainList|attrEditor|attr:[^/]+)$/;
 
 /**
  * 面板本地的瞬时状态，收在一处。
@@ -2032,6 +2037,14 @@ function todayHandlers(send: Send): MenuHandlers {
 function ladderIn(view: PanelView): number[] | null {
   const row = view.settings?.review?.rows.find((r) => r.kind === "pills");
   return row?.kind === "pills" ? row.current : null;
+}
+
+/** 选择页标题里那个名字：公司 / 题型看显示名，用户属性就是它自己 */
+function pickerName(dimension: PickerDimension, scope: ScopeView): string {
+  if (dimension.startsWith("attr:")) return dimension.slice(5);
+  const base = PICKER_NAME[dimension as Exclude<PickerDimension, `attr:${string}`>];
+  const key = dimension === "companies" ? "公司" : dimension === "techniques" ? "题型" : null;
+  return (key && scope.attrs?.names[key]) || base;
 }
 
 /**
