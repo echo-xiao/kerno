@@ -307,6 +307,8 @@ export interface AttrEdit {
   group: string;
   add: string[];
   remove: string[];
+  /** 只在远端这个属性还没填过（键不存在 / null）时才写；[] = 用户清空过，也不写。题型回填用 */
+  onlyIfEmpty?: boolean;
 }
 
 export interface RepoFile {
