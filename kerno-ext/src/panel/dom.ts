@@ -810,7 +810,7 @@ function copyCode(text: string, status: HTMLElement, hint: HTMLElement): void {
  * github.com，一条路好守；而且 `copyOpen` 要在同一次点击里先写剪贴板再开页，
  * 两种链接走同一条路更不容易漏。
  */
-/** 点一行 = 本地选中，再点「用这个」才发 chooseRepo */
+/** 点一行就用它：发 chooseRepo（2026-12-02 用户：不要「用这个」）。pressed = 后台认出来的那个，压着给人看 */
 function repoPickList(c: ConnectionCardView, send: Send): HTMLElement | null {
   if (!c.repos || c.repos.length === 0) return null;
   const pick = el("div", "pick");
@@ -820,7 +820,11 @@ function repoPickList(c: ConnectionCardView, send: Send): HTMLElement | null {
     b.setAttribute("aria-pressed", String(r.pressed === true));
     b.append(el("span", undefined, r.label));
     if (r.tag) b.append(el("small", "conn-tag", r.tag));
-    b.addEventListener("click", () => send({ v: 1, type: "repoPick", key: `${r.owner}/${r.repo}` }));
+    b.addEventListener("click", () => {
+      // 连点不连发：回话一来整张卡重画
+      for (const x of pick.querySelectorAll("button")) x.disabled = true;
+      send({ v: 1, type: "chooseRepo", owner: r.owner, repo: r.repo, branch: r.branch });
+    });
     pick.append(b);
   }
   return pick;

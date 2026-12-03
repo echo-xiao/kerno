@@ -713,6 +713,9 @@ export function installUrl(): string {
  * 再把 Kerno 装上去；面板这边等着（后台 repoWatch 每 5 秒列一次），认出来自动选中。
  * README 不用人勾：空仓库连接时插件自己写一个（Task 6）。
  */
+/** 数据格式一页（仓库目录 / card.md / 题单 / 两个 prompt），公开在 kerno-feedback 仓库（2026-12-02） */
+export const FORMAT_URL = "https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md";
+
 export const NEW_REPO_URL = "https://github.com/new?name=kerno-data&visibility=private";
 
 /**
@@ -751,7 +754,8 @@ export function repoCard(
         link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
       { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
       { text: "导入历史笔记", sub: "可选，点一下看 prompt，转好放进仓库",
-        link: { label: "复制", copy: IMPORT_PROMPT }, more: { kind: "prompt", text: IMPORT_PROMPT } },
+        // 右边「格式 prompt」开数据格式那一页（2026-12-02 用户）；点这一步仍滑出 prompt 全文
+        link: { label: "格式 prompt", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
       { text: "回到这里", sub: "会自己继续", link: null },
     ],
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
@@ -797,12 +801,6 @@ function pickCard(
       pressed: chosen !== null && repoKey(r) === repoKey(chosen),
     })),
     actions: [
-      {
-        kind: "choose",
-        label: "用这个",
-        repo: chosen ? { owner: chosen.owner, repo: chosen.repo, branch: chosen.branch } : null,
-        primary: true,
-      },
       // 没看到 = Kerno 没装到那个仓库上：去安装页勾上，回来点「刷新」
       { kind: "open", label: "没看到？去安装", url: installUrl(), primary: false },
       refresh,

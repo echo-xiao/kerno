@@ -1229,6 +1229,19 @@
   .scope-unlimited { color:var(--ink-3); font-size:var(--t-meta); }
   #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
   .picker-head { display:flex; align-items:center; gap:15px; padding-bottom:18px; }
+  /* 选择题单页（2026-12-02 讨论稿） */
+  .list-pick { display:flex; flex-direction:column; gap:var(--s4); padding:var(--s4); }
+  .list-pick .picker-head { padding-bottom:0; }
+  .list-pick .pick { display:flex; flex-direction:column; gap:var(--s2); }
+  .list-pick .pick button { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); text-align:left; }
+  .list-pick .pick button[aria-pressed="true"] { border-color:var(--accent); }
+  .list-pick .pick small { color:var(--ink-3); font-size:var(--t-meta); }
+  .list-pick .new-list { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); border-radius:var(--r3); background:var(--card); }
+  .list-pick .new-list-head { display:flex; align-items:center; justify-content:space-between; }
+  .list-pick .new-list-head b { font-size:var(--t-body); }
+  .list-pick .new-list p a { color:var(--tag-ink); text-decoration:none; }
+  .list-pick .new-list p { margin:0; font-size:var(--t-meta); color:var(--ink-3); line-height:1.5; }
+  .list-pick .new-list pre { margin:0; padding:var(--s3); border-radius:var(--r2); background:var(--inset); font-family:var(--mono); font-size:var(--t-meta); line-height:1.6; color:var(--ink-2); white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; }
   .picker-head h3 { font:600 var(--t-meta) var(--sans); color:var(--ink); margin:0; }
   /* 2026-12-02 真机：picker 底和 --inset 几乎同色，框看不见 —— 白卡底 + 细边框，放大镜和标题栏同款 */
   .picker-search { display:flex; align-items:center; gap:8px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); padding:9px 12px; color:var(--ink-3); }
@@ -1625,7 +1638,7 @@
 
       <!-- 2026-12-02 用户定：选仓库合成一屏四步，替代「笔记存在哪？→ 新建 / 用已有的 → 选一个仓库」三屏，
            也替代连上之后的「有以前的笔记吗？」。点一步在下面滑出来（再点收起）：
-           ① 建仓库：右边「打开 ›」开建仓页并开始等（2 秒后补开安装页）；点开 = 已有仓库列表，点一行再点「用这个」。
+           ① 建仓库：右边「打开 ›」开建仓页并开始等（2 秒后补开安装页）；点开 = 已有仓库列表，点一行就用它（没有「用这个」）。
            ③ 导入历史笔记：右边「复制」；点一下滑出 prompt 全文。没有「选文件导入」：转好的笔记用户自己放进仓库。
            插件不能替用户建仓库（要账号级 Administration 权限，不要）。 -->
       <div class="unit">
@@ -1641,12 +1654,11 @@
                   <button type="button" aria-pressed="true">kerno-data</button>
                   <button type="button" aria-pressed="false">my-notes</button>
                 </div>
-                <button class="cta" type="button">用这个</button>
                 <button class="text-button" type="button">没看到？去安装</button>
               </li>
               <li><i>2</i><span><b>装上插件</b><small>只选 kerno-data，点 Install</small></span><button class="text-button" type="button">打开 ›</button></li>
-              <li class="has-more" data-more="s3"><i>3</i><span><b>导入历史笔记</b><small>可选，点一下看 prompt，转好放进仓库</small></span><button class="text-button" type="button">复制</button></li>
-              <li class="step-more slide-in" id="s3" hidden><button class="text-button" type="button">格式说明 ›</button><pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
+              <li class="has-more" data-more="s3"><i>3</i><span><b>导入历史笔记</b><small>可选，点一下看 prompt，转好放进仓库</small></span><a class="text-button" href="https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md" target="_blank" rel="noopener noreferrer">格式 prompt</a></li>
+              <li class="step-more slide-in" id="s3" hidden><pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
 1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
 2. 第一行写「题号. 题名」，例如「22. 括号生成」。
 3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
@@ -1795,10 +1807,9 @@
           <section class="qbox" id="box-new">
             <div class="qbox-body">
               <div class="lists">
-                <label class="row keep"><span class="ttl">题单</span><select id="main-list"><option>NeetCode 250</option><option>秋招冲刺</option></select></label>
+                <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了进「选择题单」页（右边 03b），那页底下有新建题单的 prompt -->
+                <div class="row keep"><span class="ttl">题单</span><span class="selected-tags"><span class="selected-tag">NeetCode 250</span></span><button class="text-button picker-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
-                <!-- 2026-12-02 用户：不展开，右边「复制」点一下就把题单 prompt 放进剪贴板（变「已复制」1.5 秒） -->
-                <div class="row"><span class="ttl ttl-sub"><span>新建题单</span><small>复制 prompt 给 AI 排成表格，放进 kerno-data/lists/ · <a href="https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md" target="_blank" rel="noopener noreferrer">格式说明 ›</a></small></span><button class="text-button" type="button">复制</button></div>
               </div>
               <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
             </div>
@@ -1841,6 +1852,36 @@
             <div class="picker-footer"><button class="text-button" id="picker-clear">清空</button><button class="cta" id="picker-done">完成（0）</button></div>
           </section>
         </div></div>
+      </div>
+
+      <!-- 2026-12-02 讨论稿：「选择题单」页。设置 → 新题卡「题单 · 选择 ›」进来，‹ 设置 回去。
+           单选：点一行就选中并回设置（主线题单只有一份）。「不选」= 今天不排新题。
+           底下「新建题单」：说一句放哪 +「格式说明 ›」（开 kerno-feedback/FORMAT.md）+ prompt 全文 +「复制」。 -->
+      <div class="unit">
+        <div class="cap"><b>03b</b> 选择题单 <em>· 设置 → 题单 · 选择 ›</em></div>
+        <div class="panel"><div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div>
+          <div class="pbody list-pick">
+            <div class="picker-head"><button class="text-button" type="button">‹ 设置</button><h3>选择题单</h3></div>
+            <div class="pick">
+              <button type="button" aria-pressed="true">NeetCode 250<small>250 道</small></button>
+              <button type="button" aria-pressed="false">秋招冲刺<small>40 道</small></button>
+              <button type="button" aria-pressed="false">不选<small>今天不排新题</small></button>
+            </div>
+            <div class="new-list">
+              <div class="new-list-head"><b>新建题单</b><button class="text-button" type="button">复制</button></div>
+              <p>复制 prompt 给 AI 排成表格，放进 kerno-data 的 lists/ 目录，推上去这里就有。<a href="https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md" target="_blank" rel="noopener noreferrer">格式说明 ›</a></p>
+              <pre>把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
+1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
+2. 下面只放一张表，不要别的说明文字、不要分小节。
+3. 表头固定是「| 题号 | 题目 | 难度 |」，第二行是「| --- | --- | --- |」。
+4. 每道题一行：题号写 LeetCode 题号，可以写成链接，例如 [22](https://leetcode.com/problems/generate-parentheses/)；题目写题名；难度写 Easy / Medium / Hard。
+5. 行的顺序就是做题顺序；同一道题只出现一次。
+
+题目：
+&lt;在这里粘贴题目列表，或者给一个题单链接&gt;</pre>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

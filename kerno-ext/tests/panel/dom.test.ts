@@ -1789,7 +1789,7 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
   const step = (root: HTMLElement, n: number) =>
     root.querySelectorAll<HTMLElement>(".conn-steps li:not(.step-more) .step-body")[n]!;
 
-  it("一屏四步；点第 1 步，已有仓库列表滑出来；点一行压住它，「用这个」从禁用变可点，点了发 chooseRepo", () => {
+  it("一屏四步；点第 1 步，已有仓库列表滑出来；点一行就发 chooseRepo（没有「用这个」），连点不连发", () => {
     const root = document.createElement("div");
     const send = vi.fn();
     renderPanel(root, at(two), send);
@@ -1798,24 +1798,21 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
     step(root, 0).click();
     expect(root.querySelector(".step-more.slide-in .pick")).not.toBeNull();
     expect(send).not.toHaveBeenCalled(); // 列表 main.ts 早列过了
-    expect(btn(root, "用这个").disabled).toBe(true);
+    expect(btn(root, "用这个")).toBeUndefined();
     const rows = [...root.querySelectorAll<HTMLButtonElement>(".step-more .pick button")];
     expect(rows.map((b) => b.textContent)).toEqual(["kerno-data", "pub公开"]);
     rows[1]!.click();
-    expect(send).not.toHaveBeenCalled(); // 点一行只是选中
-    renderPanel(root, at(two, repoCard(two, { ...REPO_LOCAL_DEFAULT, picked: "me/pub" })), send);
-    expect(root.querySelectorAll('.step-more .pick button[aria-pressed="true"]')).toHaveLength(1);
-    btn(root, "用这个").click();
-    expect(send).toHaveBeenCalledWith({ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" });
+    rows[1]!.click();
+    expect(send.mock.calls.map((c) => c[0])).toEqual([{ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" }]);
   });
 
-  it("第 3 步：点一下滑出 prompt 全文，没有「选文件导入」；右边「复制」", () => {
+  it("第 3 步：点一下滑出 prompt 全文，没有「选文件导入」；右边「格式 prompt」", () => {
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     step(root, 2).click();
     expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
     expect(btn(root, "选文件导入")).toBeUndefined();
-    expect(btn(root, "复制")).toBeDefined();
+    expect(btn(root, "格式 prompt")).toBeDefined();
     step(root, 2).click();
     expect(root.querySelector(".step-more")).toBeNull();
   });

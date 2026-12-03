@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   installUrl,
+  FORMAT_URL,
   IMPORT_PROMPT,
   LEETCODE_OFF_NOTE,
   NEW_REPO_URL,
@@ -522,12 +523,12 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
     expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上插件", "导入历史笔记", "回到这里"]);
     expect(c.steps![0]!.more).toEqual({ kind: "repos" });
     expect(c.steps![2]!.more).toEqual({ kind: "prompt", text: IMPORT_PROMPT });
-    expect(c.steps![2]!.link).toEqual({ label: "复制", copy: IMPORT_PROMPT });
+    expect(c.steps![2]!.link).toEqual({ label: "格式 prompt", url: FORMAT_URL });
     expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
-    expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), null, null]);
+    expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), FORMAT_URL, null]);
     // 已有仓库列表 + 「用这个」画在第 1 步滑出来的那块里
     expect(c.repos!.map((r) => r.label)).toEqual(["kerno-data", "pub"]);
-    expect(labels(c)).toEqual(["用这个", "没看到？去安装", "刷新"]);
+    expect(labels(c)).toEqual(["没看到？去安装", "刷新"]);
   });
 
   it("进度条只在点过「打开 ›」且后台真在等时出现", () => {
@@ -542,27 +543,10 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
     expect(v.repoChoice).toEqual(two);
   });
 
-  it("pick 还没点哪一个 → 「用这个」不带仓库（面板画成禁用）；恰好一个也不替人选", () => {
-    const one: NeedsRepo = { ...two, repos: [two.repos![0]!] };
-    const c = repoCard(one, local());
-    expect(c.repos!.every((r) => !r.pressed)).toBe(true);
-    expect(c.actions[0]).toEqual({ kind: "choose", label: "用这个", repo: null, primary: true });
-  });
-
-  it("pick 点了一个 → 它压着，「用这个」带它的三元组", () => {
-    const c = repoCard(two, local({ picked: "me/pub" }));
-    expect(c.repos!.map((r) => r.pressed)).toEqual([false, true]);
-    expect(c.actions[0]).toEqual({
-      kind: "choose", label: "用这个", repo: { owner: "me", repo: "pub", branch: "trunk" }, primary: true,
-    });
-  });
-
-  it("后台认出来但不够格自动选的那一个（suggested）→ 列表里压着它，「用这个」带它，但要人点", () => {
+  it("后台认出来但不够格自动选的那一个（suggested）→ 列表里压着它给人看；人自己点过的优先", () => {
     const c = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local());
     expect(c.repos!.map((r) => r.pressed)).toEqual([false, true]);
     expect(c.repos![1]!.tag).toBe("公开"); // 公开的警告照样在
-    expect(c.actions[0]).toMatchObject({ kind: "choose", repo: { owner: "me", repo: "pub", branch: "trunk" } });
-    // 人自己点过别的，以人的为准
     const mine = repoCard({ ...two, suggested: { owner: "me", repo: "pub" } }, local({ picked: "me/kerno-data" }));
     expect(mine.repos!.map((r) => r.pressed)).toEqual([true, false]);
   });
@@ -573,11 +557,6 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
       local(),
     );
     expect(c.repos!.map((r) => r.label)).toEqual(["me / kerno-data", "pub", "org / kerno-data"]);
-  });
-
-  it("pick 记着的那个已经不在列表里了 → 当没点", () => {
-    const c = repoCard(two, local({ picked: "me/gone" }));
-    expect((c.actions[0] as { repo: unknown }).repo).toBeNull();
   });
 
   it("pick 还在列 / 列失败 / 一个都没有", () => {
