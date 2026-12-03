@@ -1268,6 +1268,7 @@
   .picker-option input { width:15px; height:15px; margin:0; accent-color:var(--accent); flex:none; }
   .picker-option span { flex:1; }
   .picker-option small { font-size:var(--t-meta); color:var(--ink-3); }
+  .picker-option .po-into { font-size:var(--t-body); padding:0 4px; }
   .picker-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; border-top:1px solid var(--rule); padding:14px 0 0; margin-top:auto; }
   .picker-footer .cta { padding:10px 20px; font-size:var(--t-body); }
   #picker-no-results { padding:18px 0; font-size:var(--t-body); }
@@ -1769,7 +1770,8 @@
             <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
                  选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。
                  点左边「平台 ›」打开改名列表（和「选择公司」同一套 picker，勾选 + 点名字改名，不另出稿）；右边的按钮只管选中，不藏长按 / 双击改名。 -->
-            <div class="row"><button class="ttl text-button plat-open" type="button" title="改平台名称">平台 ›</button><div class="mode-control" role="group" aria-label="平台"><button type="button" aria-pressed="true">LeetCode</button><button type="button" aria-pressed="true">deep-ml</button><button type="button" aria-pressed="false">笔记</button></div></div>
+            <!-- 2026-12-02 用户：平台也改成「选择 ›」，和标签 / 题单同一套选择页（多选、可搜） -->
+            <div class="row"><span class="ttl">平台</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
             <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
           </div>
           <!-- 复习框。框内顺序跟着 planToday 的管道走：范围（从 414 道里挑哪些）
@@ -1780,7 +1782,7 @@
               <!-- 一个队列 = 一张卡，卡内不画线：组内贴合不画线是这份稿子
                    既有的规矩，顺序本身已经把三段说清楚了（范围 → 额度 → 节奏）。 -->
               <div class="lists">
-                <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
+                <!-- 2026-12-02（spec §13）：公司并进标签。选择页一次一层：「公司 ›」「题型 ›」点进去，勾组名 = 选整组，搜索时平铺 -->
                 <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">题单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
@@ -2301,19 +2303,25 @@
     {id:226,company:['Google'],technique:'二叉树',list:['基础巩固'],days:60,due:false},
     {id:20,company:['Amazon'],technique:'栈',list:['基础巩固'],days:15,due:true}
   ];
-  const scopeSelections={company:new Set(['Google','Meta']),technique:new Set(['动态规划']),list:new Set(['秋招冲刺'])};
+  const scopeSelections={platform:new Set(['LeetCode','deep-ml']),technique:new Set(['公司/Google','公司/Meta','题型/动态规划']),list:new Set(['秋招冲刺'])};
+  /* 分层标签（spec §13）：存平（字符串，/ 分层），看分层（一次一层） */
+  const tagsOfRecord=r=>[...r.company.map(c=>'公司/'+c),'题型/'+r.technique];
+  const tagHit=(sel,owned)=>owned.some(v=>sel.some(x=>v===x||v.startsWith(x+'/')));
   const pickerCatalog={
-    company:['Google','Meta','Amazon','Apple','Microsoft','ByteDance','Bloomberg','Uber','LinkedIn','Netflix','Adobe','Salesforce','Airbnb','Oracle','Stripe','未标注公司'],
-    technique:['动态规划','滑动窗口','二叉树','二分查找','双指针','哈希表','数组','字符串','栈','队列','堆','链表','回溯','贪心','图论','拓扑排序','并查集','前缀和','单调栈','位运算','Trie','排序'],
+    platform:['LeetCode','deep-ml','笔记'],
+    technique:['公司',...['Google','Meta','Amazon','Apple','Microsoft','ByteDance','Bloomberg','Uber','LinkedIn','Netflix'].map(c=>'公司/'+c),
+      '题型',...['动态规划','滑动窗口','二叉树','二分查找','双指针','哈希表','栈','堆','链表','回溯','贪心','图论'].map(t=>'题型/'+t),
+      '面试','面试/字节','面试/字节/二面','组合','路径填充'],
     list:['秋招冲刺','基础巩固','面试高频','二刷计划','本周练习']
   };
-  const dimensionNames={company:'公司',technique:'标签',list:'题单'};
-  let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null;
+  const dimensionNames={platform:'平台',technique:'标签',list:'题单'};
+  let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null,pickerPrefix='';
+  const parentOf=v=>v.includes('/')?v.slice(0,v.lastIndexOf('/')):'';
   function updateScope() {
-    const dimensions=['company','technique','list'];
-    const groups=dimensions.map(name=>[...scopeSelections[name]]);
+    const dimensions=['platform','technique','list'];
+    const tags=[...scopeSelections.technique],lists=[...scopeSelections.list];
     const days=$('#scope-time').value;
-    const matches=records.filter(r=>dimensions.every((name,i)=>!groups[i].length||groups[i].some(v=>Array.isArray(r[name])?r[name].includes(v):r[name]===v))&&(days==='all'||r.days<=Number(days)));
+    const matches=records.filter(r=>(!tags.length||tagHit(tags,tagsOfRecord(r)))&&(!lists.length||lists.some(l=>r.list.includes(l)))&&(days==='all'||r.days<=Number(days)));
     /* 设置页**不报**「今天排几道」：真正的答案在「今天」tab 上，那里列的是
        具体哪几道题，比一个总数有用。范围筛窄了的反馈由 picker 里每个选项
        后面的计数给 —— 那是选的当下就给，比选完回来看总数早一步。
@@ -2336,12 +2344,22 @@
   }
   function renderPicker() {
     const query=$('#picker-query').value.trim().toLocaleLowerCase();
-    const options=pickerCatalog[pickerDimension].filter(v=>v.toLocaleLowerCase().includes(query)).sort((a,b)=>Number(pickerDraft.has(b))-Number(pickerDraft.has(a)));
+    const catalog=pickerCatalog[pickerDimension];
+    /* 标签：不搜时只列当前这一层，搜索时平铺完整标签 */
+    const browsing=pickerDimension==='technique'&&query==='';
+    $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'全部标签'):'‹ 复习范围';
+    $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:'选择'+dimensionNames[pickerDimension];
+    const options=catalog.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===pickerPrefix));
     const container=$('#picker-options');container.replaceChildren();
     options.forEach(value=>{
       const row=document.createElement('label');row.className='picker-option';
       const input=document.createElement('input');input.type='checkbox';input.checked=pickerDraft.has(value);input.value=value;
-      const text=document.createElement('span');text.textContent=value;
+      const text=document.createElement('span');text.textContent=browsing&&pickerPrefix?value.slice(pickerPrefix.length+1):value;
+      if(browsing&&catalog.some(x=>x.startsWith(value+'/'))){
+        const into=document.createElement('button');into.type='button';into.className='text-button po-into';into.textContent='›';into.setAttribute('aria-label','打开 '+value);
+        into.addEventListener('click',e=>{e.preventDefault();pickerPrefix=value;renderPicker();});
+        queueMicrotask(()=>row.appendChild(into));
+      }
       input.addEventListener('change',()=>{if(input.checked)pickerDraft.add(value);else pickerDraft.delete(value);$('#picker-done').textContent='完成（'+pickerDraft.size+'）';const selected=row.querySelector('small');if(selected)selected.remove();if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}});
       row.append(input,text);
       if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}
@@ -2351,7 +2369,7 @@
     $('#picker-done').textContent='完成（'+pickerDraft.size+'）';
   }
   function openPicker(name,trigger) {
-    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);
+    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);pickerPrefix='';$('.picker-hint').textContent=name==='technique'?'一次一层 · 勾组名 = 选整组 · 支持多选':'已选项置顶 · 支持多选';
     $('#picker-title').textContent='选择'+dimensionNames[name];$('#picker-query').placeholder='搜索'+dimensionNames[name];$('#picker-query').setAttribute('aria-label','搜索'+dimensionNames[name]);$('#picker-query').value='';
     $('#scope-overview').hidden=true;$('#scope-picker').hidden=false;renderPicker();$('#picker-options').scrollTop=0;$('#picker-query').focus();
   }
@@ -2394,7 +2412,10 @@
   $('#picker-query').addEventListener('input',renderPicker);
   $('#picker-clear').addEventListener('click',()=>{pickerDraft.clear();renderPicker();});
   $('#picker-done').addEventListener('click',()=>closePicker(true));
-  $('#picker-back').addEventListener('click',()=>closePicker(false));
+  $('#picker-back').addEventListener('click',()=>{
+    if(pickerDimension==='technique'&&pickerPrefix&&!$('#picker-query').value.trim()){pickerPrefix=parentOf(pickerPrefix);renderPicker();return;}
+    closePicker(false);
+  });
   $('#scope-picker').addEventListener('keydown',event=>{
     if(event.key==='Escape'){event.preventDefault();closePicker(false);}
     if(event.key==='Tab'){
