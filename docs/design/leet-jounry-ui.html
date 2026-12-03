@@ -1269,6 +1269,7 @@
   .picker-option span { flex:1; }
   .picker-option small { font-size:var(--t-meta); color:var(--ink-3); }
   .picker-option .po-into { font-size:var(--t-body); padding:0 4px; }
+  .picker-option .po-name-input { flex:1; min-width:0; font:inherit; font-size:var(--t-body); color:var(--ink); background:var(--card); border:1px solid var(--accent); border-radius:6px; padding:4px 8px; }
   .picker-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; border-top:1px solid var(--rule); padding:14px 0 0; margin-top:auto; }
   .picker-footer .cta { padding:10px 20px; font-size:var(--t-body); }
   #picker-no-results { padding:18px 0; font-size:var(--t-body); }
@@ -1769,7 +1770,7 @@
           <div class="lists">
             <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
                  选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。
-                 点左边「平台 ›」打开改名列表（和「选择公司」同一套 picker，勾选 + 点名字改名，不另出稿）；右边的按钮只管选中，不藏长按 / 双击改名。 -->
+                 右边「选择 ›」打开平台选择页（2026-12-02 用户）：勾选 = 出题来源；每行右边「改名」只改显示名。 -->
             <!-- 2026-12-02 用户：平台也改成「选择 ›」，和标签 / 题单同一套选择页（多选、可搜） -->
             <div class="row"><span class="ttl">平台</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
             <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
@@ -2362,14 +2363,38 @@
       }
       input.addEventListener('change',()=>{if(input.checked)pickerDraft.add(value);else pickerDraft.delete(value);$('#picker-done').textContent='完成（'+pickerDraft.size+'）';const selected=row.querySelector('small');if(selected)selected.remove();if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}});
       row.append(input,text);
-      if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}
+      /* 平台：右边「改名」，点了名字变输入框，回车 / 点别处保存，Esc 取消。
+         只改显示名（存 journey.json 的 platformNames，两台电脑一致）；卡片的 cardId 前缀不变 */
+      if(pickerDimension==='platform'){
+        const rename=document.createElement('button');rename.type='button';rename.className='text-button po-rename';rename.textContent='改名';
+        rename.addEventListener('click',e=>{
+          e.preventDefault();
+          const box=document.createElement('input');box.className='po-name-input';box.value=value;box.setAttribute('aria-label','平台名称');
+          text.replaceWith(box);rename.hidden=true;box.focus();box.select();
+          let done=false;
+          const finish=save=>{
+            if(done)return;done=true;
+            const next=box.value.trim();
+            if(save&&next&&next!==value&&!pickerCatalog.platform.includes(next)){
+              pickerCatalog.platform=pickerCatalog.platform.map(v=>v===value?next:v);
+              for(const set of [pickerDraft,scopeSelections.platform]) if(set.has(value)){set.delete(value);set.add(next);}
+              updateScope();
+            }
+            renderPicker();
+          };
+          box.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();finish(true);}if(k.key==='Escape'){k.preventDefault();k.stopPropagation();finish(false);}});
+          box.addEventListener('blur',()=>finish(true));
+          box.addEventListener('click',k=>k.preventDefault());
+        });
+        row.appendChild(rename);
+      } else if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}
       container.appendChild(row);
     });
     $('#picker-no-results').hidden=options.length>0;
     $('#picker-done').textContent='完成（'+pickerDraft.size+'）';
   }
   function openPicker(name,trigger) {
-    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);pickerPrefix='';$('.picker-hint').textContent=name==='technique'?'一次一层 · 勾组名 = 选整组 · 支持多选':'已选项置顶 · 支持多选';
+    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);pickerPrefix='';$('.picker-hint').textContent=name==='technique'?'一次一层 · 勾组名 = 选整组 · 支持多选':name==='platform'?'勾选 = 从这些平台出题 · 「改名」只改显示名':'已选项置顶 · 支持多选';
     $('#picker-title').textContent='选择'+dimensionNames[name];$('#picker-query').placeholder='搜索'+dimensionNames[name];$('#picker-query').setAttribute('aria-label','搜索'+dimensionNames[name]);$('#picker-query').value='';
     $('#scope-overview').hidden=true;$('#scope-picker').hidden=false;renderPicker();$('#picker-options').scrollTop=0;$('#picker-query').focus();
   }
