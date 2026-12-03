@@ -1230,6 +1230,20 @@
   .scope-unlimited { color:var(--ink-3); font-size:var(--t-meta); }
   #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
   .picker-head { display:flex; align-items:center; gap:15px; padding-bottom:18px; }
+  /* 编辑属性页（2026-12-02） */
+  #attr-editor:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
+  #attr-editor .picker-head { padding-bottom:0; }
+  #attr-list { display:flex; flex-direction:column; gap:var(--s3); }
+  .attr-row .grip { flex:none; color:var(--ink-4); font-size:var(--t-meta); letter-spacing:-2px; cursor:grab; user-select:none; }
+  .attr-row .ttl small, .attr-val .ttl small { margin-left:6px; font-size:var(--t-meta); color:var(--ink-3); }
+  .attr-row .ro { font-size:var(--t-meta); color:var(--ink-3); }
+  .attr-row .text-button.into { font-size:var(--t-body); }
+  .attr-row input.attr-name { font:inherit; font-size:var(--t-body); width:7em; padding:0 6px; height:var(--h-ctl); border:1px solid var(--rule); border-radius:var(--r1); }
+  .attr-notes { display:flex; flex-direction:column; padding:0 10px 6px 26px; background:var(--card); }
+  .attr-notes .note { display:flex; align-items:center; gap:8px; min-height:30px; font-size:var(--t-meta); color:var(--ink-2); border-top:1px solid var(--rule); }
+  .attr-notes .note span { flex:1; }
+  .attr-notes .note button { border:0; background:none; color:var(--ink-3); font-size:var(--t-body); padding:0 2px; cursor:pointer; }
+  .attr-notes .add { color:var(--tag-ink); }
   /* 选择题单页（2026-12-02 讨论稿） */
   #list-picker:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
   #list-picker .picker-head { padding-bottom:0; }
@@ -1777,22 +1791,30 @@
                  右边「选择 ›」打开平台选择页（2026-12-02 用户）：勾选 = 出题来源；每行右边「改名」只改显示名。 -->
             <!-- 2026-12-02 用户：平台也改成「选择 ›」，和标签 / 题单同一套选择页（多选、可搜） -->
             <div class="row"><span class="ttl">平台</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
-            <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="review" aria-pressed="false">复习</button><button type="button" data-mode="new" aria-pressed="false">新题</button><button type="button" data-mode="learn" aria-pressed="true">复习+新题</button></div></div>
+            <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="new" aria-pressed="false">新</button><button type="button" data-mode="review" aria-pressed="false">旧</button><button type="button" data-mode="learn" aria-pressed="true">新+旧</button></div></div>
           </div>
-          <!-- 复习框。框内顺序跟着 planToday 的管道走：范围（从 414 道里挑哪些）
-               → 额度（今天几道）→ 节奏（做完之后怎么排）。
-               范围排第一不是审美：它是管道的第一段，而且只作用于复习。 -->
-          <section class="qbox" id="box-review">
+          <!-- 2026-12-02 用户：属性单独一张卡，新、旧共用（spec §13 待做「属性和标签分开」）。
+               属性 = 题目本身的事实（平台在上面那张卡；公司 / 题型 / 难度）；标签 = 正文里的 #hashtag。
+               同一属性里取或，不同属性之间取且。底部「编辑属性 ›」在同一面板里换页。 -->
+          <section class="qbox" id="box-attrs">
             <div class="qbox-body">
-              <!-- 一个队列 = 一张卡，卡内不画线：组内贴合不画线是这份稿子
-                   既有的规矩，顺序本身已经把三段说清楚了（范围 → 额度 → 节奏）。 -->
               <div class="lists">
-                <!-- 2026-12-02 用户：拆回两行。数据还是一维分层标签（公司/… 题型/… 正文标签）；公司页只列公司，题型页把 题型/… 摊平、加上正文标签和别的组（面试 ›） -->
                 <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span><button class="text-button picker-open" data-dimension="difficulty" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span><button class="text-button picker-open" data-dimension="tag" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">重置筛选</span><button class="text-button" id="clear-scope">清空</button></div>
+                <div class="row"><span class="ttl">属性</span><button class="text-button" id="attr-open" type="button" aria-haspopup="dialog">编辑属性 ›</button></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 旧（复习）框：范围里只剩题单 / 时间（只对复习有意义），然后额度 → 节奏。 -->
+          <section class="qbox" id="box-review">
+            <div class="qbox-body">
+              <div class="lists">
                 <div class="row"><span class="ttl">题单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
-                <div class="row"><span class="ttl">重置筛选</span><button class="text-button" id="clear-scope">清空</button></div>
                 <label class="row keep"><span class="ttl">每日上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：道"><em>道</em></span></label>
                 <div class="row"><span class="ttl">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
                 <div class="row" id="interval-settings"><span class="ttl">间隔阶梯</span><span class="interval-preview" id="interval-ladder" role="group" aria-label="复习间隔阶梯"></span></div>
@@ -1808,7 +1830,7 @@
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
                 <div class="row keep"><span class="ttl">题单</span><span class="selected-tags"><span class="selected-tag">NeetCode 250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
-                <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
+                <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
               </div>
               <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
             </div>
@@ -1843,11 +1865,20 @@
           </div>
         </div>
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
-            <div class="picker-head"><button class="text-button" id="picker-back">‹ 复习范围</button><h3 id="picker-title">选择标签</h3></div>
+            <div class="picker-head"><button class="text-button" id="picker-back">‹ 设置</button><h3 id="picker-title">选择标签</h3></div>
             <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
             <div id="picker-options" class="picker-options"></div>
             <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
             <div class="picker-footer"><button class="text-button" id="picker-clear">清空</button><button class="cta" id="picker-done">完成（0）</button></div>
+          </section>
+          <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑属性 ›」进来，同一面板换页。
+               ⋮⋮ 拖动 = 属性卡里的顺序；开关 = 显不显示（隐藏不删笔记里的值）；「改名」只改属性名。
+               平台 / 难度由卡片来源决定，只读，不能改值。点一个可改的属性 → 它的值，每个值下面列着笔记，可加可移除。
+               写请求：顺序 / 显示只写 journey.json；给笔记加减值攒成一个 commit。 -->
+          <section id="attr-editor" role="dialog" aria-modal="true" aria-labelledby="attr-title" hidden>
+            <div class="picker-head"><button class="text-button" id="attr-back" type="button">‹ 设置</button><h3 id="attr-title">编辑属性</h3></div>
+            <div id="attr-list"></div>
+            <p class="aside" id="attr-note">拖动 ⋮⋮ 排序。关掉开关只是不在属性卡里显示，笔记里的值不动。</p>
           </section>
           <!-- 2026-12-02 讨论稿：选择题单。设置 → 新题卡「题单 · 选择 ›」进来，同一个面板里换页（和复习范围的选择页一样）。
                可搜索、单选：点一行就选中并回设置。「不选」= 今天不排新题。
@@ -1869,7 +1900,7 @@
       </div>
       <div>
         <h4>范围可以交叉，不改变调度</h4>
-        <p>公司、标签和题单通过可搜索的多选页选择，首页只保留已选项，放不下时这一行横向滚动，不折叠成计数。同组取或、不同组取且。点完成应用选择，返回或 Esc 放弃本次修改，其他维度与时间保持不变。</p>
+        <p>属性（公司 / 题型 / 难度）、标签和题单通过可搜索的多选页选择；属性卡新旧共用，「编辑属性 ›」里排序、隐藏、改名、给笔记加减值，首页只保留已选项，放不下时这一行横向滚动，不折叠成计数。同组取或、不同组取且。点完成应用选择，返回或 Esc 放弃本次修改，其他维度与时间保持不变。</p>
       </div>
       <div>
         <h4>为什么是 side panel 不是 popup</h4>
@@ -2299,36 +2330,38 @@
   $('#auth-github').addEventListener('click',()=>{$('#auth-device').hidden=!$('#auth-device').hidden;});
   $('#auth-leetcode').addEventListener('click',()=>{window.open('https://leetcode.com/accounts/login/','_blank','noopener,noreferrer');});
   const records = [
-    {id:198,company:['Google','Meta'],technique:'动态规划',list:['秋招冲刺'],days:4,due:true},
-    {id:70,company:['Google'],technique:'动态规划',list:['秋招冲刺','基础巩固'],days:18,due:true},
-    {id:322,company:['Meta'],technique:'动态规划',list:['秋招冲刺'],days:40,due:false},
-    {id:104,company:['Amazon'],technique:'二叉树',list:['秋招冲刺','基础巩固'],days:3,due:true},
-    {id:239,company:['Google','Meta'],technique:'滑动窗口',list:['秋招冲刺'],days:8,due:true},
-    {id:1004,company:['Meta'],technique:'滑动窗口',list:['基础巩固'],days:1,due:true},
-    {id:226,company:['Google'],technique:'二叉树',list:['基础巩固'],days:60,due:false},
-    {id:20,company:['Amazon'],technique:'栈',list:['基础巩固'],days:15,due:true}
+    {id:198,company:['Google','Meta'],technique:'动态规划',difficulty:'中等',tags:['易错'],list:['秋招冲刺'],days:4,due:true},
+    {id:70,company:['Google'],technique:'动态规划',difficulty:'简单',tags:[],list:['秋招冲刺','基础巩固'],days:18,due:true},
+    {id:322,company:['Meta'],technique:'动态规划',difficulty:'中等',tags:['易错','面试/字节'],list:['秋招冲刺'],days:40,due:false},
+    {id:104,company:['Amazon'],technique:'二叉树',difficulty:'简单',tags:[],list:['秋招冲刺','基础巩固'],days:3,due:true},
+    {id:239,company:['Google','Meta'],technique:'滑动窗口',difficulty:'困难',tags:['面试/字节/二面'],list:['秋招冲刺'],days:8,due:true},
+    {id:1004,company:['Meta'],technique:'滑动窗口',difficulty:'中等',tags:['易错'],list:['基础巩固'],days:1,due:true},
+    {id:226,company:['Google'],technique:'二叉树',difficulty:'简单',tags:[],list:['基础巩固'],days:60,due:false},
+    {id:20,company:['Amazon'],technique:'栈',difficulty:'简单',tags:['组合'],list:['基础巩固'],days:15,due:true}
   ];
-  const scopeSelections={platform:new Set(['LeetCode','deep-ml']),company:new Set(['Google','Meta']),technique:new Set(['动态规划']),list:new Set(['秋招冲刺'])};
+  const scopeSelections={platform:new Set(['LeetCode','deep-ml']),company:new Set(['Google','Meta']),technique:new Set(['动态规划']),difficulty:new Set(),tag:new Set(['易错']),list:new Set(['秋招冲刺'])};
   /* 分层标签（spec §13）：存平（字符串，/ 分层），看分层（一次一层） */
-  const tagsOfRecord=r=>[...r.company.map(c=>'公司/'+c),'题型/'+r.technique];
-  const tagHit=(sel,owned)=>owned.some(v=>sel.some(x=>v===x||v.startsWith(x+'/')));
+    const tagHit=(sel,owned)=>owned.some(v=>sel.some(x=>v===x||v.startsWith(x+'/')));
   const pickerCatalog={
     platform:['LeetCode','deep-ml','笔记'],
     company:['Google','Meta','Amazon','Apple','Microsoft','ByteDance','Bloomberg','Uber','LinkedIn','Netflix'],
     /* 题型页：LeetCode 题型（题型/… 去掉前缀摊平）+ 正文标签 + 别的组 */
-    technique:['动态规划','滑动窗口','二叉树','二分查找','双指针','哈希表','栈','堆','链表','回溯','贪心','图论',
-      '面试','面试/字节','面试/字节/二面','组合','路径填充'],
+    technique:['动态规划','滑动窗口','二叉树','二分查找','双指针','哈希表','栈','堆','链表','回溯','贪心','图论'],
+    difficulty:['简单','中等','困难'],
+    /* 标签 = 正文里的 #hashtag，可分层（一次展开一层） */
+    tag:['易错','组合','路径填充','面试','面试/字节','面试/字节/二面'],
     list:['秋招冲刺','基础巩固','面试高频','二刷计划','本周练习']
   };
-  const dimensionNames={platform:'平台',company:'公司',technique:'题型',list:'题单'};
+  const dimensionNames={platform:'平台',company:'公司',technique:'题型',difficulty:'难度',tag:'标签',list:'题单'};
   let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null,pickerPrefix='';
   const parentOf=v=>v.includes('/')?v.slice(0,v.lastIndexOf('/')):'';
   function updateScope() {
-    const dimensions=['platform','company','technique','list'];
-    /* 两行拼回一维分层标签再筛 */
-    const tags=[...[...scopeSelections.company].map(c=>'公司/'+c),...[...scopeSelections.technique].map(t=>t.includes('/')||!pickerCatalog.technique.slice(0,12).includes(t)?t:'题型/'+t)],lists=[...scopeSelections.list];
+    const dimensions=['platform','company','technique','difficulty','tag','list'];
+    /* 同一属性里取或，不同属性之间取且；标签按分层匹配（选父级 = 选整组） */
+    const sel=k=>[...scopeSelections[k]];
+    const hitAttr=(k,owned)=>!sel(k).length||sel(k).some(v=>owned.includes(v));
     const days=$('#scope-time').value;
-    const matches=records.filter(r=>(!tags.length||tagHit(tags,tagsOfRecord(r)))&&(!lists.length||lists.some(l=>r.list.includes(l)))&&(days==='all'||r.days<=Number(days)));
+    const matches=records.filter(r=>hitAttr('company',r.company)&&hitAttr('technique',[r.technique])&&hitAttr('difficulty',[r.difficulty])&&(!sel('tag').length||tagHit(sel('tag'),r.tags))&&hitAttr('list',r.list)&&(days==='all'||r.days<=Number(days)));
     /* 设置页**不报**「今天排几道」：真正的答案在「今天」tab 上，那里列的是
        具体哪几道题，比一个总数有用。范围筛窄了的反馈由 picker 里每个选项
        后面的计数给 —— 那是选的当下就给，比选完回来看总数早一步。
@@ -2342,7 +2375,7 @@
       /* 容器改成横向滚动后不再截断，全部渲染 —— 原来是 slice(0,2) + 「+N」计数 */
       values.forEach(value=>{
         const chip=document.createElement('span');chip.className='selected-tag';
-        const text=document.createElement('span');text.textContent=value;
+        const text=document.createElement('span');text.textContent=name==='tag'?'#'+value:value;
         const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','移除'+value);
         remove.addEventListener('click',()=>{scopeSelections[name].delete(value);updateScope();$('.picker-open[data-dimension="'+name+'"]').focus();});
         chip.append(text,remove);container.appendChild(chip);
@@ -2353,8 +2386,8 @@
     const query=$('#picker-query').value.trim().toLocaleLowerCase();
     const catalog=pickerCatalog[pickerDimension];
     /* 标签：不搜时只列当前这一层，搜索时平铺完整标签 */
-    const browsing=pickerDimension==='technique'&&query==='';
-    $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'题型'):'‹ 复习范围';
+    const browsing=pickerDimension==='tag'&&query==='';
+    $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'标签'):'‹ 设置';
     $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:'选择'+dimensionNames[pickerDimension];
     const options=catalog.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===pickerPrefix));
     const container=$('#picker-options');container.replaceChildren();
@@ -2440,11 +2473,93 @@
     $('#list-picker-query').addEventListener('input',render);
     $('#list-picker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
   })();
+  /* 编辑属性（2026-12-02）：列表 → 点一个可改的属性看它的值 → 值下面的笔记可加可移除 */
+  (function(){
+    const attrs=[
+      {key:'platform',name:'平台',ro:'由卡片来源决定',on:true},
+      {key:'company',name:'公司',on:true},
+      {key:'technique',name:'题型',on:true},
+      {key:'difficulty',name:'难度',ro:'LeetCode 题自带',on:true},
+      {key:'source',name:'来源',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
+    ];
+    let open=null,openValue=null;
+    const titleOf=id=>{const r=records.find(x=>x.id===id);return id+'. '+({198:'打家劫舍',70:'爬楼梯',322:'零钱兑换',104:'二叉树的最大深度',239:'滑动窗口最大值',1004:'最大连续1的个数 III',226:'翻转二叉树',20:'有效的括号'}[id]||'');};
+    function valuesOf(a){
+      if(a.values) return a.values;
+      const map={};
+      records.forEach(r=>{const vs=a.key==='company'?r.company:a.key==='technique'?[r.technique]:[];vs.forEach(v=>(map[v]=map[v]||[]).push(titleOf(r.id)));});
+      return a.values=map;
+    }
+    const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+    function render(){
+      const box=$('#attr-list');box.replaceChildren();
+      $('#attr-title').textContent=open?open.name:'编辑属性';
+      $('#attr-back').textContent=open?'‹ 编辑属性':'‹ 设置';
+      $('#attr-note').textContent=open?'改动攒成一个 commit，离开这页或停手 3 秒后提交。':'拖动 ⋮⋮ 排序。关掉开关只是不在属性卡里显示，笔记里的值不动。';
+      const group=el('div','lists');box.appendChild(group);
+      if(!open){
+        attrs.forEach(a=>{
+          const row=el('div','row attr-row');
+          row.appendChild(el('span','grip','⋮⋮'));
+          const ttl=el('span','ttl',a.name);
+          if(!a.ro){const n=Object.keys(valuesOf(a)).length;ttl.appendChild(el('small',null,n+' 个值'));}
+          row.appendChild(ttl);
+          if(a.ro){row.appendChild(el('span','ro','只读 · '+a.ro));}
+          else{
+            const rn=el('button','text-button','改名');rn.type='button';
+            rn.addEventListener('click',()=>{
+              const box=el('input','attr-name');box.value=a.name;box.setAttribute('aria-label','属性名称');
+              ttl.replaceWith(box);rn.hidden=true;box.focus();box.select();
+              let done=false;const finish=save=>{if(done)return;done=true;const v=box.value.trim();if(save&&v)a.name=v;render();};
+              box.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();finish(true);}if(k.key==='Escape'){k.preventDefault();k.stopPropagation();finish(false);}});
+              box.addEventListener('blur',()=>finish(true));
+            });
+            row.appendChild(rn);
+          }
+          const sw=el('button','kswitch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(a.on));sw.setAttribute('aria-label','在属性卡里显示'+a.name);sw.appendChild(el('i'));
+          sw.addEventListener('click',()=>{a.on=!a.on;sw.setAttribute('aria-checked',String(a.on));const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;});
+          row.appendChild(sw);
+          if(!a.ro){const go=el('button','text-button into','›');go.type='button';go.setAttribute('aria-label','打开'+a.name);go.addEventListener('click',()=>{open=a;openValue=null;render();});row.appendChild(go);}
+          group.appendChild(row);
+        });
+        const add=el('div','row');const ab=el('button','text-button','＋ 新属性');ab.type='button';
+        ab.addEventListener('click',()=>{const n='新属性 '+(attrs.length-3);attrs.push({key:'custom'+attrs.length,name:n,on:true,values:{}});render();});
+        add.appendChild(ab);group.appendChild(add);
+      } else {
+        const vals=valuesOf(open);
+        Object.entries(vals).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>{
+          const row=el('div','row attr-val');
+          const ttl=el('span','ttl',v);ttl.appendChild(el('small',null,notes.length+' 条笔记'));row.appendChild(ttl);
+          const t=el('button','text-button',openValue===v?'收起':'笔记 ›');t.type='button';
+          t.addEventListener('click',()=>{openValue=openValue===v?null:v;render();});
+          row.appendChild(t);group.appendChild(row);
+          if(openValue===v){
+            const list=el('div','attr-notes');
+            notes.forEach((n,i)=>{const r=el('div','note');r.appendChild(el('span',null,n));const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','把这条笔记从 '+v+' 移除');x.addEventListener('click',()=>{notes.splice(i,1);render();});r.appendChild(x);list.appendChild(r);});
+            const add=el('div','note');const ab=el('button','text-button add','＋ 添加笔记（搜索）');ab.type='button';
+            ab.addEventListener('click',()=>{notes.push(titleOf([20,226,104][notes.length%3]));render();});
+            add.appendChild(ab);list.appendChild(add);group.appendChild(list);
+          }
+        });
+        const add=el('div','row');const ab=el('button','text-button','＋ 新值');ab.type='button';
+        ab.addEventListener('click',()=>{vals['新值 '+(Object.keys(vals).length+1)]=[];render();});
+        add.appendChild(ab);group.appendChild(add);
+      }
+    }
+    function show(){open=null;openValue=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
+    function back(){
+      if(open){open=null;openValue=null;render();return;}
+      $('#attr-editor').hidden=true;$('#scope-overview').hidden=false;$('#attr-open').focus();
+    }
+    $('#attr-open').addEventListener('click',show);
+    $('#attr-back').addEventListener('click',back);
+    $('#attr-editor').addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.tagName!=='INPUT'){e.preventDefault();back();}});
+  })();
   $('#picker-query').addEventListener('input',renderPicker);
   $('#picker-clear').addEventListener('click',()=>{pickerDraft.clear();renderPicker();});
   $('#picker-done').addEventListener('click',()=>closePicker(true));
   $('#picker-back').addEventListener('click',()=>{
-    if(pickerDimension==='technique'&&pickerPrefix&&!$('#picker-query').value.trim()){pickerPrefix=parentOf(pickerPrefix);renderPicker();return;}
+    if(pickerDimension==='tag'&&pickerPrefix&&!$('#picker-query').value.trim()){pickerPrefix=parentOf(pickerPrefix);renderPicker();return;}
     closePicker(false);
   });
   $('#scope-picker').addEventListener('keydown',event=>{
