@@ -213,8 +213,8 @@ LeetCode 实现全部；`web` / `note` 只有 `match`、`cardIdFor`、`detectTab
 | # | 子项目 | 内容 | 依赖 | spec |
 |---|---|---|---|---|
 | 0 | 清理 | 清 Python 退休的残留；删过期分支 / worktree；删死代码和跑完的一次性脚本；打开 `noUnusedLocals` | — | `2026-12-03-kerno-cleanup-design.md` |
-| 1 | 核心通用化 | `CardMeta`；编辑器 / 草稿 / 消息 / 存储全按 `cardId`；难度、公司、题型变普通属性；IndexedDB / kv 迁移；收掉旧兼容 | 0 | 待写 |
-| 2 | 适配器 + 后台管线 | 接口定全（§5.1）；LeetCode 能力全部挪进 `platforms/leetcode/`；心跳按 §6 改；加 `web` / `note` 适配器 | 1 | 待写 |
+| 1 | 核心通用化 | `CardMeta`；编辑器 / 草稿 / 消息 / 存储全按 `cardId`；难度、公司、题型变普通属性；IndexedDB / kv 迁移；收掉旧兼容 | 0 | 已完成 · `2026-12-03-kerno-core-generic-design.md` |
+| 2 | 适配器 + 后台管线 | 接口定全（§5.1）；LeetCode 能力全部挪进 `platforms/leetcode/`；心跳按 §6 改；加 `web` / `note` 适配器 | 1 | 已完成 · `2026-12-03-kerno-adapters-pipeline-design.md`（与原设计的出入记在该 spec 各节开头；留给 3：搜索接 `adapter.search`、todayAc / dailyList 改读事件、非题目页的 leetcode.com 链接归谁、核心里残留的 `problemId`） |
 | 3 | 界面通用化 | §8：文案、来源区、分享卡、按需权限 | 1、2 | 待写 |
 | 4 | 改名 kerno | 本地目录 `~/Desktop/code/kerno`、GitHub 代码仓库、设计稿 `kerno-ui.html`、README、扩展描述 | 0–3 | 待写 |
 
