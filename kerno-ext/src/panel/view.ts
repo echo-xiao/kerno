@@ -1,4 +1,4 @@
-import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CivilDate, Tab, UnixSeconds } from "../domain/types.js";
 import { COMPANY_ATTR, DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { orderByKeys } from "../practice/attrs.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
@@ -12,7 +12,8 @@ import type { PracticeMode } from "../practice/planToday.js";
 import type { DailyList } from "../practice/dailyList.js";
 import { setLang, t, type Lang, type LangPref } from "../i18n/index.js";
 
-export type Tab = "today" | "problem" | "settings";
+// Tab 住在 domain/types.ts：background/activeProblem 也要它，不该从 panel/ import（spec 2026-12-03-kerno-adapters-pipeline §8）
+export type { Tab } from "../domain/types.js";
 
 export interface ScopeOptionGroup<T> {
   values: T[];

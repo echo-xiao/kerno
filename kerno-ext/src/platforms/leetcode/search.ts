@@ -1,4 +1,5 @@
-import type { CatalogItem } from "../platforms/leetcode/lcCatalog.js";
+// src/platforms/leetcode/search.ts
+import type { CatalogItem } from "./lcCatalog.js";
 
 /**
  * 在本机清单里搜（「今天」搜索框）。**纯本地**，打字不发请求。

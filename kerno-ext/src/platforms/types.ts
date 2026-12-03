@@ -1,5 +1,8 @@
 // src/platforms/types.ts
-import type { CardId, UnixSeconds } from "../domain/types.js";
+import type { CardId } from "../domain/types.js";
+import type { SourceHost } from "./host.js";
+
+export type { SourceHost } from "./host.js";
 
 /**
  * 平台适配器（spec 2026-12-03-kerno-adapters-pipeline-design §3；总体 spec §5.1）。
@@ -44,15 +47,6 @@ export interface JobFacts {
   loginState: string | null;
   /** 同一轮里本来源前面 job 的结果（「标签这轮问过就不翻历史」） */
   earlier: Record<string, JobOutcome>;
-}
-
-/**
- * 碰本机数据的唯一口子（spec §4），background 实现、注入。Task 3 定具体形状；
- * 这里先占名字，让 AdapterJob.run 的签名能写全。
- */
-export interface SourceHost {
-  now(): UnixSeconds;
-  sleep(ms: number): Promise<void>;
 }
 
 export interface AdapterJob {

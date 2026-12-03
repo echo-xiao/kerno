@@ -1,6 +1,6 @@
 import { LC_KV } from "../platforms/leetcode/keys.js";
 import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "../platforms/leetcode/lcCatalog.js";
-import { searchProblems } from "../practice/searchProblems.js";
+import { searchProblems } from "../platforms/leetcode/search.js";
 import type { DailyPlan } from "../practice/planToday.js";
 import type { StoredList } from "./library.js";
 import { allLibrary, getKv, lcEntries, setKv, type KernoDb } from "../store/db.js";

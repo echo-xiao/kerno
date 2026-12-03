@@ -8,6 +8,9 @@ export type CivilDate = string;
  */
 export type CardId = string;
 
+/** 面板的三个 tab。background（activeProblem 选 tab）和 panel 共用 */
+export type Tab = "today" | "problem" | "settings";
+
 export interface SubmissionRecord {
   submissionId: string;
   /** questionFrontendId；null 表示还没解析出来，属于待分类 */

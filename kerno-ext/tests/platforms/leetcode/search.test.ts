@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { searchProblems } from "../../src/practice/searchProblems.js";
-import type { CatalogItem } from "../../src/platforms/leetcode/lcCatalog.js";
+import { searchProblems } from "../../../src/platforms/leetcode/search.js";
+import type { CatalogItem } from "../../../src/platforms/leetcode/lcCatalog.js";
 
 const it_ = (id: number, title: string, slug = title.toLowerCase().replace(/ /g, "-")): CatalogItem =>
   ({ id, slug, title, difficulty: "Easy", paidOnly: false });
