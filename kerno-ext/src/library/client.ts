@@ -39,7 +39,7 @@ export function makeLibraryClient(cfg: LibraryClientConfig): LibraryClient {
     // 每个文件一个别名 f0..f19；expression 钉在同一个 commit 上 ——
     // 一轮读必须来自同一个快照，否则计划会建立在两个不同版本的仓库上（§9）。
     const fields = paths
-      .map((p, i) => `f${i}: object(expression: ${JSON.stringify(`${commitSha}:${p}`)}) { ... on Blob { text } }`)
+      .map((p, i) => `f${i}: object(expression: ${JSON.stringify(`${commitSha}:${p}`)}) { ... on Blob { text isTruncated } }`)
       .join("\n");
 
     const { owner, repo: name } = await cfg.repo();
@@ -57,7 +57,7 @@ export function makeLibraryClient(cfg: LibraryClientConfig): LibraryClient {
     if (!res.ok) throw new Error(`GraphQL HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
 
     const body = (await res.json()) as {
-      data?: { repository?: Record<string, { text?: string } | null> };
+      data?: { repository?: Record<string, { text?: string; isTruncated?: boolean } | null> };
       errors?: unknown[];
     };
     // 报错就整批失败。半份结果看起来和全份一样，而「少了 200 道题」在界面上
@@ -71,7 +71,9 @@ export function makeLibraryClient(cfg: LibraryClientConfig): LibraryClient {
     const out: Record<string, string | null> = {};
     paths.forEach((p, i) => {
       const node = repo[`f${i}`];
-      out[p] = node?.text ?? null;
+      // 大文件 GraphQL 只给前一截（isTruncated）。半截内容拿去合并再写回会把文件写坏，
+      // 当作没读到：提交路径会退回按 blob 单读（gitClient.readPaths）
+      out[p] = node?.isTruncated ? null : (node?.text ?? null);
     });
     return out;
   }

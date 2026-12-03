@@ -77,3 +77,12 @@ describe("readMetas", () => {
     expect(f.mock.calls).toHaveLength(0);
   });
 });
+
+describe("截断的大文件", () => {
+  it("isTruncated → null（不把半截内容当全文）", async () => {
+    const f = (async () =>
+      new Response(JSON.stringify({ data: { repository: { f0: { text: "前一截", isTruncated: true }, f1: { text: "{}", isTruncated: false } } } }))) as unknown as typeof fetch;
+    const got = await makeLibraryClient({ repo: async () => ({ owner: "o", repo: "r", branch: "main" }), token: async () => "t", fetchImpl: f }).readMetas("sha", ["a.md", "b.json"]);
+    expect(got).toEqual({ "a.md": null, "b.json": "{}" });
+  });
+});
