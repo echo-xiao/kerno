@@ -15,7 +15,7 @@ LeetCode 题、其他刷题平台（deep-ml）、任意网页、自己写的笔�
 
 ## 2. 步骤和顺序
 
-1. **平台适配器 + cardId 重构（§3、§4）**：把 LeetCode 更新抽成第一个适配器，插件内部从 `problemId` 换成 `cardId` 为键。没做之前非 `lc-` 文件夹一律跳过 —— 这是最大的阻塞。顺手：`lc-watch.js` 一次提交可能触发两次采集，加防抖（原阶段 2 唯一留下的一项，只会减少请求）。
+1. **平台适配器 + cardId 重构（§3、§4）**：把 LeetCode 更新抽成第一个适配器，插件内部从 `problemId` 换成 `cardId` 为键。没做之前非 `lc-` 文件夹一律跳过 —— 这是最大的阻塞。`lc-watch.js` 防抖**不做**（2026-12-02 查过）：一次提交报两声，第一声时判题常常还没出结果（不归档），第二声才采得到 AC；防抖会吞掉第二声。重叠的两轮 `tickGate` 已并成一轮，不重叠时多的一轮只是 `userStatus` + 1 页列表。
 2. **meta v4（§7）**：`groups` / `tags` 分开、`scopeRows`；迁移脚本 v3 → v4。
 3. **筛选与排期按 cardId**：`candidates.ts` / 今日队列认非 LeetCode 卡片；来源属性由 `kind` / `source.platform` 推出。
 4. **完成按来源的信号算（§6）**：有完成信号的平台只认信号（LeetCode = AC），在它们的卡片上改 card.md 只动 `updatedAt`、不算完成；普通内容（note / web）保存 card.md 就算完成一次。第一次完成 = 进复习（新 → 旧），之后到期后再更新 = 复习一次；普通内容到期不改就自动升一级（§6）。进不进复习按来源选择页的勾选，单张例外 `meta.review: false`。不另设「看完了」按钮，也不单独做复习界面。
@@ -71,6 +71,7 @@ kerno-ext/src/platforms/
 
 **重构顺序（每步单独提交、测试全过再走下一步）**
 1. **只搬家，不改行为**：`capture/` → `platforms/leetcode/`，`pipeline.ts` 经 registry 调用，键仍是 `problemId`。先补一条测试锁住请求频率（同样的心跳，重构前后发出的 LeetCode 请求数一样），过了才动代码。
+   **已完成（2026-12-02，plan `2026-12-02-kerno-platform-adapter-extract.md`，分支 `feat/platform-adapter`）**：`capture/` → `platforms/leetcode/`；`runCapture` 的 LeetCode 部分拆成 `platforms/leetcode/collect.ts`（`listNewSubmissions`、`resolveItem`）；`PlatformAdapter` 目前只有 `platform` / `match`，`cardIdFor` / `pollCompletions` / `seedMeta` 第 2 段换键时加。`background/backfill.ts`、`companies.ts`、`catalog.ts`、`leetcodeSwitch.ts` 要写本地库，按依赖方向留在 `background/`。请求序列由 `tests/platforms/requestLock.test.ts` 的快照锁着，依赖方向由 `tests/platforms/boundary.test.ts` 守着。
 2. **换键**：`problemId` → `cardId`，事件迁移；`library/index.ts` 不再只认 `lc-`。
 3. **加 note / web 适配器**：普通内容从这一步起真正进复习。
 
