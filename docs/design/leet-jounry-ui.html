@@ -1301,7 +1301,47 @@
   .attr-show label { display:flex; align-items:center; gap:7px; padding:3px 0; font-size:var(--t-body); color:var(--ink); cursor:pointer; }
   /* 属性显示位：多个值并排，放不下就截断（2026-12-02 用户），悬停看全 */
   .qsub .qattr { font-style:normal; color:var(--ink-3); display:inline-block; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
-  #recap-chip { max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* 2026-12-03 用户：「笔记页改属性就是直接点击属性的时候改属性」—— 左上标签是按钮，点开属性下拉。
+     浮层和 ··· 菜单同一套：--card 底、--rule 边、--r2、--shadow；值用设置里的已选标签 .selected-tag（带 ×），勾选框 .attr-check。
+     标签里多个值并排，放不下截断，悬停看全。 */
+  .recap-head { position:relative; }
+  button.attr-chip { gap:3px; max-width:160px; border:0; cursor:pointer; }
+  .attr-chip .ac-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .attr-chip .ac-caret { flex:none; width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; transition:transform .15s; }
+  .attr-chip[aria-expanded="true"] .ac-caret { transform:rotate(180deg); }
+  .attr-chip:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .attr-pop { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:6; display:flex; flex-direction:column;
+    padding:4px; background:var(--card); border:1px solid var(--rule); border-radius:var(--r2); box-shadow:var(--shadow); }
+  .attr-pop[hidden] { display:none; }
+  .ap-row { display:flex; align-items:center; gap:8px; min-height:32px; padding:0 7px; border-radius:var(--r1); }
+  .ap-row.is-open { background:var(--inset); }
+  .ap-name { flex:none; width:2.4em; font-size:var(--t-body); color:var(--ink); white-space:nowrap; cursor:pointer; }
+  .ap-vals { flex:1; min-width:0; display:flex; align-items:center; gap:6px; min-height:var(--h-ctl); cursor:pointer; border-radius:var(--r1); }
+  .ap-vals:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .ap-vals .selected-tags { flex:1 1 auto; }
+  .ap-vals .ap-empty { font-size:var(--t-meta); color:var(--ink-3); }
+  .ap-vals .ap-chev { flex:none; margin-left:auto; color:var(--ink-4); font-size:var(--t-meta); transition:transform .15s; }
+  .ap-row.is-open .ap-chev { transform:rotate(90deg); }
+  .ap-edit { display:flex; flex-direction:column; gap:4px; margin:0 0 4px; padding:4px 7px 6px 31px; border-radius:0 0 var(--r1) var(--r1); background:var(--inset); }
+  .ap-row.is-open:has(+ .ap-edit) { border-radius:var(--r1) var(--r1) 0 0; }
+  .ap-edit .picker-search { height:var(--h-ctl); padding:0 8px; gap:6px; border-radius:var(--r1); }
+  .ap-edit .picker-search svg { width:12px; height:12px; }
+  .ap-edit .picker-search input { font-size:var(--t-meta); }
+  .ap-opts { display:flex; flex-direction:column; max-height:140px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
+  .ap-opt { display:flex; align-items:center; gap:8px; min-height:28px; padding:0 2px; font-size:var(--t-body); color:var(--ink); cursor:pointer; }
+  .ap-opt span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ap-opt small { flex:none; font-size:var(--t-meta); color:var(--ink-3); }
+  .ap-new { border:0; background:none; padding:0 2px; min-height:28px; text-align:left; font:inherit; font-size:var(--t-body); color:var(--tag-ink); cursor:pointer; }
+  /* 网页上的笔记（2026-12-03 用户：只存链接 + 自己写的，不摘文章）：题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边 */
+  .note-title { width:calc(100% + 12px); margin:0 -6px; padding:2px 6px; border:1px solid transparent; border-radius:var(--r1); background:transparent;
+    font:600 var(--t-body) var(--sans); color:var(--ink); }
+  .note-title:hover, .note-title:focus { border-color:var(--rule); outline:none; }
+  .note-src { margin-top:-6px; font-size:var(--t-meta); color:var(--ink-3); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .note-src:hover { color:var(--tag-ink); }
+  .recap-input:empty::before { content:attr(data-ph); color:var(--ink-3); }
+  .note-empty { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding-top:var(--s2); }
+  .note-empty p { margin:0; font-size:var(--t-body); color:var(--ink-2); }
+  .note-empty small { font-size:var(--t-meta); color:var(--ink-3); }
   .row:has(.has-tip) { position:relative; }
   .row .has-tip { position:static; }
   .row .has-tip:hover::after, .row .has-tip:focus-visible::after { content:attr(data-tip); position:absolute; left:50%; transform:translateX(-50%); top:calc(100% - 4px); padding:2px 6px; border-radius:var(--r2); background:var(--card); color:var(--ink-3); font:400 var(--t-meta)/1.4 var(--sans, inherit); white-space:nowrap; z-index:5; }
@@ -1773,11 +1813,17 @@
       <div class="unit">
         <div class="cap"><b>02</b> 做题中</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><!-- 2026-12-02 用户：属性 = 单选，卡片左上那个标签显示哪个属性（默认来源）。选项和设置里属性卡同一份、同一顺序（含用户新增的属性；不含标签：标签是正文里自己写的，放这里和内容重复）。多个值并排，放不下截断。只能选、不能改值；改值在 设置 › 属性 › 编辑 --><button role="menuitem" id="recap-attrs-open" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg><span>属性</span></button><div class="attr-show" data-scope="note" hidden><label><input type="radio" name="attr-note" class="attr-check" value="来源" checked><span>来源</span></label><label><input type="radio" name="attr-note" class="attr-check" value="公司"><span>公司</span></label><label><input type="radio" name="attr-note" class="attr-check" value="题型"><span>题型</span></label><label><input type="radio" name="attr-note" class="attr-check" value="难度"><span>难度</span></label><label><input type="radio" name="attr-note" class="attr-check" value="清单"><span>清单</span></label></div><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框」「笔记页改属性就是直接点击属性的时候改属性」—— 原来这里的「属性」单选（只能选、不能改值）挪到卡片左上那个标签的下拉里，菜单只剩 分享 / 编辑 / 跳过 --><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
           <div class="pbody">
             <div class="recap">
+              <!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框 … 笔记页改属性就是直接点击属性的时候改属性」。
+                   左上标签是按钮：点开一个下拉，每个属性一行（来源 / 难度 / 公司 / 题型 / 清单 + 用户新增的，例：课程）。
+                   行首单选 = 标签显示哪个属性（默认来源，取代原 ··· 里的「属性」）；值是带 × 的小框，点值那一格就地展开：搜索 + 勾选 + 新建「…」。
+                   难度、来源单选（来源：LeetCode / 网页（域名）/ 笔记），其余多选。原「只能选、不能改值；改值在 设置 › 属性 › 编辑」作废 —— 笔记页就能改。
+                   用户：「写进这道题的卡」—— LeetCode 题页上写的都进这道题的卡，一题一卡。 -->
               <div class="recap-head">
-                <span class="chip" id="recap-chip">LeetCode</span>
+                <button type="button" class="chip attr-chip" id="recap-chip" data-card="lc" aria-haspopup="dialog" aria-expanded="false"><span class="ac-text">LeetCode</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+                <div class="attr-pop" role="dialog" aria-label="属性" hidden></div>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
@@ -1929,6 +1975,54 @@
             <p id="list-picker-none" class="aside" hidden>没有这个清单，可以点「新建清单」。</p>
           </section>
         </div></div>
+      </div>
+
+      <!-- 2026-12-03 用户：「建卡不就是对应页面右边直接写一条？这样就可以记录来源了」「网页内容只存链接加入笔记就行，不要摘文章」。
+           任意网页上，笔记页就是这一页的卡：标签显示域名（来源 = 这页的链接），题名默认取网页标题、可改，正文只有自己写的 —— 不摘原文。
+           属性下拉和 02 同一个（data-card 换一份数据）。 -->
+      <div class="unit">
+        <div class="cap"><b>02</b> 网页上 <em>· 只存链接 + 自己写的</em></div>
+        <div class="panel">
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" class="web-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" class="noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
+          <div class="pbody">
+            <div class="recap">
+              <div class="recap-head">
+                <button type="button" class="chip attr-chip" data-card="web" aria-haspopup="dialog" aria-expanded="false"><span class="ac-text">zhihu.com</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+                <div class="attr-pop" role="dialog" aria-label="属性" hidden></div>
+              </div>
+              <!-- 题名默认 = 网页标题，点了就能改；下面那行是存下来的链接（来源），不是摘录 -->
+              <input class="note-title" type="text" value="如何理解动态规划中的「状态」？" aria-label="题名（默认取网页标题）">
+              <a class="note-src" href="https://www.zhihu.com/question/39948290" target="_blank" rel="noopener noreferrer">zhihu.com/question/39948290</a>
+              <div class="recap-body web-body"><p>状态 = 「走到这一步时，后面怎么走只取决于哪些信息」。<mark>先写出 dp[i] 的中文含义再写转移</mark>，写不出来说明状态没定义对。</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2026-12-03 用户：「建卡不就是对应页面右边直接写一条？」—— 这页没有卡时只有一句话 +「写一条」，写下去就是这一页的卡，来源 = 这页的链接。
+           LeetCode 题页上不会是这个状态：一题一卡，写的东西进这道题的卡（用户：「写进这道题的卡」）。 -->
+      <div class="unit">
+        <div class="cap"><b>02</b> 网页上 · 还没写 <em>· 写一条 = 建卡</em></div>
+        <div class="panel">
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
+          <div class="pbody">
+            <div class="note-empty" id="web-empty">
+              <p>这页还没有笔记</p>
+              <button type="button" class="text-button" id="web-write">写一条</button>
+              <small>来源记成这页的链接 · sspai.com/post/56789</small>
+            </div>
+            <div class="recap" id="web-new" hidden>
+              <div class="recap-head">
+                <button type="button" class="chip attr-chip" data-card="webnew" aria-haspopup="dialog" aria-expanded="false"><span class="ac-text">sspai.com</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
+                <div class="attr-pop" role="dialog" aria-label="属性" hidden></div>
+              </div>
+              <input class="note-title" type="text" value="间隔重复：从 Anki 到自己的复习系统" aria-label="题名（默认取网页标题）">
+              <a class="note-src" href="https://sspai.com/post/56789" target="_blank" rel="noopener noreferrer">sspai.com/post/56789</a>
+              <div class="recap-input" id="web-draft" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="写笔记" data-ph="写点自己的…"></div>
+              <div class="editor-foot"><button class="save-dot" id="web-save" aria-label="保存"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg></button></div>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2946,14 +3040,13 @@
     if(mod&&e.key==='Enter'){ e.preventDefault(); $('#recap-save').click(); }
     if(e.key==='Escape'){ e.preventDefault(); closeEditor(); }
   });
-  /* ··· → 属性（单选）：选这个位置显示哪个属性，只能选、不能改值。
-     「今天」= 每行难度那一格（默认难度）；「笔记」= 卡片左上的标签（默认来源）。稿子里的属性是示例数据 */
+  /* 「今天」··· → 属性（单选）：每行难度那一格显示哪个属性（默认难度），只能选、不能改值。稿子里的属性是示例数据。
+     「笔记」不在这里了：2026-12-03 用户改成点左上标签直接出下拉、就地改值（见下面 attrPop）。 */
   (function(){
     const demo={'max-consecutive-ones-iii':{来源:'LeetCode',公司:'Google · Meta',题型:'滑动窗口',标签:'#易错',清单:'秋招冲刺'},
       'sliding-window-maximum':{来源:'LeetCode',公司:'Amazon',题型:'单调队列',清单:'秋招冲刺'},'maximum-depth-of-binary-tree':{来源:'LeetCode',题型:'二叉树'},
       'lru-cache':{来源:'LeetCode',公司:'Meta · Amazon',题型:'设计',标签:'#易错'},'coin-change':{来源:'LeetCode',公司:'Google',题型:'动态规划',清单:'NeetCode 250'},
       '3sum':{来源:'LeetCode',公司:'Meta',题型:'双指针',清单:'NeetCode 250'}};
-    const noteCard={...demo['max-consecutive-ones-iii'],难度:'中等'};
     const pick=scope=>document.querySelector(`.attr-show[data-scope="${scope}"] input:checked`)?.value;
     function renderToday(){const k=pick('today');
       $$('.today-reviews .q').forEach(q=>{const sub=q.querySelector('.qsub');if(!sub)return;
@@ -2961,10 +3054,100 @@
         if(k==='难度'){if(diff)diff.hidden=false;alt?.remove();return;}
         const slug=(q.getAttribute('href')||'').split('/problems/')[1]?.replace(/\/$/,'');const v=(demo[slug]||{来源:'LeetCode'})[k]||'—';
         if(diff)diff.hidden=true;if(!alt){alt=document.createElement('em');alt.className='qattr';sub.prepend(alt);}alt.textContent=v;alt.title=v;});}
-    function renderNote(){const k=pick('note');const v=noteCard[k]||'—';$('#recap-chip').textContent=v;$('#recap-chip').title=v;}
-    ['today-attrs','recap-attrs-open'].forEach(id=>$('#'+id)?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';
-      b.setAttribute('aria-pressed',String(on));b.parentElement.querySelector('.attr-show').hidden=!on;}));
-    $$('.attr-show input').forEach(i=>i.addEventListener('change',()=>i.closest('.attr-show').dataset.scope==='today'?renderToday():renderNote()));
+    $('#today-attrs')?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';
+      b.setAttribute('aria-pressed',String(on));b.parentElement.querySelector('.attr-show').hidden=!on;});
+    $$('.attr-show[data-scope="today"] input').forEach(i=>i.addEventListener('change',renderToday));
+  })();
+  /* 笔记页属性下拉（2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框」「笔记页改属性就是直接点击属性的时候改属性」）。
+     每个属性一行：行首单选 = 左上标签显示它；值带 ×；点值那一格展开编辑（搜索 + 勾选 + 新建「…」）。
+     难度、来源单选；来源一张卡必有一个（它就是这张卡的链接），所以不带 ×，只能换。状态只在内存里，稿子用。 */
+  (function(){
+    const ATTRS=['来源','难度','公司','题型','清单','课程'];  /* 课程 = 用户新增的属性示例，和设置 › 属性卡同一份、同一顺序 */
+    const SINGLE={来源:1,难度:1};
+    const catalog={难度:['简单','中等','困难'],
+      公司:['Google','Meta','Amazon','Microsoft','Apple','ByteDance','Uber','Bloomberg','Airbnb','LinkedIn','Netflix'],
+      题型:['滑动窗口','双指针','单调队列','二叉树','动态规划','设计','哈希表','图','回溯','二分查找'],
+      清单:['秋招冲刺','NeetCode 250','Blind 75','LeetCode 75'],课程:['CS61B','6.006','算法导论']};
+    const cards={
+      lc:{domain:'leetcode.com',show:'来源',v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
+      web:{domain:'zhihu.com',show:'来源',v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
+      webnew:{domain:'sspai.com',show:'来源',v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
+    /* 来源三选一：LeetCode / 网页（这页的域名）/ 笔记 */
+    const optionsOf=(c,k)=>k==='来源'?[['LeetCode',''],[c.domain==='leetcode.com'?'leetcode.com':c.domain,'网页'],['笔记','']]
+      :(catalog[k]||[]).map(x=>[x,'']);
+    const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
+    function chipText(btn){const c=cards[btn.dataset.card];const vs=c.v[c.show];
+      const t=vs.length?vs.join(' · '):c.show+' —';const el=btn.querySelector('.ac-text');el.textContent=t;btn.title=c.show+'：'+(vs.join('、')||'未设置');}
+    function render(btn){
+      const c=cards[btn.dataset.card], pop=btn.parentElement.querySelector('.attr-pop'), name='ap-'+btn.dataset.card;
+      const keepQ=pop.querySelector('.ap-edit input')?.value||'';
+      pop.replaceChildren();
+      ATTRS.forEach(k=>{
+        const row=mk('div','ap-row'+(c.open===k?' is-open':''));
+        const r=mk('input','attr-check');r.type='radio';r.name=name;r.checked=c.show===k;r.setAttribute('aria-label','标签显示'+k);
+        r.addEventListener('change',()=>{c.show=k;chipText(btn);});
+        const nm=mk('label','ap-name',k);nm.addEventListener('click',()=>{r.checked=true;c.show=k;chipText(btn);});
+        const vals=mk('div','ap-vals');vals.tabIndex=0;vals.setAttribute('role','button');vals.setAttribute('aria-expanded',String(c.open===k));vals.setAttribute('aria-label','改'+k);
+        const tags=mk('span','selected-tags');
+        c.v[k].forEach(v=>{const t=mk('span','selected-tag');t.append(mk('span',null,v));
+          if(k!=='来源'){const x=mk('button',null,'×');x.type='button';x.setAttribute('aria-label','去掉 '+v);
+            x.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.append(x);}
+          tags.append(t);});
+        if(!c.v[k].length)tags.append(mk('span','ap-empty','添加'));
+        vals.append(tags,mk('span','ap-chev','›'));
+        const toggle=()=>{c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input')?.focus();};
+        vals.addEventListener('click',toggle);
+        vals.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+        row.append(r,nm,vals);pop.append(row);
+        if(c.open!==k)return;
+        /* 展开的编辑区：难度、来源是固定几项，不给搜索 / 新建 */
+        const ed=mk('div','ap-edit');const fixed=k in SINGLE;
+        let q=null;
+        if(!fixed){const lab=mk('label','picker-search');lab.innerHTML='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
+          q=mk('input');q.type='search';q.placeholder='搜索或新建'+k;q.setAttribute('aria-label','搜索'+k);q.autocomplete='off';q.value=keepQ;lab.append(q);ed.append(lab);}
+        const list=mk('div','ap-opts');ed.append(list);
+        function fill(){
+          list.replaceChildren();const term=(q?.value||'').trim();const lt=term.toLocaleLowerCase();
+          const opts=optionsOf(c,k);c.v[k].forEach(v=>{if(!opts.some(o=>o[0]===v))opts.push([v,'']);});
+          opts.filter(o=>!lt||o[0].toLocaleLowerCase().includes(lt)).forEach(([v,hint])=>{
+            const o=mk('label','ap-opt');const i=mk('input','attr-check');i.type=fixed?'radio':'checkbox';i.name=name+'-'+k;i.checked=c.v[k].includes(v);
+            i.addEventListener('change',()=>{
+              if(fixed)c.v[k]=[v];else c.v[k]=i.checked?[...c.v[k],v]:c.v[k].filter(y=>y!==v);
+              if(fixed)c.open=null;chipText(btn);render(btn);if(!fixed)pop.querySelector('.ap-edit input')?.focus();});
+            o.append(i,mk('span',null,v));if(hint)o.append(mk('small',null,hint));list.append(o);});
+          if(!fixed&&term&&!opts.some(o=>o[0].toLocaleLowerCase()===lt)){
+            const n=mk('button','ap-new','新建「'+term+'」');n.type='button';
+            n.addEventListener('click',()=>{(catalog[k]=catalog[k]||[]).push(term);c.v[k]=[...c.v[k],term];chipText(btn);q.value='';render(btn);pop.querySelector('.ap-edit input')?.focus();});
+            list.append(n);}
+        }
+        fill();
+        if(q){q.addEventListener('input',fill);
+          q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .ap-opt input:not(:checked)')?.click();}});}
+        pop.append(ed);
+      });
+    }
+    const closeAll=except=>$$('.attr-chip').forEach(b=>{if(b===except)return;b.setAttribute('aria-expanded','false');b.parentElement.querySelector('.attr-pop').hidden=true;});
+    $$('.attr-chip').forEach(btn=>{
+      chipText(btn);
+      const pop=btn.parentElement.querySelector('.attr-pop');
+      btn.addEventListener('click',e=>{e.stopPropagation();const open=pop.hidden;closeAll();
+        $$('.recap-actions').forEach(m=>m.hidden=true);$$('.recap-menu').forEach(b=>b.setAttribute('aria-expanded','false'));
+        if(open){cards[btn.dataset.card].open=null;render(btn);}
+        pop.hidden=!open;btn.setAttribute('aria-expanded',String(open));});
+      pop.addEventListener('click',e=>e.stopPropagation());
+    });
+    document.addEventListener('click',()=>closeAll());
+    $$('.recap-menu').forEach(b=>b.addEventListener('click',()=>closeAll()));
+    document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+      const b=$$('.attr-chip').find(x=>x.getAttribute('aria-expanded')==='true');if(b){closeAll();b.focus();}});
+    /* 网页上还没写：「写一条」= 给这页建卡，来源 = 这页的链接 */
+    $('#web-write')?.addEventListener('click',()=>{$('#web-empty').hidden=true;$('#web-new').hidden=false;$('#web-draft').focus();});
+    $('#web-save')?.addEventListener('click',()=>{const d=$('#web-draft');const t=d.textContent.trim();if(!t)return;
+      const body=mk('div','recap-body');body.append(mk('p',null,t));d.replaceWith(body);$('#web-save').parentElement.remove();});
+    /* 网页卡的 ···：编辑 = 正文就地可改；跳过 ↔ 恢复复习 */
+    $$('.web-edit').forEach(b=>b.addEventListener('click',()=>{closeAll();$$('.recap-actions').forEach(m=>m.hidden=true);
+      const body=b.closest('.panel').querySelector('.web-body');body.contentEditable='true';body.focus();}));
+    $$('.recap-actions .noreview').forEach(b=>b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));b.querySelector('span').textContent=on?'恢复复习':'跳过';}));
   })();
   /* 跳过 ↔ 恢复复习（meta.review:false 的开关） */
   $('#recap-noreview')?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));b.querySelector('span').textContent=on?'恢复复习':'跳过';});
