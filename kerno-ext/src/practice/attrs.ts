@@ -6,7 +6,6 @@
  */
 import type { LibraryEntry } from "../store/db.js";
 
-export const READONLY_ATTRS = ["@platform", "@difficulty", "@lists"] as const;
 export const COMPANY_ATTR = "公司";
 export const TECHNIQUE_ATTR = "题型";
 export const DEFAULT_SCOPE_ROWS: readonly string[] = ["@platform", COMPANY_ATTR, TECHNIQUE_ATTR, "@difficulty", "@lists"];
@@ -22,7 +21,6 @@ const FIXED_NAME: Record<string, string> = { "@platform": "来源", "@difficulty
 /** 只读属性的显示名：用户属性不能叫这几个（显示位按名字存，会撞） */
 const RESERVED = Object.values(FIXED_NAME);
 
-export const isReadonlyAttr = (key: string): boolean => key.startsWith("@");
 export const isBuiltinAttr = (key: string): boolean => key === COMPANY_ATTR || key === TECHNIQUE_ATTR;
 
 /** 顺序 = scopeRows（没写用缺省），再追加题库里出现、scopeRows 没有的（按名字）——另一台新建的不丢 */
@@ -31,10 +29,6 @@ export function attrOrder(layout: AttrLayout, seen: readonly string[]): string[]
   for (const k of layout.scopeRows ?? DEFAULT_SCOPE_ROWS) if (!out.includes(k)) out.push(k);
   const rest = [...new Set(seen)].filter((k) => !out.includes(k)).sort((a, b) => a.localeCompare(b));
   return [...out, ...rest];
-}
-
-export function isHidden(layout: AttrLayout, key: string): boolean {
-  return (layout.scopeHidden ?? []).includes(key);
 }
 
 export function displayName(layout: AttrLayout, key: string): string {

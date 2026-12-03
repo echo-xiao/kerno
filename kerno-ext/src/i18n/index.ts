@@ -7,7 +7,6 @@ export type MsgKey = keyof typeof zh;
 
 let current: Lang = "zh";
 export const setLang = (lang: Lang): void => { current = lang; };
-export const getLang = (): Lang => current;
 
 export function resolveLang(pref: LangPref, uiLanguage: string): Lang {
   if (pref !== "system") return pref;

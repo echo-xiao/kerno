@@ -215,13 +215,6 @@ export async function syncLibrary(
 export const SEED_LIMIT = 10;
 const SEEDED_KEY = "seededCards";
 
-/** card.md 首行「# 22. 括号生成」→ 括号生成；没有就用 slug */
-export function titleFromCard(md: string, slug: string): string {
-  const first = md.split("\n").find((l) => l.trim() !== "") ?? "";
-  const m = /^#\s+(?:\d{1,5}[.．、:：]\s*)?(.+?)\s*$/.exec(first);
-  return m ? m[1]! : slug;
-}
-
 /** 只放了 card.md 的 LeetCode 卡片补出来的 meta（spec §13）：建立 = 更新 = 插件看到它那一刻 */
 export function seedMetaFromCard(
   problemId: number,

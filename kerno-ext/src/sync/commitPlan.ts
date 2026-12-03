@@ -7,16 +7,13 @@ import {
   journeyPath,
   planVersionPath,
   metaPath,
-  recapPath,
   policyPath,
-  problemDir,
   cardMetaPath,
   cardRecapPath,
   cardOf,
   problemIdOfCard,
   reviewsPath,
   roundPath,
-  solutionName,
   submissionsPath,
 } from "../domain/paths.js";
 import type {
@@ -25,7 +22,6 @@ import type {
   OutboxOp,
   ProblemMeta,
   RepoFile,
-  SolutionEntry,
 } from "../domain/types.js";
 
 /** 和迁移管线逐字节一致：键名排序、缩进 1、非 ASCII 不转义、带尾换行。 */

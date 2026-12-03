@@ -360,12 +360,6 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     newId: (p: string) => `${p}-1`,
   });
 
-  it("titleFromCard 去掉题号；没有标题用 slug", async () => {
-    const { titleFromCard } = await import("../../src/background/library.js");
-    expect(titleFromCard(card, "generate-parentheses")).toBe("括号生成");
-    expect(titleFromCard("正文", "generate-parentheses")).toBe("generate-parentheses");
-  });
-
   it("没 meta 的 lc- 卡片补一份进 outbox + 本地索引；有 meta 的、非 lc- 的不碰；排过的不重排", async () => {
     const { seedOrphanCards } = await import("../../src/background/library.js");
     const { dueOutbox } = await import("../../src/store/db.js");

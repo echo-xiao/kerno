@@ -47,7 +47,7 @@ describe("listNewSubmissions", () => {
 describe("resolveItem", () => {
   const ctx = (over: Partial<ResolveCtx> = {}): ResolveCtx => ({
     lc: {
-      submissionDetail: vi.fn(async (id: string) => ({ problemId: 42, slug: "p42", code: "", lang: "python3" })),
+      submissionDetail: vi.fn(async (_id: string) => ({ problemId: 42, slug: "p42", code: "", lang: "python3" })),
       questionTags: vi.fn(async () => ({ companies: ["Google"], topics: ["Array"], difficulty: "Medium" })),
     },
     slugMap: {},

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptSearchResults, openFeedback, renderPanel, resetUiState, type SearchResultsView, type Send } from "../../src/panel/dom.js";
-import { importPrompt, type PanelView, type RowView } from "../../src/panel/view.js";
+import { type PanelView, type RowView } from "../../src/panel/view.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 
 // 卡片 id：slug 统一是 p<题号>
