@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openDb, getKv, setKv, type KernoDb } from "../../src/store/db.js";
-import { cnCatalogTick, cnLookup, CN_CATALOG_KEY, CN_FAILED_KEY, CN_PROGRESS_KEY, _resetCnInflight } from "../../src/background/cnCatalog.js";
+import { cnCatalogTick, cnLookup, CN_CATALOG_KEY, CN_FAILED_KEY, CN_PROGRESS_KEY, CN_MAX_PAGES, shouldTickCn, _resetCnInflight } from "../../src/background/cnCatalog.js";
 import type { CnPage } from "../../src/platforms/leetcode/cnCatalog.js";
 
 const NOW = 1_800_000_000;
@@ -77,6 +77,43 @@ describe("cnCatalogTick 的闸", () => {
     expect(await getKv(db, CN_CATALOG_KEY)).toBeNull();
     expect(await getKv(db, CN_PROGRESS_KEY)).toBeNull();
     expect(await getKv(db, CN_FAILED_KEY)).toBe(NOW);
+  });
+});
+
+describe("防失控", () => {
+  it("服务端总说 hasMore 且页重复：在上限内停下，24 小时内零请求", async () => {
+    const log: string[] = [];
+    const stuck = () => Promise.resolve({ items: [item(1)], total: 300, hasMore: true });
+    for (let i = 0; i < 20; i++) await cnCatalogTick(deps(stuck, log));
+    expect(log.filter((l) => l.startsWith("page")).length).toBeLessThanOrEqual(CN_MAX_PAGES);
+    expect(await getKv(db, CN_FAILED_KEY)).toBe(NOW);
+    expect(await getKv(db, CN_PROGRESS_KEY)).toBeNull();
+    log.length = 0;
+    await cnCatalogTick(deps(stuck, log, NOW + 3600));
+    expect(log).toEqual([]);
+  });
+
+  it("中途出现空页：失败", async () => {
+    const log: string[] = [];
+    const f = (skip: number) => Promise.resolve(skip === 0 ? { items: [item(1)], total: 500, hasMore: true } : { items: [], total: 500, hasMore: true });
+    expect(await cnCatalogTick(deps(f, log))).toEqual({ pages: 1, done: false });
+    expect(await getKv(db, CN_FAILED_KEY)).toBe(NOW);
+    expect(await getKv(db, CN_PROGRESS_KEY)).toBeNull();
+  });
+
+  it("每页拉完就存进度", async () => {
+    const f = (skip: number) => skip < 200 ? pages(12)(skip) : Promise.reject(new Error("x"));
+    await cnCatalogTick(deps(f, []));
+    expect((await getKv<{ skip: number }>(db, CN_PROGRESS_KEY))?.skip).toBe(200);
+  });
+});
+
+describe("shouldTickCn", () => {
+  it("只有 alarm 且采集轮且 LeetCode 开着才动", () => {
+    expect(shouldTickCn("alarm", true, true)).toBe(true);
+    for (const r of ["panel", "startup", "online", "connect", "retry", "lcSubmissionObserved"]) expect(shouldTickCn(r, true, true)).toBe(false);
+    expect(shouldTickCn("alarm", false, true)).toBe(false);
+    expect(shouldTickCn("alarm", true, false)).toBe(false);
   });
 });
 

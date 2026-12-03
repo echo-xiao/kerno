@@ -14,6 +14,12 @@ export const CN_PAGES_PER_TICK = 5;
 export const CN_PAGE_GAP_MS = 3000;
 const WEEK = 7 * 86_400;
 const DAY = 86_400;
+export const CN_MAX_PAGES = 60;
+
+/** 只有定时心跳才碰 leetcode.cn；开面板、启动、联网等都不算 */
+export function shouldTickCn(reason: string, capture: boolean, lcOn: boolean): boolean {
+  return reason === "alarm" && capture && lcOn;
+}
 
 interface Stored { fetchedAt: UnixSeconds; items: CnItem[] }
 interface Progress { skip: number; items: CnItem[] }
@@ -45,17 +51,23 @@ async function run(deps: CnDeps): Promise<{ pages: number; done: boolean }> {
     let page: CnPage;
     try {
       page = await deps.fetchPage(progress.skip);
-      if (progress.skip === 0 && page.items.length === 0) throw new Error("第一页是空的");
+      if (page.items.length === 0) throw new Error("页是空的");
+      if (page.hasMore && progress.skip / CN_PAGE_SIZE + 1 >= CN_MAX_PAGES) {
+        throw new Error("页数超出上限，服务端可能没按 skip 翻页");
+      }
     } catch (err) {
       console.log("[kerno] leetcode.cn 题目清单没拉到（24 小时内不再试）:", String(err));
       await setKv(deps.db, CN_FAILED_KEY, deps.now());
       // 第一页就失败时没有进度可存；存空进度等价于从头来
-      await setKv(deps.db, CN_PROGRESS_KEY, progress.skip === 0 ? null : progress);
+      // 空页、超限说明数据不可信：从头来；其余错误留断点
+      const bad = progress.skip === 0 || /页是空的|页数超出/.test(String(err));
+      await setKv(deps.db, CN_PROGRESS_KEY, bad ? null : progress);
       return { pages, done: false };
     }
     pages += 1;
     progress.items.push(...page.items);
     progress.skip += CN_PAGE_SIZE;
+    if (page.hasMore) await setKv(deps.db, CN_PROGRESS_KEY, progress);
     if (!page.hasMore) {
       if (progress.items.length < page.total * 0.9) {
         console.log(`[kerno] leetcode.cn 题目清单不全（${progress.items.length}/${page.total}），不存，24 小时后重来`);
