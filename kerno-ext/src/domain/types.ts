@@ -208,6 +208,8 @@ export type OutboxOp =
   | CapturedOp
   | { kind: "coverage"; coverage: Coverage }
   | { kind: "companies"; updates: readonly CompanyUpdate[] }
+  /** 只放了 card.md 的 lc- 文件夹：插件补的 meta（spec §13）。远端已有 meta 就不写 */
+  | { kind: "seedCards"; cards: ReadonlyArray<{ problemId: number; slug: string; meta: ProblemMeta }> }
   | {
       kind: "reschedule";
       problemId: number;

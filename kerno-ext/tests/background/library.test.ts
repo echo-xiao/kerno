@@ -310,3 +310,48 @@ describe("entryFrom", () => {
     expect(entryFrom("cards/n-20261201-1501-堆模板/meta.json", "s", raw)).toBeNull();
   });
 });
+
+describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => {
+  const card = "# 22. 括号生成\n\n难点在于条件 #组合 #回溯";
+  const seedDeps = (paths: string[], read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])))) => ({
+    db,
+    head: async () => "sha1",
+    tree: async () => paths.map((path) => ({ path, sha: "x" })),
+    readMetas: read,
+    now: () => 1_800_000_000 as never,
+    writerId: "w",
+    newId: (p: string) => `${p}-1`,
+  });
+
+  it("titleFromCard 去掉题号；没有标题用 slug", async () => {
+    const { titleFromCard } = await import("../../src/background/library.js");
+    expect(titleFromCard(card, "generate-parentheses")).toBe("括号生成");
+    expect(titleFromCard("正文", "generate-parentheses")).toBe("generate-parentheses");
+  });
+
+  it("没 meta 的 lc- 卡片补一份进 outbox + 本地索引；有 meta 的、非 lc- 的不碰；排过的不重排", async () => {
+    const { seedOrphanCards } = await import("../../src/background/library.js");
+    const { dueOutbox } = await import("../../src/store/db.js");
+    const read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])));
+    const d = seedDeps([
+      "cards/lc-0022-generate-parentheses/card.md",
+      "cards/lc-0001-two-sum/card.md",
+      "cards/lc-0001-two-sum/meta.json",
+      "cards/react-hooks/card.md",
+    ], read);
+    expect(await seedOrphanCards(d)).toEqual({ seeded: 1, left: 0 });
+    expect(read).toHaveBeenCalledWith("sha1", ["cards/lc-0022-generate-parentheses/card.md"]);
+    const lib = await allLibrary(db);
+    expect(lib.map((e) => [e.problemId, e.title, e.noteTags])).toEqual([[22, "括号生成", ["组合", "回溯"]]]);
+    const out = await dueOutbox(db, 2_000_000_000 as never);
+    expect(out[0]!.ops[0]).toMatchObject({ kind: "seedCards", cards: [{ problemId: 22, slug: "generate-parentheses" }] });
+    expect(await seedOrphanCards(d)).toEqual({ seeded: 0, left: 0 });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("一次最多 10 份", async () => {
+    const { seedOrphanCards } = await import("../../src/background/library.js");
+    const paths = Array.from({ length: 13 }, (_, i) => `cards/lc-${String(i + 1).padStart(4, "0")}-p${i}/card.md`);
+    expect(await seedOrphanCards(seedDeps(paths))).toEqual({ seeded: 10, left: 3 });
+  });
+});

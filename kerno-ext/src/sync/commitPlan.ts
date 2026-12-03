@@ -59,6 +59,8 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       paths.add(roundPath(op.round.roundId));
     } else if (op.kind === "companies") {
       for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
+    } else if (op.kind === "seedCards") {
+      for (const c of op.cards) paths.add(metaPath(c.problemId, c.slug));
     } else if (op.kind === "recap") {
       paths.add(recapPath(op.problemId, op.slug));
       paths.add(metaPath(op.problemId, op.slug));
@@ -111,6 +113,7 @@ export function planCommit(input: CommitInput): {
   let archived = 0;
   let completed = 0;
   let recapCount = 0;
+  let seeded = 0;
   let voidCount = 0;
 
   const idsIn = (path: string, field: "submissionId" | "eventId"): Set<string> => {
@@ -175,6 +178,16 @@ export function planCommit(input: CommitInput): {
   };
 
   for (const op of ops) {
+    if (op.kind === "seedCards") {
+      // 补 meta：远端已有（另一台电脑补过、或者用户自己写了）就不碰
+      for (const c of op.cards) {
+        const key = metaPath(c.problemId, c.slug);
+        if (metas.has(key) || decodeMeta(existing[key])) continue;
+        metas.set(key, c.meta);
+        seeded += 1;
+      }
+      continue;
+    }
     if (op.kind === "companies") continue; // 第二遍处理，见下面
     if (op.kind === "coverage") {
       written.set(coveragePath(), jsonFile(op.coverage));
@@ -351,7 +364,8 @@ export function planCommit(input: CommitInput): {
   // 回填那一轮一条提交都没归档、一题都没完成，报成「归档 0 条 · 完成 0 题」
   // 等于在 git log 里留一排看不出干了什么的提交。
   const companySegment = companyCount > 0 ? ` · 公司标签 ${companyCount} 题` : "";
-  const recapSegment = recapCount > 0 ? ` · 题解 ${recapCount} 题` : "";
+  const recapSegment =
+    (recapCount > 0 ? ` · 题解 ${recapCount} 题` : "") + (seeded > 0 ? ` · 补 meta ${seeded} 题` : "");
   // 只有撤销的那一笔不报「归档 0 条 · 完成 0 题」—— 在 git log 里它读起来像
   // 「什么都没干」，而它干的恰恰是把一次完成收回去。
   const voidSegment = voidCount > 0 ? `撤销 ${voidCount} 次完成` : "";

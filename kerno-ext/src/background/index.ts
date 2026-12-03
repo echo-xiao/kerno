@@ -25,7 +25,7 @@ import {
 } from "../store/db.js";
 import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
-import { ensureTodayPlan, syncLibrary, syncLists } from "./library.js";
+import { ensureTodayPlan, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
@@ -780,13 +780,20 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
   // SHA 没变时是 0 个请求。
   const l = await syncLists(libraryDeps);
+  // 只放了 card.md 的 lc- 文件夹：补 meta（spec §13；一次最多 10 份、一个请求）
+  const seeded = await seedOrphanCards({
+    ...libraryDeps,
+    now,
+    writerId: await getWriterId(d),
+    newId: (prefix: string) => `${prefix}-${crypto.randomUUID()}`,
+  });
   // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
   // 记早了会把一次半成品当成「这个提交已经读过了」。
   await setKv(d, "syncedHead", head);
   console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
   if (r.read > 0) await drainImportQueue(d);
   // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画
-  return { changed: r.read > 0 || l.read > 0 };
+  return { changed: r.read > 0 || l.read > 0 || seeded.seeded > 0 };
 }
 
 /** 采集的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */

@@ -948,3 +948,19 @@ describe("recapImport：一次导入一个 commit，已有的不覆盖", () => {
     expect(run([A, B]).files).toEqual([]);
   });
 });
+
+describe("seedCards：补 meta（spec §13）", () => {
+  const meta = decodeMeta(MIGRATED_RAW)!;
+  const op: OutboxOp = { kind: "seedCards", cards: [{ problemId: 1, slug: "two-sum", meta }] };
+  it("远端没有 meta → 写一份 v3", () => {
+    const { files, message } = plan([op], { "cards/lc-0001-two-sum/meta.json": null });
+    const f = files.find((x) => x.path === "cards/lc-0001-two-sum/meta.json")!;
+    expect(JSON.parse(f.content).schemaVersion).toBe(3);
+    expect(message).toContain("补 meta 1 题");
+  });
+  it("远端已经有 meta → 不碰", () => {
+    const { files } = plan([op], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
+    expect(files.some((x) => x.path.endsWith("meta.json"))).toBe(false);
+  });
+});
+

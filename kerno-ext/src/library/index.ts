@@ -9,6 +9,26 @@ export function metaPathsOf(entries: readonly TreeEntry[]): TreeEntry[] {
   return entries.filter((e) => META.test(e.path));
 }
 
+const LC_CARD = /^cards\/(lc-(\d{4,})-([^/]+))\/card\.md$/;
+
+/**
+ * 只放了 card.md、还没有 meta.json 的 LeetCode 卡片（spec §13）。
+ * 只认 `lc-<题号>-<slug>`：别的文件夹这一阶段不认（插件内部还以题号为键）。纯函数。
+ */
+export function orphanCards(
+  entries: readonly TreeEntry[],
+): Array<{ dir: string; problemId: number; slug: string; cardPath: string }> {
+  const metas = new Set(metaPathsOf(entries).map((e) => e.path));
+  const out: Array<{ dir: string; problemId: number; slug: string; cardPath: string }> = [];
+  for (const e of entries) {
+    const m = LC_CARD.exec(e.path);
+    if (!m) continue;
+    if (metas.has(`cards/${m[1]}/meta.json`)) continue;
+    out.push({ dir: `cards/${m[1]}`, problemId: Number(m[2]), slug: m[3]!, cardPath: e.path });
+  }
+  return out;
+}
+
 const LIST = /^lists\/[^/]+\.md$/;
 
 /** 题单文件。只认 lists/ 下**一层**：子目录留给用户自己组织，我们不猜它的含义。 */

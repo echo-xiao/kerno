@@ -1,5 +1,8 @@
 import type { Round } from "../practice/round.js";
-import { listPathsOf, staleMetas, type TreeEntry } from "../library/index.js";
+import { listPathsOf, orphanCards, staleMetas, type TreeEntry } from "../library/index.js";
+import { parseCardTags } from "../content/cardTags.js";
+import { cardIdFor } from "../domain/paths.js";
+import { encodeMeta } from "../domain/metaCodec.js";
 import { parseList, type ParsedList } from "../library/lists.js";
 import { planToday, type DailyPlan, type PracticeMode } from "../practice/planToday.js";
 import type { Scope } from "../practice/candidates.js";
@@ -15,7 +18,7 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
-import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CivilDate, ProblemMeta, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
@@ -154,6 +157,94 @@ export async function syncLibrary(
 
   if (good.length > 0) await putLibrary(deps.db, good);
   return { read: good.length, skipped: known.size - broken.length, broken };
+}
+
+/** 一次同步最多补几份：读 card.md 走 GraphQL 批量读，10 份是一个请求（防限流） */
+export const SEED_LIMIT = 10;
+const SEEDED_KEY = "seededCards";
+
+/** card.md 首行「# 22. 括号生成」→ 括号生成；没有就用 slug */
+export function titleFromCard(md: string, slug: string): string {
+  const first = md.split("\n").find((l) => l.trim() !== "") ?? "";
+  const m = /^#\s+(?:\d{1,5}[.．、:：]\s*)?(.+?)\s*$/.exec(first);
+  return m ? m[1]! : slug;
+}
+
+/** 只放了 card.md 的 LeetCode 卡片补出来的 meta（spec §13）：建立 = 更新 = 插件看到它那一刻 */
+export function seedMetaFromCard(problemId: number, slug: string, md: string, at: UnixSeconds): ProblemMeta {
+  return {
+    schemaVersion: 3,
+    domain: "leetcode",
+    cardId: cardIdFor(problemId, slug),
+    kind: "leetcode",
+    problemId,
+    slug,
+    title: titleFromCard(md, slug),
+    difficulty: null,
+    techniques: null,
+    companies: null,
+    firstAcceptedAt: null,
+    lastAcceptedAt: null,
+    createdAt: at,
+    updatedAt: at,
+    noteTags: parseCardTags(md),
+    schedule: {
+      method: null,
+      state: "waitingForFirstReview",
+      stage: null,
+      dueAt: null,
+      lastCompletedAt: null,
+      timezone: null,
+      policyVersion: null,
+      projectionVersion: 1,
+    },
+  };
+}
+
+/**
+ * 只放了 card.md 的 `cards/lc-…/` 文件夹：读 card.md，补一份 meta 排进 outbox（spec §13）。
+ *
+ * - 一次最多 SEED_LIMIT 份，剩下的下次同步再补。
+ * - 排过队的记在 kv（seededCards），推上去之前不会重复排；推上去之后树里就有 meta 了。
+ * - 同时写进本地索引（blobSha 留空，下次同步按远端那份重读），用户马上就能在面板里看到。
+ */
+export async function seedOrphanCards(
+  deps: LibraryDeps & { now: () => UnixSeconds; writerId: string; newId: (prefix: string) => string },
+): Promise<{ seeded: number; left: number }> {
+  const commitSha = await deps.head();
+  const queued = new Set((await getKv<string[]>(deps.db, SEEDED_KEY)) ?? []);
+  const orphans = orphanCards(await deps.tree(commitSha)).filter((o) => !queued.has(o.dir));
+  if (orphans.length === 0) return { seeded: 0, left: 0 };
+  const batch = orphans.slice(0, SEED_LIMIT);
+  const texts = await deps.readMetas(commitSha, batch.map((o) => o.cardPath));
+  const at = deps.now();
+  const cards = batch
+    .filter((o) => typeof texts[o.cardPath] === "string")
+    .map((o) => ({ problemId: o.problemId, slug: o.slug, dir: o.dir, meta: seedMetaFromCard(o.problemId, o.slug, texts[o.cardPath]!, at) }));
+  if (cards.length === 0) return { seeded: 0, left: orphans.length };
+
+  const entries = cards
+    .map((c) => entryFrom(`${c.dir}/meta.json`, "", JSON.stringify(encodeMeta(c.meta))))
+    .filter((e): e is LibraryEntry => e !== null);
+  if (entries.length > 0) await putLibrary(deps.db, entries);
+  await commitCapture(deps.db, {
+    records: [],
+    events: [],
+    advances: [],
+    entry: {
+      opId: deps.newId("op"),
+      writerId: deps.writerId,
+      ops: [{ kind: "seedCards", cards: cards.map(({ problemId, slug, meta }) => ({ problemId, slug, meta })) }],
+      status: "pending",
+      attempts: 0,
+      nextAttemptAt: null,
+      lastError: null,
+      createdAt: at,
+    },
+  });
+  await setKv(deps.db, SEEDED_KEY, [...queued, ...cards.map((c) => c.dir)]);
+  console.log(`[kerno] 补 meta -> ${cards.length} 份，还剩 ${orphans.length - cards.length}`);
+  return { seeded: cards.length, left: orphans.length - cards.length };
 }
 
 export interface PlanDeps {
