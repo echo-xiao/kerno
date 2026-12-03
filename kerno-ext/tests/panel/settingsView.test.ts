@@ -466,10 +466,13 @@ describe("画出来的控件必须真的接着线", () => {
     expect([...new Set(missing)]).toEqual([]);
   });
 
-  it("语言那一行还禁着，并说明在等什么", () => {
+  it("语言接线了：三档都能点，发 setLanguage", () => {
     const r = row(base, "语言");
-    expect(r.disabled).toBe(true);
-    expect(r.note).toBeTruthy();
+    expect(r.disabled).toBe(false);
+    expect(r.note).toBeNull();
+    expect(r.kind === "seg" && r.options.every((o) => !o.disabled)).toBe(true);
+    expect(r.kind === "seg" && r.current).toBe("system");
+    expect("action" in r && r.action).toBe("setLanguage");
   });
 
   it("外观接线了：三档都能点，note 该消失", () => {
@@ -485,12 +488,6 @@ describe("画出来的控件必须真的接着线", () => {
     expect(titles(base)).toContain("外观");
   });
 
-  it("没接线的行不带 action —— 用一个假 action 占位正是这一片在修的毛病", () => {
-    for (const title of ["语言"]) {
-      const r = row(base, title);
-      expect("action" in r && r.action, title).toBeFalsy();
-    }
-  });
 });
 
 describe("两行互斥：间隔阶梯属于阶梯复习，轮次进度属于轮次复习", () => {

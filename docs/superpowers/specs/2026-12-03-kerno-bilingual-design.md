@@ -53,7 +53,7 @@ leetcode.cn 的 GraphQL `problemsetQuestionList` 一页 100 道，每道带：�
 ## 6. 界面文案
 
 - 文案抽到 `src/i18n/zh.ts`、`src/i18n/en.ts`，同一组键；`t(key, vars?)` 取值。缺键在测试里报错（两份键集合必须相等）。
-- 语言设置解禁：跟随系统 / 中文 / EN。跟随系统 = `chrome.i18n.getUILanguage()` 以 `zh` 开头就中文，否则英文。存进 journey.json（两台电脑一致），面板立即重画。
+- 语言设置解禁：跟随系统 / 中文 / EN。跟随系统 = `chrome.i18n.getUILanguage()` 以 `zh` 开头就中文，否则英文。存本机（和外观一样），不进仓库，面板立即重画。
 - 包括：面板全部文字、禁用原因、悬停说明、提示条、分享卡上的字、manifest 的扩展描述（`_locales`）。
 - **不包括**：用户自己写的东西（题解正文、自建属性名、题单名、标签）——那是内容，不是界面。
 - 「公司」「题型」两个内置属性名英文界面叫 Company / Topic；用户改过名（attrNames）就用用户的名字。

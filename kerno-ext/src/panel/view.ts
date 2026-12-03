@@ -9,6 +9,7 @@ import { ATTR_SLOTS } from "../practice/queueView.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import type { DailyList } from "../practice/dailyList.js";
+import { setLang, t, type Lang, type LangPref } from "../i18n/index.js";
 
 export type Tab = "today" | "problem" | "settings";
 
@@ -100,6 +101,9 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
+  /** 界面语言偏好与解析结果（本机 kv，和外观一样）。可选：老夹具缺省 "system" / "zh" */
+  language?: LangPref;
+  lang?: Lang;
   /** 「今天」每行难度那一格显示哪个属性（··· › 属性，单选）。缺省「难度」。旧状态没有 */
   attrSlot?: string;
   /** 「笔记」卡片左上那个标签显示哪个属性。缺省「来源」 */
@@ -223,6 +227,7 @@ export type PanelAction =
   | "clearScope"
   | "setNextDue"
   | "setAppearance"
+  | "setLanguage"
   | "setBackfill"
   | "setLeetcode"
   | "previewPolicy"
@@ -1261,7 +1266,6 @@ export function roundPreviewText(size: number, cap: number, _number?: number): s
   return `一轮 ${size} 道，每天 ${cap} 道，约 ${Math.ceil(size / Math.max(cap, 1))} 天过完`;
 }
 
-const NEEDS_I18N = "多语言要等文案抽出来，现在只有中文";
 const NOT_CONNECTED = "还没连上数据仓库 —— 改规则要产生一条推得上去的事件";
 
 const TIME_OPTIONS: Array<{ value: string; label: string }> = [
@@ -1439,15 +1443,13 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       value: state.newGoal, unit: "条", action: "setNewGoal" },
   ];
 
-  // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
-  // 点了没反应的按钮。「外观」这一片接上了 —— 它原先和语言一样，面板发
-  // setAppearance、路由里没有这条消息、kv 里没人写、DOM 上没人施。
   const prefs: SettingRow[] = [
-    { kind: "seg", title: "语言", disabled: true, note: NEEDS_I18N, current: "system",
+    { kind: "seg", title: t("settings.language"), disabled: false, note: null, current: state.language ?? "system",
+      action: "setLanguage",
       options: [
-        { value: "system", label: "跟随系统", disabled: true },
-        { value: "zh", label: "中文", disabled: true },
-        { value: "en", label: "EN", disabled: true },
+        { value: "system", label: t("settings.followSystem"), disabled: false },
+        { value: "zh", label: "中文", disabled: false },
+        { value: "en", label: "EN", disabled: false },
       ] },
     { kind: "seg", title: "外观", disabled: false, note: null, current: state.appearance,
       action: "setAppearance",
@@ -1596,6 +1598,7 @@ function syncLabel(sync: PanelState["sync"]): string {
  * `now` 只用来算授权码还剩几分钟。默认取钟 —— 测试传一个固定值。
  */
 export function viewFor(state: PanelState, now: number = Math.floor(Date.now() / 1000)): PanelView {
+  setLang(state.lang ?? "zh");
   const rows = state.tab === "settings" ? [] : rowsFor(state);
   return {
     tab: state.tab,

@@ -93,6 +93,7 @@ export type Msg =
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; cardId: string; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
+  | { v: 1; type: "setLanguage"; value: "system" | "zh" | "en" }
   /** 设置「回溯」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
   /** 设置页 LeetCode 开关。关 = 不发任何 LeetCode 请求（leetcodeSwitch.ts） */
@@ -321,6 +322,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 纯本地偏好，不进仓库、不重排队列（2A spec 的原话）。
       // 它不是业务状态，所以不走 applyAndRebuild —— 那条路要读 414 条题库。
       await setKv(d, "appearance", msg.value);
+      return deps.state();
+    case "setLanguage":
+      // 本机偏好，不进仓库（plan 2026-12-03 bilingual：和外观同一条路）
+      if (msg.value !== "system" && msg.value !== "zh" && msg.value !== "en") return { ok: false, reason: "language" };
+      await setKv(d, "language", msg.value);
       return deps.state();
     case "setBackfill": {
       const v = msg.value;

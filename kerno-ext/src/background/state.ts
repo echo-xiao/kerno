@@ -28,6 +28,7 @@ import { cardIdFor, problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
+import { resolveLang, type LangPref } from "../i18n/index.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { dailyList } from "../practice/dailyList.js";
@@ -188,6 +189,11 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
+    language: (await getKv<LangPref>(d, "language")) ?? "system",
+    lang: resolveLang(
+      (await getKv<LangPref>(d, "language")) ?? "system",
+      globalThis.chrome?.i18n?.getUILanguage?.() ?? "zh",
+    ),
     attrSlot: (await getKv<string>(d, "attrSlot")) ?? "难度",
     attrSlotNote: (await getKv<string>(d, "attrSlotNote")) ?? "来源",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
