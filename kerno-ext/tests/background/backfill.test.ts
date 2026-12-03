@@ -98,3 +98,35 @@ describe("backfillTick", () => {
     expect((await backfillTick(d)).kind).toBe("page");
   });
 });
+
+describe("backfillRun（一次心跳翻几页）", () => {
+  it("最多翻 PAGES_PER_TICK 页，页与页之间等 PAGE_GAP_MS", async () => {
+    const { backfillRun, PAGES_PER_TICK, PAGE_GAP_MS } = await import("../../src/background/backfill.js");
+    await setBackfillTarget(db, "all", NOW);
+    const pages = Array.from({ length: PAGES_PER_TICK + 2 }, (_, i) => [sub(`p${i}`, NOW - 100 - i, "Wrong Answer")]);
+    const d = deps(pages);
+    const rs = await backfillRun(d);
+    expect(rs).toHaveLength(PAGES_PER_TICK);
+    expect(d.lc.submissionList).toHaveBeenCalledTimes(PAGES_PER_TICK);
+    expect((d.sleep.mock.calls as unknown as [number][]).filter(([ms]) => ms === PAGE_GAP_MS)).toHaveLength(PAGES_PER_TICK - 1);
+  });
+
+  it("翻到底就停，不再发请求", async () => {
+    const { backfillRun } = await import("../../src/background/backfill.js");
+    await setBackfillTarget(db, "all", NOW);
+    const d = deps([[sub("a", NOW - 100, "Wrong Answer")], []]);
+    const rs = await backfillRun(d);
+    expect(rs.map((r) => r.kind === "page" && r.reachedEnd)).toEqual([false, true]);
+    expect(d.lc.submissionList).toHaveBeenCalledTimes(2);
+  });
+
+  it("一页失败就停（之后按退避暂停），不接着打", async () => {
+    const { backfillRun } = await import("../../src/background/backfill.js");
+    await setBackfillTarget(db, "all", NOW);
+    const d = deps(new Error("HTTP 429"));
+    const rs = await backfillRun(d);
+    expect(rs).toEqual([{ kind: "failed", error: "HTTP 429" }]);
+    expect(d.lc.submissionList).toHaveBeenCalledTimes(1);
+    expect((await backfillState(db)).status).toBe("paused");
+  });
+});

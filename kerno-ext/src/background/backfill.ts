@@ -20,6 +20,13 @@ import { seedMeta } from "./pipeline.js";
 export const BACKFILL_KEY = "historyBackfill";
 export const PAGE = 20;
 export const GAP_MS = 1500;
+/**
+ * 一次定时心跳最多翻几页、页与页之间等多久（2026-12-03 用户：「你先调快一点可以吗？」）。
+ * 原来 1 页 / 5 分钟；现在 5 页 / 5 分钟（平均每分钟 1 个请求），相邻两页隔 3 秒。用户：「只要不撞上限就行了」 —— 仍只在定时心跳里、仍过采集间隔闸、
+ * 任何一页失败立刻停并按退避暂停（记忆 never-risk-rate-limits）。
+ */
+export const PAGES_PER_TICK = 5;
+export const PAGE_GAP_MS = 3000;
 
 export interface BackfillDeps {
   db: KernoDb;
@@ -160,4 +167,16 @@ export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResu
   }
   await setKv(deps.db, BACKFILL_KEY, next);
   return { kind: "page", archived: records.length, requests, reachedEnd };
+}
+
+/** 一次心跳：连翻至多 `pages` 页；翻到底、没在跑、或失败就停。 */
+export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): Promise<BackfillTickResult[]> {
+  const out: BackfillTickResult[] = [];
+  for (let i = 0; i < pages; i++) {
+    if (i > 0) await deps.sleep(PAGE_GAP_MS);
+    const r = await backfillTick(deps);
+    out.push(r);
+    if (r.kind !== "page" || r.reachedEnd) break;
+  }
+  return out;
 }

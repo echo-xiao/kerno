@@ -34,7 +34,7 @@ import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } fro
 import { searchFor, ensureCatalog, needsDifficultyCatalog } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillLcTags } from "./companies.js";
-import { backfillTick } from "./backfill.js";
+import { backfillRun } from "./backfill.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -1077,7 +1077,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     }
   }
 
-  // 回溯（spec 2026-12-02 history-backfill）：一次最多一页。
+  // 回溯（spec 2026-12-02 history-backfill）：一次最多 PAGES_PER_TICK 页（backfillRun）。
   // 闸：只在**定时心跳**里（开面板、发消息不补）；受同一道采集间隔闸；
   // 这一轮公司回填问过 LeetCode 就不补 —— 两件事不叠在一起打；登出了不补。
   if (
@@ -1089,7 +1089,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     })
   ) {
     try {
-      const r = await backfillTick({
+      const r = await backfillRun({
         db: d,
         lc: leetcode.client(),
         now,
@@ -1097,7 +1097,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
         writerId: await getWriterId(d),
         sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
       });
-      if (r.kind !== "skipped") console.log("[kerno] 回溯 ->", r);
+      if (r.some((x) => x.kind !== "skipped")) console.log("[kerno] 回溯 ->", r);
     } catch (err) {
       console.log("[kerno] 回溯失败:", String(err));
     }
