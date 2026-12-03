@@ -1235,7 +1235,9 @@
   #list-picker .picker-head { padding-bottom:0; }
   .list-options { display:flex; flex-direction:column; max-height:260px; overflow-y:auto; }
   .list-options button { display:flex; align-items:center; gap:10px; min-height:45px; padding:10px 7px; border:0; border-bottom:1px solid var(--rule); background:none; color:var(--ink); font:inherit; font-size:var(--t-body); text-align:left; cursor:pointer; }
-  .list-options button span { flex:1; }
+  .list-options button span, .list-options .list-new span { flex:1; }
+  .list-options .list-new { display:flex; align-items:center; gap:10px; min-height:45px; padding:10px 7px; border-bottom:1px solid var(--rule); color:var(--tag-ink); font-size:var(--t-body); text-decoration:none; }
+  .list-options .list-new small { font-size:var(--t-meta); color:var(--tag-ink); }
   .list-options button small { font-size:var(--t-meta); color:var(--ink-3); }
   .list-options button[aria-pressed="true"] span::after { content:" ✓"; color:var(--accent); }
   #list-picker .new-list { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); border-radius:var(--r3); background:var(--card); }
@@ -1842,25 +1844,12 @@
           </section>
           <!-- 2026-12-02 讨论稿：选择题单。设置 → 新题卡「题单 · 选择 ›」进来，同一个面板里换页（和复习范围的选择页一样）。
                可搜索、单选：点一行就选中并回设置。「不选」= 今天不排新题。
-               底下「新建题单」：放哪 + 仓库 README「打开 ›」（格式写在那里）+ prompt 全文 +「复制」。 -->
+               列表最后一行「新建题单」和题单并列：点了新标签页打开 kerno-feedback/FORMAT.md（格式 + 建题单 prompt 都在那里）。 -->
           <section id="list-picker" role="dialog" aria-modal="true" aria-labelledby="list-picker-title" hidden>
             <div class="picker-head"><button class="text-button" id="list-picker-back" type="button">‹ 设置</button><h3 id="list-picker-title">选择题单</h3></div>
             <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="list-picker-query" type="search" placeholder="搜索题单" aria-label="搜索题单" autocomplete="off"></label>
             <div id="list-picker-options" class="list-options"></div>
-            <p id="list-picker-none" class="aside" hidden>没有这个题单，可以在下面新建。</p>
-            <div class="new-list">
-              <div class="new-list-head"><b>新建题单</b><button class="text-button" type="button" id="list-prompt-copy">复制</button></div>
-              <p>复制 prompt 给 AI 排成表格，放进仓库的 lists/ 目录，推上去这里就有。格式见仓库 README <a href="https://github.com/echo-xiao/kerno-data/blob/main/README.md" target="_blank" rel="noopener noreferrer">打开 ›</a></p>
-              <pre>把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
-1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
-2. 下面只放一张表，不要别的说明文字、不要分小节。
-3. 表头固定是「| 题号 | 题目 | 难度 |」，第二行是「| --- | --- | --- |」。
-4. 每道题一行：题号写 LeetCode 题号，可以写成链接，例如 [22](https://leetcode.com/problems/generate-parentheses/)；题目写题名；难度写 Easy / Medium / Hard。
-5. 行的顺序就是做题顺序；同一道题只出现一次。
-
-题目：
-&lt;在这里粘贴题目列表，或者给一个题单链接&gt;</pre>
-            </div>
+            <p id="list-picker-none" class="aside" hidden>没有这个题单，可以点「新建题单」。</p>
           </section>
         </div></div>
       </div>
@@ -2387,6 +2376,8 @@
         const t=document.createElement('span');t.textContent=n;const m=document.createElement('small');m.textContent=meta;b.append(t,m);
         b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});box.appendChild(b);
       });
+      const add=document.createElement('a');add.className='list-new';add.href='https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md';add.target='_blank';add.rel='noopener noreferrer';
+      const at=document.createElement('span');at.textContent='新建题单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
       $('#list-picker-none').hidden=shown.length>0||!q;
     }
     function open(){$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
@@ -2399,7 +2390,6 @@
     $('#list-picker-back').addEventListener('click',close);
     $('#list-picker-query').addEventListener('input',render);
     $('#list-picker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
-    $('#list-prompt-copy').addEventListener('click',()=>{const b=$('#list-prompt-copy');navigator.clipboard&&navigator.clipboard.writeText($('#list-picker pre').textContent);b.textContent='已复制';setTimeout(()=>b.textContent='复制',1200);});
   })();
   $('#picker-query').addEventListener('input',renderPicker);
   $('#picker-clear').addEventListener('click',()=>{pickerDraft.clear();renderPicker();});
