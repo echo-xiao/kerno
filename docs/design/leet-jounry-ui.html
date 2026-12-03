@@ -1308,11 +1308,26 @@
   :is(#list-picker, #scope-picker) .picker-head { padding-bottom:0; }
   /* 挑值页（2026-12-03「算了，属性卡的下拉框，还是改成这种吧」）和学习计划页同一套；新建「…」是按钮版的 .list-new */
   .list-options button.list-new { color:var(--tag-ink); }
-  #scope-picker-options { max-height:none; }
+  /* 两个挑值页都不在框里再滚（问删除的那行一出，学习计划页原来的 260 会冒出滚动条），整页滚 */
+  #scope-picker-options, #list-picker-options { max-height:none; }
   /* 同日用户：「打勾统一改到左边吧，然后方块里面放☑️」→ 挑值页每行最左一个 16px 方框（和编辑属性的勾选框同一条规则），名字后面不再跟 ✓；
      有下一层的标签行和「新建「…」」没有方框，留同宽的空位让名字对齐。 */
   .sp-box { display:inline-block; box-sizing:border-box; }
   .sp-box.is-blank { visibility:hidden; }
+  /* 挑值页删值（2026-12-03 用户：「左滑删除不行，这是手机操作」→ 鼠标优先）：行悬停 / 键盘聚焦时最右出一个 ×，盖住右边的「0 张」。
+     × 是行按钮旁边的兄弟按钮（按钮里不能套按钮），所以每行包一层 .sp-item；28 的可点区、--ink-3。
+     只有没卡用的值（0 张，比如刚新建的候选）能在这里删，点了就删不问；有卡用的只能去 设置 › 编辑属性 删（那边问「会改 N 张卡」）。
+     固定的来源 / 清单没有 ×。学习计划页：除了「不选」「新建清单」和正在用的那份，每份清单都有 ×，点了在行下面问一句再删。 */
+  .sp-item { position:relative; display:flex; flex-direction:column; }
+  .list-options .sp-item .sp-del { position:absolute; right:0; top:calc(50% - 14px); width:28px; height:28px; min-height:0; padding:0; border:0; border-radius:var(--r1);
+    display:grid; place-items:center; background:none; color:var(--ink-3); opacity:0; pointer-events:none; }
+  .list-options .sp-item .sp-del:hover { color:var(--ink); }
+  .sp-item:hover .sp-del, .sp-item:focus-within .sp-del { opacity:1; pointer-events:auto; }
+  .sp-item:hover > button:first-child small, .sp-item:focus-within > button:first-child small { visibility:hidden; }
+  .sp-confirm { display:flex; align-items:center; gap:var(--s3); padding:var(--s2) 7px var(--s2) calc(7px + 16px + 10px); border-bottom:1px solid var(--rule); font-size:var(--t-meta); color:var(--ink-2); }
+  .sp-confirm span { flex:1; min-width:0; text-wrap:pretty; }
+  .list-options .sp-confirm button { min-height:0; padding:0; border:0; font-size:inherit; }
+  .list-options .sp-confirm .sp-ok { color:var(--overdue); }
   /* 全选只勾了一部分：方框同勾上的底，里面一道横 */
   [aria-pressed="mixed"] > .sp-box { background:var(--accent-soft); border-color:transparent; }
   [aria-pressed="mixed"] > .sp-box::after { content:""; position:absolute; left:4px; right:4px; top:calc(50% - 0.8px); border-top:1.6px solid var(--ink); }
@@ -2676,6 +2691,9 @@
      来源：点名字的字就地改名（只改显示名，journey.json 的 platformNames），点行别处才是切换。 */
   const spMk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
   const FIXED_DIMS=['platform','list'];
+  /* 行 + 悬停才出的 ×（见 .sp-item 那段 CSS） */
+  window.spDelWrap=(rowBtn,label,onDel)=>{const w=document.createElement('div');w.className='sp-item';const x=document.createElement('button');x.type='button';x.className='sp-del';
+    x.setAttribute('aria-label','删除「'+label+'」');x.innerHTML='<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>';x.addEventListener('click',e=>{e.stopPropagation();onDel();});w.append(rowBtn,x);return w;};
   let spName=null,spPrefix='';
   function countOf(name,v){
     if(name==='platform')return v==='LeetCode'?records.length:0;
@@ -2706,7 +2724,9 @@
           inp.addEventListener('click',e=>e.stopPropagation());
           inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();finish(true);}if(e.key==='Escape'){e.preventDefault();finish(false);}});
           inp.addEventListener('blur',()=>finish(true));});}
-      box.append(b);
+      if(!FIXED_DIMS.includes(name)&&!drill&&countOf(name,value)===0)
+        box.append(spDelWrap(b,value,()=>{cat.splice(cat.indexOf(value),1);sel.delete(value);updateScope();spRender();}));
+      else box.append(b);
     };
     /* 新建「…」：打的字没有完全对上的才出，排第一 */
     if(q&&!FIXED_DIMS.includes(name)&&!cat.some(v=>v.toLocaleLowerCase()===lq)){
@@ -2771,7 +2791,7 @@
   /* 选择题单：单选、可搜，点一行就回设置 */
   (function(){
     const lists=[['NeetCode 250','63/250'],['秋招冲刺','12/40'],['Blind 75','38/75']];
-    let current='NeetCode 250';
+    let current='NeetCode 250',asking=null;
     const row=$('#main-list-open').closest('.row');
     function render(){
       const q=$('#list-picker-query').value.trim().toLowerCase();
@@ -2783,13 +2803,21 @@
            但这里仍是单选（它决定今天的新题从哪来）：勾一个别的就不勾，所以没有「全选」行；「不选」= 什么都不排，没选清单时它勾着。 */
         const bx=document.createElement('i');bx.className='sp-box';bx.setAttribute('aria-hidden','true');
         const t=document.createElement('span');t.textContent=n;const m=document.createElement('small');m.textContent=meta;b.append(bx,t,m);
-        b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});box.appendChild(b);
+        b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});
+        if(n==='不选'||n===current){box.appendChild(b);return;}
+        box.appendChild(spDelWrap(b,n,()=>{asking=n;render();$('#list-picker .sp-ok')?.focus();}));
+        if(asking===n){const line=document.createElement('div');line.className='sp-confirm';line.setAttribute('role','alert');
+          const m=document.createElement('span');m.textContent='删除清单「'+n+'」？卡片和做题记录不受影响';
+          const no=document.createElement('button');no.type='button';no.className='text-button';no.textContent='取消';no.addEventListener('click',()=>{asking=null;render();});
+          /* 删 = 删掉 lists/<x>，卡片和做题记录留着 */
+          const ok=document.createElement('button');ok.type='button';ok.className='text-button sp-ok';ok.textContent='删除';ok.addEventListener('click',()=>{lists.splice(lists.findIndex(([x])=>x===n),1);asking=null;render();});
+          line.append(m,no,ok);box.appendChild(line);}
       });
       const add=document.createElement('a');add.className='list-new';add.href='https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md';add.target='_blank';add.rel='noopener noreferrer';
       const ab=document.createElement('i');ab.className='sp-box is-blank';ab.setAttribute('aria-hidden','true');add.appendChild(ab);const at=document.createElement('span');at.textContent='新建清单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
       $('#list-picker-none').hidden=shown.length>0||!q;
     }
-    function open(){$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
+    function open(){asking=null;$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
     function close(){
       const tags=row.querySelector('.selected-tags');tags.innerHTML='';
       if(current){const t=document.createElement('span');t.className='selected-tag';t.textContent=current+' · '+lists.find(([n])=>n===current)[1];tags.appendChild(t);}
