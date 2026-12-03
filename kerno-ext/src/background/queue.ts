@@ -1,7 +1,8 @@
 import { queueView, type NewProblemMeta, type QueueState } from "../practice/queueView.js";
 import type { StoredList } from "./library.js";
 import { rebuild } from "../practice/rebuild.js";
-import { storedCatalog } from "./catalog.js";
+import { storedCatalog } from "../platforms/leetcode/catalog.js";
+import { lcHost } from "./sourceHost.js";
 import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, validEventsOn, type KernoDb } from "../store/db.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
@@ -74,7 +75,7 @@ async function newProblemMeta(db: KernoDb): Promise<Map<CardId, NewProblemMeta>>
   // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）。
   // cardId 走 LeetCode 那一条规则（spec 2026-12-03 §5）：题库里改过 slug 的题落回老文件夹
   const cardOf = lcCardIdOf(await allLibrary(db));
-  for (const c of await storedCatalog(db)) {
+  for (const c of await storedCatalog(lcHost(db))) {
     const id = cardOf(c.id, c.slug);
     if (out.has(id)) continue;
     out.set(id, { problemId: c.id, label: c.title, slug: c.slug, difficulty: c.difficulty ?? undefined });

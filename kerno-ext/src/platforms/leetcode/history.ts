@@ -1,14 +1,14 @@
-import { LC_KV } from "../platforms/leetcode/keys.js";
+// src/platforms/leetcode/history.ts
+import { LC_KEY } from "./keys.js";
 import {
   afterFailure, afterPage, IDLE, pageToTake, resumeIfDue, retarget,
   type BackfillState, type BackfillTarget,
-} from "../platforms/leetcode/backfill.js";
-import type { LcClient } from "../platforms/leetcode/lcClient.js";
-import { allLibrary, commitCapture, getKv, knownSubmissionIds, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
-import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
-import type { CapturedOp, Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../domain/types.js";
+} from "./backfill.js";
+import type { LcClient } from "./lcClient.js";
+import type { SourceHost } from "../host.js";
+import { lcCardIdOf } from "./cardId.js";
+import type { CapturedOp, CardMeta, Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
 import { storedCatalog } from "./catalog.js";
-import { seedMeta } from "./pipeline.js";
 
 /**
  * 回溯提交（spec 2026-12-02 history-backfill）。
@@ -18,8 +18,8 @@ import { seedMeta } from "./pipeline.js";
  * 调用方（心跳）再保证：只在定时心跳里、且这一轮公司回填没问过 LeetCode 时调。
  *
  * 只归档：record + AC 代码 + 需要时一份最小 meta。不产生完成事件、不碰阶梯。
+ * 进度存在 `lc:historyBackfill`（LC_KEY.historyBackfill，host.kv 加前缀）。
  */
-export const BACKFILL_KEY = LC_KV.historyBackfill;
 export const PAGE = 20;
 export const GAP_MS = 1500;
 /**
@@ -30,27 +30,31 @@ export const GAP_MS = 1500;
 export const PAGES_PER_TICK = 5;
 export const PAGE_GAP_MS = 3000;
 
-export interface BackfillDeps {
-  db: KernoDb;
+/** 种一份最小 meta（background/pipeline.ts 的 seedMeta）。任务 5 换成核心收件（intake）之前由调用方注入 */
+export type SeedMeta = (
+  problemId: number,
+  slug: string,
+  record: SubmissionRecord,
+  known?: { title: string; difficulty: string | null },
+) => CardMeta;
+
+export interface HistoryDeps {
   lc: Pick<LcClient, "submissionList" | "submissionDetail">;
-  now: () => UnixSeconds;
-  newId: (prefix: string) => string;
-  writerId: string;
-  sleep: (ms: number) => Promise<void>;
+  seedMeta: SeedMeta;
   gapMs?: number;
 }
 
-export async function backfillState(db: KernoDb): Promise<BackfillState> {
-  return (await getKv<BackfillState>(db, BACKFILL_KEY)) ?? IDLE;
+export async function backfillState(host: SourceHost): Promise<BackfillState> {
+  return (await host.kv.get<BackfillState>(LC_KEY.historyBackfill)) ?? IDLE;
 }
 
 export async function setBackfillTarget(
-  db: KernoDb,
+  host: SourceHost,
   target: BackfillTarget | null,
   now: UnixSeconds,
 ): Promise<BackfillState> {
-  const next = retarget(await backfillState(db), target, now);
-  await setKv(db, BACKFILL_KEY, next);
+  const next = retarget(await backfillState(host), target, now);
+  await host.kv.put(LC_KEY.historyBackfill, next);
   return next;
 }
 
@@ -71,7 +75,8 @@ interface PageOut {
 
 /** 翻一页：只读本机 + 发请求，不落盘。抛错 = 这一页不算 */
 async function fetchPage(
-  deps: BackfillDeps,
+  host: SourceHost,
+  deps: HistoryDeps,
   s: BackfillState,
   offset: number,
   known: Set<string>,
@@ -91,11 +96,11 @@ async function fetchPage(
     oldest = oldest === null ? t : Math.min(oldest, t);
   }
 
-  const slugMap = (await getKv<Record<string, number>>(deps.db, LC_KV.slugMap)) ?? {};
-  const catalog = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
+  const slugMap = (await host.kv.get<Record<string, number>>(LC_KEY.slugMap)) ?? {};
+  const catalog = new Map((await storedCatalog(host)).map((c) => [c.slug, c]));
   // 落到哪张卡：LeetCode 那一条规则（spec 2026-12-03 §5）。slug 改过名的题落回题库里的老文件夹，
   // commitPlan 读到那份 meta 就不会再按新 slug 种第二张。纯本地读
-  const cardOf = lcCardIdOf(await allLibrary(deps.db));
+  const cardOf = lcCardIdOf(await host.library());
 
   for (const item of picked.take) {
     const ts = Number(item.timestamp);
@@ -106,7 +111,7 @@ async function fetchPage(
     // 不存代码（2026-12-02 用户定）：只有题号不知道时才问详情，见过的题不发请求
     const code: CapturedOp["code"] = null;
     if (accepted && problemId === null) {
-      await deps.sleep(gap);
+      await host.sleep(gap);
       const detail = await deps.lc.submissionDetail(item.id);
       requests += 1;
       problemId = detail.problemId;
@@ -120,7 +125,7 @@ async function fetchPage(
       status: item.statusDisplay,
       accepted,
       submittedAt: ts,
-      capturedAt: deps.now(),
+      capturedAt: host.now(),
     };
     records.push(record);
     known.add(item.id);
@@ -128,7 +133,7 @@ async function fetchPage(
     let metaSeed = null;
     if (accepted && problemId !== null) {
       const c = catalog.get(slug);
-      metaSeed = seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined);
+      metaSeed = deps.seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined);
     }
     const cardId = problemId === null ? null : cardOf(problemId, slug);
     ops.push({ kind: "captured", ...(cardId !== null ? { cardId } : {}), record, event: null, schedule: null, code, metaSeed });
@@ -144,13 +149,17 @@ async function fetchPage(
  * 撞成 notFastForward（用户看到「仓库上有别的改动，正在重新合并」），写请求也多了好几倍。
  * 中途一页失败：前面翻到的照样入库，状态按失败退避。
  */
-export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): Promise<BackfillTickResult[]> {
-  let s = resumeIfDue(await backfillState(deps.db), deps.now());
+export async function backfillRun(
+  host: SourceHost,
+  deps: HistoryDeps,
+  pages = PAGES_PER_TICK,
+): Promise<BackfillTickResult[]> {
+  let s = resumeIfDue(await backfillState(host), host.now());
   if (s.status !== "running") {
-    await setKv(deps.db, BACKFILL_KEY, s);
+    await host.kv.put(LC_KEY.historyBackfill, s);
     return [{ kind: "skipped", reason: s.status as "idle" | "done" | "paused" }];
   }
-  const known = await knownSubmissionIds(deps.db);
+  const known = await host.submissions.knownIds();
   const out: BackfillTickResult[] = [];
   const records: SubmissionRecord[] = [];
   const ops: OutboxOp[] = [];
@@ -158,18 +167,18 @@ export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): P
   let reachedEnd = false;
 
   for (let i = 0; i < pages; i++) {
-    if (i > 0) await deps.sleep(PAGE_GAP_MS);
+    if (i > 0) await host.sleep(PAGE_GAP_MS);
     // 第一页从「已知条数往前退一页」开始：新提交插在列表最前会把旧的往后挤，
     // 退一页只会多看几条已知的（按 ID 跳过），不会漏。
     const offset = s.offset ?? Math.max(0, known.size - PAGE);
     if (s.offset === null) s = { ...s, offset };
     let page: PageOut;
     try {
-      page = await fetchPage(deps, s, offset, known);
+      page = await fetchPage(host, deps, s, offset, known);
     } catch (err) {
       const error = String(err instanceof Error ? err.message : err);
       console.log("[kerno] 回溯这一页没取到，暂停:", error);
-      s = afterFailure(s, error, deps.now());
+      s = afterFailure(s, error, host.now());
       out.push({ kind: "failed", error });
       break;
     }
@@ -184,7 +193,7 @@ export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): P
     }
   }
 
-  const prev = await getKv<Coverage>(deps.db, LC_KV.coverage);
+  const prev = await host.kv.get<Coverage>(LC_KEY.coverage);
   let coverage: Coverage | null = null;
   if (prev) {
     const older = runOldest !== null && (prev.oldestCoveredAt === null || runOldest < prev.oldestCoveredAt);
@@ -200,24 +209,14 @@ export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): P
   }
 
   if (ops.length > 0) {
-    const entry: Omit<OutboxEntry, "seq"> = {
-      opId: deps.newId("op"),
-      writerId: deps.writerId,
-      ops,
-      status: "pending",
-      attempts: 0,
-      nextAttemptAt: null,
-      lastError: null,
-      createdAt: deps.now(),
-    };
-    await commitCapture(deps.db, { records, events: [], advances: [], entry });
-    if (coverage) await setKv(deps.db, LC_KV.coverage, coverage);
+    await host.queueOps({ records, ops });
+    if (coverage) await host.kv.put(LC_KEY.coverage, coverage);
   }
-  await setKv(deps.db, BACKFILL_KEY, s);
+  await host.kv.put(LC_KEY.historyBackfill, s);
   return out;
 }
 
 /** 只翻一页（= backfillRun 翻 1 页），给测试和单页调用用 */
-export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResult> {
-  return (await backfillRun(deps, 1))[0]!;
+export async function backfillTick(host: SourceHost, deps: HistoryDeps): Promise<BackfillTickResult> {
+  return (await backfillRun(host, deps, 1))[0]!;
 }

@@ -4,8 +4,9 @@ import { attrsOf } from "../practice/queueView.js";
 import { listsByCard } from "./queue.js";
 import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import { CONFIG } from "../config.js";
-import { backfillState } from "./backfill.js";
-import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
+import { backfillState } from "../platforms/leetcode/history.js";
+import { lcEnabled } from "../platforms/leetcode/switch.js";
+import { lcHost } from "./sourceHost.js";
 import { backfillLabel, backfillPausedNote } from "./backfillLabel.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
@@ -182,9 +183,9 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     round,
     backfill: await backfillView(d, env.now(), tz),
     leetcode: {
-      on: await lcEnabled(d),
+      on: await lcEnabled(lcHost(d)),
       account: coverage?.account ?? null,
-      lastRunAt: (await getKv<UnixSeconds>(d, LC_LAST_RUN_KEY)) ?? null,
+      lastRunAt: (await getKv<UnixSeconds>(d, LC_KV.lastRunAt)) ?? null,
     },
     // policy 只由 connect 成功写出、之后不删：有它就是连上过（整屏引导只给新用户）
     connectedBefore: policy !== null,
@@ -357,7 +358,7 @@ async function recapState(
 
 /** 设置页「回溯」那一行的数据：目标、已迁题数、总数、状态（进度写在它下面那行小字里）。纯本地 */
 async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<NonNullable<PanelState["backfill"]>> {
-  const s = await backfillState(d);
+  const s = await backfillState(lcHost(d));
   return {
     target: s.target ?? "off",
     label: backfillLabel(s, now, tz),

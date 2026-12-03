@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKFILL_KEY, backfillState, backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
-import { CATALOG_KEY } from "../../src/background/catalog.js";
-import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
-import { getKv, openDb, putLibrary, setKv, type KernoDb } from "../../src/store/db.js";
-import type { CapturedOp, Coverage, SubmissionRecord } from "../../src/domain/types.js";
+import { backfillState as stateOf, backfillTick as tickOf, setBackfillTarget as retargetOf } from "../../../src/platforms/leetcode/history.js";
+import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
+import { lcHost } from "../../../src/background/sourceHost.js";
+import { seedMeta } from "../../../src/background/pipeline.js";
+import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb } from "../../../src/store/db.js";
+import type { CapturedOp, Coverage, SubmissionRecord } from "../../../src/domain/types.js";
 
 let db: KernoDb;
 let n = 0;
@@ -25,8 +27,15 @@ function deps(pages: RawSubmission[][] | Error) {
     submissionDetail: vi.fn(async (id: string) => ({ problemId: 1, slug: "two-sum", code: `# ${id}`, lang: "python3" })),
   };
   let k = 0;
-  return { db, lc, now: () => NOW, newId: (p: string) => `${p}-${k++}`, writerId: "w", sleep: vi.fn(async () => {}) };
+  const sleep = vi.fn(async (_ms: number) => {});
+  const host = lcHost(db, { now: () => NOW, newId: (p: string) => `${p}-${k++}`, writerId: "w", sleep });
+  return { host, lc, seedMeta, sleep };
 }
+
+// 搬家前这几个函数吃 db / 一包 deps；现在吃 host + deps。测试里包一层，断言一个字不改
+const backfillState = (d: KernoDb) => stateOf(lcHost(d));
+const setBackfillTarget = (d: KernoDb, target: Parameters<typeof retargetOf>[1], now: number) => retargetOf(lcHost(d), target, now);
+const backfillTick = (d: ReturnType<typeof deps>) => tickOf(d.host, d);
 
 async function putKnown(ids: string[]) {
   const tx = db.transaction("submissions", "readwrite");
@@ -66,7 +75,7 @@ describe("backfillTick", () => {
   });
 
   it("没进库的题 AC：种子 meta 的标题、难度取本机清单", async () => {
-    await setKv(db, CATALOG_KEY, { fetchedAt: NOW, items: [{ id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false }] });
+    await setKv(db, LC_KV.catalog, { fetchedAt: NOW, items: [{ id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false }] });
     await setBackfillTarget(db, "all", NOW);
     await backfillTick(deps([[sub("x1", NOW - 200)]]));
     const op = (await db.getAll("outbox"))[0]!.ops[0]!;
@@ -93,7 +102,7 @@ describe("backfillTick", () => {
   });
 
   it("暂停到点了接着翻", async () => {
-    await setKv(db, BACKFILL_KEY, { ...(await setBackfillTarget(db, "all", NOW)), status: "paused", pausedUntil: NOW - 1 });
+    await setKv(db, LC_KV.historyBackfill, { ...(await setBackfillTarget(db, "all", NOW)), status: "paused", pausedUntil: NOW - 1 });
     const d = deps([[sub("a", NOW - 5)]]);
     expect((await backfillTick(d)).kind).toBe("page");
   });
@@ -101,7 +110,8 @@ describe("backfillTick", () => {
 
 describe("backfillRun（一次心跳翻几页）", () => {
   it("最多翻 PAGES_PER_TICK 页，页与页之间等 PAGE_GAP_MS", async () => {
-    const { backfillRun, PAGES_PER_TICK, PAGE_GAP_MS } = await import("../../src/background/backfill.js");
+    const { backfillRun: run, PAGES_PER_TICK, PAGE_GAP_MS } = await import("../../../src/platforms/leetcode/history.js");
+    const backfillRun = (d: ReturnType<typeof deps>, pages?: number) => run(d.host, d, pages);
     await setBackfillTarget(db, "all", NOW);
     const pages = Array.from({ length: PAGES_PER_TICK + 2 }, (_, i) => [sub(`p${i}`, NOW - 100 - i, "Wrong Answer")]);
     const d = deps(pages);
@@ -112,7 +122,8 @@ describe("backfillRun（一次心跳翻几页）", () => {
   });
 
   it("翻到底就停，不再发请求", async () => {
-    const { backfillRun } = await import("../../src/background/backfill.js");
+    const { backfillRun: run } = await import("../../../src/platforms/leetcode/history.js");
+    const backfillRun = (d: ReturnType<typeof deps>, pages?: number) => run(d.host, d, pages);
     await setBackfillTarget(db, "all", NOW);
     const d = deps([[sub("a", NOW - 100, "Wrong Answer")], []]);
     const rs = await backfillRun(d);
@@ -121,7 +132,8 @@ describe("backfillRun（一次心跳翻几页）", () => {
   });
 
   it("一页失败就停（之后按退避暂停），不接着打", async () => {
-    const { backfillRun } = await import("../../src/background/backfill.js");
+    const { backfillRun: run } = await import("../../../src/platforms/leetcode/history.js");
+    const backfillRun = (d: ReturnType<typeof deps>, pages?: number) => run(d.host, d, pages);
     await setBackfillTarget(db, "all", NOW);
     const d = deps(new Error("HTTP 429"));
     const rs = await backfillRun(d);
@@ -133,7 +145,8 @@ describe("backfillRun（一次心跳翻几页）", () => {
 
 describe("backfillRun：一次心跳只排一条 outbox（一个 commit）", () => {
   it("翻了几页都并成一条，状态只在最后落盘", async () => {
-    const { backfillRun } = await import("../../src/background/backfill.js");
+    const { backfillRun: run } = await import("../../../src/platforms/leetcode/history.js");
+    const backfillRun = (d: ReturnType<typeof deps>, pages?: number) => run(d.host, d, pages);
     await setKv(db, "lc:coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
     await setBackfillTarget(db, "all", NOW);
     const d = deps([[sub("a1", NOW - 200, "Wrong Answer")], [sub("a2", NOW - 300, "Wrong Answer")], [sub("a3", NOW - 400, "Wrong Answer")]]);
@@ -146,7 +159,8 @@ describe("backfillRun：一次心跳只排一条 outbox（一个 commit）", () 
   });
 
   it("中途一页失败：前面翻到的照样入一条，状态按失败退避", async () => {
-    const { backfillRun } = await import("../../src/background/backfill.js");
+    const { backfillRun: run } = await import("../../../src/platforms/leetcode/history.js");
+    const backfillRun = (d: ReturnType<typeof deps>, pages?: number) => run(d.host, d, pages);
     await setBackfillTarget(db, "all", NOW);
     let i = 0;
     const d = deps([]);

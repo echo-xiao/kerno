@@ -14,7 +14,8 @@ import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
 import type { Journey, Policy, UnixSeconds } from "../domain/types.js";
 import { requireRepo } from "./repo.js";
 import { makeLibraryClient } from "../library/client.js";
-import { backfillState, setBackfillTarget } from "./backfill.js";
+import { backfillState, setBackfillTarget } from "../platforms/leetcode/history.js";
+import { lcHost } from "./sourceHost.js";
 import { t } from "../i18n/index.js";
 
 export async function getWriterId(db: KernoDb): Promise<string> {
@@ -207,11 +208,11 @@ async function connectUnshared(
     const r = await connectOnce(db, now);
     if (r.ok) {
       await setKv(db, LAST_PREFLIGHT_KEY, null);
-      const bf = await backfillState(db);
+      const bf = await backfillState(lcHost(db));
       // 从没设过（初值且没进度）才自动开「全部」：先迁 3 天，其余后台慢慢补（spec §7）。
       // 用户关过的（有进度）重连不再替他打开。
       if (bf.target === null && bf.offset === null && bf.archived === 0) {
-        await setBackfillTarget(db, "all", now());
+        await setBackfillTarget(lcHost(db), "all", now());
       }
       // 连上就到设置页（2026-12-02 新稿 first-migration ②）：首次采集和回溯的进度都写在
       // 「回溯」下面那行。写法同 router 的 setTab（带当前题，切走就不算在编辑）

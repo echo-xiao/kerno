@@ -609,7 +609,9 @@ describe("「今天」搜索加题 + 拖拽", () => {
 describe("setBackfill（回溯 3天 / 30天 / 90天 / 全部）", () => {
   it("off = 目标关掉（只最近 3 天）；30 / 90 / all 照存；别的值拒绝", async () => {
     const d = deps();
-    const { backfillState } = await import("../../src/background/backfill.js");
+    const { backfillState: stateOf } = await import("../../src/platforms/leetcode/history.js");
+    const { lcHost } = await import("../../src/background/sourceHost.js");
+    const backfillState = (d: KernoDb) => stateOf(lcHost(d));
     await handleMessage({ v: 1, type: "setBackfill", value: "90" }, d);
     expect(d.state).toHaveBeenCalled();
     expect((await backfillState(db)).target).toBe("90");
@@ -622,7 +624,9 @@ describe("setBackfill（回溯 3天 / 30天 / 90天 / 全部）", () => {
 describe("setLeetcode（设置页 LeetCode 开关）", () => {
   it("没写过 = 开着；关掉 / 打开照存；不是布尔就拒绝", async () => {
     const d = deps();
-    const { lcEnabled } = await import("../../src/background/leetcodeSwitch.js");
+    const { lcEnabled: enabledOf } = await import("../../src/platforms/leetcode/switch.js");
+    const { lcHost } = await import("../../src/background/sourceHost.js");
+    const lcEnabled = (d: KernoDb) => enabledOf(lcHost(d));
     expect(await lcEnabled(db)).toBe(true);
     await handleMessage({ v: 1, type: "setLeetcode", value: false }, d);
     expect(await lcEnabled(db)).toBe(false);

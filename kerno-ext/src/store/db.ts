@@ -174,7 +174,7 @@ export async function putLibrary(db: KernoDb, entries: LibraryEntry[]): Promise<
 
 /**
  * 题库索引。卡片里缺难度的（老数据，2026-12-03 真机 123 张）用本机那份 LeetCode 清单
- * （kv `lc:catalog`，background/catalog.ts 拉的）补上 —— 难度筛选的计数、今天的行、
+ * （kv `lc:catalog`，platforms/leetcode/catalog.ts 拉的）补上 —— 难度筛选的计数、今天的行、
  * 编辑属性页都从这里读，补在这一处就全对上了。只补读出来的这份，不改卡片文件。零请求。
  */
 export async function allLibrary(db: KernoDb): Promise<LibraryEntry[]> {

@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COMPANY_BATCH,
-  LC_TAGS_DONE_KEY,
   MAX_FAILURES,
-  backfillLcTags,
-  lcTagsDone,
-  markLcTagsDone,
+  backfillLcTags as tagsRun,
+  lcTagsDone as doneOf,
+  markLcTagsDone as markDone,
   pendingLcTags,
-} from "../../src/background/companies.js";
-import { historyBackfillAllowed } from "../../src/background/tickRules.js";
-import { allLibrary, getKv, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
-import type { CompanyUpdate } from "../../src/domain/types.js";
-import { cardIdFor } from "../../src/domain/paths.js";
+} from "../../../src/platforms/leetcode/tags.js";
+import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
+import { lcHost } from "../../../src/background/sourceHost.js";
+import type { QuestionTags } from "../../../src/platforms/leetcode/lcClient.js";
+import { historyBackfillAllowed } from "../../../src/background/tickRules.js";
+import { allLibrary, getKv, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../../src/store/db.js";
+import type { CompanyUpdate } from "../../../src/domain/types.js";
+import { cardIdFor } from "../../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -45,7 +47,26 @@ const entry = (problemId: number, companies: string[] | null): LibraryEntry => (
 
 const tagsOf = (slug: string) => ({ companies: [`C-${slug}`], topics: [`T-${slug}`], difficulty: "Medium" });
 
-const deps = (over: Partial<Parameters<typeof backfillLcTags>[0]> = {}) => ({
+/** 搬家前 backfillLcTags 吃的那一包；现在拆成 host + deps。测试里包一层，断言一个字不改 */
+interface OldDeps {
+  db: KernoDb;
+  questionTags: (slug: string) => Promise<QuestionTags>;
+  writerId: string;
+  now: () => number;
+  newId: (prefix: string) => string;
+  limit: number;
+  /** 不给 = 不停 */
+  sleep?: (ms: number) => Promise<void>;
+}
+const backfillLcTags = (d: OldDeps) =>
+  tagsRun(lcHost(d.db, { now: d.now, newId: d.newId, writerId: d.writerId, sleep: d.sleep ?? (async () => {}) }), {
+    questionTags: d.questionTags,
+    limit: d.limit,
+  });
+const lcTagsDone = (d: KernoDb) => doneOf(lcHost(d));
+const markLcTagsDone = (d: KernoDb, ids: string[]) => markDone(lcHost(d), ids);
+
+const deps = (over: Partial<OldDeps> = {}) => ({
   db,
   questionTags: vi.fn(async (slug: string) => tagsOf(slug)),
   writerId: "w-1",
@@ -148,7 +169,7 @@ describe("问失败的题：24 小时内不再问，满 3 次就放弃", () => {
     t += 86_400 * 30;
     expect(await run()).toEqual({ asked: 0, failed: 0, remaining: 0 });
     expect(questionTags).toHaveBeenCalledTimes(MAX_FAILURES);
-    expect(await getKv(db, LC_TAGS_DONE_KEY)).toEqual(["lc-0001-p1"]);
+    expect(await getKv(db, LC_KV.topicsDone)).toEqual(["lc-0001-p1"]);
     expect(await db.getAll("outbox")).toEqual([]);
   });
 });

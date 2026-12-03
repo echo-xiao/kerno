@@ -1,9 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CATALOG_KEY, ensureCatalog, needsDifficultyCatalog, searchFor, _resetCatalogInflight } from "../../src/background/catalog.js";
-import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
-import type { CatalogItem } from "../../src/platforms/leetcode/lcCatalog.js";
-import type { DailyPlan } from "../../src/practice/planToday.js";
-import { cardIdFor } from "../../src/domain/paths.js";
+import {
+  ensureCatalog as ensure,
+  needsDifficultyCatalog as needs,
+  _resetCatalogInflight,
+} from "../../../src/platforms/leetcode/catalog.js";
+import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
+import { lcHost } from "../../../src/background/sourceHost.js";
+// searchFor 是 background 那层壳（配界面提示）：搜本身在 platforms/leetcode/catalog.ts 的 searchCatalog
+import { searchFor } from "../../../src/background/search.js";
+import type { ParsedCatalog } from "../../../src/platforms/leetcode/lcCatalog.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../../src/store/db.js";
+import type { CatalogItem } from "../../../src/platforms/leetcode/lcCatalog.js";
+import type { DailyPlan } from "../../../src/practice/planToday.js";
+import { cardIdFor } from "../../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -11,6 +20,11 @@ beforeEach(async () => {
   db = await openDb(`kerno-catalog-${n++}`);
   _resetCatalogInflight();
 });
+
+// 搬家前这两个吃 db（+ now）；现在吃 host。测试里包一层，断言一个字不改
+const ensureCatalog = (d: KernoDb, now: () => number, f?: () => Promise<ParsedCatalog>, offline?: boolean) =>
+  ensure(lcHost(d, { now }), f, offline);
+const needsDifficultyCatalog = (d: KernoDb) => needs(lcHost(d));
 
 const DAY = 86_400;
 const NOW = 1_800_000_000;
@@ -25,7 +39,7 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
     const f = fetcher();
     expect(await ensureCatalog(db, () => NOW, f)).toHaveLength(2);
     expect(f).toHaveBeenCalledOnce();
-    expect(await getKv(db, CATALOG_KEY)).toEqual({ fetchedAt: NOW, items });
+    expect(await getKv(db, LC_KV.catalog)).toEqual({ fetchedAt: NOW, items });
     // 同一个请求带回来的「已做题数」存下，设置页「回溯」下面「已迁移 x / 总数 道」用
     expect(await getKv(db, "lc:solvedCount")).toBe(414);
   });
@@ -37,17 +51,17 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
   });
 
   it("7 天内 → 不拉，用本机那份；超过 7 天 → 再拉", async () => {
-    await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 6 * DAY, items });
+    await setKv(db, LC_KV.catalog, { fetchedAt: NOW - 6 * DAY, items });
     const f = fetcher();
     await ensureCatalog(db, () => NOW, f);
     expect(f).not.toHaveBeenCalled();
-    await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 8 * DAY, items });
+    await setKv(db, LC_KV.catalog, { fetchedAt: NOW - 8 * DAY, items });
     await ensureCatalog(db, () => NOW, f);
     expect(f).toHaveBeenCalledOnce();
   });
 
   it("失败 → 记下；24 小时内不再试，旧清单照用", async () => {
-    await setKv(db, CATALOG_KEY, { fetchedAt: NOW - 8 * DAY, items });
+    await setKv(db, LC_KV.catalog, { fetchedAt: NOW - 8 * DAY, items });
     const bad = vi.fn(async () => { throw new Error("429"); });
     expect(await ensureCatalog(db, () => NOW, bad)).toEqual(items);
     expect(await ensureCatalog(db, () => NOW + 3600, bad)).toEqual(items);
@@ -111,7 +125,7 @@ describe("needsDifficultyCatalog（心跳里补难度用：只看本机，零请
   });
   it("清单已在本机 → 不拉（刷新交给 ensureCatalog 的 7 天规则）", async () => {
     await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), attrs: {} }]);
-    await setKv(db, CATALOG_KEY, { fetchedAt: NOW, items });
+    await setKv(db, LC_KV.catalog, { fetchedAt: NOW, items });
     expect(await needsDifficultyCatalog(db)).toBe(false);
   });
   it("没有缺难度的卡 → 不拉", async () => {

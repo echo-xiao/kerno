@@ -3,7 +3,7 @@
  *
  * **一个请求拿全**：REST 的 `api/problems/all/` 一次回所有题（约 3500 道）的题号、
  * 标题、slug、难度。逐题查 GraphQL 是几千个请求 —— 不做（记忆 never-risk-rate-limits）。
- * 多久拉一次、失败后多久再试，由 `background/catalog.ts` 管，这里只管拉和解析。
+ * 多久拉一次、失败后多久再试，由 `platforms/leetcode/catalog.ts` 管，这里只管拉和解析。
  */
 export const CATALOG_URL = "https://leetcode.com/api/problems/all/";
 

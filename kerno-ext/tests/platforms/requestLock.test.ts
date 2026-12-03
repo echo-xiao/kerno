@@ -4,9 +4,10 @@
 // 重构（阶段 5 第 1 步）期间这份快照**只许原样通过，不许 -u 更新**：
 // 它变了，就是重构改了请求数或请求顺序（记忆 never-risk-rate-limits）。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runCapture } from "../../src/background/pipeline.js";
-import { backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
-import { backfillLcTags } from "../../src/background/companies.js";
+import { runCapture, seedMeta } from "../../src/background/pipeline.js";
+import { backfillTick, setBackfillTarget } from "../../src/platforms/leetcode/history.js";
+import { backfillLcTags } from "../../src/platforms/leetcode/tags.js";
+import { lcHost } from "../../src/background/sourceHost.js";
 import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
@@ -167,31 +168,25 @@ describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
 
   it("回溯：一页；只给没见过的 AC 问详情，问之前先等 gap", async () => {
     await setKv(db, "lc:slugMap", { p7: 7 });
-    await setBackfillTarget(db, "all", NOW);
+    await setBackfillTarget(lcHost(db), "all", NOW);
     const { lc, log } = recorder([[sub("301", "p301", "Accepted", NOW - 100), sub("302", "p7", "Accepted", NOW - 200)]]);
-    await backfillTick({
-      db,
-      lc,
-      now: () => NOW,
-      newId: (p) => `${p}-x`,
-      writerId: "w",
-      sleep: async (ms) => void log.push(`sleep(${ms})`),
-    });
+    // 任务 4：吃 SourceHost + deps（db / now / newId / writerId / sleep 进 host，seedMeta 注入）
+    await backfillTick(
+      lcHost(db, { now: () => NOW, newId: (p) => `${p}-x`, writerId: "w", sleep: async (ms) => void log.push(`sleep(${ms})`) }),
+      { lc, seedMeta },
+    );
     expect(log).toMatchSnapshot();
   });
 
   it("补公司：只问 companies 为 null 的，按题号升序", async () => {
     await putLibrary(db, [entry(9, null), entry(3, []), entry(5, null)]);
     const log: string[] = [];
-    await backfillLcTags({
-      db,
+    // 任务 4：吃 SourceHost + deps。原来没给 sleep = 不停，这里给个不停的 host
+    await backfillLcTags(lcHost(db, { now: () => NOW, newId: (p) => `${p}-x`, writerId: "w", sleep: async () => {} }), {
       questionTags: async (slug) => {
         log.push(`lc.questionTags(${slug})`);
         return { companies: ["Google"], topics: ["Array"], difficulty: "Easy" };
       },
-      writerId: "w",
-      now: () => NOW,
-      newId: (p) => `${p}-x`,
       limit: 40,
     });
     expect(log).toMatchSnapshot();

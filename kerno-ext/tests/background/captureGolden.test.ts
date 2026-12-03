@@ -8,8 +8,9 @@
 // 仓库格式不变、本机状态不变。唯一允许的差别是 Task 7 的 kv 改名（`slugMap` → `lc:slugMap` 等，§7），
 // 值必须逐字节相同 —— 改快照时只许动键名，报告里逐条说明。
 import { beforeEach, describe, expect, it } from "vitest";
-import { runCapture } from "../../src/background/pipeline.js";
-import { backfillRun } from "../../src/background/backfill.js";
+import { runCapture, seedMeta } from "../../src/background/pipeline.js";
+import { backfillRun } from "../../src/platforms/leetcode/history.js";
+import { lcHost } from "../../src/background/sourceHost.js";
 import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
@@ -294,14 +295,11 @@ describe("采集产出（黄金，子项目 2 重构对着比）", () => {
       lastError: null,
     });
     const sleeps: number[] = [];
-    const r = await backfillRun({
-      db,
-      lc: lc(all, details),
-      now: () => NOW,
-      newId,
-      writerId: "w-gold",
-      sleep: async (ms) => void sleeps.push(ms),
-    });
+    // 任务 4：backfillRun 改吃 SourceHost + deps（db / now / newId / writerId / sleep 进 host，seedMeta 注入）
+    const r = await backfillRun(
+      lcHost(db, { now: () => NOW, newId, writerId: "w-gold", sleep: async (ms) => void sleeps.push(ms) }),
+      { lc: lc(all, details), seedMeta },
+    );
     expect({ r, sleeps }).toMatchSnapshot("result");
     expect(await dump(db)).toMatchSnapshot("store");
   });

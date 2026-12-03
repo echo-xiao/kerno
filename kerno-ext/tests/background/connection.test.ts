@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BACKFILL_KEY, backfillState } from "../../src/background/backfill.js";
+import { backfillState as stateOf } from "../../src/platforms/leetcode/history.js";
+import { LC_KV } from "../../src/platforms/leetcode/keys.js";
+import { lcHost } from "../../src/background/sourceHost.js";
 import { connect } from "../../src/background/connection.js";
 import { IDLE } from "../../src/platforms/leetcode/backfill.js";
 import { LAST_PREFLIGHT_KEY } from "../../src/background/repos.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
+
+const backfillState = (d: KernoDb) => stateOf(lcHost(d));
 
 let db: KernoDb;
 const now = () => 1000;
@@ -83,7 +87,7 @@ describe("首次连上的回溯默认（onboarding：先迁 3 天，其余后台
 
   it("设过的（有进度、目标是关）→ 连上后不动", async () => {
     stubHealthyGithub();
-    await setKv(db, BACKFILL_KEY, { ...IDLE, offset: 40 });
+    await setKv(db, LC_KV.historyBackfill, { ...IDLE, offset: 40 });
     expect((await connect(db, now)).ok).toBe(true);
     expect((await backfillState(db)).target).toBeNull();
   });

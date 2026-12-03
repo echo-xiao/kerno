@@ -1,6 +1,7 @@
 import { getKv, setKv, type KernoDb } from "../store/db.js";
-import { setBackfillTarget } from "./backfill.js";
-import { setLcEnabled } from "./leetcodeSwitch.js";
+import { setBackfillTarget } from "../platforms/leetcode/history.js";
+import { setLcEnabled } from "../platforms/leetcode/switch.js";
+import { lcHost } from "./sourceHost.js";
 import { ANY_SCOPE, type Scope, type ScopeTarget } from "../practice/candidates.js";
 import { currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
@@ -110,7 +111,7 @@ export type Msg =
   | { v: 1; type: "setLanguage"; value: "system" | "zh" | "en" }
   /** 设置「回溯」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
-  /** 设置页 LeetCode 开关。关 = 不发任何 LeetCode 请求（leetcodeSwitch.ts） */
+  /** 设置页 LeetCode 开关。关 = 不发任何 LeetCode 请求（platforms/leetcode/switch.ts） */
   | { v: 1; type: "setLeetcode"; value: boolean }
   | { v: 1; type: "openEditor"; cardId: string }
   | { v: 1; type: "saveDraft"; cardId: string; text: string;
@@ -347,12 +348,12 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "setBackfill": {
       const v = msg.value;
       if (v !== "off" && v !== "30" && v !== "90" && v !== "all") return { ok: false, reason: t("bg.badBackfill") };
-      await setBackfillTarget(d, v === "off" ? null : v, Math.floor(Date.now() / 1000));
+      await setBackfillTarget(lcHost(d), v === "off" ? null : v, Math.floor(Date.now() / 1000));
       return deps.state();
     }
     case "setLeetcode":
       if (typeof msg.value !== "boolean") return { ok: false, reason: t("bg.badSwitch") };
-      await setLcEnabled(d, msg.value);
+      await setLcEnabled(lcHost(d), msg.value);
       return deps.state();
     case "restartRound":
       await deps.restartRound();

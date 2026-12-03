@@ -8,7 +8,8 @@ import { getKv, openDb } from "../../src/store/db.js";
 import { LC_KV_V7 } from "../../src/store/migrateV7.js";
 import { LC_KV } from "../../src/platforms/leetcode/keys.js";
 import { pageToTake, type BackfillState } from "../../src/platforms/leetcode/backfill.js";
-import { backfillState } from "../../src/background/backfill.js";
+import { backfillState } from "../../src/platforms/leetcode/history.js";
+import { lcHost } from "../../src/background/sourceHost.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 
 let n = 0;
@@ -143,7 +144,7 @@ describe("IndexedDB v6 → v7（LeetCode kv 收到 lc: 前缀下）", () => {
   it("在途回溯：每个字段原样，backfillState 读到的和搬前一样，pageToTake 结果不变", async () => {
     const name = await v6With({ historyBackfill: inFlight });
     const db = await openDb(name);
-    const after = await backfillState(db);
+    const after = await backfillState(lcHost(db));
     expect(after).toEqual(inFlight);
     expect(await getKv(db, "historyBackfill")).toBeNull();
     db.close();

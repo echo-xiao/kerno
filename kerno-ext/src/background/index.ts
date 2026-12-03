@@ -33,10 +33,12 @@ import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
-import { searchFor, ensureCatalog, needsDifficultyCatalog } from "./catalog.js";
+import { ensureCatalog, needsDifficultyCatalog } from "../platforms/leetcode/catalog.js";
+import { searchFor } from "./search.js";
+import { lcHost } from "./sourceHost.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
-import { COMPANY_BATCH, backfillLcTags } from "./companies.js";
-import { backfillRun } from "./backfill.js";
+import { COMPANY_BATCH, backfillLcTags } from "../platforms/leetcode/tags.js";
+import { backfillRun } from "../platforms/leetcode/history.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -76,8 +78,8 @@ import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
-import { runCapture } from "./pipeline.js";
-import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
+import { runCapture, seedMeta } from "./pipeline.js";
+import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
@@ -279,7 +281,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await applyAndRebuild(d);
   },
   // LeetCode 关着：只用本机已存的题目清单，不去拉新的
-  searchProblems: async (q) => searchFor(d, q, now, undefined, !(await lcEnabled(d))),
+  searchProblems: async (q) => searchFor(d, q, now, undefined, !(await lcEnabled(lcHost(d)))),
   addToToday: async (problemId, slug) => {
     const r = await addToToday(await todayDepsFor(d), problemId, slug);
     if (r.ok) flushSoon(d);
@@ -968,7 +970,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   const legacy = await legacyBlocked(d);
   if (legacy) console.log("[kerno] 仓库还是旧格式：这一轮不采集、不回填");
   // 设置页 LeetCode 开关关着：采集、公司回填、回溯一个都不跑 —— 不发任何 LeetCode 请求
-  const lcOn = await lcEnabled(d);
+  const lcOn = await lcEnabled(lcHost(d));
   if (!lcOn) console.log("[kerno] LeetCode 关着：这一轮不打 LeetCode");
   // 题库索引与题单**先于采集**（2026-12-02 真机：连上之后设置页一片灰、笔记页空着——
   // 首轮采集要翻好几分钟，索引排在它后面）。这一段只读不写，放前面不影响采集。
@@ -1038,7 +1040,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     await setKv(d, LC_KV.loginState, r.kind === "ran" ? "ok" : r.kind);
     if (r.kind === "ran") {
       await setKv(d, LC_KV.firstRunDone, true);
-      await setKv(d, LC_LAST_RUN_KEY, now());
+      await setKv(d, LC_KV.lastRunAt, now());
     }
   }
 
@@ -1050,15 +1052,15 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   const tickFacts = { reason, capture, legacy, lcOn, loginState: await getKv<string>(d, LC_KV.loginState) };
   if (lcTagsBackfillAllowed(tickFacts)) {
     try {
-      const r = await backfillLcTags({
-        db: d,
-        questionTags: (slug) => leetcode.client().questionTags(slug),
-        writerId: await getWriterId(d),
-        now,
-        newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
-        limit: COMPANY_BATCH,
-        sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
-      });
+      const r = await backfillLcTags(
+        lcHost(d, {
+          writerId: await getWriterId(d),
+          now,
+          newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+          sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+        }),
+        { questionTags: (slug) => leetcode.client().questionTags(slug), limit: COMPANY_BATCH },
+      );
       companiesAsked = r.asked;
       if (r.asked > 0) console.log("[kerno] LeetCode 标签 ->", r);
     } catch (err) {
@@ -1071,7 +1073,8 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 只在定时心跳、采集轮、LeetCode 开着；整份 1 个请求；ensureCatalog 自带 7 天复用 / 24 小时失败停 / 单飞
   if (reason === "alarm" && capture && lcOn) {
     try {
-      if (await needsDifficultyCatalog(d)) await ensureCatalog(d, now);
+      const host = lcHost(d, { now });
+      if (await needsDifficultyCatalog(host)) await ensureCatalog(host);
     } catch (err) {
       console.log("[kerno] 难度清单失败:", String(err));
     }
@@ -1089,14 +1092,17 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     })
   ) {
     try {
-      const r = await backfillRun({
-        db: d,
-        lc: leetcode.client(),
-        now,
-        newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
-        writerId: await getWriterId(d),
-        sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
-      });
+      // seedMeta 还在 pipeline.ts（任务 5 换成核心收件 intake）：注入进去，platforms 不 import background
+      const lc = leetcode.client();
+      const r = await backfillRun(
+        lcHost(d, {
+          now,
+          newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
+          writerId: await getWriterId(d),
+          sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
+        }),
+        { lc, seedMeta },
+      );
       if (r.some((x) => x.kind !== "skipped")) console.log("[kerno] 回溯 ->", r);
     } catch (err) {
       console.log("[kerno] 回溯失败:", String(err));

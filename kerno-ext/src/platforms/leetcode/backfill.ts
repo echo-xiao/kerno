@@ -4,7 +4,7 @@ import type { RawSubmission } from "./cursor.js";
 /**
  * 回溯提交（spec 2026-12-02 history-backfill）的纯规则。
  *
- * 节奏和闸在 background/backfill.ts：一次心跳最多一页、失败退避。
+ * 节奏和闸在 platforms/leetcode/history.ts：一次心跳最多一页、失败退避。
  * 这里只回答「这一页收哪些」「之后状态变成什么」「进度怎么说」。
  */
 export type BackfillTarget = "30" | "90" | "all";

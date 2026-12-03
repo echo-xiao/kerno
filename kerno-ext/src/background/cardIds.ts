@@ -3,7 +3,8 @@ import { makeCardIdOf, makeListRefResolver, type CardIdOf, type ListRef } from "
 import { cardIdFor } from "../domain/paths.js";
 import type { CardId } from "../domain/types.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
-import { storedCatalog } from "./catalog.js";
+import { storedCatalog } from "../platforms/leetcode/catalog.js";
+import { lcHost } from "./sourceHost.js";
 
 export type { CardIdOf } from "../domain/cardIdOf.js";
 
@@ -16,7 +17,7 @@ function flat(library: readonly LibraryEntry[]) {
 export async function cardIdResolver(d: KernoDb): Promise<CardIdOf> {
   return makeCardIdOf(
     flat(await allLibrary(d)),
-    await storedCatalog(d),
+    await storedCatalog(lcHost(d)),
     (await getKv<Record<string, number>>(d, LC_KV.slugMap)) ?? {},
   );
 }
@@ -40,7 +41,7 @@ export type ListRefOf = (ref: ListRef) => CardId | null;
 export async function listRefResolver(d: KernoDb): Promise<ListRefOf> {
   return makeListRefResolver(
     flat(await allLibrary(d)),
-    await storedCatalog(d),
+    await storedCatalog(lcHost(d)),
     (await getKv<Record<string, number>>(d, LC_KV.slugMap)) ?? {},
   );
 }

@@ -1,6 +1,7 @@
 import { LC_KV } from "../platforms/leetcode/keys.js";
-import { storedCatalog } from "./catalog.js";
-import { markLcTagsDone } from "./companies.js";
+import { storedCatalog } from "../platforms/leetcode/catalog.js";
+import { markLcTagsDone } from "../platforms/leetcode/tags.js";
+import { lcHost } from "./sourceHost.js";
 import { cardIdFor } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
@@ -91,7 +92,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
   const slugMap = (await getKv<Record<string, number>>(deps.db, LC_KV.slugMap)) ?? {};
   // 新建卡片的标题 / 难度：本机那份 LeetCode 清单（已缓存，零请求）。没有就退回 slug
-  const catalogBySlug = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
+  const catalogBySlug = new Map((await storedCatalog(lcHost(deps.db))).map((c) => [c.slug, c]));
   const schedules =
     (await getKv<Record<CardId, { stage: number; dueAt: string | null }>>(deps.db, "schedules")) ?? {};
   // 今天的队列。完成了队列里的题要把那一项翻成 done，而且翻的结果必须和
@@ -341,7 +342,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   await setKv(deps.db, LC_KV.coverage, coverage);
   await setKv(deps.db, "schedules", schedules);
   // 这一轮问过标签的卡：题型回填不再问它（同一张卡只问一次）
-  if (companies.size > 0) await markLcTagsDone(deps.db, [...companies.values()].map((u) => u.cardId));
+  if (companies.size > 0) await markLcTagsDone(lcHost(deps.db), [...companies.values()].map((u) => u.cardId));
   // 翻过的计划写回本地，否则重启后面板又显示 pending，下一轮还会再抵扣一遍。
   if (planCredited && plan) await setKv(deps.db, "dailyPlan", plan);
   if (prevCredited && prevPlan) await setKv(deps.db, PREVIOUS_PLAN_KEY, prevPlan);
