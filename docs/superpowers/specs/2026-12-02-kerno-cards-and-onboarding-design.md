@@ -41,7 +41,7 @@ cards/
   n-20261201-1501-堆模板/            笔记
     meta.json
     card.md
-activity/ policies/ reviews/ lists/ journey.json   不变
+activity/ plans/ policies/ reviews/ lists/ journey.json   不变（plans/daily/ 是每天的「今天」计划，§9.2 自动升级要读）
 ```
 
 **cardId 规则**
@@ -52,6 +52,8 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 - **以谁为准**：有 `meta.json` 就用 `meta.cardId`；没有（用户手放的文件夹）就用文件夹名，补 meta 时原样写进 `cardId`。上面的起名规则只管**插件新建**的卡片；用户手放的文件夹（如 `cards/react-hooks/`）名字照用，不改名。
 
 **meta.json**（在现有 `ProblemMeta` 上改，未知字段照旧透传）
+
+> 下面是 **v2**，只是搬家那一步的中间格式（§8）。插件现在写的是 **v3**（§13，`problemId` 等收进 `leetcode` 块）；阶段 5 再升 v4（§13「属性和标签分开」）。`cardId` / `kind` / `review` / `solutions` 三个版本含义不变。
 
 ```jsonc
 {
@@ -91,19 +93,24 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 > **2026-12-02 调整：本轮（阶段 1）只换仓库格式和 meta 字段，插件内部仍以 `problemId` 为键。**
 > 原因：`reviews/`、`plans/daily/`、`activity/submissions/` 是只追加历史，每条都带 `problemId`；本轮没有非 LeetCode 卡片，换内部键没有可验收的收益。阶段 5 引入自建卡片时，再做内部键 → `cardId` 和旧记录的映射读取。
 
+以下是阶段 5 的做法：
+
 - 所有以题为键的地方（排期、今日计划、轮次、草稿、outbox op、IndexedDB 的键）改用 `cardId: string`。`problemId` 留作 LeetCode 卡片的字段。
 - 改法机械：先改 `domain/types.ts` 里的类型，让 `tsc` 报出每一处。
-- 只在三处还需要从题号找卡片：采集（提交只带 slug / 题号）、LeetCode 页面上的「本题」、题单（`lists/` 里是题号）。用一个 `cardIdFor(problemId, slug)` 解决。
+- 只在三处还需要从题号找卡片：采集（提交只带 slug / 题号）、LeetCode 页面上的「笔记」tab、清单（旧格式 `lists/` 里是题号链接）。用 LeetCode 适配器的 `cardIdFor` 解决（§13「平台适配器」）。
+- 只追加的旧记录（`reviews/`、`plans/daily/`、`activity/submissions/`）不改写，读的时候按 `problemId` 换算成 `cardId`。
 
 ## 5. 按结构去重（插件内，多语言）
 
 `shapeOf(code, lang)`：
-1. 去注释（按语言：`#`、`//`、`/* */`），去空白和空行。
-2. 分词：标识符 / 数字 / 字符串 / 符号。
-3. 标识符里**不是**该语言关键字或常用内建名的，按首次出现改成 `v0, v1…`。
+1. **先分词**：标识符 / 数字 / 字符串 / 符号 / 注释（按语言：`#`、`//`、`/* */`）。分完再丢掉注释，字符串里的 `#`、`//` 不受影响。
+2. 去空白和空行。**缩进有意义的语言（Python）保留缩进层级**：换行处记 `NEWLINE` / `INDENT` / `DEDENT` 记号，否则一行在循环里面还是外面会算成一样。
+3. 标识符里**不是**该语言关键字或常用内建名、且**不跟在 `.` 后面**的，按首次出现改成 `v0, v1…`。属性 / 方法名原样保留（`bisect_left` 和 `bisect_right` 必须算不同）。
 4. 拼回去取 sha1。
 
-关键字表覆盖 `domain/paths.ts` 已列的语言；不在表里的语言只做第 1 步，退化成「去空白比文本」。
+关键字表覆盖 `domain/paths.ts` 已列的语言；不在表里的语言不分词（不知道注释和字符串的写法），只去每行首尾空白和空行后比文本。
+
+**原则：宁可漏并，不可错并。** 并进 `also` 的提交不存代码、以后也不再拉（§6），错并就是丢代码；漏并只是多一个文件，用户可以自己删。
 
 **保存规则**（每题）：
 - 新提交的 shape 和已有某份相同 → 只把提交号加进那份的 `also`，不建文件。
@@ -133,7 +140,11 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 ## 8. 现有数据怎么办
 
 - **你的 `kerno-data` 已经有 414 题、336 篇复盘、题型、题面**（2026-11-28 迁移）。不重抓、不另写导入。
-- 插件做一次**仓库内搬家**（一个 commit，阶段 1）：`problems/<四位>-<slug>/` → `cards/lc-<四位>-<slug>/`，`review.md` → `card.md`，`meta.json` 升 `schemaVersion: 2`。代码文件原样搬，不改名。浏览器本地的排期 / 计划 / 轮次不动（内部仍以 `problemId` 为键，见 §4）。
+- 一次性脚本做**仓库内搬家**（阶段 1，在数据仓库本地副本上跑，不联网，人看过 diff 再推）：
+  1. `kerno-ext/scripts/migrate-to-cards.mjs`：`problems/<四位>-<slug>/` → `cards/lc-<四位>-<slug>/`，`review.md` → `card.md`，`meta.json` 升 v2。一个 commit。代码文件原样搬，不改名。
+  2. `kerno-ext/scripts/migrate-meta-v3.mjs`：v2 → v3（§13），和插件同一份编解码。先装能读 v3 的插件，再跑。
+  
+  新用户没有存量，插件直接写 v3。浏览器本地的排期 / 计划 / 轮次不动（内部仍以 `problemId` 为键，见 §4）。
 - 已有 1153 份代码的去重和改名 `solution_<n>` 放到阶段 2（§5 上线后一次做完，另一个 commit）。
 - 题面：不存。迁移带来的 414 份 `prompt.md` 已于 2026-12-02 删除（插件从不读它）；面板给 LeetCode 链接。
 - 本仓库 `leetcode-journey/Problems/` 不再更新。仓库是公开的，题面早已公开过；转不转私有是另一个决定，这里不定。
@@ -202,7 +213,9 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 - **完成信号按来源分开**：有完成信号的平台（LeetCode = AC、deep-ml = 提交）**只认这个信号**；在这类卡片上改 `card.md` 只更新 `updatedAt`（排序用），不算复习。只有普通内容（`note` / `web`）以修改作为完成。
 - **笔记的「完成时间」= 最后一次修改时间**：**到期后**（`now ≥ dueAt`）改了它（Chrome 或 App 保存 `card.md`）就算完成一次，往上走一级、从修改时间起排下一次。到期前的修改（改错字等）只更新 `updatedAt`，不升级。第一次完成（新 → 旧）不看到期。**不打分**，没有「忘了 / 模糊 / 记得」。
 - **到期就自动往前走**（2026-12-02 用户定，只适用于普通内容）：到期那天它照常出现在「今天」；**当天真的排进了「今天」**（没被每日上限挡掉）、且到第二天还没改，就自动升一级，从 `dueAt` 起排下一次，不会越堆越多。被上限挡掉的不升级，顺延到下一天，按到期早的先排。来源没勾上（不进复习）的卡片不跑自动升级，`stage` 原地不动。期间到期后改了 `card.md` 就按上一条以修改时间为准。有完成信号的平台不自动走，照旧等 AC。
-- 自动升级不写 `meta.json`：由 `meta.schedule` + `updatedAt` + 已有的 `plans/daily/` 记录（哪天排进过「今天」）在本地推算当前这一级和下一次到期，两台电脑结果一样，不发请求、不产生 commit。下一次因别的原因写这份 meta 时，顺手把推算出的 `stage` 写实。
+- 自动升级不写 `meta.json`：由 `meta.schedule` + `updatedAt` + 已有的 `plans/daily/` 记录（哪天排进过「今天」）在本地推算当前这一级和下一次到期，不发请求、不产生 commit。
+  - **两台电脑结果一样的前提**：只认**已推到仓库**的 `plans/daily/<日期>.json`。本地生成、还没推上去的计划不算；同一天两台各生成过，以仓库里那份为准。
+  - 下一次因别的原因写这份 meta 时，把推算结果**整份写实**（`stage` 连同 `lastCompletedAt` / `dueAt`），之后从新的 `schedule` 接着推，不会把已经升过的再算一遍。
 - **加不加入复习 = 属性卡「来源」选择页里勾没勾**（2026-12-02 用户定，取代原来的 `review` 默认值和 `reviewDefaults`）：所有卡片都记排期；勾上的来源进「旧」，没勾的不进。默认勾 LeetCode，笔记 / 网页不勾。不另设开关。
 - **单张例外**：卡片「···」里「跳过」（2026-12-02 由「不复习这张」改名；点了变「恢复复习」）→ `meta.review: false`，一直跳过，不是只跳今天。
 - **「今天」和「笔记」的 ··· 里「属性」**（2026-12-02 用户定）：**单选，选那个位置显示哪个属性**，不能改值；改值只在 设置 › 属性 › 编辑。选项就是设置里属性卡那份列表、同一顺序（来源、公司、题型、难度、清单，加用户新增的属性；多个值并排显示，如「Google · Meta」，放不下就截断，悬停看全）。**不含标签**：属性大多固定、来自题目本身；标签是自己在正文里写的，卡片正文里已经有，放进显示位就重复了。「今天」= 每行原来显示难度的那一格（默认难度）；「笔记」= 卡片左上那个标签（默认来源）。选择存 `journey.json`，两台电脑一致。分享只管把今天那张图生成图片。
@@ -242,12 +255,12 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 | 阶段 | 内容 | 完成后 |
 |---|---|---|
 | 1 | §3 格式 + §8 仓库内搬家（§4 cardId 重构挪到阶段 5，见 §4 开头） | 插件按卡片跑，你的数据搬好 |
-| 2 | §5 去重 + §6 超时代码 + 防抖 | 一题几种解法各一份 |
+| 2 | ~~§5 去重 + §6 超时代码~~ **取消**（2026-12-02：b4ca1cd 起不再存代码，没有可去重的东西）；只剩 `lc-watch.js` 防抖，并进阶段 5 第 1 步 | — |
 | 3 | §7 引导与迁移界面 + 回溯默认全部（公共 App + 上架另做） | 新用户一键上手 |
 | 4 | Python 退休：删 `lc_review/` 抓取与 Notion、launchd 任务 | 只剩一套 |
 | 5 | 平台适配器 + §4 cardId 重构 → meta v4 → note / web 适配器 → 清单通用化 → §9 自建卡片 / 笔记界面（顺序见 §13「还缺的几步」） | 任何内容都能复习 |
 
-每个阶段单独写计划、单独实现。**本轮：阶段 1 + 阶段 3。** 阶段 1 的验收：Chrome 里看不出任何区别。
+每个阶段单独写计划、单独实现。**本轮：阶段 1 + 阶段 3。** 阶段 1 的验收：除 §13（1b）明列的界面改动（待开始池按 `updatedAt` 排、「公司」「标签」并成一行、标签分层浏览、新题卡选题单页）外，Chrome 里看不出任何区别。
 
 ## 11. 不在这次范围
 
@@ -263,6 +276,8 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 ## 13. 笔记层：meta v3、分层标签、按更新时间排（2026-12-02 定，阶段 1b）
 
 用户定的：所有卡片都是「笔记」，LeetCode 只是在笔记上多一个更新来源。
+
+> 本节到「**不在本阶段**」为止是阶段 1b（已实现）。后面三个「待做」小节和「设置页：同步卡」都是**阶段 5** 的设计，因为和 v3 同一天定的才放在这里。其中「属性和标签分开」会取代 1b 的「正文写短的，插件归组」和「筛选」：1b 是过渡做法，v3 → v4 迁移负责收尾。
 
 **meta.json v3**（插件写；用户不写）
 
@@ -288,7 +303,7 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 
 - 示例只列 v3 改动的字段；`solutions`、`review`、`source` 等没列出的照旧保留、透传。
 - **`updatedAt` 只用于排序**（待开始池、轮次）；算不算一次复习按 §9.2「完成信号按来源分开」，LeetCode 卡片只看 AC。
-- **读两种格式**：v1/v2（扁平的 problemId / techniques / companies / firstAcceptedAt…）照读；`createdAt`/`updatedAt` 缺省取首次 / 最后 AC。插件**写**任何一份 meta 时都写成 v3。存量由迁移脚本一次转完（先装新插件、确认能读，再跑脚本）。
+- **读两种格式**：v1/v2（扁平的 problemId / techniques / companies / firstAcceptedAt…）照读；`createdAt`/`updatedAt` 缺省取首次 / 最后 AC。插件**写**任何一份 meta 时都写成 v3。存量由 `scripts/migrate-meta-v3.mjs` 一次转完（§8；先装新插件、确认能读，再跑脚本）。
 - **标签**：正文里 `#标签`（`/` 分层，代码块和标题行不算）。保存 card.md 时同一个 commit 更新 meta 的 `tags` 和 `updatedAt`。`题型/`、`公司/` 两组由 `leetcode` 块算出，不写进正文。
 - **存是平的，看是分层的**（2026-12-02 用户：分层东西太多）：每个标签就是一个字符串，`/` 只是名字的一部分；不存树。界面像文件夹一样**一次只展开一层**：选择页先只列顶层（「公司 274 ›」「题型 40 ›」「组合」…），点「公司 ›」才进去看公司；搜索时不分层、直接列匹配的完整标签。App 读同一份字符串，按 `/` 拆成同样的文件夹浏览。
 - **正文写短的，插件归组**（2026-12-02 用户定）：正文里写 `#二叉树`、`#Meta` 就行；插件算 `tags` 时按名字归到已有的组（「题型」下有二叉树 → `题型/二叉树`），归不上的原样放（`组合`）。正文不改；`tags` = 正文标签（归组后）∪ 自动的 题型/… 公司/…，每次保存 card.md 重算。App 只读 `tags`。
@@ -352,7 +367,7 @@ activity/ policies/ reviews/ lists/ journey.json   不变
   | [这篇论文](https://arxiv.org/abs/1706.03762) | 先读第 3 节 |
   | [[react-hooks]] | 已有的笔记 |
   ```
-- 「做过」= 本地有卡片的 `source.url` 或 `cardId` 对得上；只查本地，不发请求。第一次完成（`meta.updatedAt` 第一次往前走：AC 写入、网页写了笔记、保存 card.md）就进复习。
+- 「做过」= 本地有卡片的 `source.url` 或 `cardId` 对得上；只查本地，不发请求。第一次完成就进复习。第一次完成**按来源的完成信号算**（§9.2）：LeetCode = 第一次 AC；note / web = 第一次保存 card.md。**不看 `updatedAt`**：在 LeetCode 卡上写笔记也会推进它，但不算完成。
 - 旧格式（第一列是题号链接）就是 URL，原样能读，不迁移。
 - 新建清单入口（kerno-feedback/FORMAT.md 和建题单 prompt）要跟着改成上面的格式。
 
@@ -363,8 +378,9 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 4. **完成按来源的信号算（§9.2）**：有完成信号的平台只认信号（LeetCode = AC），在它们的卡片上改 card.md 只动 `updatedAt`、不算完成；普通内容（note / web）保存 card.md 就算完成一次。第一次完成 = 进复习（新 → 旧），之后到期后再更新 = 复习一次；普通内容到期不改就自动升一级（§9.2）。进不进复习按来源选择页的勾选，单张例外 `meta.review: false`。不另设「看完了」按钮，也不单独做复习界面。
 5. **清单解析通用化**：`lists/*.md` 按链接解析（LeetCode / 已知平台 / 任意网址 / `[[cardId]]`），「做过」按 `source.url` / `cardId` 判。
 6. **设置页落地**：属性卡、编辑属性、卡内拖动、学习计划（照设计稿）。
+7. **Python 退休（原阶段 4，2026-12-02 用户定并进来）**：删 `lc_review/` 抓取与 Notion 同步、launchd 任务；iOS app 停在最后一版 `app/content.json`，改读数据仓库另议（§11）。
 
-1–3 是硬前提；4–5 让非 LeetCode 内容真正进入新 / 旧；6 是界面。
+1–3 是硬前提；4–5 让非 LeetCode 内容真正进入新 / 旧；6 是界面；7 收尾。
 
 ### 平台适配器（2026-12-02 定，阶段 5 第 1 步）
 
@@ -384,17 +400,16 @@ interface Completion {
   cardId: string;
   occurredAt: UnixSeconds;
   externalId: string;                     // LeetCode 的 submissionId，去重用
-  attachment?: { lang: string; code: string };
 }
 ```
 
 - **核心统一做**：按 `externalId` 去重 → `creditCompletion` 抵扣计划、算阶梯（键换成 `cardId`）→ 更新 `meta.json`（没卡片就用 `seedMeta` 建）→ 进 outbox，攒一个 commit。
 - **闸只在核心**（记忆 never-risk-rate-limits）：`RequestGate` 由核心（`background/tickGate.ts`）传进去，适配器只能借它发请求。每次最多一页、请求间隔、失败退避、和补公司标签同一轮互斥，全部原样保留。
 - **依赖方向**：`platforms/*` 只 import `domain/`，不碰 `background/`、`store/` —— 适配器不能自己写库、发 commit、绕闸。
-- **笔记的完成信号**：同步时已经拿到 tree，比 `card.md` 的 blob sha，变了就把 `updatedAt` 往前推。App、Obsidian、手动 push 改的都算，不为检测多发请求。这就是内置的 note 适配器。
-  - Kerno 自己提交时，把新 sha 同时记进本地缓存，同步时不会把自己的保存再算一次。
-  - 外部修改的时间取**这次同步发现它的时间**（不为拿 commit 时间另发请求），是近似值。
-  - 推进后的 `updatedAt`（以及按 §9.2 算出的 `stage`）写回 `meta.json`，攒进下一个 outbox commit，不单独提交。
+- **笔记的完成信号**：同步时已经拿到 tree，拿 `card.md` 的 blob sha 和 `meta.cardSha`（上次计过的那一版）比，不同就把 `updatedAt` 往前推，同时写 `cardSha` = 新 sha。App、Obsidian、手动 push 改的都算，不为检测多发请求。这就是内置的 note 适配器。
+  - 比的是**仓库里的** `meta.cardSha`，不是本地缓存：两台电脑都发现同一次外部修改时，先推上去的那台写了 `cardSha`，后一台重放 outbox 时发现已经一样，就丢掉自己这次推进，不会重复计。Kerno 自己保存 card.md 时，`cardSha` 在同一个 commit 里写好。
+  - 外部修改的时间取**这次同步发现它的时间**（不为拿 commit 时间另发请求），是近似值。为了不把「到期前改的」误算成复习：如果**上一次同步**时还没到期（`lastSyncedAt < dueAt`），就分不清改在到期前还是到期后，按到期前算，只推 `updatedAt`、不升级。
+  - 推进后的 `updatedAt` / `cardSha`（以及按 §9.2 算出的 `stage`）写回 `meta.json`，攒进下一个 outbox commit，不单独提交。
 - **事件迁移**：`CompletionEvent` 的 `problemId` / `slug` / `submissionId` 换成 `cardId` + `externalId`，旧事件读的时候换算一次。
 
 目录：
