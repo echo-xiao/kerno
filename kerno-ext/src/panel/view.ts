@@ -1062,6 +1062,12 @@ function clip(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
+const README_PREFIX = "写 README 失败：";
+/** deviceFlow 给的 detail 带中文前缀：按当前语言重拼（中文原样） */
+function readmeDetail(detail: string): string {
+  return detail.startsWith(README_PREFIX) ? t("note.readmeFailed", { why: detail.slice(README_PREFIX.length) }) : detail;
+}
+
 /** 连接失败的三种形状，逐条说清楚 —— GitHub 自己分不出前两种。 */
 function connectionNote(c: ConnectionStatus): string | null {
   if (c.kind !== "failed") return null;
@@ -1070,7 +1076,7 @@ function connectionNote(c: ConnectionStatus): string | null {
       return t("note.unreachable");
     case "emptyRepo":
       // 正文已经说了「仓库是空的」—— 这里只放 GitHub 的原话，截短
-      return clip(c.detail, 80);
+      return clip(readmeDetail(c.detail), 80);
     case "legacyLayout":
       return t("note.legacy");
     case "signedCommitsRequired":

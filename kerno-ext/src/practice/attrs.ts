@@ -43,22 +43,43 @@ export function displayName(layout: AttrLayout, key: string): string {
   return key;
 }
 
-/** 新名能不能用：非空、不重名、不以 @ 开头、不含 /（筛选按「属性/值」拼） */
-export function nameError(name: string, existing: readonly string[]): string | null {
+export type AttrErrorCode = "nameEmpty" | "nameAt" | "nameSlash" | "nameTaken" | "valueEmpty" | "valueSlash";
+
+const ERROR_ZH: Record<AttrErrorCode, string> = {
+  nameEmpty: "名字不能为空",
+  nameAt: "名字不能以 @ 开头",
+  nameSlash: "名字里不能有 /",
+  nameTaken: "已经有这个属性了",
+  valueEmpty: "值不能为空",
+  valueSlash: "值里不能有 /",
+};
+
+/** 新名能不能用：非空、不重名、不以 @ 开头、不含 /（筛选按「属性/值」拼）。返回稳定错误码 */
+export function nameErrorCode(name: string, existing: readonly string[]): AttrErrorCode | null {
   const n = name.trim();
-  if (!n) return "名字不能为空";
-  if (n.startsWith("@")) return "名字不能以 @ 开头";
-  if (n.includes("/")) return "名字里不能有 /";
-  if (existing.includes(n) || RESERVED.includes(n)) return "已经有这个属性了";
+  if (!n) return "nameEmpty";
+  if (n.startsWith("@")) return "nameAt";
+  if (n.includes("/")) return "nameSlash";
+  if (existing.includes(n) || RESERVED.includes(n)) return "nameTaken";
   return null;
 }
 
 /** 值能不能用：非空、不含 / */
-export function valueError(value: string): string | null {
+export function valueErrorCode(value: string): AttrErrorCode | null {
   const v = value.trim();
-  if (!v) return "值不能为空";
-  if (v.includes("/")) return "值里不能有 /";
+  if (!v) return "valueEmpty";
+  if (v.includes("/")) return "valueSlash";
   return null;
+}
+
+export function nameError(name: string, existing: readonly string[]): string | null {
+  const c = nameErrorCode(name, existing);
+  return c && ERROR_ZH[c];
+}
+
+export function valueError(value: string): string | null {
+  const c = valueErrorCode(value);
+  return c && ERROR_ZH[c];
 }
 
 /**

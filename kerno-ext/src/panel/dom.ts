@@ -1,7 +1,7 @@
 import { countChars, extForMime } from "./editor.js";
 import { t } from "../i18n/index.js";
 import { pickImportFiles } from "../content/importRecaps.js";
-import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
+import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, feedbackTemplate } from "./feedback.js";
 import {
   attrNameOf,
   difficultyOf,
@@ -1388,7 +1388,7 @@ const ui: {
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
   search: { q: "", results: null }, searchOpen: false,
-  feedbackOpen: false, stepOpen: null, feedback: { title: "", body: FEEDBACK_TEMPLATE },
+  feedbackOpen: false, stepOpen: null, feedback: { title: "", body: "" },
   repo: { ...REPO_LOCAL_DEFAULT },
 };
 
@@ -1473,7 +1473,7 @@ export function resetUiState(): void {
   ui.search = { q: "", results: null };
   ui.searchOpen = false;
   ui.feedbackOpen = false;
-  ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
+  ui.feedback = { title: "", body: "" };
   ui.repo = { ...REPO_LOCAL_DEFAULT };
   clearInstallTimer();
   dragging = null;
@@ -1652,7 +1652,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       const row = el("div", "slash-item");
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", String(i === active));
-      row.append(el("span", undefined, item.label), el("small", undefined, item.hint));
+      row.append(el("span", undefined, t(`slash.${item.id}`)), el("small", undefined, item.hint));
       // mousedown 不抢焦点：点菜单时光标还留在编辑区那一行
       row.addEventListener("mousedown", (e) => {
         e.preventDefault();
@@ -2479,7 +2479,7 @@ function feedbackCard(): HTMLElement {
   text.placeholder = t("fb.textPh");
   text.setAttribute("aria-label", t("fb.textAria"));
   text.rows = 9;
-  text.value = ui.feedback.body;
+  text.value = ui.feedback.body === "" ? feedbackTemplate() : ui.feedback.body;
   const note = el("p", "note", t("fb.note", { repo: FEEDBACK_REPO }));
   const actions = el("div", "fb-actions");
   const go = el("button", "primary", t("fb.go"));
@@ -2498,7 +2498,7 @@ function feedbackCard(): HTMLElement {
     window.open(feedbackUrl({ ...ui.feedback, version, browser: browserLabel(navigator.userAgent) }), "_blank", "noopener,noreferrer");
     // 跳过去了就收起、清空：没在 GitHub 点 Submit 的话，内容还在那个页面上
     ui.feedbackOpen = false;
-    ui.feedback = { title: "", body: FEEDBACK_TEMPLATE };
+    ui.feedback = { title: "", body: "" };
     repaintLatest();
   });
   cancel.addEventListener("click", () => {

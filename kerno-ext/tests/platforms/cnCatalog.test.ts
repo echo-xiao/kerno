@@ -48,6 +48,12 @@ describe("fetchCnPage", () => {
     expect(body.variables).toMatchObject({ skip: 200, limit: 100 });
   });
 
+  it("匿名请求：credentials 为 omit", async () => {
+    const f = vi.fn().mockResolvedValue({ ok: true, json: async () => page([], false) });
+    await fetchCnPage(0, f as unknown as typeof fetch);
+    expect((f.mock.calls[0]![1] as RequestInit).credentials).toBe("omit");
+  });
+
   it("非 2xx 就抛", async () => {
     const f = vi.fn().mockResolvedValue({ ok: false, status: 429 });
     await expect(fetchCnPage(0, f as unknown as typeof fetch)).rejects.toThrow(/429/);

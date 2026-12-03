@@ -1,6 +1,7 @@
 import { allLibrary, commitCapture, getKv, libraryCount, putLibrary, setKv, type KernoDb } from "../store/db.js";
 import type { AttrEdit, UnixSeconds } from "../domain/types.js";
 import type { CnLookup } from "./cnCatalog.js";
+import { legacyBlocked } from "../sync/outbox.js";
 import { LIBRARY_PROGRESS_KEY } from "./library.js";
 
 /**
@@ -13,6 +14,8 @@ export async function fillTechniques(deps: {
   db: KernoDb; lookup: CnLookup; now: () => UnixSeconds; writerId: string; newId: (p: string) => string;
 }): Promise<{ cards: number }> {
   if ((await getKv<UnixSeconds>(deps.db, TECHNIQUES_FILLED_KEY)) !== null) return { cards: 0 };
+  // 旧格式仓库：入队的条目推不出去。不入队、不设标记，搬完家再来
+  if (await legacyBlocked(deps.db)) return { cards: 0 };
   // 题库索引没建完（首次同步中 / 还没有）时不动：不设标记，下次心跳再来
   if ((await getKv<string>(deps.db, "syncedHead")) == null) return { cards: 0 };
   if ((await getKv(deps.db, LIBRARY_PROGRESS_KEY)) != null) return { cards: 0 };

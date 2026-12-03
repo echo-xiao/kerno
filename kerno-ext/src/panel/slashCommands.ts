@@ -15,11 +15,11 @@
 
 export type SlashCommand = "code" | "ul" | "ol" | "hl";
 
-export const SLASH_COMMANDS: ReadonlyArray<{ id: SlashCommand; label: string; hint: string }> = [
-  { id: "code", label: "代码块", hint: "/code py" },
-  { id: "ul", label: "无序列表", hint: "/ul" },
-  { id: "ol", label: "有序列表", hint: "/ol" },
-  { id: "hl", label: "高亮", hint: "/hl" },
+export const SLASH_COMMANDS: ReadonlyArray<{ id: SlashCommand; hint: string }> = [
+  { id: "code", hint: "/code py" },
+  { id: "ul", hint: "/ul" },
+  { id: "ol", hint: "/ol" },
+  { id: "hl", hint: "/hl" },
 ];
 
 /** 这一行是不是在打斜杠命令：`/`、`/co`、`/code py`。返回筛选词和语言。 */

@@ -34,5 +34,7 @@ describe("模板", () => {
     expect(feedbackWritten("", "")).toBe(false);
     expect(feedbackWritten("", FEEDBACK_TEMPLATE + "搜索很慢")).toBe(true);
     expect(feedbackWritten("搜索慢", FEEDBACK_TEMPLATE)).toBe(true);
+    const { en } = await import("../../src/i18n/en.js");
+    expect(feedbackWritten("", en["fb.template"])).toBe(false);
   });
 });

@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { openDb, setKv, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { openDb, getKv, setKv, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { fillTechniques } from "../../src/background/techniques.js";
 import type { CnLookup } from "../../src/background/cnCatalog.js";
 import { cardIdFor } from "../../src/domain/paths.js";
@@ -35,6 +35,14 @@ beforeEach(async () => { db = await openDb(`tech-${Math.random()}`); await setKv
 const deps = () => ({ db, lookup, now: () => 100, writerId: "w", newId: (p: string) => `${p}-1` });
 
 describe("fillTechniques", () => {
+  it("旧格式仓库：不入队、不设标记", async () => {
+    await putLibrary(db, [libEntry(1, { techniques: null })]);
+    await setKv(db, "legacyLayout", { head: "h" });
+    expect(await fillTechniques(deps())).toEqual({ cards: 0 });
+    expect(await db.getAll("outbox")).toHaveLength(0);
+    expect(await getKv(db, "techniquesFilledAt")).toBeNull();
+  });
+
   it("只给没题型的 LeetCode 卡填，一个 outbox 条目", async () => {
     await putLibrary(db, [
       libEntry(1, { techniques: null }),

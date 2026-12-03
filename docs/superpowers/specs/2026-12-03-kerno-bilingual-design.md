@@ -84,3 +84,5 @@ leetcode.cn 的 GraphQL `problemsetQuestionList` 一页 100 道，每道带：�
 - 题型回填用 onlyIfEmpty，且要等题库完整后才填。
 - 反馈菜单标题跟浏览器语言，不跟面板语言。
 - 通知在写入时就已翻译好再存。
+- leetcode.cn 用自己的闸（单飞、只在 alarm 心跳里、每轮 ≤5 页、页间隔 3 秒），不走共用的 requestLock —— 它是另一个主机，不和 leetcode.com / GitHub 抢同一把锁。
+- leetcode.cn 的请求是匿名的（`credentials: "omit"`），不带任何 cookie。

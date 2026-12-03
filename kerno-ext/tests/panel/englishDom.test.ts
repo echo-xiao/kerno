@@ -77,6 +77,27 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     openFeedback();
     expect(root.querySelector("textarea, input")).not.toBeNull();
     expect(bad(root)).toEqual([]);
+    for (const f of Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("textarea, input"))) {
+      expect(CJK.test(f.value)).toBe(false);
+    }
+    expect(root.querySelector("textarea")!.value).toMatch(/What happened/);
+  });
+
+  it("编辑器的斜杠菜单没有汉字", async () => {
+    const { placeCaret } = await import("../../src/panel/slashCommands.js");
+    document.body.append(root);
+    const state = en({ tab: "problem" });
+    const view = viewFor(state, 1_000_000);
+    renderPanel(root, { ...view, recapEditor: { images: {}, problemId: 33, dir: "cards/lc-0033-x", text: "", tools: [], count: 0, stateText: "" } } as never, () => {});
+    const ta = root.querySelector<HTMLElement>(".recap-input")!;
+    ta.innerHTML = "<p>/</p>";
+    placeCaret(ta.firstChild!.firstChild!, 1);
+    ta.dispatchEvent(new Event("input"));
+    const items = root.querySelectorAll(".slash-item");
+    expect(items.length).toBe(4);
+    expect(bad(root)).toEqual([]);
+    expect(items[0]!.textContent).toMatch(/Code block/);
+    root.remove();
   });
 
   it("设置页的各个选择页", () => {

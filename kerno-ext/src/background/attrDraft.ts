@@ -9,7 +9,7 @@
  */
 import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameError, seenAttrs, valueError, valuesOf } from "../practice/attrs.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameErrorCode, seenAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 import { t } from "../i18n/index.js";
 
@@ -208,6 +208,8 @@ export type AttrChange =
   | { op: "layout"; scopeRows?: string[]; scopeHidden?: string[]; cardRows?: Record<string, string[]> }
   | { op: "new"; name: string };
 
+const errText = (c: AttrErrorCode): string => t(`bg.attr${c[0]!.toUpperCase()}${c.slice(1)}` as "bg.attrNameEmpty");
+
 export type AttrResult = { ok: true; scopeChanged: boolean } | { ok: false; reason: string };
 
 /** 一次改动落到本地 + 草稿。校验名字 / 值；只读属性（@…）不能改值、不能改名 */
@@ -218,8 +220,8 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
   switch (c.op) {
     case "edit": {
       if (c.group.startsWith("@")) return { ok: false, reason: t("bg.attrNoEditValue") };
-      const bad = c.add.map(valueError).find((x) => x !== null);
-      if (bad) return { ok: false, reason: bad };
+      const bad = c.add.map(valueErrorCode).find((x) => x !== null);
+      if (bad) return { ok: false, reason: errText(bad) };
       await applyAttrEdits(d, [{ cardId: c.cardId, group: c.group, add: c.add.map((v) => v.trim()), remove: c.remove }], now);
       return { ok: true, scopeChanged: false };
     }
@@ -238,8 +240,8 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       const to = c.to.trim();
       if (to === c.from) return { ok: true, scopeChanged: false };
       // 公司 / 题型改显示名：不和 meta 键冲突，只查空和斜杠
-      const err = isBuiltinAttr(c.from) ? nameError(to, []) : nameError(to, existing.filter((k) => k !== c.from));
-      if (err) return { ok: false, reason: err };
+      const err = isBuiltinAttr(c.from) ? nameErrorCode(to, []) : nameErrorCode(to, existing.filter((k) => k !== c.from));
+      if (err) return { ok: false, reason: errText(err) };
       return { ok: true, scopeChanged: await applyAttrRename(d, c.from, to, now) };
     }
     case "layout": {
@@ -262,8 +264,8 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
     }
     case "new": {
       const name = c.name.trim();
-      const err = nameError(name, existing);
-      if (err) return { ok: false, reason: err };
+      const err = nameErrorCode(name, existing);
+      if (err) return { ok: false, reason: errText(err) };
       // 新属性只进排列（meta 里没有空键），加了值才出现在 meta
       await applyLayout(d, { scopeRows: [...existing, name] }, now);
       return { ok: true, scopeChanged: false };

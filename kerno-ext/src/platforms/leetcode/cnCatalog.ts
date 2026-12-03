@@ -47,6 +47,7 @@ export function parseCnPage(json: unknown): CnPage {
 export async function fetchCnPage(skip: number, fetchImpl: typeof fetch = fetch): Promise<CnPage> {
   const res = await fetchImpl(CN_ENDPOINT, {
     method: "POST",
+    credentials: "omit",
     headers: { "content-type": "application/json" },
     signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ query: CN_QUERY, variables: { categorySlug: "", skip, limit: CN_PAGE_SIZE, filters: {} } }),
