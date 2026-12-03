@@ -6,6 +6,7 @@ import {
 } from "../../src/background/companies.js";
 import { allLibrary, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { CompanyUpdate } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -15,6 +16,7 @@ beforeEach(async () => {
 
 const entry = (problemId: number, companies: string[] | null): LibraryEntry => ({
   problemId,
+  cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
   slug: `p${problemId}`,
@@ -83,8 +85,8 @@ describe("backfillCompanies", () => {
     const r = await backfillCompanies(deps());
     expect(r).toEqual({ asked: 2, failed: 0, remaining: 0 });
     expect(await updatesIn()).toEqual([
-      { problemId: 1, slug: "p1", companies: ["C-p1"] },
-      { problemId: 2, slug: "p2", companies: ["C-p2"] },
+      { cardId: "lc-0001-p1", problemId: 1, slug: "p1", companies: ["C-p1"] },
+      { cardId: "lc-0002-p2", problemId: 2, slug: "p2", companies: ["C-p2"] },
     ]);
   });
 
@@ -102,7 +104,7 @@ describe("backfillCompanies", () => {
     });
     const r = await backfillCompanies(deps({ companyTags }));
     expect(r).toEqual({ asked: 2, failed: 1, remaining: 1 });
-    expect(await updatesIn()).toEqual([{ problemId: 2, slug: "p2", companies: ["Google"] }]);
+    expect(await updatesIn()).toEqual([{ cardId: "lc-0002-p2", problemId: 2, slug: "p2", companies: ["Google"] }]);
     const left = (await allLibrary(db)).find((e) => e.problemId === 1)!;
     expect(left.companies).toBeNull();
   });

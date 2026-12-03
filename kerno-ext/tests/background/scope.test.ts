@@ -9,11 +9,13 @@ import {
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import type { StoredList } from "../../src/background/library.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const fresh = () => openDb(`kerno-scope-${Math.random()}`);
 
 const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
   problemId,
+  cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
   slug: `p${problemId}`,
@@ -38,7 +40,8 @@ const list = (listId: string, title: string, ids: number[], errors: StoredList["
   listId,
   title,
   blobSha: "s",
-  items: ids.map((problemId, i) => ({ problemId, line: i + 3 })),
+  // 题单链接里带 slug —— 题库里没有的题也换算得出 cardId
+  items: ids.map((problemId, i) => ({ problemId, line: i + 3, slug: `p${problemId}` })),
   errors,
 });
 
@@ -51,7 +54,15 @@ describe("范围的本地取数", () => {
     const db = await fresh();
     await setKv(db, "lists", [list("lists/a.md", "A", [1]), list("lists/b.md", "B", [2])]);
     const members = await listMembersFor(db, { ...ANY_SCOPE, lists: ["lists/a.md", "lists/b.md"] });
-    expect([...(members ?? [])].sort()).toEqual([1, 2]);
+    expect([...(members ?? [])].sort()).toEqual(["lc-0001-p1", "lc-0002-p2"]);
+  });
+
+  it("换算不出 cardId 的行（没 slug、题库 / 题目清单 / slugMap 都没有）跳过", async () => {
+    const db = await fresh();
+    const a = list("lists/a.md", "A", [1]);
+    await setKv(db, "lists", [{ ...a, items: [...a.items, { problemId: 77, line: 9 }] }]);
+    const members = await listMembersFor(db, { ...ANY_SCOPE, lists: ["lists/a.md"] });
+    expect([...(members ?? [])]).toEqual(["lc-0001-p1"]);
   });
 
   it("没选题单时成员集是 null（不限），不是空集合（谁都不匹配）", async () => {
@@ -70,7 +81,7 @@ describe("范围的本地取数", () => {
     const db = await fresh();
     await setKv(db, "lists", [list("lists/a.md", "A", [9, 4])]);
     await setKv(db, "mainListId", "lists/a.md");
-    expect(await mainListItems(db)).toEqual([9, 4]);
+    expect(await mainListItems(db)).toEqual(["lc-0009-p9", "lc-0004-p4"]);
   });
 
   it("主线题单被删掉后给空数组，不抛", async () => {

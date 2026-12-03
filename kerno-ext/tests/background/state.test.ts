@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dailyCapOf, panelState, type StateEnv } from "../../src/background/state.js";
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 import { putDraft } from "../../src/background/draft.js";
 import { clearRepoListing, refreshRepoListing, setRepoSuggestion, setRepoWatching } from "../../src/background/repos.js";
 
@@ -25,6 +26,7 @@ const fresh = () => openDb(`kerno-state-${Math.random()}`);
 
 const entry = (problemId: number): LibraryEntry => ({
   problemId,
+  cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
   slug: `p${problemId}`,
@@ -134,6 +136,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
 describe("本题那一屏的当前档（真机上「点了没反应」就出在这里）", () => {
   const withSchedule = (over: Partial<LibraryEntry["schedule"]>): LibraryEntry => ({
     problemId: 33,
+    cardId: "lc-0033-p33",
     path: "cards/lc-0033-p33/meta.json",
     blobSha: "a",
     slug: "p33",
@@ -432,7 +435,7 @@ describe("轮次（轮次 spec 界面）", () => {
     await setKv(db, "round", {
       schemaVersion: 1, roundId: "round-1-2026-12-02", number: 1, startedOn: "2026-12-02", timezone: "UTC",
       createdAt: 1, policyVersion: "p", scope: { ...ANY_SCOPE, techniques: ["题型/dp"] },
-      order: [1, 2, 3], status: "active", endedOn: null, done: [1],
+      order: ["lc-0001-p1", "lc-0002-p2", "lc-0003-p3"], status: "active", endedOn: null, done: ["lc-0001-p1"],
     });
     const s = await panelState(db, env);
     expect(s.policy.method).toBe("round");
@@ -451,7 +454,7 @@ describe("轮次（轮次 spec 界面）", () => {
     await setKv(db, "policy", { policyVersion: "p", intervals: [1, 3], timezone: "UTC", method: "round" });
     await setKv(db, "round", {
       schemaVersion: 1, roundId: "round-1-2026-12-02", number: 1, startedOn: "2026-12-02", timezone: "UTC",
-      createdAt: 1, policyVersion: "p", scope: ANY_SCOPE, order: [1], status: "finished", endedOn: "2026-12-02", done: [1],
+      createdAt: 1, policyVersion: "p", scope: ANY_SCOPE, order: ["lc-0001-p1"], status: "finished", endedOn: "2026-12-02", done: ["lc-0001-p1"],
     });
     expect((await panelState(db, env)).round).toBeNull();
   });

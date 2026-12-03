@@ -3,7 +3,8 @@ import { ANY_SCOPE, type Scope, type ScopeContext } from "../practice/candidates
 import { countsByValue, matchedCount } from "../practice/scopeCount.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import type { StoredList } from "./library.js";
-import type { CivilDate } from "../domain/types.js";
+import type { CardId, CivilDate } from "../domain/types.js";
+import { cardIdResolver, type CardIdOf } from "./cardIds.js";
 import type { ScopeListRef, ScopeView } from "../panel/view.js";
 
 /**
@@ -40,12 +41,24 @@ export async function storedLists(d: KernoDb): Promise<StoredList[]> {
 export async function listMembersFor(
   d: KernoDb,
   scope: Scope,
-): Promise<ReadonlySet<number> | null> {
+  cardIdOf?: CardIdOf,
+): Promise<ReadonlySet<CardId> | null> {
   if (scope.lists.length === 0) return null;
-  const out = new Set<number>();
+  const idOf = cardIdOf ?? (await cardIdResolver(d));
+  const out = new Set<CardId>();
   for (const l of await storedLists(d)) {
     if (!scope.lists.includes(l.listId)) continue;
-    for (const i of l.items) out.add(i.problemId);
+    for (const id of listCardIds(l, idOf)) out.add(id);
+  }
+  return out;
+}
+
+/** 一份题单里的 cardId，按题单顺序。换算不出来的行跳过（见 cardIds.ts） */
+export function listCardIds(list: StoredList, cardIdOf: CardIdOf): CardId[] {
+  const out: CardId[] = [];
+  for (const i of list.items) {
+    const id = cardIdOf(i.problemId, i.slug);
+    if (id !== null) out.push(id);
   }
   return out;
 }
@@ -58,12 +71,12 @@ export async function mainListIdOf(d: KernoDb): Promise<string | null> {
   return id ? id : null;
 }
 
-/** 主线题单的题号，**按题单里的顺序**（§5.1：从一个主线题单按顺序取）。 */
-export async function mainListItems(d: KernoDb): Promise<number[]> {
+/** 主线题单里的卡片，**按题单里的顺序**（§5.1：从一个主线题单按顺序取）。 */
+export async function mainListItems(d: KernoDb): Promise<CardId[]> {
   const id = await mainListIdOf(d);
   if (!id) return [];
   const list = (await storedLists(d)).find((l) => l.listId === id);
-  return list ? list.items.map((i) => i.problemId) : [];
+  return list ? listCardIds(list, await cardIdResolver(d)) : [];
 }
 
 function unionOf(library: readonly LibraryEntry[], key: "techniques" | "companies"): string[] {
@@ -87,11 +100,12 @@ export async function scopeView(
   const library = await allLibrary(d);
   const lists = await storedLists(d);
   const scope = await currentScope(d);
-  const ctx: ScopeContext = { listMembers: await listMembersFor(d, scope), today, timezone };
+  const cardIdOf = await cardIdResolver(d);
+  const ctx: ScopeContext = { listMembers: await listMembersFor(d, scope, cardIdOf), today, timezone };
 
-  const membersOf = (listId: string): ReadonlySet<number> | null => {
+  const membersOf = (listId: string): ReadonlySet<CardId> | null => {
     const l = lists.find((x) => x.listId === listId);
-    return l ? new Set(l.items.map((i) => i.problemId)) : null;
+    return l ? new Set(listCardIds(l, cardIdOf)) : null;
   };
 
   const companies = unionOf(library, "companies");

@@ -181,7 +181,7 @@ function list(view: PanelView, send: Send): HTMLElement {
     const opened = r.opened;
     if (opened) {
       a.addEventListener("click", () =>
-        send({ v: 1, type: "openedFromQueue", problemId: opened.problemId, date: opened.date }),
+        send({ v: 1, type: "openedFromQueue", cardId: opened.cardId, date: opened.date }),
       );
     }
     a.append(el("span", "flag", r.flag));
@@ -210,7 +210,7 @@ function list(view: PanelView, send: Send): HTMLElement {
       rm.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        send({ v: 1, type: "removeFromToday", problemId: pid });
+        send({ v: 1, type: "removeFromToday", cardId: pid });
       });
       a.append(rm);
     }
@@ -230,9 +230,9 @@ function list(view: PanelView, send: Send): HTMLElement {
  * 发出去的是**没做完的全部题号**的新顺序 —— 后台对着自己手上的计划排，
  * 拖的那一下刚好被抵扣掉的项它自己会处理（todayEdit.reorderPlan）。
  */
-let dragging: number | null = null;
+let dragging: string | null = null;
 
-function makeDraggable(a: HTMLElement, id: number, rows: readonly RowView[], send: Send): void {
+function makeDraggable(a: HTMLElement, id: string, rows: readonly RowView[], send: Send): void {
   a.draggable = true;
   a.dataset.drag = String(id);
   const clear = (): void => {
@@ -274,7 +274,7 @@ function makeDraggable(a: HTMLElement, id: number, rows: readonly RowView[], sen
     const order = rows.flatMap((r) => (r.drag != null && r.drag !== from ? [r.drag] : []));
     const at = order.indexOf(id) + (before(e as MouseEvent) ? 0 : 1);
     order.splice(at, 0, from);
-    send({ v: 1, type: "reorderToday", problemIds: order });
+    send({ v: 1, type: "reorderToday", cardIds: order });
   });
 }
 
@@ -1709,7 +1709,7 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     const b = el("button", "pill", p.label);
     b.setAttribute("aria-pressed", String(p.current));
     b.addEventListener("click", () =>
-      send({ v: 1, type: "setNextDue", problemId: recap.problemId, days: p.days }),
+      send({ v: 1, type: "setNextDue", cardId: recap.cardId, days: p.days }),
     );
     nextup.append(b);
   }
@@ -2184,7 +2184,7 @@ function searchResults(send: Send): HTMLElement {
         // 加完回到队列：新加的那行在最前，一眼看得到
         ui.search = { q: "", results: null };
         ui.searchOpen = false;
-        send({ v: 1, type: "addToToday", problemId: r.id });
+        send({ v: 1, type: "addToToday", problemId: r.id, slug: r.slug });
       });
       row.append(add);
     }

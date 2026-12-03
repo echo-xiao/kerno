@@ -3,10 +3,16 @@ import { queueView } from "../../src/practice/queueView.js";
 import type { DailyPlan, PlanItem } from "../../src/practice/planToday.js";
 import type { LibraryEntry } from "../../src/store/db.js";
 import type { CompletionEvent } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
+
+// 卡片 id：slug 统一是 p<题号>
+const c = (id: number) => cardIdFor(id, `p${id}`);
+const cs = (...ids: number[]) => ids.map(c);
 
 const TODAY = "2026-11-29";
 
 const entry = (problemId: number, dueAt: string | null, over: Partial<LibraryEntry> = {}): LibraryEntry => ({
+  cardId: c(problemId),
   problemId,
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
@@ -30,8 +36,8 @@ const entry = (problemId: number, dueAt: string | null, over: Partial<LibraryEnt
 });
 
 const item = (problemId: number, over: Partial<PlanItem> = {}): PlanItem => ({
-  itemId: `plan-${TODAY}:review:${problemId}`,
-  problemId,
+  itemId: `plan-${TODAY}:review:${c(problemId)}`,
+  cardId: c(problemId),
   kind: "review",
   status: "pending",
   creditedBy: null,
@@ -53,6 +59,7 @@ const done = (problemId: number, day = TODAY): CompletionEvent => ({
   type: "ReviewCompleted",
   occurredAt: 1,
   recordedAt: 1,
+  cardId: c(problemId),
   problemId,
   slug: `p${problemId}`,
   submissionId: String(problemId),
@@ -82,7 +89,7 @@ describe("队列成员", () => {
     const r = run({ plan: plan([item(1), item(2)]), library: [entry(1, TODAY), entry(2, TODAY)] });
     expect(r.kind).toBe("ready");
     if (r.kind !== "ready") return;
-    expect(r.items.map((i) => i.problemId)).toEqual([1, 2]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(1, 2));
   });
 
   it("不在计划里但今天完成了的题也显示 —— 自由复习不能从「今天」消失（§6.2）", () => {
@@ -92,7 +99,7 @@ describe("队列成员", () => {
       events: [done(643)],
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    const free = r.items.find((i) => i.problemId === 643)!;
+    const free = r.items.find((i) => i.cardId === c(643))!;
     expect(free.inPlan).toBe(false);
     expect(free.done).toBe(true);
   });
@@ -100,7 +107,7 @@ describe("队列成员", () => {
   it("题库里没有的题不凭空造行 —— 宁可少一行，不要一行没有标题的占位", () => {
     const r = run({ plan: plan([item(1), item(999)]), library: [entry(1, TODAY)] });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([1]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(1));
   });
 
   it("今天完成两次同一题只出现一行", () => {
@@ -126,7 +133,7 @@ describe("旗标与排序", () => {
       plan: plan([
         item(10), // 今天到期
         item(20), // 逾期 3 天
-        item(30, { kind: "new", itemId: `plan-${TODAY}:new:30` }),
+        item(30, { kind: "new", itemId: `plan-${TODAY}:new:${c(30)}` }),
         item(40, { status: "done", creditedBy: "evt-40" }),
       ]),
       library: [entry(10, TODAY), entry(20, "2026-11-26"), entry(30, null), entry(40, "2026-12-02")],
@@ -136,7 +143,7 @@ describe("旗标与排序", () => {
   it("四组的顺序是 ! · + ✓ —— 新题在已完成之前", () => {
     const r = four();
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([20, 10, 30, 40]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(20, 10, 30, 40));
   });
 
   it("逾期天数按当地日算", () => {
@@ -152,7 +159,7 @@ describe("旗标与排序", () => {
       library: [entry(1, "2026-11-28"), entry(2, "2026-11-20")],
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([2, 1]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(2, 1));
   });
 
   it("待开始池（dueAt 为 null）是「今天到期」，不是逾期（§7.4）", () => {
@@ -174,7 +181,7 @@ describe("旗标与排序", () => {
       events: [done(5), done(3)],
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([3, 5]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(3, 5));
   });
 });
 
@@ -235,7 +242,7 @@ describe("同组内的顺序", () => {
       library: [entry(900, null), entry(5, null), entry(300, null)],
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([900, 5, 300]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(900, 5, 300));
   });
 
   it("逾期天数仍然压过计划顺序 —— 逾期最久的在最前（§7.4）", () => {
@@ -244,7 +251,7 @@ describe("同组内的顺序", () => {
       library: [entry(1, "2026-11-28"), entry(2, "2026-11-20")],
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([2, 1]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(2, 1));
   });
 
   it("不在计划里的自由完成排在计划项之后，彼此按题号", () => {
@@ -254,7 +261,7 @@ describe("同组内的顺序", () => {
       events: [done(900), done(300), done(5)],
     });
     if (r.kind !== "ready") throw new Error("应当 ready");
-    expect(r.items.map((i) => i.problemId)).toEqual([900, 5, 300]);
+    expect(r.items.map((i) => i.cardId)).toEqual(cs(900, 5, 300));
   });
 });
 
@@ -263,6 +270,7 @@ describe("同组内的顺序", () => {
 // 那时新题不可能存在；而新题**按定义**就不在题库里（rebuild 正是靠
 // 「在不在题库」把做过的排除掉）。
 describe("新题行要渲染得出来（题库里没有它们）", () => {
+  const NEW = cardIdFor(1929, "concatenation-of-array");
   const planWithNew: DailyPlan = {
     schemaVersion: 1,
     planId: "plan-2026-11-29",
@@ -271,8 +279,8 @@ describe("新题行要渲染得出来（题库里没有它们）", () => {
     date: TODAY,
     timezone: "UTC",
     items: [
-      { itemId: "a", problemId: 1, kind: "review", status: "pending", creditedBy: null },
-      { itemId: "b", problemId: 1929, kind: "new", status: "pending", creditedBy: null },
+      { itemId: "a", cardId: c(1), kind: "review", status: "pending", creditedBy: null },
+      { itemId: "b", cardId: NEW, kind: "new", status: "pending", creditedBy: null },
     ],
   };
 
@@ -287,8 +295,8 @@ describe("新题行要渲染得出来（题库里没有它们）", () => {
     });
     expect(got.kind).toBe("ready");
     if (got.kind !== "ready") return;
-    expect(got.items.map((i) => i.problemId)).toContain(1929);
-    expect(got.items.find((i) => i.problemId === 1929)!.kind).toBe("new");
+    expect(got.items.map((i) => i.cardId)).toContain(NEW);
+    expect(got.items.find((i) => i.cardId === NEW)!.kind).toBe("new");
   });
 
   it("标题、难度、链接来自题单 —— 题库里没有这些", () => {
@@ -299,14 +307,15 @@ describe("新题行要渲染得出来（题库里没有它们）", () => {
       today: TODAY,
       cap: 20,
       newMeta: new Map([
-        [1929, { label: "Concatenation of Array", slug: "concatenation-of-array", difficulty: "Easy" }],
+        [NEW, { problemId: 1929, label: "Concatenation of Array", slug: "concatenation-of-array", difficulty: "Easy" }],
       ]),
     });
     if (got.kind !== "ready") return;
-    const fresh = got.items.find((i) => i.problemId === 1929)!;
+    const fresh = got.items.find((i) => i.cardId === NEW)!;
     expect(fresh.title).toBe("Concatenation of Array");
     expect(fresh.slug).toBe("concatenation-of-array");
     expect(fresh.difficulty).toBe("Easy");
+    expect(fresh.problemId).toBe(1929);
   });
 
   it("题单没写标题时也要渲染，不编一个", () => {
@@ -319,7 +328,7 @@ describe("新题行要渲染得出来（题库里没有它们）", () => {
       newMeta: new Map(),
     });
     if (got.kind !== "ready") return;
-    const fresh = got.items.find((i) => i.problemId === 1929)!;
+    const fresh = got.items.find((i) => i.cardId === NEW)!;
     expect(fresh.title).toBe("");
     expect(fresh.difficulty).toBe(null);
   });
@@ -334,7 +343,7 @@ describe("新题行要渲染得出来（题库里没有它们）", () => {
       newMeta: new Map(),
     });
     if (got.kind !== "ready") return;
-    const fresh = got.items.find((i) => i.problemId === 1929)!;
+    const fresh = got.items.find((i) => i.cardId === NEW)!;
     expect(fresh.overdueDays).toBe(null);
     expect(fresh.nextDueAt).toBe(null);
   });
@@ -372,7 +381,7 @@ describe("轮次方式", () => {
     if (q.kind !== "ready") throw new Error("应当 ready");
     expect(q.items.every((i) => i.overdueDays === null)).toBe(true);
     expect(q.items.map((i) => i.nextDueAt)).toEqual([null, TODAY]); // 1 没做完 → 无；2 做完 → 它的阶梯日期
-    expect(q.items.map((i) => i.problemId)).toEqual([1, 2]); // 未完成在前，已完成在后；1 不因逾期跳组
+    expect(q.items.map((i) => i.cardId)).toEqual(cs(1, 2)); // 未完成在前，已完成在后；1 不因逾期跳组
   });
 });
 
@@ -382,15 +391,15 @@ describe("人手排过（manualOrder）", () => {
       plan: { ...plan([item(3, { kind: "new" }), item(1), item(2)]), manualOrder: true },
       library: [entry(1, "2026-11-01"), entry(2, TODAY)],
       events: [],
-      newMeta: new Map([[3, { label: "3. 新题", slug: "p3", difficulty: "Easy" }]]),
+      newMeta: new Map([[c(3), { label: "3. 新题", slug: "p3", difficulty: "Easy" }]]),
     });
     if (q.kind !== "ready") throw new Error("应当 ready");
-    expect(q.items.map((i) => i.problemId)).toEqual([3, 1, 2]);
+    expect(q.items.map((i) => i.cardId)).toEqual(cs(3, 1, 2));
   });
 
   it("没排过 → 照旧：逾期在前", () => {
     const q = run({ plan: plan([item(2), item(1)]), library: [entry(1, "2026-11-01"), entry(2, TODAY)] });
     if (q.kind !== "ready") throw new Error("应当 ready");
-    expect(q.items.map((i) => i.problemId)).toEqual([1, 2]);
+    expect(q.items.map((i) => i.cardId)).toEqual(cs(1, 2));
   });
 });

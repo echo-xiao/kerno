@@ -14,6 +14,7 @@ import {
   type OutboxEntry,
 } from "../../src/store/db.js";
 import type { CompletionEvent, SubmissionRecord } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const TS = 1_800_000_000;
 
@@ -37,6 +38,7 @@ function event(id: string): CompletionEvent {
     type: "ReviewCompleted",
     occurredAt: TS,
     recordedAt: TS,
+    cardId: cardIdFor(1, "two-sum"),
     problemId: 1,
     slug: "two-sum",
     submissionId: "s1",
@@ -78,11 +80,11 @@ describe("commitCapture", () => {
     await commitCapture(db, {
       records: [record("s1")],
       events: [event("evt-1")],
-      advances: [{ problemId: 1, day: "2027-01-15" }],
+      advances: [{ cardId: cardIdFor(1, "two-sum"), day: "2027-01-15" }],
       entry: entry("op-1"),
     });
     expect(await knownSubmissionIds(db)).toEqual(new Set(["s1"]));
-    expect(await lastAdvanceDay(db, 1)).toBe("2027-01-15");
+    expect(await lastAdvanceDay(db, cardIdFor(1, "two-sum"))).toBe("2027-01-15");
     expect(await dueOutbox(db, TS)).toHaveLength(1);
   });
 
@@ -159,6 +161,7 @@ it("v2 → v3 升级不丢数据（companies 是纯新增字段，不重建 stor
   await setKv(db2, "lastSyncedAt", 123);
   await putLibrary(db2, [
     {
+      cardId: cardIdFor(1, "x"),
       problemId: 1,
       path: "cards/lc-0001-x/meta.json",
       blobSha: "a",

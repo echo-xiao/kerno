@@ -1,6 +1,6 @@
 import { canonicalJson } from "./policy.js";
 import { matchesScope, type Scope } from "./candidates.js";
-import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
 
 /**
@@ -23,16 +23,16 @@ export interface Round {
   createdAt: UnixSeconds;
   policyVersion: string;
   scope: Scope;
-  order: number[];
+  order: CardId[];
   status: "active" | "finished" | "stopped";
   endedOn: CivilDate | null;
-  done: number[];
+  done: CardId[];
 }
 
 export interface StartRoundInput {
   library: readonly LibraryEntry[];
   scope: Scope;
-  listMembers: ReadonlySet<number> | null;
+  listMembers: ReadonlySet<CardId> | null;
   number: number;
   /** 缺省 = number（旧调用） */
   seq?: number;
@@ -83,16 +83,16 @@ export function startRound(i: StartRoundInput): Round {
   };
 }
 
-function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone">): number[] {
+function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone">): CardId[] {
   const ctx = { listMembers: i.listMembers, today: i.today, timezone: i.timezone };
   return i.library
     .filter((e) => matchesScope(e, i.scope, ctx))
     .sort(
       (a, b) =>
         (a.updatedAt ?? a.lastAcceptedAt ?? -Infinity) - (b.updatedAt ?? b.lastAcceptedAt ?? -Infinity) ||
-        a.problemId - b.problemId,
+        a.cardId.localeCompare(b.cardId),
     )
-    .map((e) => e.problemId);
+    .map((e) => e.cardId);
 }
 
 /**
@@ -119,17 +119,17 @@ export function reshapeRound(
 }
 
 /** 还没做、题库里还在的，按冻结顺序。读不到的跳过 —— 不记成完成（§5.2 阻塞项）。 */
-export function roundPending(round: Round, known: ReadonlySet<number>): number[] {
+export function roundPending(round: Round, known: ReadonlySet<CardId>): CardId[] {
   const done = new Set(round.done);
   return round.order.filter((id) => !done.has(id) && known.has(id));
 }
 
-export function isRoundPending(round: Round | null, problemId: number): boolean {
+export function isRoundPending(round: Round | null, cardId: CardId): boolean {
   return (
     round !== null &&
     round.status === "active" &&
-    round.order.includes(problemId) &&
-    !round.done.includes(problemId)
+    round.order.includes(cardId) &&
+    !round.done.includes(cardId)
   );
 }
 
@@ -139,12 +139,12 @@ export function isRoundPending(round: Round | null, problemId: number): boolean 
  */
 export function creditRound(
   round: Round,
-  problemId: number,
+  cardId: CardId,
   day: CivilDate,
-  known: ReadonlySet<number>,
+  known: ReadonlySet<CardId>,
 ): Round | null {
-  if (!isRoundPending(round, problemId)) return null;
-  const next: Round = { ...round, done: [...round.done, problemId] };
+  if (!isRoundPending(round, cardId)) return null;
+  const next: Round = { ...round, done: [...round.done, cardId] };
   if (roundPending(next, known).length === 0) {
     return { ...next, status: "finished", endedOn: day };
   }
@@ -153,7 +153,7 @@ export function creditRound(
 
 export function roundProgress(
   round: Round,
-  known: ReadonlySet<number>,
+  known: ReadonlySet<CardId>,
 ): { number: number; done: number; total: number; missing: number } {
   const done = new Set(round.done);
   return {

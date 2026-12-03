@@ -22,7 +22,7 @@ import { activeRound, ROUND_KEY } from "./round.js";
 import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
-import { problemDir } from "../domain/paths.js";
+import { cardIdFor, problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -92,7 +92,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =
-    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
+    (await getKv<Record<string, { stage: number; dueAt: string | null }>>(d, "schedules")) ?? {};
   const events = await validEventsOn(d, today);
   const completedIds = new Set(events.map((e) => e.problemId));
   const allRecords = await d.getAll("submissions");
@@ -108,7 +108,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       title: r.slug,
       difficulty: null,
       completed: completedIds.has(r.problemId as number),
-      dueAt: schedules[r.problemId as number]?.dueAt ?? null,
+      // 本地「下次」缓存以 cardId 为键（pipeline 写的是事件的 cardId）
+      dueAt: schedules[cardIdFor(r.problemId as number, r.slug)]?.dueAt ?? null,
     }));
 
   // 分享图的清单：一题一行，标题和难度取本地题库。和 todayAc 不同，它收**所有**提交，
@@ -130,7 +131,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   // 轮次：进度、范围改过没有、现在开一轮会有几道。全是本地题库 + kv，不读网络。
   const method = policy?.method ?? "interval";
-  const inLibrary = new Set(library.map((e) => e.problemId));
+  const inLibrary = new Set(library.map((e) => e.cardId));
   const scopeNow = await currentScope(d);
   const current = method === "round" ? await activeRound(d) : null;
   const round = current
@@ -312,6 +313,8 @@ async function recapState(
   const left = dueAt ? daysBetween(today, dueAt) : null;
   const currentDays = left !== null && intervals.includes(left) ? left : byStage;
   return {
+    // 题库里有就是真实文件夹名；没有（还没做过的题）按题号 + slug 算 —— 改期只对题库里的生效
+    cardId: entry?.cardId ?? cardIdFor(problem.problemId, problem.slug),
     problemId: problem.problemId,
     slug: problem.slug,
     title: problem.title,

@@ -79,7 +79,7 @@ describe("resolveItem", () => {
     });
     expect(c.slugMap).toEqual({ p42: 42 });
     expect(c.readMeta).toHaveBeenCalledWith(42, "p42");
-    expect(c.companies.get(42)).toEqual({ problemId: 42, slug: "p42", companies: ["Google"] });
+    expect(c.companies.get(42)).toEqual({ cardId: "lc-0042-p42", problemId: 42, slug: "p42", companies: ["Google"] });
   });
 
   it("见过的题不问详情；同一轮同题不重复问公司；meta 已有公司不问", async () => {

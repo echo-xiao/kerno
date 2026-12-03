@@ -4,6 +4,7 @@ import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } fro
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
 import type { VersionContext } from "../../src/practice/todayEdit.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -18,12 +19,12 @@ const deps = () => ({ db, today: "2026-12-02", ctx, now: () => 5, writerId: "w",
 const plan = (): DailyPlan => ({
   schemaVersion: 1, planId: "plan-2026-12-02", revision: 1, versionRef: "v1", date: "2026-12-02", timezone: "UTC",
   items: [
-    { itemId: "plan-2026-12-02:review:1", problemId: 1, kind: "review", status: "pending", creditedBy: null },
-    { itemId: "plan-2026-12-02:review:2", problemId: 2, kind: "review", status: "pending", creditedBy: null },
+    { itemId: "plan-2026-12-02:review:lc-0001-p1", cardId: "lc-0001-p1", kind: "review", status: "pending", creditedBy: null },
+    { itemId: "plan-2026-12-02:review:lc-0002-p2", cardId: "lc-0002-p2", kind: "review", status: "pending", creditedBy: null },
   ],
 });
 const lib = (problemId: number): LibraryEntry => ({
-  problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`, title: `题${problemId}`,
+  problemId, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`, title: `题${problemId}`,
   difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt: 1,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
     timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
@@ -35,12 +36,19 @@ describe("addToToday", () => {
     await setKv(db, "dailyPlan", plan());
     await putLibrary(db, [lib(7)]);
     expect(await addToToday(deps(), 7)).toEqual({ ok: true });
-    expect(await addToToday(deps(), 8)).toEqual({ ok: true });
+    // 题库里没有的题：cardId 靠搜索结果带来的 slug 算
+    expect(await addToToday(deps(), 8, "p8")).toEqual({ ok: true });
     const p = (await getKv<DailyPlan>(db, "dailyPlan"))!;
-    expect(p.items.slice(0, 2).map((i) => [i.problemId, i.kind])).toEqual([[8, "new"], [7, "review"]]);
+    expect(p.items.slice(0, 2).map((i) => [i.cardId, i.kind])).toEqual([["lc-0008-p8", "new"], ["lc-0007-p7", "review"]]);
     const ops = await planOps();
     expect(ops).toHaveLength(1); // 同一份计划只排着最新那条（db 会折叠）
     expect(ops[0]).toMatchObject({ plan: { revision: 3 }, version: { revision: 3 } });
+  });
+
+  it("题库、slug、题目清单、slugMap 都认不出这道题 → 拒绝，不写", async () => {
+    await setKv(db, "dailyPlan", plan());
+    expect((await addToToday(deps(), 9)).ok).toBe(false);
+    expect(await planOps()).toHaveLength(0);
   });
 
   it("今天还没有计划 → 拒绝并说原因", async () => {
@@ -49,7 +57,7 @@ describe("addToToday", () => {
 
   it("已经在今天里 → ok，什么都不写", async () => {
     await setKv(db, "dailyPlan", plan());
-    expect(await addToToday(deps(), 1)).toEqual({ ok: true });
+    expect(await addToToday(deps(), 1, "p1")).toEqual({ ok: true });
     expect(await planOps()).toHaveLength(0);
   });
 });
@@ -57,14 +65,14 @@ describe("addToToday", () => {
 describe("reorderToday", () => {
   it("按给的顺序写回 + 排 plan op", async () => {
     await setKv(db, "dailyPlan", plan());
-    await reorderToday(deps(), [2, 1]);
-    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items.map((i) => i.problemId)).toEqual([2, 1]);
+    await reorderToday(deps(), ["lc-0002-p2", "lc-0001-p1"]);
+    expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items.map((i) => i.cardId)).toEqual(["lc-0002-p2", "lc-0001-p1"]);
     expect(await planOps()).toHaveLength(1);
   });
 
   it("计划是昨天的 → 什么都不动", async () => {
     await setKv(db, "dailyPlan", { ...plan(), date: "2026-12-01" });
-    await reorderToday(deps(), [2, 1]);
+    await reorderToday(deps(), ["lc-0002-p2", "lc-0001-p1"]);
     expect(await planOps()).toHaveLength(0);
   });
 });

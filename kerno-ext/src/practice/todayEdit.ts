@@ -1,4 +1,5 @@
 import { itemIdFor, versionRefFor, type DailyPlan, type PlanItem, type PlanVersion } from "./planToday.js";
+import type { CardId } from "../domain/types.js";
 
 /**
  * 人手改今天的计划：「加入今天」和拖拽排序（spec 2026-12-02 今天搜索加题）。
@@ -41,13 +42,13 @@ function bump(current: DailyPlan, items: PlanItem[], ctx: VersionContext): { pla
 /** 加一道题到今天：未完成的最前。已经在今天里（做没做都算）→ null。 */
 export function addToPlan(
   current: DailyPlan,
-  add: { problemId: number; kind: PlanItem["kind"] },
+  add: { cardId: CardId; kind: PlanItem["kind"] },
   ctx: VersionContext,
 ): { plan: DailyPlan; version: PlanVersion } | null {
-  if (current.items.some((i) => i.problemId === add.problemId)) return null;
+  if (current.items.some((i) => i.cardId === add.cardId)) return null;
   const fresh: PlanItem = {
-    itemId: itemIdFor(current.planId, add.kind, add.problemId),
-    problemId: add.problemId,
+    itemId: itemIdFor(current.planId, add.kind, add.cardId),
+    cardId: add.cardId,
     kind: add.kind,
     status: "pending",
     creditedBy: null,
@@ -57,7 +58,7 @@ export function addToPlan(
   const done = current.items.filter((i) => i.status !== "pending");
   const out = bump(current, [fresh, ...pending, ...done], ctx);
   // 移出过又加回来：不再算「移出的」
-  const removed = (current.removed ?? []).filter((id) => id !== add.problemId);
+  const removed = (current.removed ?? []).filter((id) => id !== add.cardId);
   out.plan = { ...out.plan, removed: removed.length ? removed : undefined };
   if (out.plan.removed === undefined) delete out.plan.removed;
   return out;
@@ -70,13 +71,13 @@ export function addToPlan(
  */
 export function removeFromPlan(
   current: DailyPlan,
-  problemId: number,
+  cardId: CardId,
   ctx: VersionContext,
 ): { plan: DailyPlan; version: PlanVersion } | null {
-  const hit = current.items.find((i) => i.problemId === problemId);
+  const hit = current.items.find((i) => i.cardId === cardId);
   if (!hit || hit.status !== "pending") return null;
   const out = bump(current, current.items.filter((i) => i !== hit), ctx);
-  out.plan = { ...out.plan, removed: [...new Set([...(current.removed ?? []), problemId])] };
+  out.plan = { ...out.plan, removed: [...new Set([...(current.removed ?? []), cardId])] };
   return out;
 }
 
@@ -87,14 +88,14 @@ export function removeFromPlan(
  */
 export function reorderPlan(
   current: DailyPlan,
-  problemIds: readonly number[],
+  cardIds: readonly CardId[],
   ctx: VersionContext,
 ): { plan: DailyPlan; version: PlanVersion } | null {
   const pending = current.items.filter((i) => i.status === "pending");
   const done = current.items.filter((i) => i.status !== "pending");
-  const byId = new Map(pending.map((i) => [i.problemId, i]));
+  const byId = new Map(pending.map((i) => [i.cardId, i]));
   const ordered: PlanItem[] = [];
-  for (const id of problemIds) {
+  for (const id of cardIds) {
     const it = byId.get(id);
     if (it && !ordered.includes(it)) ordered.push(it);
   }

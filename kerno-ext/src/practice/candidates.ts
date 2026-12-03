@@ -1,6 +1,6 @@
 import { activityDay, daysBetween, isOnOrBefore } from "../domain/dates.js";
 import { tagMatches, tagsOf } from "./tags.js";
-import type { CivilDate } from "../domain/types.js";
+import type { CardId, CivilDate } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
 
 /** 时间维度（§7）。判别联合而不是 days: number | null —— 「最近 0 天」不该存在。 */
@@ -32,7 +32,7 @@ export interface ScopeContext {
    * meta.json 的 blob SHA 无关。把它冗余进索引，就会出现「改了题单但没改 meta，
    * 于是筛不出来」。所以由调用方先解析成集合再传进来。
    */
-  listMembers: ReadonlySet<number> | null;
+  listMembers: ReadonlySet<CardId> | null;
   today: CivilDate;
   timezone: string;
 }
@@ -60,7 +60,7 @@ export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContex
   if (!overlaps(scope.companies, entry.companies)) return false;
   // 「标签」一维 = 分层标签（spec §13）：正文标签 ∪ 题型/… ∪ 公司/…，选父级 = 选整组
   if (scope.techniques.length > 0 && !tagMatches(scope.techniques, tagsOf(entry))) return false;
-  if (ctx.listMembers !== null && !ctx.listMembers.has(entry.problemId)) return false;
+  if (ctx.listMembers !== null && !ctx.listMembers.has(entry.cardId)) return false;
   if (scope.time.kind === "recentDays") {
     if (entry.lastAcceptedAt === null) return false;
     const day = activityDay(entry.lastAcceptedAt, ctx.timezone);
@@ -87,7 +87,7 @@ export function dueFirst(library: readonly LibraryEntry[], today: CivilDate): Li
     })
     .sort((a, b) => {
       const d = (a.schedule.dueAt as string).localeCompare(b.schedule.dueAt as string);
-      return d !== 0 ? d : a.problemId - b.problemId;
+      return d !== 0 ? d : a.cardId.localeCompare(b.cardId);
     });
 }
 
@@ -104,7 +104,7 @@ export function waitingPool(library: readonly LibraryEntry[]): LibraryEntry[] {
       // 按最后修改（spec §13：AC 或保存笔记）；旧索引条目没有 updatedAt 就用最后 AC
       const at = a.updatedAt ?? a.lastAcceptedAt ?? -1;
       const bt = b.updatedAt ?? b.lastAcceptedAt ?? -1;
-      return bt !== at ? bt - at : a.problemId - b.problemId;
+      return bt !== at ? bt - at : a.cardId.localeCompare(b.cardId);
     });
 }
 

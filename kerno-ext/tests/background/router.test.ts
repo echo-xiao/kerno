@@ -3,6 +3,7 @@ import { handleMessage, isTrusted, type Msg, type RouterDeps } from "../../src/b
 import { ANY_SCOPE, reviewCandidates, type Scope } from "../../src/practice/candidates.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { getDraft, putDraft } from "../../src/background/draft.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -44,6 +45,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
 
 const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
   problemId,
+  cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
   slug: `p${problemId}`,
@@ -230,16 +232,24 @@ describe("isTrusted", () => {
 describe("单题改期", () => {
   it("改期要落到后台，并回最新状态", async () => {
     const d = deps();
-    const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
-    expect(d.setNextDue).toHaveBeenCalledWith(33, 14);
+    const r = await handleMessage({ v: 1, type: "setNextDue", cardId: "lc-0033-p33", days: 14 }, d);
+    expect(d.setNextDue).toHaveBeenCalledWith("lc-0033-p33", 14);
     expect(r).toEqual({ state: "ok" });
+  });
+
+  it("cardId 不像文件夹名（空、带路径分隔、点开头）→ 拒绝，不落后台", async () => {
+    const d = deps();
+    for (const cardId of ["", "../x", "a/b", ".git"]) {
+      expect(await handleMessage({ v: 1, type: "setNextDue", cardId, days: 14 }, d)).toMatchObject({ ok: false });
+    }
+    expect(d.setNextDue).not.toHaveBeenCalled();
   });
 
   it("轮次方式下也能改（2026-12-02 用户定）：改的是轮次里照常推进的阶梯日期", async () => {
     await setKv(db, "policy", { method: "round" });
     const d = deps();
-    const r = await handleMessage({ v: 1, type: "setNextDue", problemId: 33, days: 14 }, d);
-    expect(d.setNextDue).toHaveBeenCalledWith(33, 14);
+    const r = await handleMessage({ v: 1, type: "setNextDue", cardId: "lc-0033-p33", days: 14 }, d);
+    expect(d.setNextDue).toHaveBeenCalledWith("lc-0033-p33", 14);
     expect(r).toEqual({ state: "ok" });
   });
 });
@@ -341,23 +351,23 @@ describe("从今天的队列点开一道题：记下是从哪天的计划点进�
     date: "2026-11-16",
     timezone: "UTC",
     items: [
-      { itemId: "plan-2026-11-16:review:33", problemId: 33, kind: "review", status: "pending", creditedBy: null },
-      { itemId: "plan-2026-11-16:review:40", problemId: 40, kind: "review", status: "done", creditedBy: "e" },
+      { itemId: "plan-2026-11-16:review:lc-0033-p33", cardId: "lc-0033-p33", kind: "review", status: "pending", creditedBy: null },
+      { itemId: "plan-2026-11-16:review:lc-0040-p40", cardId: "lc-0040-p40", kind: "review", status: "done", creditedBy: "e" },
     ],
   };
 
-  it("记下 { planId, date, problemId }，不回全量状态（点一下就开新标签页，面板不用重画）", async () => {
+  it("记下 { planId, date, cardId }，不回全量状态（点一下就开新标签页，面板不用重画）", async () => {
     await setKv(db, "dailyPlan", plan);
     const d = deps();
-    const r = await handleMessage({ v: 1, type: "openedFromQueue", problemId: 33, date: "2026-11-16" }, d);
-    expect(await getKv(db, "openedFrom")).toEqual({ planId: "plan-2026-11-16", date: "2026-11-16", problemId: 33 });
+    const r = await handleMessage({ v: 1, type: "openedFromQueue", cardId: "lc-0033-p33", date: "2026-11-16" }, d);
+    expect(await getKv(db, "openedFrom")).toEqual({ planId: "plan-2026-11-16", date: "2026-11-16", cardId: "lc-0033-p33" });
     expect(r).toEqual({ ok: true });
     expect(d.state).not.toHaveBeenCalled();
   });
 
   it("面板显示的那份计划和本地的对不上（日期变了）→ 不记，明说", async () => {
     await setKv(db, "dailyPlan", plan);
-    const r = await handleMessage({ v: 1, type: "openedFromQueue", problemId: 33, date: "2026-11-17" }, deps());
+    const r = await handleMessage({ v: 1, type: "openedFromQueue", cardId: "lc-0033-p33", date: "2026-11-17" }, deps());
     expect(r).toMatchObject({ ok: false });
     expect(await getKv(db, "openedFrom")).toBeNull();
   });
@@ -365,7 +375,7 @@ describe("从今天的队列点开一道题：记下是从哪天的计划点进�
   it("那一项已经完成了（或者不在计划里）→ 不记 —— 没有可抵扣的项", async () => {
     await setKv(db, "dailyPlan", plan);
     expect(
-      await handleMessage({ v: 1, type: "openedFromQueue", problemId: 40, date: "2026-11-16" }, deps()),
+      await handleMessage({ v: 1, type: "openedFromQueue", cardId: "lc-0040-p40", date: "2026-11-16" }, deps()),
     ).toMatchObject({ ok: false });
     expect(await getKv(db, "openedFrom")).toBeNull();
   });
@@ -510,16 +520,20 @@ describe("「今天」搜索加题 + 拖拽", () => {
   it("addToToday：成功回状态；被拒回原因；题号不对直接拒", async () => {
     const d = deps();
     expect(await handleMessage({ v: 1, type: "addToToday", problemId: 7 }, d)).toEqual({ state: "ok" });
+    // 搜索结果带的 slug 透传给后台（换算 cardId 用）
+    await handleMessage({ v: 1, type: "addToToday", problemId: 8, slug: "p8" }, d);
+    expect(d.addToToday).toHaveBeenLastCalledWith(8, "p8");
     const no = deps({ addToToday: vi.fn(async () => ({ ok: false as const, reason: "今天的计划还没排出来" })) });
     expect(await handleMessage({ v: 1, type: "addToToday", problemId: 7 }, no)).toEqual({ ok: false, reason: "今天的计划还没排出来" });
     expect(await handleMessage({ v: 1, type: "addToToday", problemId: -1 }, d)).toMatchObject({ ok: false });
   });
 
-  it("reorderToday：转给后台、回状态；不是整数数组就拒", async () => {
+  it("reorderToday：转给后台、回状态；不是 cardId 数组就拒", async () => {
     const d = deps();
-    await handleMessage({ v: 1, type: "reorderToday", problemIds: [2, 1] }, d);
-    expect(d.reorderToday).toHaveBeenCalledWith([2, 1]);
-    expect(await handleMessage({ v: 1, type: "reorderToday", problemIds: ["x"] } as unknown as Msg, d)).toMatchObject({ ok: false });
+    await handleMessage({ v: 1, type: "reorderToday", cardIds: ["lc-0002-p2", "lc-0001-p1"] }, d);
+    expect(d.reorderToday).toHaveBeenCalledWith(["lc-0002-p2", "lc-0001-p1"]);
+    expect(await handleMessage({ v: 1, type: "reorderToday", cardIds: [2] } as unknown as Msg, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "reorderToday", cardIds: ["../x"] }, d)).toMatchObject({ ok: false });
   });
 });
 
@@ -550,11 +564,11 @@ describe("setLeetcode（设置页 LeetCode 开关）", () => {
 });
 
 describe("removeFromToday", () => {
-  it("调后台回状态；题号不对拒绝", async () => {
+  it("调后台回状态；cardId 不对拒绝", async () => {
     const d = deps();
-    await handleMessage({ v: 1, type: "removeFromToday", problemId: 22 }, d);
-    expect(d.removeFromToday).toHaveBeenCalledWith(22);
-    expect(await handleMessage({ v: 1, type: "removeFromToday", problemId: -1 }, d)).toMatchObject({ ok: false });
+    await handleMessage({ v: 1, type: "removeFromToday", cardId: "lc-0022-p22" }, d);
+    expect(d.removeFromToday).toHaveBeenCalledWith("lc-0022-p22");
+    expect(await handleMessage({ v: 1, type: "removeFromToday", cardId: "" }, d)).toMatchObject({ ok: false });
   });
 });
 

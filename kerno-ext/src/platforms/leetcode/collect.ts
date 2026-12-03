@@ -1,5 +1,6 @@
 // src/platforms/leetcode/collect.ts
 import type { CompanyUpdate, ProblemMeta, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
+import { cardIdFor } from "../../domain/paths.js";
 import { advance, startCapture, type CaptureState, type RawSubmission } from "./cursor.js";
 import type { LcClient } from "./lcClient.js";
 
@@ -89,7 +90,12 @@ export async function resolveItem(item: RawSubmission, ctx: ResolveCtx): Promise
   // 但**不能因此丢掉这一条归档**：完成事件比公司标签重要得多。
   if (accepted && problemId !== null && (meta?.companies ?? null) === null && !ctx.companies.has(problemId)) {
     try {
-      ctx.companies.set(problemId, { problemId, slug, companies: await ctx.lc.companyTags(slug) });
+      ctx.companies.set(problemId, {
+        cardId: cardIdFor(problemId, slug),
+        problemId,
+        slug,
+        companies: await ctx.lc.companyTags(slug),
+      });
     } catch (err) {
       console.log("[kerno] 公司标签没问到:", slug, String(err));
     }

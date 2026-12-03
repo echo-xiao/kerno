@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, resetUiState } from "../../src/panel/dom.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 import {
   browserShareDeps,
   dailyCard,
@@ -343,6 +344,7 @@ describe("dom 接线：「本题」的 ··· → 分享 → 预览", () => {
     notes: [],
     settings: null,
     recap: recapFor({
+      cardId: cardIdFor(22, "generate-parentheses"),
       problemId: 22,
       slug: "generate-parentheses",
       title: "22. 括号生成",

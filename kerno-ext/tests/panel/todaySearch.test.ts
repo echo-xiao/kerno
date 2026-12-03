@@ -2,10 +2,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { acceptSearchResults, openFeedback, renderPanel, resetUiState, type SearchResultsView, type Send } from "../../src/panel/dom.js";
 import { IMPORT_PROMPT, type PanelView, type RowView } from "../../src/panel/view.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
+// 卡片 id：slug 统一是 p<题号>
+const c = (id: number) => cardIdFor(id, `p${id}`);
+
+// 队列行的 id / drag 都是卡片 id
 const row = (id: number, over: Partial<RowView> = {}): RowView => ({
-  id: String(id), flag: "·", cls: "", title: `${id}. 题${id}`, difficulty: { label: "Easy", cls: "easy" },
-  due: null, href: `https://leetcode.com/problems/p${id}/`, alt: false, drag: id, ...over,
+  id: c(id), flag: "·", cls: "", title: `${id}. 题${id}`, difficulty: { label: "Easy", cls: "easy" },
+  due: null, href: `https://leetcode.com/problems/p${id}/`, alt: false, drag: c(id), ...over,
 });
 
 const view = (over: Partial<PanelView> = {}): PanelView => ({
@@ -107,7 +112,7 @@ describe("搜索框", () => {
     type("1");
     acceptSearchResults(results("1"));
     root.querySelector<HTMLButtonElement>(".search-results button.add")!.click();
-    expect(sent.at(-1)).toEqual({ v: 1, type: "addToToday", problemId: 1004 });
+    expect(sent.at(-1)).toEqual({ v: 1, type: "addToToday", problemId: 1004, slug: "max-consecutive-ones-iii" });
     mount();
     expect(root.querySelector(".barsearch")).toBeNull();
   });
@@ -148,7 +153,7 @@ describe("拖拽排序", () => {
     fire(a1!, "dragover", -1);
     expect(a1!.classList.contains("drop-before")).toBe(true);
     fire(a1!, "drop", -1);
-    expect(sent).toEqual([{ v: 1, type: "reorderToday", problemIds: [3, 1, 2] }]);
+    expect(sent).toEqual([{ v: 1, type: "reorderToday", cardIds: [c(3), c(1), c(2)] }]);
   });
 
   it("把 1 拖到 2 的下半 → 发 [2, 1, 3]", () => {
@@ -156,7 +161,7 @@ describe("拖拽排序", () => {
     const [a1, a2] = qs();
     fire(a1!, "dragstart");
     fire(a2!, "drop", 1);
-    expect(sent).toEqual([{ v: 1, type: "reorderToday", problemIds: [2, 1, 3] }]);
+    expect(sent).toEqual([{ v: 1, type: "reorderToday", cardIds: [c(2), c(1), c(3)] }]);
   });
 
   it("拖到自己身上 / 落到已完成的行上 → 什么都不发", () => {

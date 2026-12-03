@@ -9,8 +9,14 @@ import {
   type ScopeContext,
 } from "../../src/practice/candidates.js";
 import type { LibraryEntry } from "../../src/store/db.js";
+import { cardIdFor } from "../../src/domain/paths.js";
+
+// 题单成员集现在装的是卡片 id；测试里按题号写，再换算
+const cid = (problemId: number): string => cardIdFor(problemId, `p${problemId}`);
+const members = (...ids: number[]): Set<string> => new Set(ids.map(cid));
 
 const base = (problemId: number): LibraryEntry => ({
+  cardId: cid(problemId),
   problemId,
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
@@ -147,8 +153,8 @@ describe("范围筛选（§7）", () => {
   it("不同组取 AND：标签对了但题单没对，不匹配", () => {
     const s = scope({ techniques: ["题型/二叉树"], lists: ["lists/a.md"] });
     const e = tagged(1, ["二叉树"]);
-    expect(matchesScope(e, s, ctx({ listMembers: new Set([1]) }))).toBe(true);
-    expect(matchesScope(e, s, ctx({ listMembers: new Set([999]) }))).toBe(false);
+    expect(matchesScope(e, s, ctx({ listMembers: members(1) }))).toBe(true);
+    expect(matchesScope(e, s, ctx({ listMembers: members(999) }))).toBe(false);
   });
 
   it("空值不是通配符：选了标签时 techniques 为 null 的题不匹配", () => {

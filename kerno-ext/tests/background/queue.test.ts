@@ -3,6 +3,7 @@ import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { rebuildToday, todayQueue, type RebuildDeps } from "../../src/background/queue.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { DailyPlan, PlanVersion } from "../../src/practice/planToday.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -12,6 +13,7 @@ beforeEach(async () => {
 
 const entry = (problemId: number, dueAt: string | null): LibraryEntry => ({
   problemId,
+  cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-p/meta.json`,
   blobSha: "a",
   slug: `p${problemId}`,
@@ -41,8 +43,8 @@ const plan: DailyPlan = {
   timezone: "UTC",
   items: [
     {
-      itemId: "plan-2026-11-29:review:1",
-      problemId: 1,
+      itemId: "plan-2026-11-29:review:lc-0001-p1",
+      cardId: "lc-0001-p1",
       kind: "review",
       status: "pending",
       creditedBy: null,
@@ -77,6 +79,7 @@ describe("todayQueue", () => {
       type: "ReviewCompleted",
       occurredAt: 1,
       recordedAt: 1,
+      cardId: "lc-0002-p2",
       problemId: 2,
       slug: "p2",
       submissionId: "2",
@@ -102,6 +105,7 @@ describe("todayQueue", () => {
       type: "ReviewCompleted",
       occurredAt: 1,
       recordedAt: 1,
+      cardId: "lc-0001-p1",
       problemId: 1,
       slug: "p1",
       submissionId: "1",
@@ -143,8 +147,8 @@ describe("rebuildToday", () => {
   });
 
   const pending = (problemId: number) => ({
-    itemId: `plan-2026-11-29:review:${problemId}`,
-    problemId,
+    itemId: `plan-2026-11-29:review:${cardIdFor(problemId, `p${problemId}`)}`,
+    cardId: cardIdFor(problemId, `p${problemId}`),
     kind: "review" as const,
     status: "pending" as const,
     creditedBy: null,
@@ -156,7 +160,7 @@ describe("rebuildToday", () => {
 
     const next = await rebuildToday(deps());
     expect(next!.revision).toBe(2);
-    expect(next!.items.map((i) => i.problemId)).toEqual([1]);
+    expect(next!.items.map((i) => i.cardId)).toEqual(["lc-0001-p1"]);
 
     const [out] = await db.getAll("outbox");
     const op = out!.ops.find((o) => o.kind === "plan")!;
@@ -208,8 +212,8 @@ describe("选了主线题单之后，今天的计划里要出现新题", () => {
     timezone: "UTC",
     items: [
       {
-        itemId: "plan-2026-11-29:review:1",
-        problemId: 1,
+        itemId: "plan-2026-11-29:review:lc-0001-p1",
+        cardId: "lc-0001-p1",
         kind: "review",
         status: "pending",
         creditedBy: null,
@@ -226,7 +230,7 @@ describe("选了主线题单之后，今天的计划里要出现新题", () => {
     mode: "learn",
     scope: ANY_SCOPE,
     listMembers: null,
-    mainList: [1, 1929, 14, 912],
+    mainList: ["lc-0001-p1", "lc-1929-concatenation-of-array", "lc-0014-longest-common-prefix", "lc-0912-sort-an-array"],
     mainListId: "lists/neetcode-250.md",
     now: () => 1_795_985_000,
     writerId: "w-1",
@@ -241,8 +245,8 @@ describe("选了主线题单之后，今天的计划里要出现新题", () => {
 
     const plan = await rebuildToday(deps());
 
-    expect(plan!.items.filter((i) => i.kind === "new").map((i) => i.problemId)).toEqual([
-      1929, 14, 912,
+    expect(plan!.items.filter((i) => i.kind === "new").map((i) => i.cardId)).toEqual([
+      "lc-1929-concatenation-of-array", "lc-0014-longest-common-prefix", "lc-0912-sort-an-array",
     ]);
     expect(plan!.revision).toBe(2);
   });

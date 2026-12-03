@@ -19,7 +19,7 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
-import type { CivilDate, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, ProblemMeta, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
@@ -110,11 +110,15 @@ export const LIBRARY_PROGRESS_KEY = "libraryProgress";
 /** 一次读多少份 meta：和 GraphQL 那一批一样大，一批一个请求 */
 const LIBRARY_CHUNK = BATCH;
 
+const CARD_DIR = /^cards\/([^/]+)\/meta\.json$/;
+
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   // v1 / v2 / v3 都读成扁平的（spec §13）
   const meta = decodeMeta(raw);
   if (!meta || typeof meta.problemId !== "number") return null;
   return {
+    // 身份 = 文件夹名（spec any-content §4）。不是 cards/<x>/meta.json 的路径就退回 meta 里写的
+    cardId: CARD_DIR.exec(path)?.[1] ?? meta.cardId ?? cardIdFor(meta.problemId, meta.slug),
     problemId: meta.problemId,
     path,
     blobSha: sha,
@@ -247,7 +251,12 @@ export async function seedOrphanCards(
     entry: {
       opId: deps.newId("op"),
       writerId: deps.writerId,
-      ops: [{ kind: "seedCards", cards: cards.map(({ problemId, slug, meta }) => ({ problemId, slug, meta })) }],
+      ops: [
+        {
+          kind: "seedCards",
+          cards: cards.map(({ dir, problemId, slug, meta }) => ({ cardId: dir.slice("cards/".length), problemId, slug, meta })),
+        },
+      ],
       status: "pending",
       attempts: 0,
       nextAttemptAt: null,
@@ -269,8 +278,8 @@ export interface PlanDeps {
   mode: PracticeMode;
   /** 范围与题单由调用方取好传进来：这个函数负责排计划，不负责决定范围 */
   scope: Scope;
-  listMembers: ReadonlySet<number> | null;
-  mainList: readonly number[];
+  listMembers: ReadonlySet<CardId> | null;
+  mainList: readonly CardId[];
   mainListId: string | null;
   /** 轮次方式下当前 active 的那一轮；缺省 = 阶梯方式 */
   round?: Round | null;

@@ -1,5 +1,16 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { makeCardIdOf } from "../domain/cardIdOf.js";
+import {
+  libraryCardId,
+  migrateEvent,
+  migrateOp,
+  migrateOpenedFrom,
+  migratePlan,
+  migrateRound,
+  migrateSchedules,
+} from "./migrateV4.js";
 import type {
+  CardId,
   CivilDate,
   CompletionEvent,
   OutboxOp,
@@ -13,6 +24,8 @@ import type {
  * 414 个请求，而这张表配合 blob SHA 增量，平时一次 tree（975ms）就够。
  */
 export interface LibraryEntry {
+  /** 键。= path 里 `cards/<cardId>/meta.json` 那一段 */
+  cardId: CardId;
   problemId: number;
   path: string;
   /** 缓存键：和仓库 tree 里的 blob SHA 一致就不用重读 */
@@ -54,10 +67,10 @@ export interface OutboxEntry {
 interface KernoSchema extends DBSchema {
   submissions: { key: string; value: SubmissionRecord; indexes: { byTime: UnixSeconds } };
   events: { key: string; value: CompletionEvent; indexes: { byDay: string } };
-  advances: { key: number; value: { problemId: number; day: CivilDate } };
+  advances: { key: string; value: { cardId: CardId; day: CivilDate } };
   outbox: { key: string; value: OutboxEntry };
   kv: { key: string; value: { key: string; value: unknown } };
-  library: { key: number; value: LibraryEntry; indexes: { byPath: string } };
+  library: { key: string; value: LibraryEntry; indexes: { byPath: string } };
 }
 
 export type KernoDb = IDBPDatabase<KernoSchema>;
@@ -65,8 +78,8 @@ export type KernoDb = IDBPDatabase<KernoSchema>;
 export function openDb(name = "kerno"): Promise<KernoDb> {
   // 按 oldVersion 增量升级：已经装着的那份扩展里有未同步的 outbox 和全部事件，
   // 无脑重建会把它们抹掉。
-  return openDB<KernoSchema>(name, 3, {
-    upgrade(db, oldVersion) {
+  return openDB<KernoSchema>(name, 4, {
+    async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
         subs.createIndex("byTime", "submittedAt");
@@ -86,8 +99,65 @@ export function openDb(name = "kerno"): Promise<KernoDb> {
         // 语义正是「没问过」—— 所以不需要迁移数据，也**不重建 library store**：
         // 重建会连带抹掉还没同步的 outbox 和事件。
       }
+      if (oldVersion < 4) await upgradeToCardIds(db, tx);
     },
   });
+}
+
+/**
+ * v4：题库和「同日已推进」两张表换键（problemId → cardId），事件、outbox、
+ * kv 里的计划 / 轮次 / 下次缓存跟着换（store/migrateV4.ts）。
+ *
+ * 只读本地、不发请求。全在这一个 versionchange 事务里：要么全换完，要么一条都没换
+ * （下次打开再来）。单条换不出来的丢掉，不让整个升级失败。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function upgradeToCardIds(db: IDBPDatabase<KernoSchema>, tx: any): Promise<void> {
+  const kvGet = async (key: string): Promise<unknown> => (await tx.objectStore("kv").get(key))?.value ?? null;
+  const oldLib: Array<Record<string, unknown>> = await tx.objectStore("library").getAll();
+  const oldAdv: Array<Record<string, unknown>> = await tx.objectStore("advances").getAll();
+  const catalog = ((await kvGet("lcCatalog")) as { items?: Array<{ id: number; slug: string }> } | null)?.items ?? [];
+  const slugMap = ((await kvGet("slugMap")) as Record<string, number> | null) ?? {};
+
+  const library: LibraryEntry[] = [];
+  for (const e of oldLib) {
+    const cardId = libraryCardId(e);
+    if (cardId !== null) library.push({ ...(e as unknown as LibraryEntry), cardId });
+  }
+  const idOf = makeCardIdOf(library, catalog, slugMap);
+
+  db.deleteObjectStore("library");
+  const lib = db.createObjectStore("library", { keyPath: "cardId" });
+  lib.createIndex("byPath", "path");
+  for (const e of library) await lib.put(e);
+
+  db.deleteObjectStore("advances");
+  const adv = db.createObjectStore("advances", { keyPath: "cardId" });
+  for (const a of oldAdv) {
+    const cardId = typeof a.cardId === "string" ? a.cardId : typeof a.problemId === "number" ? idOf(a.problemId) : null;
+    if (cardId !== null && typeof a.day === "string") await adv.put({ cardId, day: a.day });
+  }
+
+  const events = tx.objectStore("events");
+  for (const e of await events.getAll()) await events.put(migrateEvent(e, idOf));
+
+  const outbox = tx.objectStore("outbox");
+  for (const entry of (await outbox.getAll()) as OutboxEntry[]) {
+    await outbox.put({ ...entry, ops: entry.ops.map((op) => migrateOp(op, idOf)) });
+  }
+
+  const kv = tx.objectStore("kv");
+  const kvSet = async (key: string, value: unknown): Promise<void> => void (await kv.put({ key, value }));
+  for (const key of ["dailyPlan", "previousDailyPlan"]) {
+    const plan = await kvGet(key);
+    if (plan) await kvSet(key, migratePlan(plan, idOf));
+  }
+  const round = await kvGet("round");
+  if (round) await kvSet("round", migrateRound(round, idOf));
+  const schedules = await kvGet("schedules");
+  if (schedules) await kvSet("schedules", migrateSchedules(schedules as Record<string, unknown>, idOf));
+  const opened = await kvGet("openedFrom");
+  if (opened) await kvSet("openedFrom", migrateOpenedFrom(opened, idOf));
 }
 
 /** 一批一起落盘：半份索引比没有索引更糟 —— 它看起来像「这就是全部题目」。 */
@@ -137,7 +207,7 @@ export async function commitCapture(
   batch: {
     records: SubmissionRecord[];
     events: CompletionEvent[];
-    advances: { problemId: number; day: CivilDate }[];
+    advances: { cardId: CardId; day: CivilDate }[];
     /** seq 由这里分配，调用方不传 —— 它是「第几个排的队」，不是调用方知道的事 */
     entry: Omit<OutboxEntry, "seq">;
   },
@@ -204,8 +274,8 @@ export async function knownSubmissionIds(db: KernoDb): Promise<Set<string>> {
   return new Set(await db.getAllKeys("submissions"));
 }
 
-export async function lastAdvanceDay(db: KernoDb, problemId: number): Promise<CivilDate | null> {
-  return (await db.get("advances", problemId))?.day ?? null;
+export async function lastAdvanceDay(db: KernoDb, cardId: CardId): Promise<CivilDate | null> {
+  return (await db.get("advances", cardId))?.day ?? null;
 }
 
 /** 可以自动领的：pending、到时间的 retryWait、重启后卡在 sending 的。 */

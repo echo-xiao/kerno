@@ -271,6 +271,7 @@ describe("写题解撞上「别人改过了」", () => {
       ops: [
         {
           kind: "recap",
+          cardId: "lc-0001-two-sum",
           problemId: 1,
           slug: "two-sum",
           text: "我写的",

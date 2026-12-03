@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { creditCompletion } from "../../src/practice/credit.js";
 import { itemIdFor, planIdFor, type DailyPlan, type PlanItem } from "../../src/practice/planToday.js";
 import type { CompletionEvent } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const planWith = (problemIds: number[], date = "2026-11-29"): DailyPlan => {
   const planId = planIdFor(date);
   const items: PlanItem[] = problemIds.map((problemId) => ({
-    itemId: itemIdFor(planId, "review", problemId),
-    problemId,
+    itemId: itemIdFor(planId, "review", cardIdFor(problemId, "x")),
+    cardId: cardIdFor(problemId, "x"),
     kind: "review",
     status: "pending",
     creditedBy: null,
@@ -23,7 +24,9 @@ const planWith = (problemIds: number[], date = "2026-11-29"): DailyPlan => {
   };
 };
 
+// cardId 默认跟着 over 里的题号 / slug 算，测试只写 problemId 就够
 const ev = (over: Partial<CompletionEvent> = {}): CompletionEvent => ({
+  cardId: cardIdFor(over.problemId ?? 1, over.slug ?? "x"),
   eventId: "e",
   type: "ReviewCompleted",
   occurredAt: 1,
@@ -47,7 +50,7 @@ describe("抵扣当天的计划项", () => {
     const r = creditCompletion({ today: planWith([1]), origin: null }, ev({ problemId: 1 }));
     expect(r.today!.items[0]!.status).toBe("done");
     expect(r.today!.items[0]!.creditedBy).toBe("e");
-    expect(r.creditedItemIds).toEqual([itemIdFor(planIdFor("2026-11-29"), "review", 1)]);
+    expect(r.creditedItemIds).toEqual([itemIdFor(planIdFor("2026-11-29"), "review", cardIdFor(1, "x"))]);
   });
 
   it("没有匹配的计划项也是真实的自由复习 —— 不为了匹配硬塞一项（§6.2）", () => {

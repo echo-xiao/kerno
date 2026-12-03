@@ -6,6 +6,7 @@ import {
   type ProblemContent,
 } from "../../src/background/content.js";
 import { commitCapture, getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -197,7 +198,7 @@ describe("刚保存、还没推上去的题解，不被远端旧版覆盖", () =
       records: [], events: [], advances: [],
       entry: {
         opId: "op-1", writerId: "w", status, attempts: 0, nextAttemptAt: null, lastError: null, createdAt: 1,
-        ops: [{ kind: "recap", problemId: 33, slug: "p33", text: "新写的", baseText: "旧的", images: [] }],
+        ops: [{ kind: "recap", cardId: cardIdFor(33, "p33"), problemId: 33, slug: "p33", text: "新写的", baseText: "旧的", images: [] }],
       },
     });
 

@@ -5,11 +5,17 @@ import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { itemIdFor, planIdFor, type DailyPlan, type PlanInput, type PlanItem } from "../../src/practice/planToday.js";
 import type { LibraryEntry } from "../../src/store/db.js";
 import type { CompletionEvent } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const TODAY = "2026-11-29";
 const PLAN_ID = planIdFor(TODAY);
 
+// 测试按题号写，身份是卡片 id（slug 与 lib() 里的 p<题号> 一致）
+const cid = (problemId: number): string => cardIdFor(problemId, `p${problemId}`);
+const cids = (ids: number[]): string[] => ids.map(cid);
+
 const lib = (problemId: number, dueAt: string | null = "2026-11-01"): LibraryEntry => ({
+  cardId: cid(problemId),
   problemId,
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
@@ -32,8 +38,8 @@ const lib = (problemId: number, dueAt: string | null = "2026-11-01"): LibraryEnt
 });
 
 const item = (problemId: number, status: PlanItem["status"]): PlanItem => ({
-  itemId: itemIdFor(PLAN_ID, "review", problemId),
-  problemId,
+  itemId: itemIdFor(PLAN_ID, "review", cid(problemId)),
+  cardId: cid(problemId),
   kind: "review",
   status,
   creditedBy: status === "done" ? `e${problemId}` : null,
@@ -45,13 +51,14 @@ const doneEvent = (problemId: number): CompletionEvent => ({
   type: "ReviewCompleted",
   occurredAt: 1,
   recordedAt: 1,
+  cardId: cid(problemId),
   problemId,
-  slug: "x",
+  slug: `p${problemId}`,
   submissionId: "s",
   source: "queue",
   attemptId: null,
   originPlanId: null,
-  creditedPlanItems: [itemIdFor(PLAN_ID, "review", problemId)],
+  creditedPlanItems: [itemIdFor(PLAN_ID, "review", cid(problemId))],
   policyVersion: "pol-x",
   timezone: "UTC",
   activityDay: TODAY,
@@ -94,7 +101,7 @@ describe("保完成", () => {
       cur,
       input({ limits: { reviewLimit: 1, newGoal: 0 }, events: [doneEvent(1)] }),
     );
-    expect(plan.items.find((i) => i.problemId === 1)!.status).toBe("done");
+    expect(plan.items.find((i) => i.cardId === cid(1))!.status).toBe("done");
   });
 
   it("已完成的数量超过新上限时，不撤销任何完成", () => {
@@ -121,9 +128,9 @@ describe("收缩", () => {
       cur,
       input({ limits: { reviewLimit: 2, newGoal: 0 }, events: [doneEvent(1)] }),
     );
-    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 3)]);
-    expect(plan.items.map((i) => i.problemId)).toEqual([1, 2]);
-    expect(plan.items.some((i) => i.status === "done" && i.problemId === 3)).toBe(false);
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", cid(3))]);
+    expect(plan.items.map((i) => i.cardId)).toEqual(cids([1, 2]));
+    expect(plan.items.some((i) => i.status === "done" && i.cardId === cid(3))).toBe(false);
   });
 });
 
@@ -144,7 +151,7 @@ describe("补足", () => {
   it("补进来的题不会和已有项重复", () => {
     const cur = planWith([item(1, "pending")]);
     const { plan } = rebuild(cur, input({ limits: { reviewLimit: 5, newGoal: 0 } }));
-    expect(new Set(plan.items.map((i) => i.problemId)).size).toBe(plan.items.length);
+    expect(new Set(plan.items.map((i) => i.cardId)).size).toBe(plan.items.length);
   });
 });
 
@@ -194,7 +201,7 @@ describe("范围快照与换范围（§8.1、§7.1）", () => {
       planWith([item(42, "pending")]),
       input({ library: [lib(42)], scope: { ...ANY_SCOPE, techniques: ["二叉树"] } }),
     );
-    expect(plan.items.map((i) => i.problemId)).toContain(42);
+    expect(plan.items.map((i) => i.cardId)).toContain(cid(42));
   });
 
   it("版本快照带主线题单", () => {
@@ -213,8 +220,8 @@ describe("范围快照与换范围（§8.1、§7.1）", () => {
 
 describe("新题也要重建（§5.1、§7.1）", () => {
   const newItem = (problemId: number, status: "pending" | "done" = "pending"): PlanItem => ({
-    itemId: itemIdFor(PLAN_ID, "new", problemId),
-    problemId,
+    itemId: itemIdFor(PLAN_ID, "new", cid(problemId)),
+    cardId: cid(problemId),
     kind: "new",
     status,
     creditedBy: null,
@@ -227,16 +234,16 @@ describe("新题也要重建（§5.1、§7.1）", () => {
         library: [lib(1), lib(2)],
         mode: "learn",
         limits: { reviewLimit: 0, newGoal: 3 },
-        mainList: [1, 90, 91, 92, 93],
+        mainList: cids([1, 90, 91, 92, 93]),
       }),
     );
-    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.problemId)).toEqual([90, 91, 92]);
+    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.cardId)).toEqual(cids([90, 91, 92]));
   });
 
   it("新题额度不与复习共用（§7.1）", () => {
     const { plan } = rebuild(
       planWith([]),
-      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 2 }, mainList: [90, 91, 92] }),
+      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 2 }, mainList: cids([90, 91, 92]) }),
     );
     expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(0);
     expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
@@ -245,7 +252,7 @@ describe("新题也要重建（§5.1、§7.1）", () => {
   it("只复习模式下一道新题都不排", () => {
     const { plan } = rebuild(
       planWith([]),
-      input({ mode: "review", limits: { reviewLimit: 20, newGoal: 5 }, mainList: [90, 91] }),
+      input({ mode: "review", limits: { reviewLimit: 20, newGoal: 5 }, mainList: cids([90, 91]) }),
     );
     expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(0);
   });
@@ -253,7 +260,7 @@ describe("新题也要重建（§5.1、§7.1）", () => {
   it("只做新题模式下不补复习", () => {
     const { plan } = rebuild(
       planWith([]),
-      input({ mode: "new", limits: { reviewLimit: 20, newGoal: 2 }, mainList: [90, 91] }),
+      input({ mode: "new", limits: { reviewLimit: 20, newGoal: 2 }, mainList: cids([90, 91]) }),
     );
     expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(0);
     expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
@@ -262,11 +269,11 @@ describe("新题也要重建（§5.1、§7.1）", () => {
   it("已保留的新题项占名额，且不因换主线题单被移出", () => {
     const { plan } = rebuild(
       planWith([newItem(90), newItem(91)]),
-      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 3 }, mainList: [70, 71, 72] }),
+      input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 3 }, mainList: cids([70, 71, 72]) }),
     );
-    const fresh = plan.items.filter((i) => i.kind === "new").map((i) => i.problemId);
-    expect(fresh).toContain(90);
-    expect(fresh).toContain(91);
+    const fresh = plan.items.filter((i) => i.kind === "new").map((i) => i.cardId);
+    expect(fresh).toContain(cid(90));
+    expect(fresh).toContain(cid(91));
     expect(fresh).toHaveLength(3);
   });
 
@@ -275,8 +282,8 @@ describe("新题也要重建（§5.1、§7.1）", () => {
       planWith([newItem(90, "done"), newItem(91), newItem(92)]),
       input({ mode: "learn", limits: { reviewLimit: 0, newGoal: 1 }, mainList: [] }),
     );
-    expect(plan.items.find((i) => i.problemId === 90)!.status).toBe("done");
-    expect(dropped).toContain(itemIdFor(PLAN_ID, "new", 92));
+    expect(plan.items.find((i) => i.cardId === cid(90))!.status).toBe("done");
+    expect(dropped).toContain(itemIdFor(PLAN_ID, "new", cid(92)));
   });
 
   it("复习项的额度不被新题项挤掉 —— 两边各算各的", () => {
@@ -288,7 +295,7 @@ describe("新题也要重建（§5.1、§7.1）", () => {
     );
     expect(plan.items.filter((i) => i.kind === "review")).toHaveLength(2);
     expect(plan.items.filter((i) => i.kind === "new")).toHaveLength(2);
-    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 3)]);
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", cid(3))]);
   });
 });
 
@@ -298,10 +305,10 @@ describe("轮次方式", () => {
       library: [lib(5), lib(6), lib(7), lib(8)], scope: ANY_SCOPE, listMembers: null, number: 1,
       today: TODAY, timezone: "UTC", policyVersion: "pol-x", createdAt: 1,
     });
-    const round = { ...base, order: [8, 5, 6, 7], done: [6] };
+    const round = { ...base, order: cids([8, 5, 6, 7]), done: cids([6]) };
     const { plan, version } = rebuild(planWith([item(5, "pending")]), input({ round, limits: { reviewLimit: 3, newGoal: 0 } }));
     // 5 已经在计划里，6 本轮做过 → 补 8、7；不看到期（lib 默认都早就到期了，阶梯方式会按 1..30 补）
-    expect(plan.items.map((i) => i.problemId)).toEqual([5, 8, 7]);
+    expect(plan.items.map((i) => i.cardId)).toEqual(cids([5, 8, 7]));
     expect(version.roundRef).toBe("round-1-2026-11-29");
   });
 
@@ -310,29 +317,29 @@ describe("轮次方式", () => {
       library: [lib(5), lib(6)], scope: ANY_SCOPE, listMembers: null, number: 1,
       today: TODAY, timezone: "UTC", policyVersion: "pol-x", createdAt: 1,
     });
-    const round = { ...base, order: [5, 6] };
+    const round = { ...base, order: cids([5, 6]) };
     const current = planWith([item(1, "done"), item(2, "pending"), item(5, "pending")]);
     const { plan, dropped } = rebuild(current, input({ round, events: [doneEvent(1)], limits: { reviewLimit: 3, newGoal: 0 } }));
-    expect(plan.items.map((i) => [i.problemId, i.status])).toEqual([[1, "done"], [5, "pending"], [6, "pending"]]);
-    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 2)]);
+    expect(plan.items.map((i) => [i.cardId, i.status])).toEqual([[cid(1), "done"], [cid(5), "pending"], [cid(6), "pending"]]);
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", cid(2))]);
   });
 
   it("「加入今天」加的项一个不动、不占额度；manualOrder 留着", () => {
     const added = { ...item(50, "pending"), added: true as const };
     const current = { ...planWith([added, item(1, "pending"), item(2, "pending")]), manualOrder: true as const };
     const { plan, dropped } = rebuild(current, input({ limits: { reviewLimit: 1, newGoal: 0 } }));
-    expect(plan.items.map((i) => i.problemId)).toEqual([50, 1]);
-    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", 2)]);
+    expect(plan.items.map((i) => i.cardId)).toEqual(cids([50, 1]));
+    expect(dropped).toEqual([itemIdFor(PLAN_ID, "review", cid(2))]);
     expect(plan.manualOrder).toBe(true);
   });
 });
 
 describe("人移出的题", () => {
   it("改设置重建补位时不补回来", () => {
-    const cur = { ...planWith([item(2, "pending")]), removed: [1] };
+    const cur = { ...planWith([item(2, "pending")]), removed: cids([1]) };
     const { plan } = rebuild(cur, input({ limits: { reviewLimit: 3, newGoal: 0 } }));
-    expect(plan.items.map((i) => i.problemId)).not.toContain(1);
+    expect(plan.items.map((i) => i.cardId)).not.toContain(cid(1));
     expect(plan.items).toHaveLength(3);
-    expect(plan.removed).toEqual([1]);
+    expect(plan.removed).toEqual(cids([1]));
   });
 });

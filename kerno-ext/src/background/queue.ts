@@ -7,7 +7,9 @@ import { allLibrary, commitCapture, getKv, setKv, validEventsOn, type KernoDb } 
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import type { Limits } from "../practice/quota.js";
 import type { Round } from "../practice/round.js";
-import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
+import { cardIdResolver } from "./cardIds.js";
+import { cardIdFor } from "../domain/paths.js";
 
 export interface QueueDeps {
   db: KernoDb;
@@ -40,19 +42,22 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
  * 题库里没有它们：新题按定义就是还没做过、还没入库的题。所以这几样只能取
  * 用户自己在题单里写的那几列，且只用于显示（§8.2 身份只认题号）。
  */
-async function newProblemMeta(db: KernoDb): Promise<Map<number, NewProblemMeta>> {
-  const out = new Map<number, NewProblemMeta>();
+async function newProblemMeta(db: KernoDb): Promise<Map<CardId, NewProblemMeta>> {
+  const out = new Map<CardId, NewProblemMeta>();
+  const cardIdOf = await cardIdResolver(db);
   for (const list of (await getKv<StoredList[]>(db, "lists")) ?? []) {
     for (const i of list.items) {
+      const id = cardIdOf(i.problemId, i.slug);
       // 先写进去的那份赢：一道题出现在多份题单里时，顺序是稳定的
-      if (out.has(i.problemId)) continue;
-      out.set(i.problemId, { label: i.label, slug: i.slug, difficulty: i.difficulty });
+      if (id === null || out.has(id)) continue;
+      out.set(id, { problemId: i.problemId, label: i.label, slug: i.slug, difficulty: i.difficulty });
     }
   }
   // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）
   for (const c of await storedCatalog(db)) {
-    if (out.has(c.id)) continue;
-    out.set(c.id, { label: c.title, slug: c.slug, difficulty: c.difficulty ?? undefined });
+    const id = cardIdFor(c.id, c.slug);
+    if (out.has(id)) continue;
+    out.set(id, { problemId: c.id, label: c.title, slug: c.slug, difficulty: c.difficulty ?? undefined });
   }
   return out;
 }
@@ -66,8 +71,8 @@ export interface RebuildDeps {
   mode: PracticeMode;
   /** 范围与题单由调用方取好传进来（同 PlanDeps） */
   scope: Scope;
-  listMembers: ReadonlySet<number> | null;
-  mainList: readonly number[];
+  listMembers: ReadonlySet<CardId> | null;
+  mainList: readonly CardId[];
   mainListId: string | null;
   /** 轮次方式下当前 active 的那一轮；缺省 = 阶梯方式（planDepsFor 填） */
   round?: Round | null;

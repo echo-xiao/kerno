@@ -8,6 +8,10 @@ import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
 import type { CapturedOp, PlanPayload, ProblemMeta } from "../../src/domain/types.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
+import { cardIdFor } from "../../src/domain/paths.js";
+
+// 采集到的那道题（fakeLc 的 submissionDetail：1 / two-sum）题库里没有时的 cardId
+const TWO_SUM = cardIdFor(1, "two-sum");
 
 const POLICY = {
   schemaVersion: 1 as const,
@@ -321,8 +325,8 @@ describe("抵扣今天的计划项（§7.2）", () => {
     timezone: "UTC",
     items: [
       {
-        itemId: "plan-2026-11-29:review:1",
-        problemId: 1,
+        itemId: `plan-2026-11-29:review:${TWO_SUM}`,
+        cardId: TWO_SUM,
         kind: "review",
         status: "pending",
         creditedBy: null,
@@ -348,7 +352,7 @@ describe("抵扣今天的计划项（§7.2）", () => {
     const event = await eventOf();
     expect(event.source).toBe("queue");
     expect(event.originPlanId).toBe("plan-2026-11-29");
-    expect(event.creditedPlanItems).toEqual(["plan-2026-11-29:review:1"]);
+    expect(event.creditedPlanItems).toEqual([`plan-2026-11-29:review:${TWO_SUM}`]);
 
     // 同一条 outbox 条目 = 同一个 commit（§7）
     const op = await planOpOf();
@@ -381,8 +385,8 @@ describe("抵扣今天的计划项（§7.2）", () => {
       plan({
         items: [
           {
-            itemId: "plan-2026-11-29:review:1",
-            problemId: 1,
+            itemId: `plan-2026-11-29:review:${TWO_SUM}`,
+            cardId: TWO_SUM,
             kind: "review",
             status: "done",
             creditedBy: "evt-earlier",
@@ -414,7 +418,7 @@ describe("抵扣今天的计划项（§7.2）", () => {
 
 describe("公司标签：只在没问过的时候问一次（§7 的 companies 三值）", () => {
   const companiesOf = (entry: { ops: readonly unknown[] }) =>
-    (entry.ops as { kind: string; updates?: { problemId: number; companies: string[] }[] }[]).find(
+    (entry.ops as { kind: string; updates?: { cardId: string; problemId: number; companies: string[] }[] }[]).find(
       (o) => o.kind === "companies",
     )?.updates;
 
@@ -424,7 +428,7 @@ describe("公司标签：只在没问过的时候问一次（§7 的 companies �
     await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
     expect(lc.companyTags).toHaveBeenCalledWith("two-sum");
     const [entry] = await db.getAll("outbox");
-    expect(companiesOf(entry!)).toEqual([{ problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"] }]);
+    expect(companiesOf(entry!)).toEqual([{ cardId: TWO_SUM, problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"] }]);
   });
 
   it("已经问过（数组，哪怕是空的）就不再问 —— 不做全库刷新", async () => {
@@ -485,11 +489,11 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
     date,
     timezone: "UTC",
     items: [
-      { itemId: `plan-${date}:review:1`, problemId: 1, kind: "review", status: "pending", creditedBy: null },
-      { itemId: `plan-${date}:review:7`, problemId: 7, kind: "review", status: "pending", creditedBy: null },
+      { itemId: `plan-${date}:review:${TWO_SUM}`, cardId: TWO_SUM, kind: "review", status: "pending", creditedBy: null },
+      { itemId: `plan-${date}:review:lc-0007-p7`, cardId: "lc-0007-p7", kind: "review", status: "pending", creditedBy: null },
     ],
   });
-  const opened = (date: string, problemId = 1) => ({ planId: `plan-${date}`, date, problemId });
+  const opened = (date: string, cardId = TWO_SUM) => ({ planId: `plan-${date}`, date, cardId });
   const at17 = (over: Partial<PipelineDeps> = {}) =>
     deps(fakeLc([[raw("9001", { timestamp: String(AC) })], []]), {
       now: () => AC + 60,
@@ -513,7 +517,7 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
     expect(event.activityDay).toBe("2026-11-17"); // 活动只归 17 日
     expect(event.originPlanId).toBe("plan-2026-11-16");
     expect(event.creditedPlanItems.sort()).toEqual(
-      ["plan-2026-11-16:review:1", "plan-2026-11-17:review:1"].sort(),
+      [`plan-2026-11-16:review:${TWO_SUM}`, `plan-2026-11-17:review:${TWO_SUM}`].sort(),
     );
     // 两份计划都进同一条 outbox（同一个 commit）
     expect((await planOps()).map((o) => o.plan.date).sort()).toEqual(["2026-11-16", "2026-11-17"]);
@@ -529,7 +533,7 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
     await setKv(db, "openedFrom", opened("2026-11-16"));
     await runCapture(at17());
 
-    expect((await eventOf()).creditedPlanItems).toEqual(["plan-2026-11-16:review:1"]);
+    expect((await eventOf()).creditedPlanItems).toEqual([`plan-2026-11-16:review:${TWO_SUM}`]);
     expect((await getKv<DailyPlan>(db, "dailyPlan"))!.items[0]!.status).toBe("done");
   });
 
@@ -538,7 +542,7 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
     await setKv(db, "previousDailyPlan", planOn("2026-11-16"));
     await runCapture(at17());
 
-    expect((await eventOf()).creditedPlanItems).toEqual(["plan-2026-11-17:review:1"]);
+    expect((await eventOf()).creditedPlanItems).toEqual([`plan-2026-11-17:review:${TWO_SUM}`]);
     expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[0]!.status).toBe("pending");
   });
 
@@ -555,7 +559,7 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
     await setKv(db, "openedFrom", opened("2026-11-14"));
     await runCapture(at17());
 
-    expect((await eventOf()).creditedPlanItems).toEqual(["plan-2026-11-17:review:1"]);
+    expect((await eventOf()).creditedPlanItems).toEqual([`plan-2026-11-17:review:${TWO_SUM}`]);
     expect((await getKv<DailyPlan>(db, "previousDailyPlan"))!.items[0]!.status).toBe("pending");
   });
 
@@ -569,9 +573,9 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
 
   it("记录是别的题的 → 不动它（那道题还没做完）", async () => {
     await setKv(db, "dailyPlan", planOn("2026-11-17"));
-    await setKv(db, "openedFrom", opened("2026-11-16", 7));
+    await setKv(db, "openedFrom", opened("2026-11-16", "lc-0007-p7"));
     await runCapture(at17());
-    expect(await getKv(db, "openedFrom")).toEqual(opened("2026-11-16", 7));
+    expect(await getKv(db, "openedFrom")).toEqual(opened("2026-11-16", "lc-0007-p7"));
   });
 
   it("阶段只推进一次、额度只消耗一次（两项同标不等于算两次）", async () => {
@@ -600,19 +604,22 @@ describe("跨午夜：origin 来自界面记下的「从哪天的队列点进来
       deps(fakeLc([[raw("9001", { timestamp: String(acLA) })], []]), { now: () => acLA + 60, policy: LA, captureEpochStartedAt: acLA - 86_400 * 7 }),
     );
     expect((await eventOf()).creditedPlanItems.sort()).toEqual(
-      ["plan-2026-11-01:review:1", "plan-2026-11-02:review:1"].sort(),
+      [`plan-2026-11-01:review:${TWO_SUM}`, `plan-2026-11-02:review:${TWO_SUM}`].sort(),
     );
   });
 });
 
 describe("轮次：AC 抵扣本轮（§6）", () => {
+  // 题库里有 1 的时候，采集到的 1 用题库里的文件夹名（lc-0001-p1），不按 two-sum 算
+  const C1 = cardIdFor(1, "p1");
+  const C2 = cardIdFor(2, "p2");
   const round = (over: Partial<Round> = {}): Round => ({
     schemaVersion: 1, roundId: "round-1-2026-11-29", number: 1, startedOn: "2026-11-29",
     timezone: "UTC", createdAt: 1, policyVersion: POLICY.policyVersion, scope: ANY_SCOPE,
-    order: [1, 2], status: "active", endedOn: null, done: [], ...over,
+    order: [C1, C2], status: "active", endedOn: null, done: [], ...over,
   });
   const libEntry = (problemId: number): LibraryEntry => ({
-    problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
+    problemId, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
     title: `题${problemId}`, difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt: 1,
     schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2099-01-01",
       lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-x", projectionVersion: 1 },
@@ -631,20 +638,20 @@ describe("轮次：AC 抵扣本轮（§6）", () => {
     const all = await ops();
     const cap = all.find((o) => o.kind === "captured") as CapturedOp;
     expect(cap.event?.roundId).toBe("round-1-2026-11-29");
-    expect(all.find((o) => o.kind === "round")).toMatchObject({ round: { done: [1], status: "active" } });
-    expect(await getKv<Round>(db, "round")).toMatchObject({ done: [1] });
+    expect(all.find((o) => o.kind === "round")).toMatchObject({ round: { done: [C1], status: "active" } });
+    expect(await getKv<Round>(db, "round")).toMatchObject({ done: [C1] });
   });
 
   it("最后一题 → finished，endedOn 是活动日", async () => {
     await putLibrary(db, [libEntry(1), libEntry(2)]);
-    await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round({ done: [2] }), readMeta: async () => notDue() }));
+    await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round({ done: [C2] }), readMeta: async () => notDue() }));
     expect((await ops()).find((o) => o.kind === "round")).toMatchObject({
       round: { status: "finished", endedOn: "2026-11-29" },
     });
   });
 
   it("不在本轮的题 → 照旧没到期只归档，没有 round op", async () => {
-    await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round({ order: [2] }), readMeta: async () => notDue() }));
+    await runCapture(deps(fakeLc([[raw("s1")], []]), { round: round({ order: [C2] }), readMeta: async () => notDue() }));
     const all = await ops();
     expect(all.some((o) => o.kind === "round")).toBe(false);
     expect((all.find((o) => o.kind === "captured") as CapturedOp).event).toBeNull();
@@ -659,7 +666,7 @@ describe("「加入今天」的题：没到期也算完成（spec 今天搜索�
   const plan = (date = "2026-11-29"): DailyPlan => ({
     schemaVersion: 1, planId: `plan-${date}`, revision: 2, versionRef: `plans/versions/plan-${date}/2.json`,
     date, timezone: "UTC", manualOrder: true,
-    items: [{ itemId: `plan-${date}:review:1`, problemId: 1, kind: "review", status: "pending", creditedBy: null, added: true }],
+    items: [{ itemId: `plan-${date}:review:${TWO_SUM}`, cardId: TWO_SUM, kind: "review", status: "pending", creditedBy: null, added: true }],
   });
 
   it("今天计划里排着 → 完成事件 + 计划项打 done", async () => {

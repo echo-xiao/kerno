@@ -1,6 +1,7 @@
 import { tagsOf, withAncestors } from "./tags.js";
 import { matchesScope, type Scope, type ScopeContext } from "./candidates.js";
 import type { LibraryEntry } from "../store/db.js";
+import type { CardId } from "../domain/types.js";
 
 /** 「匹配 N 题」= 范围内的全部入库题数。筛错条件时这个数最能报警。 */
 export function matchedCount(
@@ -31,7 +32,7 @@ export function countsByValue(
   ctx: ScopeContext,
   dimension: CountableDimension,
   values: readonly string[],
-  membersOf: (listId: string) => ReadonlySet<number> | null,
+  membersOf: (listId: string) => ReadonlySet<CardId> | null,
 ): Map<string, number> {
   const out = new Map<string, number>(values.map((v) => [v, 0]));
 

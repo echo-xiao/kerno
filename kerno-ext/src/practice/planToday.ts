@@ -1,7 +1,7 @@
 import { reviewCandidates, type Scope } from "./candidates.js";
 import { roundPending, type Round } from "./round.js";
 import { remainingFor, usedOn, type Limits } from "./quota.js";
-import type { CivilDate, CompletionEvent, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, CompletionEvent, UnixSeconds } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
 
 /** 练习模式（§5.1）。只复习 / 只做新题 / 复习 + 新题。 */
@@ -9,7 +9,7 @@ export type PracticeMode = "review" | "new" | "learn";
 
 export interface PlanItem {
   itemId: string;
-  problemId: number;
+  cardId: CardId;
   kind: "review" | "new";
   status: "pending" | "done";
   /** 抵扣它的那条完成事件；跨午夜时标在原计划项上（§7.2） */
@@ -29,7 +29,7 @@ export type DailyPlan = {
   /** 今天的顺序被人排过（拖拽 / 加题）：队列按计划顺序显示，不再按逾期分组。只管今天 */
   manualOrder?: true;
   /** 今天被人从队列里移出的题号：改设置重建时不再补回来。只管今天 */
-  removed?: number[];
+  removed?: CardId[];
 };
 
 /**
@@ -68,10 +68,10 @@ export interface PlanInput {
   mode: PracticeMode;
   limits: Limits;
   /** 主线题单里的题号，按顺序。没有题单就是空的 —— 那就没有新题可排。 */
-  mainList: readonly number[];
+  mainList: readonly CardId[];
   scope: Scope;
   /** 选中题单的成员并集。null = 没选题单 = 不限（见 ScopeContext） */
-  listMembers: ReadonlySet<number> | null;
+  listMembers: ReadonlySet<CardId> | null;
   /** 主线题单的文件路径，只为写进快照。没有就是 null */
   mainListId: string | null;
   today: CivilDate;
@@ -91,7 +91,7 @@ export interface PlanInput {
  */
 export function reviewSource(input: PlanInput): LibraryEntry[] {
   if (input.round) {
-    const byId = new Map(input.library.map((e) => [e.problemId, e]));
+    const byId = new Map(input.library.map((e) => [e.cardId, e]));
     return roundPending(input.round, new Set(byId.keys())).map((id) => byId.get(id)!);
   }
   const ctx = { listMembers: input.listMembers, today: input.today, timezone: input.timezone };
@@ -103,9 +103,9 @@ export function planIdFor(date: CivilDate): string {
   return `plan-${date}`;
 }
 
-export function itemIdFor(planId: string, kind: PlanItem["kind"], problemId: number): string {
+export function itemIdFor(planId: string, kind: PlanItem["kind"], cardId: CardId): string {
   // 不含随机数、不含时间戳：完成事件要引用它，重放时必须能对上同一个 id。
-  return `${planId}:${kind}:${problemId}`;
+  return `${planId}:${kind}:${cardId}`;
 }
 
 export function versionRefFor(planId: string, revision: number): string {
@@ -119,7 +119,7 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
 
   // 今天已经完成过的题不再排 —— 它已经占掉额度了，再排一遍等于让人做两次。
   const doneToday = new Set(
-    input.events.filter((e) => e.activityDay === input.today).map((e) => e.problemId),
+    input.events.filter((e) => e.activityDay === input.today).map((e) => e.cardId),
   );
 
   const items: PlanItem[] = [];
@@ -127,10 +127,10 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
   if (input.mode !== "new") {
     for (const entry of reviewSource(input)) {
       if (items.length >= remaining.review) break;
-      if (doneToday.has(entry.problemId)) continue;
+      if (doneToday.has(entry.cardId)) continue;
       items.push({
-        itemId: itemIdFor(planId, "review", entry.problemId),
-        problemId: entry.problemId,
+        itemId: itemIdFor(planId, "review", entry.cardId),
+        cardId: entry.cardId,
         kind: "review",
         status: "pending",
         creditedBy: null,
@@ -141,14 +141,14 @@ export function planToday(input: PlanInput): { plan: DailyPlan; version: PlanVer
   if (input.mode !== "review") {
     // 新题只从主线题单按顺序取（§5.1）。没有题单就没有新题 ——
     // 从题库里随便挑一道充数，等于替用户决定他接下来学什么。
-    const known = new Set(input.library.map((e) => e.problemId));
+    const known = new Set(input.library.map((e) => e.cardId));
     let added = 0;
-    for (const problemId of input.mainList) {
+    for (const cardId of input.mainList) {
       if (added >= remaining.new) break;
-      if (known.has(problemId) || doneToday.has(problemId)) continue;
+      if (known.has(cardId) || doneToday.has(cardId)) continue;
       items.push({
-        itemId: itemIdFor(planId, "new", problemId),
-        problemId,
+        itemId: itemIdFor(planId, "new", cardId),
+        cardId,
         kind: "new",
         status: "pending",
         creditedBy: null,

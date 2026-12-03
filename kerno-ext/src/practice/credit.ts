@@ -10,7 +10,7 @@ export interface PlansForCredit {
 
 function markDone(plan: DailyPlan | null, event: CompletionEvent): { plan: DailyPlan | null; itemId: string | null } {
   if (!plan) return { plan, itemId: null };
-  const idx = plan.items.findIndex((i) => i.problemId === event.problemId && i.status === "pending");
+  const idx = plan.items.findIndex((i) => i.cardId === event.cardId && i.status === "pending");
   // 没有匹配的项 —— 这仍然是一次真实的自由复习。§6.2：不为了匹配硬塞一个推荐项。
   // 已经被别的事件抵扣过的项也不抢（findIndex 只找 pending），所以重复抵扣是幂等的。
   if (idx < 0) return { plan, itemId: null };

@@ -8,8 +8,10 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../../src/store/db.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const entry = (problemId: number, sha = "a"): LibraryEntry => ({
+  cardId: cardIdFor(problemId, "x"),
   problemId,
   path: `cards/lc-${String(problemId).padStart(4, "0")}-x/meta.json`,
   blobSha: sha,

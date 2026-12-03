@@ -1,7 +1,7 @@
 import { nextRoundNumbers, reshapeRound, startRound, type Round } from "../practice/round.js";
 import type { Scope } from "../practice/candidates.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
-import type { CivilDate, OutboxOp, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, OutboxOp, UnixSeconds } from "../domain/types.js";
 
 export const ROUND_KEY = "round";
 
@@ -12,7 +12,7 @@ export interface RoundDeps {
   timezone: string;
   policyVersion: string;
   scope: Scope;
-  listMembers: ReadonlySet<number> | null;
+  listMembers: ReadonlySet<CardId> | null;
   now: () => UnixSeconds;
   writerId: string;
   newId: (prefix: string) => string;

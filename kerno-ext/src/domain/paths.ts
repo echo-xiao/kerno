@@ -45,6 +45,28 @@ export function cardDir(cardId: string): string {
   return `cards/${cardId}`;
 }
 
+export function cardMetaPath(cardId: string): string {
+  return `${cardDir(cardId)}/meta.json`;
+}
+
+export function cardRecapPath(cardId: string): string {
+  return `${cardDir(cardId)}/card.md`;
+}
+
+/**
+ * 换键之前排进 outbox 的 op 只有题号 + slug。升级（store/migrateV4）会补上 cardId，
+ * 这里再兜一次：读的地方永远拿得到卡片。
+ */
+export function cardOf(x: { cardId?: string; problemId: number; slug: string }): string {
+  return typeof x.cardId === "string" && x.cardId !== "" ? x.cardId : cardIdFor(x.problemId, x.slug);
+}
+
+/** `lc-0022-…` → 22。不是 LeetCode 卡片 → null */
+export function problemIdOfCard(cardId: string): number | null {
+  const m = /^lc-(\d+)-/.exec(cardId);
+  return m ? Number(m[1]) : null;
+}
+
 export function problemDir(problemId: number, slug: string): string {
   return cardDir(cardIdFor(problemId, slug));
 }

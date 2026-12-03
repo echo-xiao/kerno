@@ -4,6 +4,7 @@ import { ensureRound, restartRound, stopRound, ROUND_KEY } from "../../src/backg
 import { openDb, putLibrary, getKv, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { Round } from "../../src/practice/round.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -11,7 +12,7 @@ let seq = 0;
 beforeEach(async () => { db = await openDb(`kerno-round-${n++}`); });
 
 const lib = (problemId: number, lastAcceptedAt: number): LibraryEntry => ({
-  problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
+  problemId, cardId: cardIdFor(problemId, `p${problemId}`), path: `problems/${problemId}/meta.json`, blobSha: "a", slug: `p${problemId}`,
   title: `题${problemId}`, difficulty: "Easy", techniques: null, companies: null, lastAcceptedAt,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30",
     lastCompletedAt: null, timezone: "UTC", policyVersion: "pol-r", projectionVersion: 1 },
@@ -34,7 +35,7 @@ describe("ensureRound", () => {
   it("还没有轮 → 第 1 轮（今天），排一条 round op", async () => {
     await putLibrary(db, [lib(2, 200), lib(1, 100)]);
     const r = await ensureRound(deps());
-    expect(r).toMatchObject({ number: 1, order: [1, 2], status: "active", startedOn: "2026-12-02" });
+    expect(r).toMatchObject({ number: 1, order: ["lc-0001-p1", "lc-0002-p2"], status: "active", startedOn: "2026-12-02" });
     expect(await roundOps()).toHaveLength(1);
   });
 
@@ -64,7 +65,7 @@ describe("ensureRound", () => {
   it("做过几道再停 → 再切回来：第 2 轮", async () => {
     await putLibrary(db, [lib(1, 1), lib(2, 2)]);
     const r = (await ensureRound(deps()))!;
-    await setKv(db, ROUND_KEY, { ...r, done: [1] });
+    await setKv(db, ROUND_KEY, { ...r, done: ["lc-0001-p1"] });
     await stopRound(deps());
     expect(await ensureRound(deps())).toMatchObject({ number: 2 });
   });
@@ -93,13 +94,13 @@ describe("改范围立刻生效（ensureRound）", () => {
   it("范围变了：同一轮按新范围重排、写一条 round op；做过的照样在 done 里", async () => {
     await putLibrary(db, [lib(1, 1), { ...lib(2, 2), companies: ["Google"] }]);
     const r = (await ensureRound(deps()))!;
-    await setKv(db, ROUND_KEY, { ...r, done: [2] });
+    await setKv(db, ROUND_KEY, { ...r, done: ["lc-0002-p2"] });
     const google = { ...ANY_SCOPE, companies: ["Google"] };
     const after = await ensureRound(deps({ scope: google }));
     // 唯一的题已经做过 → 这一轮做完
     expect(after).toBeNull();
     const stored = (await getKv<Round>(db, ROUND_KEY))!;
-    expect(stored).toMatchObject({ roundId: r.roundId, order: [2], done: [2], status: "finished" });
+    expect(stored).toMatchObject({ roundId: r.roundId, order: ["lc-0002-p2"], done: ["lc-0002-p2"], status: "finished" });
     expect((await roundOps()).length).toBe(2);
   });
 });

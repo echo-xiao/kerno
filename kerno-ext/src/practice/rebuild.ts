@@ -37,9 +37,9 @@ export function rebuild(
   const remaining = remainingFor(input.limits, used);
 
   // 人移出的也算「在」：重建补位时不把它补回来
-  const present = new Set([...current.items.map((i) => i.problemId), ...(current.removed ?? [])]);
+  const present = new Set([...current.items.map((i) => i.cardId), ...(current.removed ?? [])]);
   const doneToday = new Set(
-    input.events.filter((e) => e.activityDay === input.today).map((e) => e.problemId),
+    input.events.filter((e) => e.activityDay === input.today).map((e) => e.cardId),
   );
 
   // —— 复习 ——
@@ -47,8 +47,8 @@ export function rebuild(
   // 只做新题模式下一道都不留：这一档就是「今天不安排复习」（§5.1）。
   // 轮次方式：不在本轮待做里的复习项（比如刚从阶梯切过来时队列里那几道）移出 ——
   // 否则它们占着额度，「今天」就不是这一轮的题。移出的不算完成也不算失败（同收缩）。
-  const inRound = input.round ? new Set(reviewSource(input).map((e) => e.problemId)) : null;
-  const eligible = inRound ? pending.filter((i) => inRound.has(i.problemId)) : pending;
+  const inRound = input.round ? new Set(reviewSource(input).map((e) => e.cardId)) : null;
+  const eligible = inRound ? pending.filter((i) => inRound.has(i.cardId)) : pending;
   const keepPending = input.mode === "new" ? [] : eligible.slice(0, Math.max(0, remaining.review));
   const kept = new Set(keepPending.map((i) => i.itemId));
   const droppedReview = pending.filter((i) => !kept.has(i.itemId)).map((i) => i.itemId);
@@ -57,10 +57,10 @@ export function rebuild(
   const room = input.mode === "new" ? 0 : roomFor(remaining.review, keepPending.length);
   for (const entry of reviewSource(input)) {
     if (topUp.length >= room) break;
-    if (present.has(entry.problemId) || doneToday.has(entry.problemId)) continue;
+    if (present.has(entry.cardId) || doneToday.has(entry.cardId)) continue;
     topUp.push({
-      itemId: itemIdFor(current.planId, "review", entry.problemId),
-      problemId: entry.problemId,
+      itemId: itemIdFor(current.planId, "review", entry.cardId),
+      cardId: entry.cardId,
       kind: "review",
       status: "pending",
       creditedBy: null,
@@ -79,15 +79,15 @@ export function rebuild(
 
   const freshTopUp: PlanItem[] = [];
   if (input.mode !== "review") {
-    const known = new Set(input.library.map((e) => e.problemId));
+    const known = new Set(input.library.map((e) => e.cardId));
     const roomNew = roomFor(remaining.new, keepNew.length);
-    for (const problemId of input.mainList) {
+    for (const cardId of input.mainList) {
       if (freshTopUp.length >= roomNew) break;
       // 在题库里 = 做过了，那就不是新题（§5.1：从主线题单取**尚未做过**的）
-      if (known.has(problemId) || present.has(problemId) || doneToday.has(problemId)) continue;
+      if (known.has(cardId) || present.has(cardId) || doneToday.has(cardId)) continue;
       freshTopUp.push({
-        itemId: itemIdFor(current.planId, "new", problemId),
-        problemId,
+        itemId: itemIdFor(current.planId, "new", cardId),
+        cardId,
         kind: "new",
         status: "pending",
         creditedBy: null,

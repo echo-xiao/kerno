@@ -16,6 +16,7 @@ import {
 } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 /** 每个设置页夹具都要有的那一行。它决定哪张卡出现。 */
 const modeRow = {
@@ -227,13 +228,13 @@ describe("队列行的结构照设计稿", () => {
     const root = document.createElement("div");
     renderPanel(
       root,
-      { ...view, rows: [{ ...view.rows[0]!, opened: { problemId: 643, date: "2026-11-16" } }] },
+      { ...view, rows: [{ ...view.rows[0]!, opened: { cardId: cardIdFor(643, "maximum-average-subarray-i"), date: "2026-11-16" } }] },
       (m) => sent.push(m),
     );
     const a = root.querySelector<HTMLAnchorElement>("a.q")!;
     const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
     a.dispatchEvent(ev);
-    expect(sent).toEqual([{ v: 1, type: "openedFromQueue", problemId: 643, date: "2026-11-16" }]);
+    expect(sent).toEqual([{ v: 1, type: "openedFromQueue", cardId: cardIdFor(643, "maximum-average-subarray-i"), date: "2026-11-16" }]);
     expect(ev.defaultPrevented).toBe(false);
   });
 
@@ -791,6 +792,7 @@ describe("复习方式：点选项只出预览，应用才落盘（轮次 spec �
 
 describe("题解卡渲染（稿子 02 屏）", () => {
   const recap: RecapView = { images: {},
+    cardId: cardIdFor(33, "p33"),
     problemId: 33,
     slug: "p33",
     title: "33. 搜索旋转排序数组",
@@ -835,11 +837,11 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(pressed).toEqual(["false", "true", "false"]);
   });
 
-  it("点一颗发 setNextDue，带题号和天数", () => {
+  it("点一颗发 setNextDue，带卡片 id 和天数", () => {
     const sent: Record<string, unknown>[] = [];
     const host = mountRecap({}, (m) => sent.push(m));
     (host.querySelectorAll(".nextup button")[2] as HTMLButtonElement).click();
-    expect(sent).toEqual([{ v: 1, type: "setNextDue", problemId: 33, days: 14 }]);
+    expect(sent).toEqual([{ v: 1, type: "setNextDue", cardId: cardIdFor(33, "p33"), days: 14 }]);
   });
 
   it("没有 Show More —— 正文整段显示（2026-12-01 定的）", () => {
@@ -960,6 +962,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
       settings: null,
       recapEditor: null,
       recap: { images: {},
+        cardId: cardIdFor(33, "p33"),
         problemId: 33,
         slug: "p33",
         title: "33",
@@ -1313,6 +1316,7 @@ describe("keyed 复用：重画不换节点", () => {
   /** 「本题」那一屏的夹具。recap 非空 → bar 的右槽是 ··· 菜单。 */
   const recap: RecapView = { images: {},
     source: "# 33\n\n正文",
+    cardId: cardIdFor(33, "p33"),
     problemId: 33,
     slug: "p33",
     title: "33. 搜索旋转排序数组",

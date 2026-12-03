@@ -4,6 +4,7 @@ import { renderPanel } from "../src/panel/dom.js";
 import { viewFor, type PanelState } from "../src/panel/view.js";
 import { parseMarkdown } from "../src/content/markdown.js";
 import type { QueueItem } from "../src/practice/queueView.js";
+import { cardIdFor } from "../src/domain/paths.js";
 
 const qi = (
   problemId: number,
@@ -11,7 +12,7 @@ const qi = (
   difficulty: string,
   over: Partial<QueueItem> = {},
 ): QueueItem => ({
-  problemId, slug: "x", title, difficulty,
+  cardId: cardIdFor(problemId, "x"), problemId, slug: "x", title, difficulty,
   kind: "review", done: false, nextDueAt: null, overdueDays: 0, inPlan: true, eventId: null,
   ...over,
 });
@@ -161,6 +162,7 @@ const state: PanelState = {
         }
       : null,
   recap: { images: {},
+    cardId: cardIdFor(1004, "max-consecutive-ones-iii"),
     problemId: 1004,
     slug: "max-consecutive-ones-iii",
     title: "1004. 最大连续1的个数 III",

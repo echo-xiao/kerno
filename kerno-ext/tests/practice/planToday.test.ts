@@ -4,8 +4,14 @@ import { startRound } from "../../src/practice/round.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { CompletionEvent } from "../../src/domain/types.js";
 import type { LibraryEntry } from "../../src/store/db.js";
+import { cardIdFor } from "../../src/domain/paths.js";
+
+// 卡片 id：slug 统一是 p<题号>
+const c = (id: number) => cardIdFor(id, `p${id}`);
+const cs = (...ids: number[]) => ids.map(c);
 
 const lib = (problemId: number, dueAt: string | null, lastAcceptedAt = 100): LibraryEntry => ({
+  cardId: c(problemId),
   problemId,
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
@@ -32,8 +38,9 @@ const done = (problemId: number): CompletionEvent => ({
   type: "ReviewCompleted",
   occurredAt: 1,
   recordedAt: 1,
+  cardId: c(problemId),
   problemId,
-  slug: "x",
+  slug: `p${problemId}`,
   submissionId: "s",
   source: "free",
   attemptId: null,
@@ -69,13 +76,13 @@ describe("确定性", () => {
     const a = planToday(input());
     const b = planToday(input());
     expect(a.plan.planId).toBe(b.plan.planId);
-    expect(a.plan.items.map((i) => i.problemId)).toEqual(b.plan.items.map((i) => i.problemId));
+    expect(a.plan.items.map((i) => i.cardId)).toEqual(b.plan.items.map((i) => i.cardId));
     expect(a.plan.items.map((i) => i.itemId)).toEqual(b.plan.items.map((i) => i.itemId));
   });
 
   it("itemId 不含随机数 —— 事件要引用它，随机了重放就对不上", () => {
     const { plan } = planToday(input());
-    expect(plan.items[0]!.itemId).toBe(`${plan.planId}:review:1`);
+    expect(plan.items[0]!.itemId).toBe(`${plan.planId}:review:${c(1)}`);
   });
 
   it("planId 只由日期决定 —— 改设置是同一份计划的新 revision，不是换一份计划", () => {
@@ -100,33 +107,33 @@ describe("额度", () => {
 
   it("已经完成的题不再排进今天的计划", () => {
     const { plan } = planToday(input({ events: [done(1)] }));
-    expect(plan.items.map((i) => i.problemId)).not.toContain(1);
+    expect(plan.items.map((i) => i.cardId)).not.toContain(c(1));
   });
 });
 
 describe("顺序与来源", () => {
   it("到期题在前（逾期最久的最先），待开始池补在后", () => {
     const { plan } = planToday(input({ limits: { reviewLimit: 10, newGoal: 0 } }));
-    expect(plan.items.map((i) => i.problemId)).toEqual([1, 2, 3, 99]);
+    expect(plan.items.map((i) => i.cardId)).toEqual(cs(1, 2, 3, 99));
   });
 
   it("只复习模式下没有新题项（§5.1）", () => {
-    const { plan } = planToday(input({ mode: "review", mainList: [7], limits: { reviewLimit: 5, newGoal: 3 } }));
+    const { plan } = planToday(input({ mode: "review", mainList: cs(7), limits: { reviewLimit: 5, newGoal: 3 } }));
     expect(plan.items.some((i) => i.kind === "new")).toBe(false);
   });
 
   it("复习+新题模式下，新题从主线题单按顺序取", () => {
     const { plan } = planToday(
-      input({ mode: "learn", mainList: [7, 8], limits: { reviewLimit: 1, newGoal: 1 } }),
+      input({ mode: "learn", mainList: cs(7, 8), limits: { reviewLimit: 1, newGoal: 1 } }),
     );
-    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.problemId)).toEqual([7]);
+    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.cardId)).toEqual(cs(7));
   });
 
   it("题单里已经做过的题不算新题", () => {
     const { plan } = planToday(
-      input({ mode: "learn", mainList: [1, 7], limits: { reviewLimit: 0, newGoal: 1 } }),
+      input({ mode: "learn", mainList: cs(1, 7), limits: { reviewLimit: 0, newGoal: 1 } }),
     );
-    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.problemId)).toEqual([7]);
+    expect(plan.items.filter((i) => i.kind === "new").map((i) => i.cardId)).toEqual(cs(7));
   });
 
   it("没有题单就没有新题 —— 不从题库里随便挑一道充数", () => {
@@ -192,23 +199,23 @@ describe("轮次方式", () => {
       library: input().library, scope: ANY_SCOPE, listMembers: null, number: 1,
       today: "2026-11-29", timezone: "America/Los_Angeles", policyVersion: "pol-r", createdAt: 1,
     }),
-    done: [1],
+    done: cs(1),
   });
 
   it("复习项按轮次顺序取，不看到期；已做的跳过；roundRef 是这一轮", () => {
     // 1/2/3 lastAcceptedAt=100，99 是 500 → 顺序 1,2,3,99；1 已做
     const { plan, version } = planToday(input({ round: round(), limits: { reviewLimit: 2, newGoal: 0 } }));
-    expect(plan.items.map((i) => i.problemId)).toEqual([2, 3]);
+    expect(plan.items.map((i) => i.cardId)).toEqual(cs(2, 3));
     expect(version.roundRef).toBe("round-1-2026-11-29");
   });
 
   it("今天已经做过的不再排", () => {
     const { plan } = planToday(input({ round: round(), events: [done(2)] }));
-    expect(plan.items.map((i) => i.problemId)).toEqual([3, 99]);
+    expect(plan.items.map((i) => i.cardId)).toEqual(cs(3, 99));
   });
 
   it("新题照旧从主线题单取", () => {
-    const { plan } = planToday(input({ round: round(), mode: "learn", mainList: [500], limits: { reviewLimit: 1, newGoal: 1 } }));
-    expect(plan.items.map((i) => [i.kind, i.problemId])).toEqual([["review", 2], ["new", 500]]);
+    const { plan } = planToday(input({ round: round(), mode: "learn", mainList: cs(500), limits: { reviewLimit: 1, newGoal: 1 } }));
+    expect(plan.items.map((i) => [i.kind, i.cardId])).toEqual([["review", c(2)], ["new", c(500)]]);
   });
 });

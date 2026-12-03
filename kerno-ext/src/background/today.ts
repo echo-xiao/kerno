@@ -1,7 +1,8 @@
 import { addToPlan, reorderPlan, type VersionContext, removeFromPlan } from "../practice/todayEdit.js";
 import type { DailyPlan, PlanVersion } from "../practice/planToday.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
-import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
+import { cardIdResolver } from "./cardIds.js";
 
 /**
  * 「今天」上的两个人手操作：加入今天、拖拽排序（spec 2026-12-02 今天搜索加题）。
@@ -37,26 +38,29 @@ async function save(deps: TodayDeps, plan: DailyPlan, version: PlanVersion): Pro
 export async function addToToday(
   deps: TodayDeps,
   problemId: number,
+  slug?: string,
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const plan = await todayPlan(deps);
   // 题库还没读到时不会有计划（ensureTodayPlan 不生成空计划）—— 这里不替它造一份
   if (!plan) return { ok: false, reason: "今天的计划还没排出来" };
-  const solved = (await allLibrary(deps.db)).some((e) => e.problemId === problemId);
-  const next = addToPlan(plan, { problemId, kind: solved ? "review" : "new" }, { ...deps.ctx, createdAt: deps.now() });
+  const cardId = (await cardIdResolver(deps.db))(problemId, slug);
+  if (cardId === null) return { ok: false, reason: `${problemId} 这道题本机还不认识（题目清单没拉到）` };
+  const solved = (await allLibrary(deps.db)).some((e) => e.cardId === cardId);
+  const next = addToPlan(plan, { cardId, kind: solved ? "review" : "new" }, { ...deps.ctx, createdAt: deps.now() });
   if (next) await save(deps, next.plan, next.version);
   return { ok: true };
 }
 
-export async function removeFromToday(deps: TodayDeps, problemId: number): Promise<void> {
+export async function removeFromToday(deps: TodayDeps, cardId: CardId): Promise<void> {
   const plan = await todayPlan(deps);
   if (!plan) return;
-  const next = removeFromPlan(plan, problemId, { ...deps.ctx, createdAt: deps.now() });
+  const next = removeFromPlan(plan, cardId, { ...deps.ctx, createdAt: deps.now() });
   if (next) await save(deps, next.plan, next.version);
 }
 
-export async function reorderToday(deps: TodayDeps, problemIds: readonly number[]): Promise<void> {
+export async function reorderToday(deps: TodayDeps, cardIds: readonly CardId[]): Promise<void> {
   const plan = await todayPlan(deps);
   if (!plan) return;
-  const next = reorderPlan(plan, problemIds, { ...deps.ctx, createdAt: deps.now() });
+  const next = reorderPlan(plan, cardIds, { ...deps.ctx, createdAt: deps.now() });
   if (next) await save(deps, next.plan, next.version);
 }

@@ -4,6 +4,7 @@ import { decodeMeta, encodeMeta } from "../../src/domain/metaCodec.js";
 const norm = (m: object) => decodeMeta(JSON.stringify(encodeMeta(decodeMeta(JSON.stringify(m))!)))!;
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { readFileSync } from "node:fs";
+import { cardIdFor } from "../../src/domain/paths.js";
 import { describe, expect, it } from "vitest";
 import { jsonFile, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
 import type {
@@ -38,6 +39,7 @@ function event(over: Partial<CompletionEvent> = {}): CompletionEvent {
     type: "ReviewCompleted",
     occurredAt: TS,
     recordedAt: TS + 10,
+    cardId: cardIdFor(1, "two-sum"),
     problemId: 1,
     slug: "two-sum",
     submissionId: "9001",
@@ -200,7 +202,7 @@ describe("meta.json 合并", () => {
     };
     const op = captured({
       record: record({ problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
-      event: event({ type: "NewProblemSolved", problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
+      event: event({ type: "NewProblemSolved", cardId: cardIdFor(3684, "maximize-sum"), problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
       schedule: { ...schedule, stage: 0, dueAt: "2026-11-30" },
       metaSeed: seed,
     });
@@ -429,7 +431,7 @@ describe("每日计划进同一个 commit（§7）", () => {
     date: "2026-11-29",
     timezone: "UTC",
     items: [
-      { itemId: "plan-2026-11-29:review:1", problemId: 1, kind: "review" as const, status: "done" as const, creditedBy: "evt-1" },
+      { itemId: "plan-2026-11-29:review:lc-0001-two-sum", cardId: "lc-0001-two-sum", kind: "review" as const, status: "done" as const, creditedBy: "evt-1" },
     ],
   };
   const planVersion = {
@@ -498,9 +500,9 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
   const metaAt = (files: { path: string; content: string }[]) =>
     decodeMeta(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content)!;
 
-  const companies = (over: Partial<{ problemId: number; slug: string; companies: string[] }> = {}): OutboxOp => ({
+  const companies = (over: Partial<{ cardId: string; problemId: number; slug: string; companies: string[] }> = {}): OutboxOp => ({
     kind: "companies",
-    updates: [{ problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"], ...over }],
+    updates: [{ cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"], ...over }],
   });
 
   it("要先读到的路径里有这道题的 meta", () => {
@@ -547,8 +549,8 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
     const second = { ...base, problemId: 2, slug: "add-two-numbers" };
     const { files } = plan(
       [{ kind: "companies", updates: [
-        { problemId: 1, slug: "two-sum", companies: ["Google"] },
-        { problemId: 2, slug: "add-two-numbers", companies: [] },
+        { cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", companies: ["Google"] },
+        { cardId: cardIdFor(2, "add-two-numbers"), problemId: 2, slug: "add-two-numbers", companies: [] },
       ] }],
       {
         "cards/lc-0001-two-sum/meta.json": jsonFile(base),
@@ -624,7 +626,7 @@ describe("日计划只能前进（§7：revision 是「现在的样子」）", (
     // 抵扣和撤销不升 revision（设置和题目顺序都没变，没有新快照）。原先这里是
     // 严格的 >，于是远端那份一旦建好，打勾、撤销、跨午夜那一发**永远推不上去** ——
     // 本地是对的，iOS 读到的计划一直是「全部待做」。
-    const credited = { ...daily(9), items: [{ itemId: "i1", problemId: 1, status: "done" }] };
+    const credited = { ...daily(9), items: [{ itemId: "i1", cardId: "lc-0001-two-sum", status: "done" }] };
     const { files } = plan(
       [{ kind: "plan", plan: credited as never, version: null }],
       { [DAILY]: jsonFile(daily(9)) },
@@ -633,7 +635,7 @@ describe("日计划只能前进（§7：revision 是「现在的样子」）", (
   });
 
   it("同一个 revision、比远端小 → 仍然不覆盖（只能前进那条不变）", () => {
-    const credited = { ...daily(9), items: [{ itemId: "i1", problemId: 1, status: "done" }] };
+    const credited = { ...daily(9), items: [{ itemId: "i1", cardId: "lc-0001-two-sum", status: "done" }] };
     const { files } = plan(
       [{ kind: "plan", plan: credited as never, version: null }],
       { [DAILY]: jsonFile(daily(10)) },
@@ -659,6 +661,7 @@ describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）",
     eventId: "evt-r1",
     type: "ScheduleRebased" as const,
     reason: "manual" as const,
+    cardId: cardIdFor(1, "two-sum"),
     problemId: 1,
     fromDueAt: "2026-12-05",
     toDueAt: "2026-12-15",
@@ -671,6 +674,7 @@ describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）",
   };
   const op: OutboxOp = {
     kind: "reschedule",
+    cardId: cardIdFor(1, "two-sum"),
     problemId: 1,
     slug: "two-sum",
     schedule: newSchedule,
@@ -722,12 +726,13 @@ describe("撤销一次完成：重算后的投影和撤销事件进同一个 com
     eventId: "evt-v1",
     type: "CompletionVoided" as const,
     voidsEventId: "evt-1",
+    cardId: cardIdFor(1, "two-sum"),
     problemId: 1,
     occurredAt: TS + 3600,
     activityDay: "2026-11-29",
     writerId: "w-1",
   };
-  const op: OutboxOp = { kind: "void", problemId: 1, slug: "two-sum", schedule: waiting, event: voided };
+  const op: OutboxOp = { kind: "void", cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", schedule: waiting, event: voided };
   const META = "cards/lc-0001-two-sum/meta.json";
   const REVIEWS = "reviews/2026-11.jsonl";
   const original = JSON.stringify(event()) + "\n";
@@ -775,6 +780,7 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
   const IMG = "cards/lc-0001-two-sum/assets/abc123.png";
   const op = (over: Partial<Extract<OutboxOp, { kind: "recap" }>> = {}): OutboxOp => ({
     kind: "recap",
+    cardId: cardIdFor(1, "two-sum"),
     problemId: 1,
     slug: "two-sum",
     text: "# 1\n\n新写的",
@@ -873,10 +879,13 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
 
 
 describe("轮次快照", () => {
+  const C1 = "lc-0001-two-sum";
+  const C2 = "lc-0002-add-two-numbers";
+  const C3 = "lc-0003-longest-substring";
   const round = (over: Partial<Round> = {}): Round => ({
     schemaVersion: 1, roundId: "round-1-2026-11-29", number: 1, startedOn: "2026-11-29",
     timezone: "UTC", createdAt: 1, policyVersion: "pol-r", scope: ANY_SCOPE,
-    order: [1, 2, 3], status: "active", endedOn: null, done: [1], ...over,
+    order: [C1, C2, C3], status: "active", endedOn: null, done: [C1], ...over,
   });
   const PATH = "plans/rounds/round-1-2026-11-29.json";
 
@@ -886,13 +895,19 @@ describe("轮次快照", () => {
 
   it("远端没有 → 原样写", () => {
     const f = plan([{ kind: "round", round: round() }], { [PATH]: null }).files.find((x) => x.path === PATH);
-    expect(JSON.parse(f!.content)).toMatchObject({ done: [1], status: "active" });
+    expect(JSON.parse(f!.content)).toMatchObject({ done: [C1], status: "active" });
   });
 
   it("done 取远端和本地的并集 —— 重复推、另一端多记的都不丢", () => {
-    const remote = JSON.stringify(round({ done: [2] }));
-    const f = plan([{ kind: "round", round: round({ done: [1] }) }], { [PATH]: remote }).files.find((x) => x.path === PATH);
-    expect(JSON.parse(f!.content).done).toEqual([2, 1]);
+    const remote = JSON.stringify(round({ done: [C2] }));
+    const f = plan([{ kind: "round", round: round({ done: [C1] }) }], { [PATH]: remote }).files.find((x) => x.path === PATH);
+    expect(JSON.parse(f!.content).done).toEqual([C2, C1]);
+  });
+
+  it("远端还是换键之前的数字 done → 按 order 换成卡片再并", () => {
+    const remote = JSON.stringify({ ...round(), done: [2, 1] });
+    const f = plan([{ kind: "round", round: round({ done: [C1] }) }], { [PATH]: remote }).files.find((x) => x.path === PATH);
+    expect(JSON.parse(f!.content).done).toEqual([C2, C1]);
   });
 
   it("内容一字不差就不写", () => {
@@ -902,9 +917,9 @@ describe("轮次快照", () => {
 });
 
 describe("没有归档、没有完成的提交：说明写改了什么", () => {
-  const round = (status: "active" | "stopped", done: number[] = []) => ({
+  const round = (status: "active" | "stopped", done: string[] = []) => ({
     schemaVersion: 1 as const, roundId: "round-2-2026-12-02", number: 2, startedOn: "2026-12-02", timezone: "UTC",
-    createdAt: 0, policyVersion: "p", scope: null as never, order: [1], status, endedOn: null, done,
+    createdAt: 0, policyVersion: "p", scope: null as never, order: ["lc-0001-two-sum"], status, endedOn: null, done,
   });
   it("开轮 / 停轮", () => {
     expect(plan([{ kind: "round", round: round("active") }]).message.split("\n")[0]).toBe("kerno: 开第 2 轮 · 2026-11-29");
@@ -921,8 +936,8 @@ describe("recapImport：一次导入一个 commit，已有的不覆盖", () => {
   const imp = (): OutboxOp => ({
     kind: "recapImport",
     items: [
-      { problemId: 1, slug: "two-sum", text: "一" },
-      { problemId: 347, slug: "top-k-frequent-elements", text: "三四七" },
+      { cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", text: "一" },
+      { cardId: cardIdFor(347, "top-k-frequent-elements"), problemId: 347, slug: "top-k-frequent-elements", text: "三四七" },
     ],
   });
   const run = (remotePaths: string[]) =>
@@ -951,7 +966,7 @@ describe("recapImport：一次导入一个 commit，已有的不覆盖", () => {
 
 describe("seedCards：补 meta（spec §13）", () => {
   const meta = decodeMeta(MIGRATED_RAW)!;
-  const op: OutboxOp = { kind: "seedCards", cards: [{ problemId: 1, slug: "two-sum", meta }] };
+  const op: OutboxOp = { kind: "seedCards", cards: [{ cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", meta }] };
   it("远端没有 meta → 写一份 v3", () => {
     const { files, message } = plan([op], { "cards/lc-0001-two-sum/meta.json": null });
     const f = files.find((x) => x.path === "cards/lc-0001-two-sum/meta.json")!;

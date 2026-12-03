@@ -73,7 +73,7 @@ export async function backfillCompanies(
   for (const e of batch) {
     try {
       const companies = await deps.companyTags(e.slug);
-      updates.push({ problemId: e.problemId, slug: e.slug, companies });
+      updates.push({ cardId: e.cardId, problemId: e.problemId, slug: e.slug, companies });
       filled.push({ ...e, companies });
     } catch (err) {
       failed += 1;

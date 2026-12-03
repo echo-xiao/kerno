@@ -20,11 +20,11 @@ export interface Used {
  * 自由练习一样算 —— 额度限制的是系统推荐多少，不是用户能做多少。
  */
 export function usedOn(events: readonly CompletionEvent[], day: CivilDate): Used {
-  const review = new Set<number>();
-  const fresh = new Set<number>();
+  const review = new Set<string>();
+  const fresh = new Set<string>();
   for (const e of events) {
     if (e.activityDay !== day) continue;
-    (e.type === "NewProblemSolved" ? fresh : review).add(e.problemId);
+    (e.type === "NewProblemSolved" ? fresh : review).add(e.cardId);
   }
   return { review: review.size, new: fresh.size };
 }

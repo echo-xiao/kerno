@@ -3,6 +3,7 @@ import { CATALOG_KEY, ensureCatalog, searchFor, _resetCatalogInflight } from "..
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { CatalogItem } from "../../src/platforms/leetcode/lcCatalog.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
 let n = 0;
@@ -67,7 +68,7 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
 });
 
 const lib = (problemId: number, slug: string, title: string): LibraryEntry => ({
-  problemId, path: `problems/${problemId}/meta.json`, blobSha: "a", slug, title, difficulty: "Easy",
+  problemId, cardId: cardIdFor(problemId, slug), path: `problems/${problemId}/meta.json`, blobSha: "a", slug, title, difficulty: "Easy",
   techniques: null, companies: null, lastAcceptedAt: 1,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
     timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
@@ -78,7 +79,7 @@ describe("searchFor", () => {
     await putLibrary(db, [lib(1, "two-sum", "1. 两数之和")]);
     await setKv(db, "dailyPlan", {
       schemaVersion: 1, planId: "plan-x", revision: 1, versionRef: "v", date: "2026-12-02", timezone: "UTC",
-      items: [{ itemId: "a", problemId: 1, kind: "review", status: "pending", creditedBy: null }],
+      items: [{ itemId: "a", cardId: cardIdFor(1, "two-sum"), kind: "review", status: "pending", creditedBy: null }],
     } satisfies DailyPlan);
     const r = await searchFor(db, "1", () => NOW, fetcher());
     expect(r.source).toBe("catalog");

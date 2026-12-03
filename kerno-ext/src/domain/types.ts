@@ -2,6 +2,11 @@ import type { Round } from "../practice/round.js";
 export type UnixSeconds = number;
 /** 本地公历日，"YYYY-MM-DD"。日历日用字符串，时刻用 unix 秒 —— 不混用。 */
 export type CivilDate = string;
+/**
+ * 卡片身份（spec 2026-12-02 any-content §4）= `cards/<cardId>/` 文件夹名。
+ * 插件里所有「以题为键」的地方都用它；`problemId` 只是 LeetCode 卡片的一个字段。
+ */
+export type CardId = string;
 
 export interface SubmissionRecord {
   submissionId: string;
@@ -24,6 +29,8 @@ export interface CompletionEvent {
   type: CompletionType;
   occurredAt: UnixSeconds;
   recordedAt: UnixSeconds;
+  /** 卡片身份。旧事件（换键之前）没有，读进来时由 problemId + slug 补上（withCardId） */
+  cardId: CardId;
   problemId: number;
   slug: string;
   submissionId: string;
@@ -143,6 +150,8 @@ export interface ScheduleRebased {
   eventId: string;
   type: "ScheduleRebased";
   reason: "manual";
+  /** 旧事件没有（换键之前），读的时候不依赖它 */
+  cardId?: CardId;
   problemId: number;
   fromDueAt: CivilDate | null;
   toDueAt: CivilDate;
@@ -163,6 +172,8 @@ export interface VoidedEvent {
   eventId: string;
   type: "CompletionVoided";
   voidsEventId: string;
+  /** 旧事件没有（换键之前），读的时候不依赖它 */
+  cardId?: CardId;
   problemId: number;
   occurredAt: UnixSeconds;
   /** 撤销发生在哪个当地日。用来分月落盘，不用来分额度 —— 额度看的是原事件的 activityDay */
@@ -199,6 +210,7 @@ export interface PlanPayload {
  * 和「没问过」（meta 里的 null）不是一回事，所以它要被写下去。
  */
 export interface CompanyUpdate {
+  cardId: CardId;
   problemId: number;
   slug: string;
   companies: string[];
@@ -209,9 +221,10 @@ export type OutboxOp =
   | { kind: "coverage"; coverage: Coverage }
   | { kind: "companies"; updates: readonly CompanyUpdate[] }
   /** 只放了 card.md 的 lc- 文件夹：插件补的 meta（spec §13）。远端已有 meta 就不写 */
-  | { kind: "seedCards"; cards: ReadonlyArray<{ problemId: number; slug: string; meta: ProblemMeta }> }
+  | { kind: "seedCards"; cards: ReadonlyArray<{ cardId: CardId; problemId: number; slug: string; meta: ProblemMeta }> }
   | {
       kind: "reschedule";
+      cardId: CardId;
       problemId: number;
       slug: string;
       schedule: Schedule;
@@ -220,6 +233,7 @@ export type OutboxOp =
   | {
       /** 撤销一次完成：重算后的投影 + CompletionVoided，同一笔（和 reschedule 同一个形状） */
       kind: "void";
+      cardId: CardId;
       problemId: number;
       slug: string;
       schedule: Schedule;
@@ -227,6 +241,7 @@ export type OutboxOp =
     }
   | {
       kind: "recap";
+      cardId: CardId;
       problemId: number;
       slug: string;
       /** 要写进 card.md 的源文本 */
@@ -246,7 +261,7 @@ export type OutboxOp =
        * 已有 card.md 的题**不覆盖** —— 是否已有在 planCommit 里按基础提交的树判定。
        */
       kind: "recapImport";
-      items: Array<{ problemId: number; slug: string; text: string }>;
+      items: Array<{ cardId: CardId; problemId: number; slug: string; text: string }>;
     }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload)

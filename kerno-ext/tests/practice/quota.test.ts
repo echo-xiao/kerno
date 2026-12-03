@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { remainingFor, roomFor, usedOn } from "../../src/practice/quota.js";
 import type { CompletionEvent } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
+// cardId 默认跟着 over 里的题号 / slug 算，测试只写 problemId 就够
 const ev = (over: Partial<CompletionEvent> = {}): CompletionEvent => ({
+  cardId: cardIdFor(over.problemId ?? 1, over.slug ?? "x"),
   eventId: "e",
   type: "ReviewCompleted",
   occurredAt: 1,

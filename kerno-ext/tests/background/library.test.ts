@@ -9,6 +9,7 @@ import {
   type PlanDeps,
   type StoredList,
 } from "../../src/background/library.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 import { allLibrary, getKv, libraryCount, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 
 const META = (problemId: number, dueAt: string | null) =>
@@ -128,6 +129,7 @@ function planDeps(over: Partial<PlanDeps> = {}): PlanDeps {
 
 const entry = (problemId: number, dueAt: string | null): LibraryEntry => ({
   problemId,
+  cardId: cardIdFor(problemId, `p${problemId}`),
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
   slug: `p${problemId}`,
@@ -152,7 +154,7 @@ describe("ensureTodayPlan", () => {
   it("当天没有计划就生成一份，并排进 outbox", async () => {
     await putLibrary(db, [entry(1, "2026-11-01")]);
     const plan = await ensureTodayPlan(planDeps());
-    expect(plan!.items.map((i) => i.problemId)).toEqual([1]);
+    expect(plan!.items.map((i) => i.cardId)).toEqual(["lc-0001-p1"]);
     expect(await db.getAll("outbox")).toHaveLength(1);
   });
 

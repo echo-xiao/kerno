@@ -17,6 +17,11 @@ import type { PanelAction, Tab } from "../panel/view.js";
  * 「改了上限要重建当天计划」「清空筛选之后候选集回到全库」这类路由行为
  * 一条单测都没有（2B-2 和 2B-3 #18 欠的是同一笔账）。
  */
+/** cardId 就是文件夹名：非空、不含路径分隔、不以点开头（面板来的东西不全信） */
+function isCardId(x: unknown): x is string {
+  return typeof x === "string" && x.length > 0 && x.length <= 200 && !/[/\\]/.test(x) && !x.startsWith(".");
+}
+
 export type Msg =
   /** refresh = 面板刚打开（要顺手刷一轮）。收到「变了」之后的那次拉取不带它 */
   | { v: 1; type: "getState"; refresh?: boolean }
@@ -25,11 +30,12 @@ export type Msg =
   | { v: 1; type: "restartRound" }
   /** 「今天」搜索框。回 searchResults，不回状态（打字不该重算全量状态） */
   | { v: 1; type: "searchProblems"; q: string }
-  | { v: 1; type: "addToToday"; problemId: number }
+  /** 搜索结果是 LeetCode 题目清单里的题：带题号和 slug，后台换算成 cardId */
+  | { v: 1; type: "addToToday"; problemId: number; slug?: string }
   /** 拖拽之后没做完那些的新顺序 */
-  | { v: 1; type: "reorderToday"; problemIds: number[] }
+  | { v: 1; type: "reorderToday"; cardIds: string[] }
   /** 从今天移出一道没做的题 */
-  | { v: 1; type: "removeFromToday"; problemId: number }
+  | { v: 1; type: "removeFromToday"; cardId: string }
   | { v: 1; type: "setDailyCap"; value: number }
   | { v: 1; type: "setPracticeMode"; value: PracticeMode }
   | { v: 1; type: "setNewGoal"; value: number }
@@ -37,7 +43,7 @@ export type Msg =
   | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
-  | { v: 1; type: "setNextDue"; problemId: number; days: number }
+  | { v: 1; type: "setNextDue"; cardId: string; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
   /** 设置「回溯」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
@@ -76,7 +82,7 @@ export type Msg =
   | { v: 1; type: "reauth" }
   | { v: 1; type: "lcSubmissionObserved"; reason: string }
   | { v: 1; type: "pollRemote" }
-  | { v: 1; type: "openedFromQueue"; problemId: number; date: string };
+  | { v: 1; type: "openedFromQueue"; cardId: string; date: string };
 
 /**
  * 路由要用的环境。走网络、碰 chrome.* 的那几样都在这里注入 ——
@@ -132,15 +138,15 @@ export interface RouterDeps {
   /** 放弃草稿 */
   discardDraft: (problemId: number) => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
-  setNextDue: (problemId: number, days: number) => Promise<void>;
+  setNextDue: (cardId: string, days: number) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前轮停掉，按现在的范围开下一轮（今天开始），再重建今天 */
   restartRound: () => Promise<void>;
   /** 本机搜题（清单缺或过期才拉一次，有闸） */
   searchProblems: (q: string) => Promise<unknown>;
-  addToToday: (problemId: number) => Promise<{ ok: true } | { ok: false; reason: string }>;
-  reorderToday: (problemIds: number[]) => Promise<void>;
-  removeFromToday: (problemId: number) => Promise<void>;
+  addToToday: (problemId: number, slug?: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  reorderToday: (cardIds: string[]) => Promise<void>;
+  removeFromToday: (cardId: string) => Promise<void>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
 }
@@ -282,19 +288,19 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.searchProblems(String(msg.q ?? "").slice(0, 100));
     case "addToToday": {
       if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: "题号不对" };
-      const r = await deps.addToToday(msg.problemId);
+      const r = await deps.addToToday(msg.problemId, typeof msg.slug === "string" ? msg.slug : undefined);
       if (!r.ok) return r;
       return deps.state();
     }
     case "removeFromToday":
-      if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: "题号不对" };
-      await deps.removeFromToday(msg.problemId);
+      if (!isCardId(msg.cardId)) return { ok: false, reason: "卡片不对" };
+      await deps.removeFromToday(msg.cardId);
       return deps.state();
     case "reorderToday":
-      if (!Array.isArray(msg.problemIds) || !msg.problemIds.every((x) => Number.isInteger(x))) {
+      if (!Array.isArray(msg.cardIds) || !msg.cardIds.every(isCardId)) {
         return { ok: false, reason: "顺序不对" };
       }
-      await deps.reorderToday(msg.problemIds);
+      await deps.reorderToday(msg.cardIds);
       return deps.state();
     case "setDailyCap": {
       await setKv(d, "dailyCap", msg.value);
@@ -336,7 +342,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "setNextDue": {
       // 轮次方式下也能改（2026-12-02 用户定）：阶梯日期在轮次里本来就照常推进
       // （轮次 spec D：切回阶梯不用重算），这里改的就是那个日期。
-      await deps.setNextDue(msg.problemId, msg.days);
+      if (!isCardId(msg.cardId)) return { ok: false, reason: "卡片不对" };
+      await deps.setNextDue(msg.cardId, msg.days);
       return deps.state();
     }
     case "openEditor":
@@ -376,12 +383,12 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         console.log("[kerno] openedFromQueue:", reason);
         return { ok: false, reason };
       }
-      if (!plan.items.some((i) => i.problemId === msg.problemId && i.status === "pending")) {
-        const reason = `${msg.problemId} 在 ${plan.date} 的计划里没有未完成的项，没什么可抵扣的`;
+      if (!plan.items.some((i) => i.cardId === msg.cardId && i.status === "pending")) {
+        const reason = `${msg.cardId} 在 ${plan.date} 的计划里没有未完成的项，没什么可抵扣的`;
         console.log("[kerno] openedFromQueue:", reason);
         return { ok: false, reason };
       }
-      const record: OpenedFrom = { planId: plan.planId, date: plan.date, problemId: msg.problemId };
+      const record: OpenedFrom = { planId: plan.planId, date: plan.date, cardId: msg.cardId };
       await setKv(d, OPENED_FROM_KEY, record);
       return { ok: true };
     }

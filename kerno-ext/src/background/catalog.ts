@@ -4,6 +4,7 @@ import type { DailyPlan } from "../practice/planToday.js";
 import type { StoredList } from "./library.js";
 import { allLibrary, getKv, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
+import { cardIdFor } from "../domain/paths.js";
 
 /**
  * LeetCode 题目清单在**本机**（扩展的 IndexedDB），不进数据仓库。
@@ -92,7 +93,7 @@ export async function searchFor(
   const library = await allLibrary(db);
   const solved = new Set(library.map((e) => e.problemId));
   const plan = await getKv<DailyPlan>(db, "dailyPlan");
-  const today = new Set((plan?.items ?? []).map((i) => i.problemId));
+  const today = new Set((plan?.items ?? []).map((i) => i.cardId));
 
   const catalog = q.trim() === "" ? null : await ensureCatalog(db, now, fetchImpl, offline);
   // 没有清单：退回本机能找到的 —— 题库 + 题单。搜索框不能变成死的
@@ -114,7 +115,7 @@ export async function searchFor(
   return {
     kind: "searchResults",
     q,
-    results: searchProblems(items, q).map((i) => ({ ...i, solved: solved.has(i.id), inToday: today.has(i.id) })),
+    results: searchProblems(items, q).map((i) => ({ ...i, solved: solved.has(i.id), inToday: today.has(cardIdFor(i.id, i.slug)) })),
     source: catalog ? "catalog" : "local",
     note: catalog || q.trim() === "" ? null : "LeetCode 题目清单没拉到，只搜了本机题库和题单",
   };

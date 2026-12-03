@@ -12,7 +12,8 @@ import {
 } from "./activeProblem.js";
 import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
-import { metaPath, recapPath } from "../domain/paths.js";
+import { cardIdFor, metaPath, recapPath } from "../domain/paths.js";
+import { cardIdResolver } from "./cardIds.js";
 import {
   allLibrary,
   commitCapture,
@@ -239,17 +240,17 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   },
   // LeetCode 关着：只用本机已存的题目清单，不去拉新的
   searchProblems: async (q) => searchFor(d, q, now, undefined, !(await lcEnabled(d))),
-  addToToday: async (problemId) => {
-    const r = await addToToday(await todayDepsFor(d), problemId);
+  addToToday: async (problemId, slug) => {
+    const r = await addToToday(await todayDepsFor(d), problemId, slug);
     if (r.ok) void flushNow(d);
     return r;
   },
-  reorderToday: async (problemIds) => {
-    await reorderToday(await todayDepsFor(d), problemIds);
+  reorderToday: async (cardIds) => {
+    await reorderToday(await todayDepsFor(d), cardIds);
     void flushNow(d);
   },
-  removeFromToday: async (problemId) => {
-    await removeFromToday(await todayDepsFor(d), problemId);
+  removeFromToday: async (cardId) => {
+    await removeFromToday(await todayDepsFor(d), cardId);
     void flushNow(d);
   },
   currentSlug: async () => (await currentProblem(d))?.slug ?? null,
@@ -461,6 +462,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
         ops: [
           {
             kind: "recap",
+            cardId: await cardIdOfDraft(d, problemId, draft.slug),
             problemId,
             slug: draft.slug,
             text: draft.text,
@@ -522,7 +524,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await clearDraft(d, problemId);
   },
 
-  setNextDue: async (problemId: number, days: number) => {
+  setNextDue: async (cardId: string, days: number) => {
     // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
     // 查了半天，而仓库里一条 ScheduleRebased 都没有，日志里也什么都没有。
     // 这个项目在「静默失败」上栽过不止一次（syncLibrary 被 import 而从未调用、
@@ -532,9 +534,9 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       console.log("[kerno] 改期没做成：还没连上仓库，没有规则就没有「档」这回事");
       return;
     }
-    const entry = (await allLibrary(d)).find((e) => e.problemId === problemId);
+    const entry = (await allLibrary(d)).find((e) => e.cardId === cardId);
     if (!entry) {
-      console.log(`[kerno] 改期没做成：题库索引里找不到 ${problemId} 这道题`);
+      console.log(`[kerno] 改期没做成：题库索引里找不到 ${cardId} 这张卡片`);
       return;
     }
     const writerId = await getWriterId(d);
@@ -554,7 +556,16 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       entry: {
         opId: `op-${crypto.randomUUID()}`,
         writerId,
-        ops: [{ kind: "reschedule", problemId, slug: entry.slug, schedule, event: { ...event, problemId } }],
+        ops: [
+          {
+            kind: "reschedule",
+            cardId,
+            problemId: entry.problemId,
+            slug: entry.slug,
+            schedule,
+            event: { ...event, cardId, problemId: entry.problemId },
+          },
+        ],
         status: "pending",
         attempts: 0,
         nextAttemptAt: null,
@@ -565,7 +576,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 本地索引当场写回，否则面板上那颗药丸要等 commit 落地、HEAD 变化、索引重读
     // 才会跟着动 —— 中间这段时间它显示的是旧档。
     await putLibrary(d, [{ ...entry, schedule }]);
-    console.log(`[kerno] 改期 -> ${problemId} ${entry.schedule.dueAt ?? "未排"} → ${schedule.dueAt}（${days} 天）`);
+    console.log(`[kerno] 改期 -> ${cardId} ${entry.schedule.dueAt ?? "未排"} → ${schedule.dueAt}（${days} 天）`);
     // 改期会让这道题进出「今天」那屏的队列，所以走和改设置同一条路
     await applyAndRebuild(d);
   },
@@ -726,11 +737,18 @@ async function doFlush(d: KernoDb): Promise<void> {
  * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
  * 索引和题单会落在两个不同的提交上。
  */
+/** 题解所在卡片：题库里有就用真实文件夹名，没有（还没入库的题）按题号 + slug 算 */
+async function cardIdOfDraft(d: KernoDb, problemId: number, slug: string): Promise<string> {
+  return (await cardIdResolver(d))(problemId, slug) ?? cardIdFor(problemId, slug);
+}
+
 /** 导入：题库里有的这几篇入 outbox（一个 commit），推送走原来的 flush */
 async function queueRecapImport(
   d: KernoDb,
   items: Array<{ problemId: number; slug: string; text: string }>,
 ): Promise<void> {
+  const cardIdOf = await cardIdResolver(d);
+  const withIds = items.map((i) => ({ ...i, cardId: cardIdOf(i.problemId, i.slug) ?? cardIdFor(i.problemId, i.slug) }));
   await commitCapture(d, {
     records: [],
     events: [],
@@ -738,7 +756,7 @@ async function queueRecapImport(
     entry: {
       opId: `op-${crypto.randomUUID()}`,
       writerId: await getWriterId(d),
-      ops: [{ kind: "recapImport", items }],
+      ops: [{ kind: "recapImport", items: withIds }],
       status: "pending",
       attempts: 0,
       nextAttemptAt: null,

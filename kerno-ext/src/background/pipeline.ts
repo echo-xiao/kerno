@@ -19,6 +19,7 @@ import {
 } from "../store/db.js";
 import type {
   CapturedOp,
+  CardId,
   CivilDate,
   CompanyUpdate,
   CompletionEvent,
@@ -37,7 +38,12 @@ export const OPENED_FROM_KEY = "openedFrom";
 export interface OpenedFrom {
   planId: string;
   date: CivilDate;
-  problemId: number;
+  cardId: CardId;
+}
+
+/** 换键之前写下的记录里只有题号 —— 那一条只服务一次完成，认不出就当没有 */
+function openedCardId(o: OpenedFrom): CardId | null {
+  return typeof o.cardId === "string" ? o.cardId : null;
 }
 
 export interface PipelineDeps {
@@ -79,7 +85,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
   const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
   const schedules =
-    (await getKv<Record<number, { stage: number; dueAt: string | null }>>(deps.db, "schedules")) ?? {};
+    (await getKv<Record<CardId, { stage: number; dueAt: string | null }>>(deps.db, "schedules")) ?? {};
   // 今天的队列。完成了队列里的题要把那一项翻成 done，而且翻的结果必须和
   // 完成日志、meta 调度进同一个 commit（§7）—— 所以计划在这里读、在这里改，
   // 最后作为同一条 outbox 条目里的一个 op 推出去。
@@ -94,13 +100,17 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 轮次：同一批里后面的事件看到的是已经抵扣过的那一份（同计划项的处理）。
   let round = deps.round ?? null;
   let roundChanged = false;
-  // 只在有轮次时读题库 —— creditRound 要知道「剩下的还读不读得到」。
-  const inLibrary = round ? new Set((await allLibrary(deps.db)).map((e) => e.problemId)) : new Set<number>();
+  // 题号 → 仓库里真实的文件夹名（cardId）。题库里没有的（新题）按题号 + slug 算。
+  // creditRound 还要知道「剩下的还读不读得到」。纯本地读。
+  const library = await allLibrary(deps.db);
+  const inLibrary = new Set(library.map((e) => e.cardId));
+  const cardOfProblem = new Map(library.map((e) => [e.problemId, e.cardId]));
+  const cardOf = (problemId: number, slug: string): CardId => cardOfProblem.get(problemId) ?? cardIdFor(problemId, slug);
 
   const ops: OutboxOp[] = [];
   const records: SubmissionRecord[] = [];
   const events: CompletionEvent[] = [];
-  const advances = new Map<number, CivilDate>();
+  const advances = new Map<CardId, CivilDate>();
   // 公司标签：一道题只问一次（key 是题号），所以同一轮里同题多次 AC 不会多花请求。
   const companies = new Map<number, CompanyUpdate>();
   let unclassified = 0;
@@ -136,13 +146,14 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     records.push(record);
     const problemId = record.problemId;
     const slug = record.slug;
+    const cardId = problemId === null ? null : cardOf(problemId, slug);
     // 不存代码（2026-12-02 用户定）
     const code: { lang: string; content: string } | null = null;
 
     const alreadyToday =
-      problemId === null
+      cardId === null
         ? null
-        : (advances.get(problemId) ?? (await lastAdvanceDay(deps.db, problemId)));
+        : (advances.get(cardId) ?? (await lastAdvanceDay(deps.db, cardId)));
 
     const outcome = classify({
       record,
@@ -151,8 +162,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       policy: deps.policy,
       alreadyAdvancedOn: alreadyToday,
       queued:
-        problemId !== null &&
-        (isRoundPending(round, problemId) || pendingInPlan(plan, problemId, record.submittedAt, deps.policy.timezone)),
+        cardId !== null &&
+        (isRoundPending(round, cardId) || pendingInPlan(plan, cardId, record.submittedAt, deps.policy.timezone)),
       now: deps.now(),
       writerId: deps.writerId,
       newEventId: deps.newId("evt"),
@@ -160,7 +171,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
     if (outcome.kind === "unclassified") unclassified += 1;
 
-    let event = outcome.kind === "completion" ? outcome.event : null;
+    // 事件的 cardId 用题库里真实的文件夹名（classify 只会按题号 + slug 算）
+    let event = outcome.kind === "completion" && cardId !== null ? { ...outcome.event, cardId } : null;
 
     // 跨午夜那一项（§7.2）：origin 来自**界面**记下的「从哪天的队列点进来的」。
     // 不能用「回头看前一天那份计划」替代 —— 昨天那份计划里的 pending 项永远
@@ -170,7 +182,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     // 而「你从哪天的队列点进去的」是一件记得住的事实。
     const today = event && plan && plan.date === event.activityDay ? plan : null;
     let origin: DailyPlan | null = null;
-    if (event && opened && opened.problemId === event.problemId) {
+    if (event && opened && openedCardId(opened) === event.cardId) {
       // **只认前一个当地日**，按日历日算（不是 now - 86400，§5.2 夏令时）。
       // 更早的是「欠着的」，不是跨午夜 —— 那是自由复习，不强塞一个推荐项（§7）。
       if (opened.date !== event.activityDay) {
@@ -216,7 +228,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     }
 
     if (event && round) {
-      const credited = creditRound(round, event.problemId, event.activityDay, inLibrary);
+      const credited = creditRound(round, event.cardId, event.activityDay, inLibrary);
       if (credited) {
         event = { ...event, roundId: round.roundId };
         round = credited;
@@ -240,10 +252,10 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     if (outcome.kind === "completion" && event) {
       // 存本地的是抵扣之后的那一条 —— 本地事件是额度和「哪一项被谁抵扣」的依据。
       events.push(event);
-      advances.set(event.problemId, event.activityDay);
+      advances.set(event.cardId, event.activityDay);
       // 面板要显示「下次什么时候」。投影的真身在仓库的 meta.json 里，
       // 本地留一份只为渲染，不当事实用。
-      schedules[event.problemId] = {
+      schedules[event.cardId] = {
         stage: outcome.schedule.stage ?? 0,
         dueAt: outcome.schedule.dueAt,
       };
@@ -313,7 +325,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   await commitCapture(deps.db, {
     records,
     events,
-    advances: [...advances].map(([problemId, day]) => ({ problemId, day })),
+    advances: [...advances].map(([cardId, day]) => ({ cardId, day })),
     entry,
   });
   await setKv(deps.db, "slugMap", slugMap);
@@ -340,9 +352,9 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
  * 今天的计划里这道题还没做（含「加入今天」加的）。只认**提交那天**的计划 ——
  * 昨天那份里欠着的不算（同跨午夜那条的道理）。
  */
-function pendingInPlan(plan: DailyPlan | null, problemId: number, at: UnixSeconds, tz: string): boolean {
+function pendingInPlan(plan: DailyPlan | null, cardId: CardId, at: UnixSeconds, tz: string): boolean {
   if (!plan || plan.date !== activityDay(at, tz)) return false;
-  return plan.items.some((i) => i.problemId === problemId && i.status === "pending");
+  return plan.items.some((i) => i.cardId === cardId && i.status === "pending");
 }
 
 /** 仓库里还没有这道题时的最小 meta。不存代码、不存题面。 */

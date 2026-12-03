@@ -1,5 +1,6 @@
 import { activityDay, isOnOrBefore } from "../domain/dates.js";
 import { dueAfter, nextStage } from "./policy.js";
+import { cardIdFor } from "../domain/paths.js";
 import type {
   CivilDate,
   CompletionEvent,
@@ -111,6 +112,7 @@ function complete(
     type,
     occurredAt: i.record.submittedAt,
     recordedAt: i.now,
+    cardId: cardIdFor(i.record.problemId as number, i.record.slug),
     problemId: i.record.problemId as number,
     slug: i.record.slug,
     submissionId: i.record.submissionId,

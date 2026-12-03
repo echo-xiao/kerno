@@ -3,6 +3,7 @@ import { parseMarkdown } from "../../src/content/markdown.js";
 import { IMPORT_NOTE, importResultText, shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const base: PanelState = {
   tab: "today",
@@ -71,6 +72,7 @@ describe("本题 tab 有题解卡时不再列提交记录（2026-12-02 真机：
       currentProblem: { problemId: 22, slug: "generate-parentheses", title: "22. 括号生成" },
       todayAc: [ac({ problemId: 22, slug: "generate-parentheses", title: "generate-parentheses", completed: false })],
       recap: {
+        cardId: cardIdFor(22, "generate-parentheses"),
         problemId: 22, slug: "generate-parentheses", title: "22. 括号生成", blocks: [], empty: null,
         source: "", images: {}, difficulty: null, dueAt: null, nextupDays: [1, 3, 7], nextupCurrent: 3,
       },
@@ -213,6 +215,8 @@ describe("今天 tab 渲染真实队列", () => {
     inPlan: true,
     eventId: null,
     ...over,
+    // 卡片 id 跟着题号 / slug 走，除非显式给了
+    cardId: over.cardId ?? cardIdFor(over.problemId ?? 1, over.slug ?? "two-sum"),
   });
 
   const onToday = (queue: QueueState, over: Partial<PanelState> = {}) =>
@@ -271,7 +275,7 @@ describe("今天 tab 渲染真实队列", () => {
 
   it("今天的未完成行带上「从哪天的队列点开」—— 跨午夜抵扣要它（§7.2）", () => {
     const rows = onToday(ready([qi({ problemId: 10 }), qi({ problemId: 40, done: true, eventId: "e" })])).rows;
-    expect(rows[0]!.opened).toEqual({ problemId: 10, date: "2026-11-29" });
+    expect(rows[0]!.opened).toEqual({ cardId: cardIdFor(10, "two-sum"), date: "2026-11-29" });
     expect(rows[1]!.opened ?? null).toBeNull(); // 做完了的不是「点开去做」
   });
 
@@ -305,6 +309,7 @@ describe("题解卡（稿子 02 屏）", () => {
     tab: "problem",
     currentProblem: { problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
     recap: { images: {},
+      cardId: cardIdFor(33, "p33"),
       problemId: 33,
       slug: "p33",
       title: "33. 搜索旋转排序数组",
@@ -675,6 +680,7 @@ describe("每日清单卡的文字", () => {
 
 describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
   const recap = () => ({
+    cardId: cardIdFor(22, "generate-parentheses"),
     problemId: 22,
     slug: "generate-parentheses",
     title: "22. 括号生成",

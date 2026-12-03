@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { countsByValue, matchedCount } from "../../src/practice/scopeCount.js";
 import type { LibraryEntry } from "../../src/store/db.js";
+import { cardIdFor } from "../../src/domain/paths.js";
+
+// 题单成员集现在装的是卡片 id；测试里按题号写，再换算
+const cid = (problemId: number): string => cardIdFor(problemId, `p${problemId}`);
+const members = (...ids: number[]): Set<string> => new Set(ids.map(cid));
 
 const entry = (problemId: number, techniques: string[] | null): LibraryEntry => ({
+  cardId: cid(problemId),
   problemId,
   path: `problems/${problemId}-x/meta.json`,
   blobSha: "a",
@@ -68,11 +74,11 @@ describe("每个候选值的计数", () => {
 
   it("其余维度参与排除 —— ctx.listMembers 由调用方按当前 scope 解析好", () => {
     const withList = { ...ANY_SCOPE, lists: ["lists/a.md"] };
-    const members = (id: string) => (id === "lists/a.md" ? new Set([1]) : null);
+    const membersOf = (id: string) => (id === "lists/a.md" ? members(1) : null);
     // 算非题单维时用的是传进来的 ctx：生产里 scopeView 先把当前选中的题单
     // 解析成成员集再调这里，所以测试也得这么传。
-    const resolved = { ...ctx, listMembers: new Set([1]) };
-    const got = countsByValue(lib, withList, resolved, "techniques", ["题型/二叉树"], members);
+    const resolved = { ...ctx, listMembers: members(1) };
+    const got = countsByValue(lib, withList, resolved, "techniques", ["题型/二叉树"], membersOf);
     expect(got.get("题型/二叉树")).toBe(1); // 题 2 不在题单里，被排除掉了
   });
 
@@ -83,7 +89,7 @@ describe("每个候选值的计数", () => {
       ctx,
       "lists",
       ["lists/a.md", "lists/b.md"],
-      (id) => (id === "lists/a.md" ? new Set([1, 2]) : new Set([3])),
+      (id) => (id === "lists/a.md" ? members(1, 2) : members(3)),
     );
     expect(got.get("lists/a.md")).toBe(2);
     expect(got.get("lists/b.md")).toBe(1);

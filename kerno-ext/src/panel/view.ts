@@ -141,9 +141,9 @@ export interface RowView {
    * 点开这一行时告诉后台「从哪天的队列点进去的」（§7.2 跨午夜的 origin）。
    * 只在「今天」那屏、还没完成的行上有。
    */
-  opened?: { problemId: number; date: string } | null;
-  /** 能拖（「今天」里还没做完的行）：题号。已完成的行不能拖、也不能当落点 */
-  drag?: number | null;
+  opened?: { cardId: string; date: string } | null;
+  /** 能拖（「今天」里还没做完的行）：cardId。已完成的行不能拖、也不能当落点 */
+  drag?: string | null;
 }
 
 export interface NoteView {
@@ -235,6 +235,7 @@ export function recapFor(recap: RecapState): RecapView {
   return {
     source: recap.source,
     images: recap.images,
+    cardId: recap.cardId,
     problemId: recap.problemId,
     slug: recap.slug,
     title: recap.title,
@@ -268,6 +269,8 @@ export function recapFor(recap: RecapState): RecapView {
 
 /** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
 export interface RecapState {
+  /** 改期按它（以卡片为键） */
+  cardId: string;
   problemId: number;
   /** 「编辑」要把它带回后台 —— 让后台从 problemId 反查会碰一道静默的闸 */
   slug: string;
@@ -387,6 +390,7 @@ export interface ShareRecapView {
 }
 
 export interface RecapView {
+  cardId: string;
   /** 原文，给「复制」用 */
   /**
    * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
@@ -985,13 +989,14 @@ function queueRows(items: readonly QueueItem[], date: string): RowView[] {
           ? "!"
           : "·";
     const cls = i.done ? "done" : i.kind === "new" ? "fresh" : flag === "!" ? "late" : "";
+    const num = i.problemId === null ? "" : `${i.problemId}. `;
     return {
-      id: String(i.problemId),
+      id: i.cardId,
       flag,
       cls,
       // 新题的标题来自题单，可能是空的（用户只写了题号）。
       // 那就只显题号 —— 「1929. 」后面拖一个点更难看。
-      title: i.title ? `${i.problemId}. ${i.title}` : String(i.problemId),
+      title: i.title ? `${num}${i.title}` : i.problemId === null ? i.cardId : String(i.problemId),
       difficulty: difficultyOf(i.difficulty),
       // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
       due:
@@ -1003,8 +1008,8 @@ function queueRows(items: readonly QueueItem[], date: string): RowView[] {
       href: PROBLEM_URL(i.slug),
       // 斑马纹按最终顺序连续打，跨组不重新计数。
       alt: idx % 2 === 1,
-      opened: i.done ? null : { problemId: i.problemId, date },
-      drag: i.done ? null : i.problemId,
+      opened: i.done ? null : { cardId: i.cardId, date },
+      drag: i.done ? null : i.cardId,
     };
   });
 }

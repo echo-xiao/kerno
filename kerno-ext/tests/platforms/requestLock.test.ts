@@ -12,6 +12,7 @@ import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 import type { ProblemMeta } from "../../src/domain/types.js";
+import { cardIdFor } from "../../src/domain/paths.js";
 
 const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
 const POLICY = { schemaVersion: 1 as const, policyVersion: "pol-lock", createdAt: 1, ...defaultPolicyParams("UTC") };
@@ -74,6 +75,7 @@ const meta = (problemId: number, slug: string, companies: string[] | null): Prob
 });
 
 const entry = (problemId: number, companies: string[] | null): LibraryEntry => ({
+  cardId: cardIdFor(problemId, `p${problemId}`),
   problemId,
   path: `cards/lc-${problemId}/meta.json`,
   blobSha: "a",

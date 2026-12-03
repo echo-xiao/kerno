@@ -10,6 +10,10 @@ import {
   recapPath,
   policyPath,
   problemDir,
+  cardMetaPath,
+  cardRecapPath,
+  cardOf,
+  problemIdOfCard,
   reviewsPath,
   roundPath,
   solutionName,
@@ -58,16 +62,16 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
     } else if (op.kind === "round") {
       paths.add(roundPath(op.round.roundId));
     } else if (op.kind === "companies") {
-      for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
+      for (const u of op.updates) paths.add(cardMetaPath(cardOf(u)));
     } else if (op.kind === "seedCards") {
-      for (const c of op.cards) paths.add(metaPath(c.problemId, c.slug));
+      for (const c of op.cards) paths.add(cardMetaPath(cardOf(c)));
     } else if (op.kind === "recap") {
-      paths.add(recapPath(op.problemId, op.slug));
-      paths.add(metaPath(op.problemId, op.slug));
+      paths.add(cardRecapPath(cardOf(op)));
+      paths.add(cardMetaPath(cardOf(op)));
       // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
       for (const img of op.images) paths.add(img.path);
     } else if (op.kind === "reschedule" || op.kind === "void") {
-      paths.add(metaPath(op.problemId, op.slug));
+      paths.add(cardMetaPath(cardOf(op)));
       paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
     }
   }
@@ -181,7 +185,7 @@ export function planCommit(input: CommitInput): {
     if (op.kind === "seedCards") {
       // 补 meta：远端已有（另一台电脑补过、或者用户自己写了）就不碰
       for (const c of op.cards) {
-        const key = metaPath(c.problemId, c.slug);
+        const key = cardMetaPath(cardOf(c));
         if (metas.has(key) || decodeMeta(existing[key])) continue;
         metas.set(key, c.meta);
         seeded += 1;
@@ -228,14 +232,21 @@ export function planCommit(input: CommitInput): {
       // 先看 written：同一批两条 round op（停旧轮 + 开新轮不同文件；同文件连记两次）后者叠在前者上。
       const path = roundPath(op.round.roundId);
       const remote = parseJson<{ done?: unknown }>(written.get(path) ?? existing[path]);
-      const remoteDone = Array.isArray(remote?.done) ? (remote.done as number[]) : [];
+      // 换键之前推上去的轮次文件里 done 是题号：按单子里同题号的那张卡片换回来，认不出就丢
+      const remoteDone = Array.isArray(remote?.done)
+        ? (remote.done as unknown[])
+            .map((id) =>
+              typeof id === "string" ? id : op.round.order.find((c) => problemIdOfCard(c) === id) ?? null,
+            )
+            .filter((id): id is string => id !== null)
+        : [];
       const done = [...remoteDone, ...op.round.done.filter((id) => !remoteDone.includes(id))];
       const body = jsonFile({ ...op.round, done });
       if (body !== existing[path]) written.set(path, body);
       continue;
     }
     if (op.kind === "recap") {
-      const path = recapPath(op.problemId, op.slug);
+      const path = cardRecapPath(cardOf(op));
       // **写之前先比**，但比出来不一样时**照样写**，只记一笔「覆盖了」。
       //
       // 比的是**内容**不是 blob SHA：planCommit 手里只有内容，而且比内容顺带
@@ -247,7 +258,7 @@ export function planCommit(input: CommitInput): {
       if ((existing[path] ?? null) !== op.baseText) overwritten.push(path);
       written.set(path, op.text);
       // 同一个 commit 更新 meta 的正文标签和修改时间（spec §13）。没有 meta 就不造
-      const key = metaPath(op.problemId, op.slug);
+      const key = cardMetaPath(cardOf(op));
       const base = metas.get(key) ?? decodeMeta(existing[key]);
       if (base) {
         metas.set(key, {
@@ -265,7 +276,7 @@ export function planCommit(input: CommitInput): {
       // 已有 card.md（树里有，或这一批里前面已经排了）→ 跳过，一个字不动。
       // 判断用的是这个 commit 所基于的树，不是本地猜的，别的设备写过也算。
       for (const it of op.items) {
-        const path = recapPath(it.problemId, it.slug);
+        const path = cardRecapPath(cardOf(it));
         if (input.remotePaths?.has(path) !== false || written.has(path)) continue;
         written.set(path, it.text);
         recapCount += 1;
@@ -275,7 +286,7 @@ export function planCommit(input: CommitInput): {
     if (op.kind === "void") {
       // 照 reschedule 那一支：投影和产生它的事件进同一个 commit（§5.3 b）。
       // 原来那条完成事件**一个字不动** —— 撤销是追加的事实，不是删一行（§8）。
-      const key = metaPath(op.problemId, op.slug);
+      const key = cardMetaPath(cardOf(op));
       const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题：一次撤销不构成「新建一道题」的理由
       if (base) metas.set(key, { ...base, schedule: op.schedule });
@@ -289,7 +300,7 @@ export function planCommit(input: CommitInput): {
       continue;
     }
     if (op.kind === "reschedule") {
-      const key = metaPath(op.problemId, op.slug);
+      const key = cardMetaPath(cardOf(op));
       const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题：一次改期不构成「新建一道题」的理由
       if (base) metas.set(key, { ...base, schedule: op.schedule });
@@ -325,7 +336,7 @@ export function planCommit(input: CommitInput): {
   for (const op of ops) {
     if (op.kind !== "companies") continue;
     for (const u of op.updates) {
-      const key = metaPath(u.problemId, u.slug);
+      const key = cardMetaPath(cardOf(u));
       const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题，这一轮也没有它的种子：公司查询不构成「新建一道题」的理由。
       if (!base) continue;
