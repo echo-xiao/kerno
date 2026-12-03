@@ -2135,9 +2135,9 @@
                列表最后一行「新建题单」和题单并列：点了新标签页打开 kerno-feedback/FORMAT.md（格式 + 建题单 prompt 都在那里）。 -->
           <section id="list-picker" role="dialog" aria-modal="true" aria-labelledby="list-picker-title" hidden>
             <div class="picker-head"><button class="text-button" id="list-picker-back" type="button">‹ 设置</button><h3 id="list-picker-title">选择学习计划</h3></div>
-            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="list-picker-query" type="search" placeholder="搜索清单" aria-label="搜索清单" autocomplete="off"></label>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="list-picker-query" type="search" placeholder="搜索或新建清单" aria-label="搜索或新建清单" autocomplete="off"></label>
             <div id="list-picker-options" class="list-options"></div>
-            <p id="list-picker-none" class="aside" hidden>没有这个清单，可以点「新建清单」。</p>
+            <p id="list-picker-none" class="aside" hidden>没有匹配项。</p>
           </section>
         </div></div>
       </div>
@@ -2795,18 +2795,27 @@
     const lists=[['NeetCode 250','63/250'],['秋招冲刺','12/40'],['Blind 75','38/75']];
     let current='NeetCode 250',asking=null;
     const row=$('#main-list-open').closest('.row');
+    /* 2026-12-03 用户（对比选择公司和选择学习计划）：「你看这个就不一样了，按照属性卡的来统一」→ 和属性挑值页同一个结构：
+       左边方框、名字、右边灰字（这里是进度「63/250」）；点了立刻生效、留在这页（不再点完就回设置）。
+       仍是单选（它决定今天的新题从哪来）：勾一个，别的就不勾；再点勾着的那份 = 不勾 = 没有学习计划（设置行显示灰字「不选」，今天不排新题）。
+       所以没有「全选」行，也去掉了原来单独的「不选」行。
+       搜索框「搜索或新建清单」，打的字没有完全对上时第一行蓝字「新建「…」」—— 建清单要按格式写，所以它和原来底部那行「新建清单」一样
+       是去 kerno-feedback/FORMAT.md 的链接（新标签页打开）；底部那行去掉。悬停 × 删清单（正在用的那份没有）照旧。 */
     function render(){
-      const q=$('#list-picker-query').value.trim().toLowerCase();
+      const raw=$('#list-picker-query').value.trim(),q=raw.toLowerCase();
       const box=$('#list-picker-options');box.innerHTML='';
+      if(raw&&!lists.some(([n])=>n.toLowerCase()===q)){
+        const add=document.createElement('a');add.className='list-new';add.href='https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md';add.target='_blank';add.rel='noopener noreferrer';
+        const ab=document.createElement('i');ab.className='sp-box is-blank';ab.setAttribute('aria-hidden','true');
+        const at=document.createElement('span');at.textContent='新建「'+raw+'」';add.append(ab,at);box.appendChild(add);
+      }
       const shown=lists.filter(([n])=>!q||n.toLowerCase().includes(q));
-      [...shown,...(q?[]:[['不选','今天不排新题']])].forEach(([n,meta])=>{
-        const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(n===current||(n==='不选'&&current===null)));
-        /* 2026-12-03 用户：「学习计划这里，选择也同步改一下」→ 和别的挑值页一样，左边方框打勾（.sp-box），名字后不再跟 ✓。
-           但这里仍是单选（它决定今天的新题从哪来）：勾一个别的就不勾，所以没有「全选」行；「不选」= 什么都不排，没选清单时它勾着。 */
+      shown.forEach(([n,meta])=>{
+        const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(n===current));
         const bx=document.createElement('i');bx.className='sp-box';bx.setAttribute('aria-hidden','true');
         const t=document.createElement('span');t.textContent=n;const m=document.createElement('small');m.textContent=meta;b.append(bx,t,m);
-        b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});
-        if(n==='不选'||n===current){box.appendChild(b);return;}
+        b.addEventListener('click',()=>{current=current===n?null:n;syncRow();render();});
+        if(n===current){box.appendChild(b);return;}
         box.appendChild(spDelWrap(b,n,()=>{asking=n;render();$('#list-picker .sp-ok')?.focus();}));
         if(asking===n){const line=document.createElement('div');line.className='sp-confirm';line.setAttribute('role','alert');
           const m=document.createElement('span');m.textContent='删除清单「'+n+'」？卡片和做题记录不受影响';
@@ -2815,15 +2824,15 @@
           const ok=document.createElement('button');ok.type='button';ok.className='text-button sp-ok';ok.textContent='删除';ok.addEventListener('click',()=>{lists.splice(lists.findIndex(([x])=>x===n),1);asking=null;render();});
           line.append(m,no,ok);box.appendChild(line);}
       });
-      const add=document.createElement('a');add.className='list-new';add.href='https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md';add.target='_blank';add.rel='noopener noreferrer';
-      const ab=document.createElement('i');ab.className='sp-box is-blank';ab.setAttribute('aria-hidden','true');add.appendChild(ab);const at=document.createElement('span');at.textContent='新建清单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
-      $('#list-picker-none').hidden=shown.length>0||!q;
+      $('#list-picker-none').hidden=box.children.length>0;
     }
     function open(){asking=null;$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
-    function close(){
+    function syncRow(){
       const tags=row.querySelector('.selected-tags');tags.innerHTML='';
       if(current){const t=document.createElement('span');t.className='selected-tag';t.textContent=current+' · '+lists.find(([n])=>n===current)[1];tags.appendChild(t);}
       else{const u=document.createElement('span');u.className='scope-unlimited';u.textContent='不选';tags.appendChild(u);}
+    }
+    function close(){
       $('#list-picker').hidden=true;$('#scope-overview').hidden=false;$('#main-list-open').focus();
     }
     $('#main-list-open').addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;open();});
