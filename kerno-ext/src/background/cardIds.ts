@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { makeCardIdOf, makeListRefResolver, type CardIdOf, type ListRef } from "../domain/cardIdOf.js";
 import { cardIdFor } from "../domain/paths.js";
 import type { CardId } from "../domain/types.js";
@@ -16,7 +17,7 @@ export async function cardIdResolver(d: KernoDb): Promise<CardIdOf> {
   return makeCardIdOf(
     flat(await allLibrary(d)),
     await storedCatalog(d),
-    (await getKv<Record<string, number>>(d, "slugMap")) ?? {},
+    (await getKv<Record<string, number>>(d, LC_KV.slugMap)) ?? {},
   );
 }
 
@@ -40,6 +41,6 @@ export async function listRefResolver(d: KernoDb): Promise<ListRefOf> {
   return makeListRefResolver(
     flat(await allLibrary(d)),
     await storedCatalog(d),
-    (await getKv<Record<string, number>>(d, "slugMap")) ?? {},
+    (await getKv<Record<string, number>>(d, LC_KV.slugMap)) ?? {},
   );
 }

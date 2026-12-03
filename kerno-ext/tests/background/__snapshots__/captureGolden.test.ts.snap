@@ -29,7 +29,7 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > backfillRun ·
   "advances": [],
   "events": [],
   "kv": {
-    "coverage": {
+    "lc:coverage": {
       "account": "echo",
       "incomplete": false,
       "incompleteReason": null,
@@ -38,7 +38,7 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > backfillRun ·
       "oldestCoveredAt": 1793008800,
       "schemaVersion": 1,
     },
-    "historyBackfill": {
+    "lc:historyBackfill": {
       "archived": 33,
       "backoff": 3600,
       "cutoff": null,
@@ -49,11 +49,11 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > backfillRun ·
       "status": "done",
       "target": "all",
     },
-    "outboxSeq": 1,
-    "slugMap": {
+    "lc:slugMap": {
       "p7": 7,
       "two-sum": 1,
     },
+    "outboxSeq": 1,
   },
   "outbox": [
     {
@@ -961,7 +961,7 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
     },
   ],
   "kv": {
-    "coverage": {
+    "lc:coverage": {
       "account": "echo",
       "incomplete": false,
       "incompleteReason": null,
@@ -970,7 +970,12 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
       "oldestCoveredAt": 1795946100,
       "schemaVersion": 1,
     },
-    "lcTopicsDone": [
+    "lc:slugMap": {
+      "new-prob": 42,
+      "p7": 7,
+      "two-sum": 1,
+    },
+    "lc:topicsDone": [
       "lc-0007-p7",
       "lc-0042-new-prob",
     ],
@@ -1016,11 +1021,6 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
         "dueAt": "2026-11-30",
         "stage": 0,
       },
-    },
-    "slugMap": {
-      "new-prob": 42,
-      "p7": 7,
-      "two-sum": 1,
     },
   },
   "outbox": [
@@ -1460,15 +1460,6 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
     },
   ],
   "kv": {
-    "coverage": {
-      "account": "echo",
-      "incomplete": true,
-      "incompleteReason": "firstCaptureLookbackLimit",
-      "lastCaptureAt": 1795946400,
-      "newestSubmittedAt": 1795946370,
-      "oldestCoveredAt": 1795082400,
-      "schemaVersion": 1,
-    },
     "dailyPlan": {
       "date": "2026-11-29",
       "items": [
@@ -1493,7 +1484,21 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
       "timezone": "UTC",
       "versionRef": "plans/versions/plan-2026-11-29/1.json",
     },
-    "lcTopicsDone": [
+    "lc:coverage": {
+      "account": "echo",
+      "incomplete": true,
+      "incompleteReason": "firstCaptureLookbackLimit",
+      "lastCaptureAt": 1795946400,
+      "newestSubmittedAt": 1795946370,
+      "oldestCoveredAt": 1795082400,
+      "schemaVersion": 1,
+    },
+    "lc:slugMap": {
+      "new-prob": 42,
+      "p7": 7,
+      "two-sum": 1,
+    },
+    "lc:topicsDone": [
       "lc-0007-p7",
       "lc-0042-new-prob",
     ],
@@ -1511,11 +1516,6 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
         "dueAt": "2026-11-30",
         "stage": 0,
       },
-    },
-    "slugMap": {
-      "new-prob": 42,
-      "p7": 7,
-      "two-sum": 1,
     },
   },
   "outbox": [
@@ -1882,7 +1882,7 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
   "advances": [],
   "events": [],
   "kv": {
-    "coverage": {
+    "lc:coverage": {
       "account": "echo",
       "incomplete": false,
       "incompleteReason": null,
@@ -1891,22 +1891,22 @@ exports[`采集产出（黄金，子项目 2 重构对着比） > runCapture · 
       "oldestCoveredAt": 1795773600,
       "schemaVersion": 1,
     },
-    "firstCapture": {
+    "lc:firstCapture": {
       "done": 4,
       "finished": true,
       "total": 4,
     },
-    "lcTopicsDone": [
+    "lc:slugMap": {
+      "new-prob": 42,
+      "p7": 7,
+      "two-sum": 1,
+    },
+    "lc:topicsDone": [
       "lc-0007-p7",
       "lc-0042-new-prob",
     ],
     "outboxSeq": 1,
     "schedules": {},
-    "slugMap": {
-      "new-prob": 42,
-      "p7": 7,
-      "two-sum": 1,
-    },
   },
   "outbox": [
     {

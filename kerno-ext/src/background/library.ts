@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { BATCH } from "../library/client.js";
 import type { Round } from "../practice/round.js";
 import { listPathsOf, orphanCards, staleMetas, type TreeEntry } from "../library/index.js";
@@ -282,7 +283,7 @@ export async function seedOrphanCards(
   const texts = await deps.readMetas(commitSha, batch.map((o) => o.cardPath));
   const at = deps.now();
   // 本机 leetcode.com 清单（零请求）：题名用英文名、顺手带难度
-  const catalog = (await getKv<{ items?: Array<{ id: number; title: string; difficulty: string | null }> }>(deps.db, "lcCatalog"))?.items ?? [];
+  const catalog = (await getKv<{ items?: Array<{ id: number; title: string; difficulty: string | null }> }>(deps.db, LC_KV.catalog))?.items ?? [];
   const byId = new Map(catalog.map((i) => [i.id, i]));
   const cards = batch
     .filter((o) => typeof texts[o.cardPath] === "string")

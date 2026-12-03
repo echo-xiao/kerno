@@ -52,9 +52,9 @@ describe("LeetCode：题号 → cardId 只有一条规则（spec §5）", () => 
     // 题库里 slug 对得上
     expect(leetcode.cardIdFor(ref("old"), ctx(lib))).toBe("lc-0001-old");
     // slug 改名：slugMap 知道新 slug 是第 1 题 → 还是老文件夹
-    expect(leetcode.cardIdFor(ref("new"), ctx(lib, { slugMap: { new: 1 } }))).toBe("lc-0001-old");
+    expect(leetcode.cardIdFor(ref("new"), ctx(lib, { "lc:slugMap": { new: 1 } }))).toBe("lc-0001-old");
     // 题目清单里有、题库里没有 → 算出来的
-    expect(leetcode.cardIdFor(ref("two-sum"), ctx([], { lcCatalog: { items: [{ id: 1, slug: "two-sum" }] } }))).toBe("lc-0001-two-sum");
+    expect(leetcode.cardIdFor(ref("two-sum"), ctx([], { "lc:catalog": { items: [{ id: 1, slug: "two-sum" }] } }))).toBe("lc-0001-two-sum");
     // 本机哪儿都查不到题号 → null（不发请求去问）
     expect(leetcode.cardIdFor(ref("unknown"), ctx(lib))).toBeNull();
   });

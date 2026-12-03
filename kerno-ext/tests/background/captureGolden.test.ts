@@ -173,9 +173,9 @@ async function seedKnown(id: string, slug: string, problemId: number, ts: number
 describe("采集产出（黄金，子项目 2 重构对着比）", () => {
   it("runCapture · 阶梯方式：计划抵扣、新题、非 AC、判题中", async () => {
     await seedKnown("1000", "two-sum", 1, NOW - 86_400 * 2);
-    await setKv(db, "slugMap", { "two-sum": 1, p7: 7 });
+    await setKv(db, "lc:slugMap", { "two-sum": 1, p7: 7 });
     await setKv(db, "dailyPlan", plan());
-    await setKv(db, "coverage", {
+    await setKv(db, "lc:coverage", {
       schemaVersion: 1,
       account: "echo",
       newestSubmittedAt: NOW - 86_400 * 2,
@@ -221,7 +221,7 @@ describe("采集产出（黄金，子项目 2 重构对着比）", () => {
 
   it("runCapture · 轮次方式：没到期但在本轮的题算完成，round 写回", async () => {
     await seedKnown("1000", "two-sum", 1, NOW - 86_400 * 2);
-    await setKv(db, "slugMap", { "two-sum": 1, p7: 7 });
+    await setKv(db, "lc:slugMap", { "two-sum": 1, p7: 7 });
     const round: Round = {
       schemaVersion: 1,
       roundId: `round-1-${TODAY}`,
@@ -272,8 +272,8 @@ describe("采集产出（黄金，子项目 2 重构对着比）", () => {
       }
     }
     for (const s of all.slice(0, 20)) await seedKnown(s.id, s.titleSlug, s.titleSlug === "p7" ? 7 : 1, Number(s.timestamp));
-    await setKv(db, "slugMap", { "two-sum": 1, p7: 7 });
-    await setKv(db, "coverage", {
+    await setKv(db, "lc:slugMap", { "two-sum": 1, p7: 7 });
+    await setKv(db, "lc:coverage", {
       schemaVersion: 1,
       account: "echo",
       newestSubmittedAt: NOW - 86_400,
@@ -282,7 +282,7 @@ describe("采集产出（黄金，子项目 2 重构对着比）", () => {
       incomplete: true,
       incompleteReason: "firstCaptureLookbackLimit",
     });
-    await setKv(db, "historyBackfill", {
+    await setKv(db, "lc:historyBackfill", {
       target: "all",
       cutoff: null,
       offset: 20,

@@ -228,14 +228,14 @@ describe("题号解析", () => {
   it("同一个 slug 的题号只查一次，之后走本地映射", async () => {
     const lc = fakeLc([[raw("9002", { timestamp: String(DAY + 10) }), raw("9001")], []]);
     await runCapture(deps(lc));
-    const slugMap = await db.get("kv", "slugMap");
+    const slugMap = await db.get("kv", "lc:slugMap");
     expect((slugMap!.value as Record<string, number>)["two-sum"]).toBe(1);
   });
 });
 
 describe("题号见过就不问详情（不存代码之后详情只用来拿题号）", () => {
   it("slugMap 里有 → 一个详情请求都不发", async () => {
-    await db.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+    await db.put("kv", { key: "lc:slugMap", value: { "two-sum": 1 } });
     const lc = fakeLc([[raw("9001")], []]);
     await runCapture(deps(lc));
     expect(lc.submissionDetail).not.toHaveBeenCalled();
@@ -713,23 +713,23 @@ describe("首次采集进度（firstCapture）", () => {
     const seen: unknown[] = [];
     const origGet = lc.submissionDetail;
     lc.submissionDetail = vi.fn(async (id: string) => {
-      seen.push(await getKv(db, "firstCapture"));
+      seen.push(await getKv(db, "lc:firstCapture"));
       return origGet(id);
     });
     await runCapture(deps(lc, { firstRun: true }));
     // 第一条详情查询时：已写 total，done 还是 0
     expect(seen[0]).toEqual({ total: 2, done: 0, finished: false });
-    expect(await getKv(db, "firstCapture")).toEqual({ total: 2, done: 2, finished: true });
+    expect(await getKv(db, "lc:firstCapture")).toEqual({ total: 2, done: 2, finished: true });
   });
 
   it("什么都没采到 → 不写（保持 null）", async () => {
     await runCapture(deps(fakeLc([[]]), { firstRun: true }));
-    expect(await getKv(db, "firstCapture")).toBeNull();
+    expect(await getKv(db, "lc:firstCapture")).toBeNull();
   });
 
   it("不是首轮（firstRun false）→ 不写", async () => {
     await runCapture(deps(fakeLc([pageOf(), []]), { firstRun: false }));
-    expect(await getKv(db, "firstCapture")).toBeNull();
+    expect(await getKv(db, "lc:firstCapture")).toBeNull();
   });
 });
 
@@ -751,7 +751,7 @@ describe("slug 改名（spec §5：cardId 只有一条规则）", () => {
       title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
       schedule: migratedMeta().schedule,
     } satisfies LibraryEntry]);
-    await setKv(db, "slugMap", { new: 1 });
+    await setKv(db, "lc:slugMap", { new: 1 });
     const r = await runCapture(deps(fakeLc([[raw("9001", { titleSlug: "new" })], []])));
     expect(r).toMatchObject({ kind: "ran", completions: 1 });
     const [entry] = await db.getAll("outbox");
@@ -772,7 +772,7 @@ describe("slug 改名（spec §5：cardId 只有一条规则）", () => {
       title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
       schedule: migratedMeta().schedule,
     } satisfies LibraryEntry]);
-    await setKv(db, "slugMap", { new: 1 });
+    await setKv(db, "lc:slugMap", { new: 1 });
     const readMeta = async (_p: number, _s: string, cardId: string) => decodeMeta(repo[cardMetaPath(cardId)]);
 
     const lc1 = fakeLc([[raw("9001", { titleSlug: "new" })], []]);

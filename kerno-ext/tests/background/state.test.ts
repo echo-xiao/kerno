@@ -407,7 +407,7 @@ describe("每日清单（spec 2026-12-02 share-daily）：全在本地算", () =
   it("今天的提交按题并行，标题取题库，账号取 coverage.account", async () => {
     const db = await fresh();
     await putLibrary(db, [entry(7)]);
-    await setKv(db, "coverage", { incomplete: false, account: "echo-lc" });
+    await setKv(db, "lc:coverage", { incomplete: false, account: "echo-lc" });
     // 直接写 submissions：commitCapture 要求一条 outbox 条目，和这里要测的无关
     for (const r of [record("1", 7, 1_764_499_000, "Wrong Answer"), record("2", 7, 1_764_499_500), record("3", 8, 1_764_499_900)]) {
       await db.put("submissions", r);

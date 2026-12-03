@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "../platforms/leetcode/lcCatalog.js";
 import { searchProblems } from "../practice/searchProblems.js";
 import type { DailyPlan } from "../practice/planToday.js";
@@ -14,9 +15,9 @@ import { t } from "../i18n/index.js";
  * 闸（记忆 never-risk-rate-limits）：每 7 天最多拉一次；失败后 24 小时不再试；
  * 同一时刻只有一个请求在飞。搜索本身零请求。
  */
-export const CATALOG_KEY = "lcCatalog";
-export const SOLVED_COUNT_KEY = "lcSolvedCount";
-export const CATALOG_FAILED_KEY = "lcCatalogFailedAt";
+export const CATALOG_KEY = LC_KV.catalog;
+export const SOLVED_COUNT_KEY = LC_KV.solvedCount;
+export const CATALOG_FAILED_KEY = LC_KV.catalogFailedAt;
 const WEEK = 7 * 86_400;
 const DAY = 86_400;
 

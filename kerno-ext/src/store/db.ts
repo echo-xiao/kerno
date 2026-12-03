@@ -11,6 +11,8 @@ import {
   migrateSchedules,
 } from "./migrateV4.js";
 import { upgradeToV5 } from "./migrateV5.js";
+import { upgradeKvV7 } from "./migrateV7.js";
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import type {
   CardId,
   CivilDate,
@@ -102,7 +104,7 @@ export type KernoDb = IDBPDatabase<KernoSchema>;
 export function openDb(name = "kerno"): Promise<KernoDb> {
   // 按 oldVersion 增量升级：已经装着的那份扩展里有未同步的 outbox 和全部事件，
   // 无脑重建会把它们抹掉。
-  return openDB<KernoSchema>(name, 6, {
+  return openDB<KernoSchema>(name, 7, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
@@ -131,6 +133,9 @@ export function openDb(name = "kerno"): Promise<KernoDb> {
       // editing {problemId} 把面板钉在题目页）。所以 v6 把整套步骤再跑一遍；每一步对已经换好的数据
       // 原样不动，从 v4 直接升上来的也只是多走一遍空操作。
       if (oldVersion < 6) await upgradeToV5(tx);
+      // v7：LeetCode 的 kv 收到 `lc:` 前缀下（adapters-pipeline §7）。必须最后跑：上面几步读的是旧名
+      // `slugMap` / `lcCatalog`，它们是冻结的历史步骤，不跟着改名。
+      if (oldVersion < 7) await upgradeKvV7(tx);
     },
   });
 }
@@ -211,7 +216,7 @@ export async function putLibrary(db: KernoDb, entries: LibraryEntry[]): Promise<
 
 /**
  * 题库索引。卡片里缺难度的（老数据，2026-12-03 真机 123 张）用本机那份 LeetCode 清单
- * （kv `lcCatalog`，background/catalog.ts 拉的）补上 —— 难度筛选的计数、今天的行、
+ * （kv `lc:catalog`，background/catalog.ts 拉的）补上 —— 难度筛选的计数、今天的行、
  * 编辑属性页都从这里读，补在这一处就全对上了。只补读出来的这份，不改卡片文件。零请求。
  */
 export async function allLibrary(db: KernoDb): Promise<LibraryEntry[]> {
@@ -229,7 +234,7 @@ export async function allLibrary(db: KernoDb): Promise<LibraryEntry[]> {
 let difficultyMemo: { db: KernoDb; checkedAt: number; fetchedAt: number; map: Map<number, string> } | null = null;
 async function catalogDifficulty(db: KernoDb): Promise<Map<number, string>> {
   if (difficultyMemo?.db === db && Date.now() - difficultyMemo.checkedAt < 600_000) return difficultyMemo.map;
-  const c = await getKv<{ fetchedAt: number; items: Array<{ id: number; difficulty: string | null }> }>(db, "lcCatalog");
+  const c = await getKv<{ fetchedAt: number; items: Array<{ id: number; difficulty: string | null }> }>(db, LC_KV.catalog);
   if (!c) return new Map();
   if (difficultyMemo?.db !== db || difficultyMemo.fetchedAt !== c.fetchedAt) {
     difficultyMemo = {

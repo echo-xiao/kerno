@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { difficultyOf } from "../practice/attrs.js";
 import { attrsOf } from "../practice/queueView.js";
 import { listsByCard } from "./queue.js";
@@ -78,8 +79,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
 
   const connection = await connectionOf(d, tokens !== null, policy !== null, env.now());
 
-  const coverage = await getKv<{ incomplete: boolean; account?: string }>(d, "coverage");
-  const lastLogin = await getKv<string>(d, "lastLoginState");
+  const coverage = await getKv<{ incomplete: boolean; account?: string }>(d, LC_KV.coverage);
+  const lastLogin = await getKv<string>(d, LC_KV.loginState);
   const capture: CaptureStatus =
     lastLogin === "signedOut"
       ? { kind: "signedOut" }
@@ -196,7 +197,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       show: (await getKv<string>(d, "importOffer")) !== "done",
       queued: ((await getKv<unknown[]>(d, "importPending")) ?? []).length,
     },
-    firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
+    firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, LC_KV.firstCapture)) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     language: languagePref,
@@ -364,7 +365,7 @@ async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<N
     // 分子是「已在仓库里的题数」（本机 library 的条数），不是 s.archived：
     // archived 数的是提交，而总数 num_solved 数的是题
     inRepo: await libraryCount(d),
-    solvedTotal: await getKv<number | null>(d, "lcSolvedCount"),
+    solvedTotal: await getKv<number | null>(d, LC_KV.solvedCount),
     status: s.status,
   };
 }

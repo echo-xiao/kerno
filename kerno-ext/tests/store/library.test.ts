@@ -79,7 +79,7 @@ describe("缺难度用本机 LeetCode 清单补（2026-12-03 真机：难度计�
       entry(1),
       { ...entry(9999), attrs: {} },
     ]);
-    await setKv(d, "lcCatalog", { fetchedAt: 1, items: [
+    await setKv(d, "lc:catalog", { fetchedAt: 1, items: [
       { id: 5, difficulty: "Medium" }, { id: 212, difficulty: "Hard" }, { id: 1, difficulty: "Medium" },
     ] });
     const got = Object.fromEntries((await allLibrary(d)).map((e) => [e.lc?.problemId, e.attrs["难度"]?.[0] ?? null]));

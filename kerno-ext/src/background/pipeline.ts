@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { storedCatalog } from "./catalog.js";
 import { markLcTagsDone } from "./companies.js";
 import { cardIdFor } from "../domain/paths.js";
@@ -88,7 +89,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   if (listed.kind !== "listed") return listed;
   const { state, ordered } = listed;
 
-  const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
+  const slugMap = (await getKv<Record<string, number>>(deps.db, LC_KV.slugMap)) ?? {};
   // 新建卡片的标题 / 难度：本机那份 LeetCode 清单（已缓存，零请求）。没有就退回 slug
   const catalogBySlug = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
   const schedules =
@@ -136,7 +137,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 一道都没采到就不写（卡片没东西可显示，也就没东西要清）
   const showFirst = trackFirst && firstTotal > 0;
   if (showFirst) {
-    await setKv(deps.db, "firstCapture", { total: firstTotal, done: 0, finished: false });
+    await setKv(deps.db, LC_KV.firstCapture, { total: firstTotal, done: 0, finished: false });
   }
 
   for (const item of ordered) {
@@ -274,15 +275,15 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       remaining.set(item.titleSlug, left);
       if (left === 0) {
         firstDone += 1;
-        await setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: false });
+        await setKv(deps.db, LC_KV.firstCapture, { total: firstTotal, done: firstDone, finished: false });
       }
     }
   }
 
   const finishFirst = () =>
-    showFirst ? setKv(deps.db, "firstCapture", { total: firstTotal, done: firstDone, finished: true }) : undefined;
+    showFirst ? setKv(deps.db, LC_KV.firstCapture, { total: firstTotal, done: firstDone, finished: true }) : undefined;
 
-  const prevCoverage = await getKv<Coverage>(deps.db, "coverage");
+  const prevCoverage = await getKv<Coverage>(deps.db, LC_KV.coverage);
   // 账号来自登录态，不是某个从没被写过的配置项。
   const coverage = buildCoverage(prevCoverage, state, listed.username, deps.now());
   ops.push({ kind: "coverage", coverage });
@@ -306,7 +307,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     prevCoverage === null ||
     canonicalCoverage(prevCoverage) !== canonicalCoverage(coverage);
   if (records.length === 0 && !coverageChanged) {
-    await setKv(deps.db, "coverage", coverage);
+    await setKv(deps.db, LC_KV.coverage, coverage);
     await finishFirst();
     return {
       kind: "ran",
@@ -336,8 +337,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     advances: [...advances].map(([cardId, day]) => ({ cardId, day })),
     entry,
   });
-  await setKv(deps.db, "slugMap", slugMap);
-  await setKv(deps.db, "coverage", coverage);
+  await setKv(deps.db, LC_KV.slugMap, slugMap);
+  await setKv(deps.db, LC_KV.coverage, coverage);
   await setKv(deps.db, "schedules", schedules);
   // 这一轮问过标签的卡：题型回填不再问它（同一张卡只问一次）
   if (companies.size > 0) await markLcTagsDone(deps.db, [...companies.values()].map((u) => u.cardId));

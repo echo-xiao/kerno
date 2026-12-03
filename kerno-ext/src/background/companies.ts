@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import {
   allLibrary,
   commitCapture,
@@ -26,7 +27,7 @@ export const LC_TAGS_GAP_MS = 1500;
  * 不这样的话，一道总问不到的题（会员题、改了 slug 的题）每次心跳都被重问一遍 ——
  * 白打请求，而且回溯会因为「这一轮问过 LeetCode 了」被永远挡住（2026-12-02）。
  */
-export const COMPANY_FAILED_KEY = "companyFailedAt";
+export const COMPANY_FAILED_KEY = LC_KV.companyFailedAt;
 const RETRY_AFTER = 86_400;
 
 /**
@@ -37,9 +38,9 @@ const RETRY_AFTER = 86_400;
  * 所以单独记一份：进了这里的卡，回填再也不问。采集时新建卡问过的也记进来。
  * 只存本机：换一台电脑会各问一遍（同样受每轮 40 道的闸）。
  */
-export const LC_TAGS_DONE_KEY = "lcTopicsDone";
+export const LC_TAGS_DONE_KEY = LC_KV.topicsDone;
 /** 问失败的次数（题号 → 次数）。到 MAX_FAILURES 就记成「问过了」，不再问 */
-export const LC_TAGS_FAILS_KEY = "lcTopicsFailCount";
+export const LC_TAGS_FAILS_KEY = LC_KV.topicsFailCount;
 /** 会员题 / 下架题会一直问不到：24 小时一次、最多 3 次，然后放弃 */
 export const MAX_FAILURES = 3;
 

@@ -450,7 +450,7 @@ describe("只放了 card.md 的文件夹：补 meta（spec §13）", () => {
 
   it("本机有 leetcode.com 清单 → 题名用英文名、难度一起带上（零请求）", async () => {
     const { seedOrphanCards } = await import("../../src/background/library.js");
-    await setKv(db, "lcCatalog", { fetchedAt: 1, items: [{ id: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", paidOnly: false }] });
+    await setKv(db, "lc:catalog", { fetchedAt: 1, items: [{ id: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", paidOnly: false }] });
     const read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])));
     await seedOrphanCards(seedDeps(["cards/lc-0022-generate-parentheses/card.md"], read));
     const [e] = await allLibrary(db);

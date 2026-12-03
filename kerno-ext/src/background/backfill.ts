@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import {
   afterFailure, afterPage, IDLE, pageToTake, resumeIfDue, retarget,
   type BackfillState, type BackfillTarget,
@@ -18,7 +19,7 @@ import { seedMeta } from "./pipeline.js";
  *
  * 只归档：record + AC 代码 + 需要时一份最小 meta。不产生完成事件、不碰阶梯。
  */
-export const BACKFILL_KEY = "historyBackfill";
+export const BACKFILL_KEY = LC_KV.historyBackfill;
 export const PAGE = 20;
 export const GAP_MS = 1500;
 /**
@@ -90,7 +91,7 @@ async function fetchPage(
     oldest = oldest === null ? t : Math.min(oldest, t);
   }
 
-  const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
+  const slugMap = (await getKv<Record<string, number>>(deps.db, LC_KV.slugMap)) ?? {};
   const catalog = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
   // 落到哪张卡：LeetCode 那一条规则（spec 2026-12-03 §5）。slug 改过名的题落回题库里的老文件夹，
   // commitPlan 读到那份 meta 就不会再按新 slug 种第二张。纯本地读
@@ -183,7 +184,7 @@ export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): P
     }
   }
 
-  const prev = await getKv<Coverage>(deps.db, "coverage");
+  const prev = await getKv<Coverage>(deps.db, LC_KV.coverage);
   let coverage: Coverage | null = null;
   if (prev) {
     const older = runOldest !== null && (prev.oldestCoveredAt === null || runOldest < prev.oldestCoveredAt);
@@ -210,7 +211,7 @@ export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): P
       createdAt: deps.now(),
     };
     await commitCapture(deps.db, { records, events: [], advances: [], entry });
-    if (coverage) await setKv(deps.db, "coverage", coverage);
+    if (coverage) await setKv(deps.db, LC_KV.coverage, coverage);
   }
   await setKv(deps.db, BACKFILL_KEY, s);
   return out;

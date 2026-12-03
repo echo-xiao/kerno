@@ -1,3 +1,4 @@
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { CONFIG } from "../config.js";
 import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
@@ -1027,17 +1028,16 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
         const raw = got[path];
         return decodeMeta(raw);
       },
-      firstRun: (await getKv<boolean>(d, "firstRunDone")) !== true,
+      firstRun: (await getKv<boolean>(d, LC_KV.firstRunDone)) !== true,
       lookbackDays: CONFIG.lookbackDays,
       maxPages: CONFIG.maxPages,
       // 轮次方式下当前 active 的轮：本轮没做的题一 AC 就算
       round: policy.method === "round" ? await activeRound(d) : null,
     });
     // 登录态是界面状态的产地之一（§4.3）：未登录 / 故障 / 正常要分开。
-    await setKv(d, "lastLoginState", r.kind === "ran" ? "ok" : r.kind);
+    await setKv(d, LC_KV.loginState, r.kind === "ran" ? "ok" : r.kind);
     if (r.kind === "ran") {
-      await chrome.storage.local.set({ lastRun: { ...r, at: now(), reason } });
-      await setKv(d, "firstRunDone", true);
+      await setKv(d, LC_KV.firstRunDone, true);
       await setKv(d, LC_LAST_RUN_KEY, now());
     }
   }
@@ -1047,7 +1047,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 放在索引同步之后：刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
   let companiesAsked = 0;
-  const tickFacts = { reason, capture, legacy, lcOn, loginState: await getKv<string>(d, "lastLoginState") };
+  const tickFacts = { reason, capture, legacy, lcOn, loginState: await getKv<string>(d, LC_KV.loginState) };
   if (lcTagsBackfillAllowed(tickFacts)) {
     try {
       const r = await backfillLcTags({
@@ -1085,7 +1085,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       ...tickFacts,
       lcTagsAsked: companiesAsked,
       // 标签回填之后、难度清单之后再读一次登录态（和原来一样是当时的值）
-      loginState: await getKv<string>(d, "lastLoginState"),
+      loginState: await getKv<string>(d, LC_KV.loginState),
     })
   ) {
     try {
@@ -1164,7 +1164,7 @@ async function currentProblem(
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const slug = slugFromUrl(tab?.url);
   if (!slug) return null;
-  const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
+  const slugMap = (await getKv<Record<string, number>>(d, LC_KV.slugMap)) ?? {};
   // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
   const lc = lcEntries(await allLibrary(d));
   const found = resolveProblem(slug, lc.map((e) => ({ ...e.lc, title: e.title })), slugMap, tab?.title?.split(" - ")[0]);

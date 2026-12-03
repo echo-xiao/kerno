@@ -46,7 +46,7 @@ describe("backfillTick", () => {
 
   it("一页：从已知条数往前退一页开始；只给 AC 查详情，每次之前等一下；只归档不记完成", async () => {
     await putKnown(Array.from({ length: 25 }, (_, i) => `k${i}`));
-    await setKv(db, "coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
+    await setKv(db, "lc:coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
     await setBackfillTarget(db, "all", NOW);
     const d = deps([[sub("k24", NOW - 50), sub("x1", NOW - 200), sub("x2", NOW - 300, "Wrong Answer")]]);
     const r = await backfillTick(d);
@@ -62,7 +62,7 @@ describe("backfillTick", () => {
     expect(await db.count("events")).toBe(0);
     const s = await backfillState(db);
     expect(s).toMatchObject({ offset: 8, archived: 2, oldestSeen: NOW - 300, status: "running" });
-    expect((await getKv<Coverage>(db, "coverage"))!.oldestCoveredAt).toBe(NOW - 300);
+    expect((await getKv<Coverage>(db, "lc:coverage"))!.oldestCoveredAt).toBe(NOW - 300);
   });
 
   it("没进库的题 AC：种子 meta 的标题、难度取本机清单", async () => {
@@ -74,11 +74,11 @@ describe("backfillTick", () => {
   });
 
   it("空页 = 补完；全部目标补完时 coverage 不再 incomplete", async () => {
-    await setKv(db, "coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
+    await setKv(db, "lc:coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
     await setBackfillTarget(db, "all", NOW);
     expect(await backfillTick(deps([[]]))).toMatchObject({ reachedEnd: true });
     expect((await backfillState(db)).status).toBe("done");
-    expect((await getKv<Coverage>(db, "coverage"))!.incomplete).toBe(false);
+    expect((await getKv<Coverage>(db, "lc:coverage"))!.incomplete).toBe(false);
   });
 
   it("失败：offset 不前进，暂停一小时；暂停中不发请求", async () => {
@@ -134,7 +134,7 @@ describe("backfillRun（一次心跳翻几页）", () => {
 describe("backfillRun：一次心跳只排一条 outbox（一个 commit）", () => {
   it("翻了几页都并成一条，状态只在最后落盘", async () => {
     const { backfillRun } = await import("../../src/background/backfill.js");
-    await setKv(db, "coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
+    await setKv(db, "lc:coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
     await setBackfillTarget(db, "all", NOW);
     const d = deps([[sub("a1", NOW - 200, "Wrong Answer")], [sub("a2", NOW - 300, "Wrong Answer")], [sub("a3", NOW - 400, "Wrong Answer")]]);
     await backfillRun(d, 3);
@@ -168,7 +168,7 @@ describe("captured op 带 cardId（spec §5）", () => {
       title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
       schedule: { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 },
     }]);
-    await setKv(db, "slugMap", { new: 1 });
+    await setKv(db, "lc:slugMap", { new: 1 });
     await setBackfillTarget(db, "all", NOW);
     const d = deps([[sub("x1", NOW - 200, "Accepted", "new")]]);
     await backfillTick(d);

@@ -3,6 +3,7 @@ import { makeCardIdOf } from "../../domain/cardIdOf.js";
 import { cardIdFor } from "../../domain/paths.js";
 import type { CardId } from "../../domain/types.js";
 import type { LocalCard, LocalCtx, SourceRef } from "../types.js";
+import { LC_KV } from "./keys.js";
 
 /**
  * LeetCode 题号 / slug → cardId，**只有这一条规则**（spec 2026-12-03 §5）：
@@ -22,14 +23,6 @@ export function lcCardIdOf(library: readonly LocalCard[]): (problemId: number, s
 }
 
 /**
- * 本机题目清单的 kv 键，**是 background/catalog.ts 里 CATALOG_KEY 的副本**：
- * platforms/ 不许反向依赖 background/（spec §3 依赖方向），只能抄一份。
- * 两处必须同值 —— Task 3 把 LeetCode 的 kv 改成 `lc:` 前缀时**两处一起改**。
- * 这里只取题号和 slug。
- */
-const CATALOG_KV = "lcCatalog";
-
-/**
  * 适配器的 `cardIdFor`：链接里只有 slug，先在本机找题号（题库 → slugMap → 题目清单），
  * 再走上面那条规则。本机哪儿都查不到题号 → null（不发请求去问）。
  */
@@ -37,7 +30,7 @@ export function lcCardIdFor(ref: SourceRef, ctx: LocalCtx): CardId | null {
   const slug = ref.externalId;
   const problemId =
     ctx.library.find((e) => e.lc?.slug === slug)?.lc?.problemId ??
-    (ctx.kv("slugMap") as Record<string, number> | undefined)?.[slug] ??
-    (ctx.kv(CATALOG_KV) as { items?: Array<{ id: number; slug: string }> } | undefined)?.items?.find((c) => c.slug === slug)?.id;
+    (ctx.kv(LC_KV.slugMap) as Record<string, number> | undefined)?.[slug] ??
+    (ctx.kv(LC_KV.catalog) as { items?: Array<{ id: number; slug: string }> } | undefined)?.items?.find((c) => c.slug === slug)?.id;
   return problemId === undefined ? null : lcCardIdOf(ctx.library)(problemId, slug);
 }

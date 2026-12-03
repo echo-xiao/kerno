@@ -111,7 +111,7 @@ beforeEach(async () => {
 
 describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
   it("采集：没见过的题问题号、meta 没公司的问公司、判题中的跳过、见过的题不发详情", async () => {
-    await setKv(db, "slugMap", { p7: 7 });
+    await setKv(db, "lc:slugMap", { p7: 7 });
     const { lc, log } = recorder([
       [
         sub("104", "p104", "", NOW - 10), // 判题中：不归档、不发请求
@@ -166,7 +166,7 @@ describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
   });
 
   it("回溯：一页；只给没见过的 AC 问详情，问之前先等 gap", async () => {
-    await setKv(db, "slugMap", { p7: 7 });
+    await setKv(db, "lc:slugMap", { p7: 7 });
     await setBackfillTarget(db, "all", NOW);
     const { lc, log } = recorder([[sub("301", "p301", "Accepted", NOW - 100), sub("302", "p7", "Accepted", NOW - 200)]]);
     await backfillTick({
@@ -277,12 +277,12 @@ async function world(w: World): Promise<TickHarness> {
       await setKv(d, "captureEpochStartedAt", NOW - 86_400 * 30);
       await setKv(d, "syncedHead", head);
       await putLibrary(d, cards.map((c) => c.entry));
-      if (w.lcOff) await setKv(d, "leetcodeEnabled", false);
-      if (!w.tagsPending) await setKv(d, "lcTopicsDone", cards.map((c) => c.entry.cardId));
-      else if (w.catalogCardTagsDone) await setKv(d, "lcTopicsDone", [cards[1]!.entry.cardId]);
+      if (w.lcOff) await setKv(d, "lc:enabled", false);
+      if (!w.tagsPending) await setKv(d, "lc:topicsDone", cards.map((c) => c.entry.cardId));
+      else if (w.catalogCardTagsDone) await setKv(d, "lc:topicsDone", [cards[1]!.entry.cardId]);
       if (w.backfillRunning) {
         // 在途回溯：已经翻过第一页（offset 20），字段和 platforms/leetcode/backfill.ts 的 BackfillState 一致
-        await setKv(d, "historyBackfill", {
+        await setKv(d, "lc:historyBackfill", {
           target: "all",
           cutoff: null,
           offset: 20,
@@ -295,9 +295,9 @@ async function world(w: World): Promise<TickHarness> {
         });
       }
       if (!w.firstRun) {
-        await setKv(d, "firstRunDone", true);
-        await setKv(d, "lastLoginState", "ok");
-        await setKv(d, "slugMap", { "two-sum": 1, p7: 7 });
+        await setKv(d, "lc:firstRunDone", true);
+        await setKv(d, "lc:loginState", "ok");
+        await setKv(d, "lc:slugMap", { "two-sum": 1, p7: 7 });
         for (const s of h.submissions.slice(3, 6)) {
           await d.put("submissions", {
             submissionId: s.id,

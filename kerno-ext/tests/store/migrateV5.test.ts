@@ -162,7 +162,7 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     const name = `kerno-v5-${n++}`;
     await v4(name);
     const db = await openDb(name);
-    expect(db.version).toBe(6);
+    expect(db.version).toBe(7);
 
     const lc = await db.get("library", "lc-0022-generate-parentheses");
     expect(lc).toEqual(libraryEntryV5(lcOld));
@@ -193,8 +193,8 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     expect(await db.get("kv", "draft:1")).toBeUndefined();
     expect(await db.get("kv", "draft:99999")).toBeUndefined();
     expect((await db.get("kv", "editing"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses" });
-    // 别的 kv 不碰
-    expect((await db.get("kv", "slugMap"))!.value).toEqual({ "two-sum": 1 });
+    // 别的 kv v5 那步不碰；v7 那步把它搬到 lc: 前缀下（migrateV7.test 测）
+    expect((await db.get("kv", "lc:slugMap"))!.value).toEqual({ "two-sum": 1 });
     db.close();
   });
 
@@ -221,9 +221,9 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     db.close();
   });
 
-  it("全新安装直接到 v6，library 空", async () => {
+  it("全新安装直接到最新版（v7），library 空", async () => {
     const db = await openDb(`kerno-v5-${n++}`);
-    expect(db.version).toBe(6);
+    expect(db.version).toBe(7);
     expect(await db.getAll("library")).toEqual([]);
     db.close();
   });
@@ -264,7 +264,7 @@ describe("IndexedDB v5 → v6（中间版本只跑过 library 那一步）", () 
     db5.close();
 
     const db = await openDb(name);
-    expect(db.version).toBe(6);
+    expect(db.version).toBe(7);
     expect(await db.get("library", lc.cardId)).toEqual(lc);
     expect((await db.get("kv", "scope"))!.value).toEqual({ attrs: { 公司: ["Meta"], 难度: ["Hard"] }, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 });
     expect((await db.get("kv", "round"))!.value).toEqual({ number: 3, scope: { attrs: {}, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 } });
@@ -273,7 +273,7 @@ describe("IndexedDB v5 → v6（中间版本只跑过 library 那一步）", () 
     expect((await db.get("kv", "draft:lc-0001-two-sum"))!.value).toMatchObject({ cardId: "lc-0001-two-sum", text: "一" });
     for (const k of ["draft:22", "recap:22", "draft:1"]) expect(await db.get("kv", k)).toBeUndefined();
     expect((await db.get("kv", "editing"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses" });
-    expect((await db.get("kv", "slugMap"))!.value).toEqual({ "two-sum": 1 });
+    expect((await db.get("kv", "lc:slugMap"))!.value).toEqual({ "two-sum": 1 });
     db.close();
   });
 
@@ -286,7 +286,7 @@ describe("IndexedDB v5 → v6（中间版本只跑过 library 那一步）", () 
     await db5.put("library", { ...libraryEntryV5(noteOld)!, cardId: "123", path: "cards/123/meta.json", blobSha: "n123" });
     await db5.put("kv", { key: "scope", value: { attrs: { 公司: ["Meta"], 课程: ["6.006"] }, tags: ["易错"], lists: ["lists/a.md"], time: { kind: "recentDays", days: 7 }, v: 5 } });
     await db5.put("kv", { key: "round", value: { number: 2, scope: { attrs: {}, tags: [], lists: [], time: { kind: "all" }, v: 5 } } });
-    await db5.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+    await db5.put("kv", { key: "lc:slugMap", value: { "two-sum": 1 } });
     await db5.put("kv", { key: "draft:lc-0022-generate-parentheses", value: { cardId: "lc-0022-generate-parentheses", text: "写了一半", baseText: null, baseSha: null, pendingImages: [], updatedAt: 5 } });
     await db5.put("kv", { key: "recap:lc-0022-generate-parentheses", value: { cardId: "lc-0022-generate-parentheses", recap: "# 22", recapSha: "s22", readAt: 6 } });
     await db5.put("kv", { key: "draft:123", value: { cardId: "123", text: "笔记草稿", baseText: null, baseSha: null, pendingImages: [], updatedAt: 8 } });
@@ -301,7 +301,7 @@ describe("IndexedDB v5 → v6（中间版本只跑过 library 那一步）", () 
     db5.close();
 
     const db = await openDb(name);
-    expect(db.version).toBe(6);
+    expect(db.version).toBe(7);
     for (const s of STORES) expect(await db.getAll(s), s).toEqual(before[s]);
     db.close();
   });
