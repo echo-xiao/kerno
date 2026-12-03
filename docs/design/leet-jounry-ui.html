@@ -1237,7 +1237,7 @@
   /* 没有「选择 ›」之后，值标签靠右贴到行尾 */
   .sf-row .selected-tags { margin-left:auto; }
   /* ›：和原来「选择 ›」的 › 同字号（--t-meta）、--ink-3；开着转 90° 成 ⌄ */
-  .sf-chev { flex:none; display:inline-block; width:16px; text-align:center; font-size:var(--t-meta); color:var(--ink-3); transition:transform .15s var(--ease); }
+  .sf-chev { flex:none; display:inline-block; width:8px; text-align:center; font-size:var(--t-meta); color:var(--ink-3); transition:transform .15s var(--ease); }
   .sf-row[aria-expanded="true"] .sf-chev { transform:rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { .sf-chev { transition:none; } }
   /* 2026-12-03 用户（来源开着）：「这个下拉框不好看，怎么可以好看一点」—— 原来是绿底的标题行 + 带框的大搜索框 + 高高的勾选行，三块各说各的。
@@ -1272,6 +1272,15 @@
      ⌄ 那一列放宽到 16（= 勾选框宽），于是「值标签条 → ⌄」和「字 → 勾选框」都是行的 9px 间距：字的右边缘正好对着值标签条的右边缘，
      勾选框正对 ⌄。搜索字同样 --t-meta、同样右边缘。勾选框的焦点框本来就只在 :focus-visible（键盘）时出。 */
   .sf-pop .picker-option, .sf-pop .picker-option .po-name-input, .sf-pop .picker-search input, .sf-pop .sf-none { font-size:var(--t-meta); }
+  /* 同日用户（放大看 ⌄ 和下面的勾选框）：「打勾也要跟字体一样吧，然后不是往下指的箭头的下面，这个箭头下面应该是没有东西的吧？」
+     → ⌄ 那一列退回 8（值标签回到原位），它下面空着：下拉右边多让出「9 + 8」= 行间距 + ⌄ 列，
+       勾选框右边缘对着最后一个值标签框的右边缘，字在它左边、隔 6（= 值标签之间的间距）；搜索行放大镜也在这条线上。
+       勾选框缩到 12（和 --t-meta 的字、标签里的 × 一样大），勾线跟着细；可点区是整行，够 28。 */
+  .sf-pop { padding-right:calc(10px + 8px + 9px); }
+  .sf-pop .picker-option, .sf-pop .picker-search { gap:6px; }
+  .sf-pop .picker-search svg { width:12px; height:12px; }
+  .sf-pop .picker-option input { width:12px; height:12px; }
+  .sf-pop .picker-option input:checked::after { left:3.5px; top:1px; width:3px; height:6px; border-width:0 1.2px 1.2px 0; }
   /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
      底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
   .sf-pop .picker-options { scrollbar-width:none; }
