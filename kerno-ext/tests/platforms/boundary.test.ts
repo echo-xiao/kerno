@@ -3,7 +3,8 @@
 // spec 2026-12-03-kerno-adapters-pipeline §4「依赖方向」，两个方向都查：
 // - platforms/* 只 import platforms/、domain/、practice/（纯函数）。适配器不能自己写库、发 commit、
 //   绕闸 —— 碰本机数据只走 SourceHost（background 实现、注入）。
-// - 核心（domain / practice / library / sync / content / panel / store）不 import platforms/leetcode/。
+// - 核心不 import platforms/leetcode/。按「排除」写：src 下除了 background/ 和 platforms/ 的每个 .ts 都算核心，
+//   以后新加的目录自动被查，不靠有人记得把它加进清单。
 //   background/ 不在这一条里：子项目 3 之前 LeetCode 专属的消息处理还能直接 import。
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
@@ -56,21 +57,29 @@ const CORE_ALLOW: Record<string, readonly string[]> = {
   "store/db.ts": ["platforms/leetcode/keys.js"],
   "store/migrateV5.ts": ["*"],
   "store/migrateV7.ts": ["*"],
+  // config.ts → limits.ts：面板的文案要显示「回看几天 / 最多几页」，两个数的产地是适配器
+  // （platforms/ 不 import config，所以只能反过来引）。只是两个数字常量，limits.ts 不 import 别的
+  "config.ts": ["platforms/leetcode/limits.js"],
 };
-const CORE = ["domain", "practice", "library", "sync", "content", "panel", "store"];
+/** 不算核心的：background/（见文件头）和 platforms/ 自己 */
+const NOT_CORE = ["background/", "platforms/"];
 
-it("核心不 import platforms/leetcode/（白名单：冻结的迁移）", () => {
+it("核心不 import platforms/leetcode/（白名单：冻结的迁移 + config 的两个数）", () => {
   const bad: string[] = [];
-  for (const dir of CORE) {
-    for (const file of tsFiles(join(SRC, dir))) {
-      const me = relative(SRC, file).split(sep).join("/");
-      const allow = CORE_ALLOW[me] ?? [];
-      for (const { spec, rel } of importsOf(file)) {
-        if (!rel.startsWith("platforms/leetcode/")) continue;
-        if (allow.includes("*") || allow.includes(rel)) continue;
-        bad.push(`${me} → ${spec}`);
-      }
+  const core = tsFiles(SRC).filter((f) => !NOT_CORE.some((d) => relative(SRC, f).split(sep).join("/").startsWith(d)));
+  expect(core.length).toBeGreaterThan(0);
+  for (const file of core) {
+    const me = relative(SRC, file).split(sep).join("/");
+    const allow = CORE_ALLOW[me] ?? [];
+    for (const { spec, rel } of importsOf(file)) {
+      if (!rel.startsWith("platforms/leetcode/")) continue;
+      if (allow.includes("*") || allow.includes(rel)) continue;
+      bad.push(`${me} → ${spec}`);
     }
   }
   expect(bad).toEqual([]);
+});
+
+it("limits.ts 只有常量、不 import 别的（config.ts 引它进面板的包，不该顺带拖进采集代码）", () => {
+  expect(importsOf(join(ROOT, "leetcode", "limits.ts"))).toEqual([]);
 });
