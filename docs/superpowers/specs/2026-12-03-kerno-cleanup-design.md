@@ -1,6 +1,6 @@
 # Kerno 子项目 0：清理 —— 设计
 
-日期：2026-12-03 · 状态：待审 · 总体 spec：`2026-12-03-kerno-generic-product-design.md`
+日期：2026-12-03 · 状态：已完成（2026-12-03） · 总体 spec：`2026-12-03-kerno-generic-product-design.md`
 
 ## 1. 目标
 
@@ -50,7 +50,7 @@ Python 退休其实已经在当前分支上了：`83545f4`（和 `feat/python-re
 
 | 文件 | 处理 | 依据 |
 |---|---|---|
-| `scripts/migrate-to-cards.mjs` + `tests/scripts/migrateToCards.test.ts` | 删 | 数据仓库已经是 `cards/` 布局 |
+| `scripts/migrate-to-cards.mjs` + `tests/scripts/migrateToCards.test.ts` | **留**（执行时改） | 自己的数据仓库已经是 `cards/`，但产品还在用它：遇到 `problems/` 旧格式仓库时，`note.legacy` 文案和 `sync/outbox.ts` 叫人跑这个脚本。删它就得改文案，超出本次范围；子项目 3 改文案时再定 |
 | `scripts/migrate-meta-v4.mjs` / `.ts` | 先查后删 | 本地克隆的 `kerno-data` 停在 v3，不能当证据。查法：`git -C ~/Desktop/code/kerno-data pull`（一次 GitHub 请求），看任一 `meta.json` 是否为 v4。是 v4 才删；同时 `metaCodec.ts` 对它的引用改掉 |
 | `harness/measure-ladder-scroll.mjs`、`harness/measure-meta-read.mjs`、`harness/measure-meta-read.console.js` | 删 | 一次性测量，结论已写进 spec / plan |
 | `harness/migrate-mark.mjs` | 留 | 数据里还有 `==`（例如 `lc-0254`），没法确认迁移做完 |
