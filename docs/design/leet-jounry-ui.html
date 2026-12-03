@@ -1236,84 +1236,13 @@
     background:var(--card); color:var(--ink-3); font:400 var(--t-meta)/1.4 var(--sans, inherit); white-space:nowrap; z-index:5; box-shadow:0 0 0 1px var(--rule); pointer-events:none; }
   .sf-reset.spin svg { animation:sf-spin .4s var(--ease); }
   @keyframes sf-spin { to { transform:rotate(360deg); } }
-  /* 下滑挑值（2026-12-03）：滑开在这一行下面，和行同宽；选择页那套样式（筛选框 + 勾选行），不画线，超过 4 行就滚 */
   #scope-overview .sf-row { cursor:pointer; }
   #scope-overview .sf-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
   /* 没有「选择 ›」之后，值标签靠右贴到行尾 */
   .sf-row .selected-tags { margin-left:auto; }
-  /* ›：和原来「选择 ›」的 › 同字号（--t-meta）、--ink-3；开着转 90° 成 ⌄ */
-  .sf-chev { flex:none; display:inline-block; width:8px; text-align:center; font-size:var(--t-meta); color:var(--ink-3); transition:transform .15s var(--ease); }
-  .sf-row[aria-expanded="true"] .sf-chev { transform:rotate(90deg); }
-  @media (prefers-reduced-motion: reduce) { .sf-chev { transition:none; } }
-  /* 2026-12-03 用户（来源开着）：「这个下拉框不好看，怎么可以好看一点」—— 原来是绿底的标题行 + 带框的大搜索框 + 高高的勾选行，三块各说各的。
-     → 开着的那一行和它的选项合成一块：同一层 --inset 底、--r2，左右离卡边 6px（再加 4px 内距 = 原来的 10px，名字和勾选框都不挪）；标题行不再 accent-soft。
-       搜索只在选项多于 6 个时出：无框、透明、--h-ctl 高，放大镜落在勾选框那一列，下面一根 1px --rule；标签的「‹ 上一层」也占这一行。
-       选项行 --h-ctl + 上下 4（= 32），勾选框正对行名左边缘；字 --t-body --ink-2，勾上的 --ink；最多露 5 行再滚。 */
-  /* 同日用户：「为啥有一个单独的绿色卡片？感觉不好看？」「直接白色下拉框，但是右边对齐」→ 上面那层 --inset 底去掉：
-     开着的行和选项直接在白卡上，和别的行一样（开着时标题行也不变绿） */
-  #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { background:var(--card); }
-  .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; padding:0 10px; font-size:var(--t-body);
-    transition:grid-template-rows .18s var(--ease), opacity .18s var(--ease), padding .18s var(--ease); }
-  .sf-pop.is-open { grid-template-rows:1fr; opacity:1; padding-bottom:var(--s1); }
-  .sf-inner { min-height:0; overflow:hidden; display:flex; flex-direction:column; }
-  .sf-pop .picker-search { height:var(--h-ctl); padding:0; gap:9px; border:0; border-bottom:1px solid var(--rule); border-radius:0; background:transparent; }
-  .sf-pop .picker-search[hidden] { display:none; }
-  .sf-pop .picker-search svg { width:16px; }
-  .sf-pop .picker-search input::placeholder { color:var(--ink-4); }
-  .sf-pop .sf-crumb { align-self:stretch; height:var(--h-ctl); padding:0; text-align:left; border-bottom:1px solid var(--rule); }
-  .sf-pop .picker-options { height:auto; max-height:calc(5 * (var(--h-ctl) + 8px)); }
-  .sf-pop .picker-option { min-height:calc(var(--h-ctl) + 8px); padding:4px 0; gap:9px; border-bottom:0; font-size:var(--t-body); color:var(--ink-2); }
-  .sf-pop .picker-option:has(input:checked) { color:var(--ink); }
-  .sf-pop .sf-none { margin:0; padding:4px 0; }
-  /* 同日用户：「对齐是不是可以合理一点，向右对齐？」—— 标题行的值标签靠右、⌄ 在最右，选项也跟着靠右：
-     每行 = 字 + 勾选框，勾选框那一列右边缘正对 ⌄ 的右边缘，字右对齐、收在勾选框左边（和上面的值标签一条线）；
-     有下一层的标签 › 放在字左边。搜索行同样：放大镜在勾选框那一列，输入右对齐。「‹ 上一层」是导航，留在左边。 */
-  .sf-pop .picker-option, .sf-pop .picker-search { flex-direction:row-reverse; justify-content:flex-start; }
-  .sf-pop .picker-option span { flex:0 1 auto; min-width:0; margin-right:0; text-align:right; }
-  .sf-pop .picker-option .po-name-input { text-align:right; }
-  .sf-pop .picker-search input { text-align:right; }
-  .sf-pop .sf-none { text-align:right; }
-  /* 同日用户（来源开着）：「跟这里对齐，字体也要保持一样吧」→ 选项字 = 标题行值标签的字：--t-meta，勾上的 --ink（标签字就是 --ink），没勾的 --ink-2。
-     ⌄ 那一列放宽到 16（= 勾选框宽），于是「值标签条 → ⌄」和「字 → 勾选框」都是行的 9px 间距：字的右边缘正好对着值标签条的右边缘，
-     勾选框正对 ⌄。搜索字同样 --t-meta、同样右边缘。勾选框的焦点框本来就只在 :focus-visible（键盘）时出。 */
-  .sf-pop .picker-option, .sf-pop .picker-option .po-name-input, .sf-pop .picker-search input, .sf-pop .sf-none { font-size:var(--t-meta); }
-  /* 同日用户（放大看 ⌄ 和下面的勾选框）：「打勾也要跟字体一样吧，然后不是往下指的箭头的下面，这个箭头下面应该是没有东西的吧？」
-     → ⌄ 那一列退回 8（值标签回到原位），它下面空着：下拉右边多让出「9 + 8」= 行间距 + ⌄ 列，
-       勾选框右边缘对着最后一个值标签框的右边缘，字在它左边、隔 6（= 值标签之间的间距）；搜索行放大镜也在这条线上。
-       勾选框缩到 12（和 --t-meta 的字、标签里的 × 一样大），勾线跟着细；可点区是整行，够 28。 */
-  .sf-pop { padding-right:calc(10px + 8px + 9px); }
-  .sf-pop .picker-option, .sf-pop .picker-search { gap:6px; }
-  .sf-pop .picker-search svg { width:12px; height:12px; }
-  .sf-pop .picker-option input { width:12px; height:12px; }
-  .sf-pop .picker-option input:checked::after { left:3.5px; top:1px; width:3px; height:6px; border-width:0 1.2px 1.2px 0; }
-  /* 同日用户（指着「搜索公司 🔍」那条下划线）：「改成方框」→ 搜索又是一个框：1px --rule 四边、--r1（和值标签 / 勾选框同一家圆角）、--card 底、--h-ctl 高；
-     字 --t-meta 右对齐，放大镜在框里右边；框的右边缘和值标签条 / 勾选框同一条线，左边铺满下拉。下划线去掉。
-     聚焦不另画 outline（用户截图里框上面那条绿线就是全局 input:focus-visible 的 outline）。
-     同日用户（指着紫卡的搜索框）：「不要灰色边」→ 两处都不要灰边：这里白卡上用 --inset 填色的无边框（还是看得出是个框），聚焦只把放大镜加深。 */
-  .sf-pop .picker-search { margin-bottom:var(--s1); padding:0 6px; border:1px solid transparent; border-radius:var(--r1); background:var(--inset); }
-  .sf-pop .picker-search:focus-within { color:var(--ink-2); }
-  /* 同日用户：「太长了」→ 先缩成 10em 靠右；又指着上面的值标签条：「要这么长吧」→ 搜索框和值那一列一样宽：
-     左边从名字那一列后面开始（两个字的名字 + 行间距 9），右边缘照旧对着值标签条 / 勾选框 */
-  .sf-pop .picker-search { align-self:stretch; width:auto; margin-left:calc(2 * var(--t-body) + 9px); font-size:var(--t-meta); }
-  .sf-pop .picker-search input, .sf-pop .picker-search input:focus, .sf-pop .picker-search input:focus-visible { outline:none; }
-  /* 同日用户：「变成一张绿底卡」→ 开着的行 + 搜索 + 选项合成一张 --accent-soft 的浅绿卡，--r2，左右离白卡边 6（行内距 10 = 6 + 4，名字 / 值标签 / 勾选框的 x 不变；
-     下拉右边让出的 27 = 6 + 21，⌄ 下面照旧空着）。绿底上为了看得清：值标签换成 --card 白底、搜索框 --card 无边、
-     勾选框 --card 无边（勾上也是白底上的勾，不是绿上绿）。 */
-  /* 同日用户：「下拉框不要包括题型，只有下拉框那个」→ 标题行（名字 + 值标签 + ⌄）留在白卡上、和收起的行一模一样（绿标签照旧），
-     只有下面的搜索 + 选项是一张卡，四角 --r2。 */
-  /* 同日用户：「属性卡下拉框里面的绿色应该改成bar的绿色吧」→ 底色从 --accent-soft 换成顶栏的 --chrome；白标签 / 白搜索框 / 白勾选框照旧 */
-  .sf-pop { margin:0 6px; padding-left:4px; padding-right:21px; background:var(--chrome); border-radius:var(--r2); }
-  .sf-pop.is-open { padding-top:var(--s1); margin-bottom:var(--s1); }
-  .sf-pop .picker-search { background:var(--card); }
-  /* --chrome 在浅色下几乎是白的，没边的白勾选框会看不见 → 没勾的留 1px --rule 边，勾上的白底无边 */
-  .sf-pop .picker-option input { background:var(--card); }
-  .sf-pop .picker-option input:checked { background:var(--card); border-color:transparent; }
-  /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
-     底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
-  .sf-pop .picker-options { scrollbar-width:none; }
-  .sf-pop .picker-options.is-more { mask-image:linear-gradient(to bottom, black calc(100% - var(--s4)), transparent); }
-  .sf-pop .picker-options::-webkit-scrollbar { display:none; }
-  @media (prefers-reduced-motion: reduce) { .sf-reset.spin svg { animation:none; } .sf-pop { transition:none; } }
+  /* ›：和原来「选择 ›」的 › 同字号（--t-meta）、--ink-3；点了换页去挑值 */
+  .sf-chev { flex:none; display:inline-block; width:8px; text-align:center; font-size:var(--t-meta); color:var(--ink-3); }
+  @media (prefers-reduced-motion: reduce) { .sf-reset.spin svg { animation:none; } }
   /* 小药丸统一规格：2px 6px / 10px / r1。原来 6px 9px / 12px，是 .interval-preview
      那档的三倍内距，公司·标签·题单三行因此比别的行整整高一截。 */
   .selected-tag { display:inline-flex; align-items:center; gap:4px; max-width:100%; padding:2px 6px; background:var(--accent-soft); border:0; color:var(--ink); border-radius:var(--r1); font-size:var(--t-meta); }
@@ -1329,11 +1258,11 @@
   .attr-row .meta, #attr-list .row .meta { font-size:var(--t-meta); color:var(--ink-3); }
   /* 2026-12-02 用户：勾选框、开关、「!」备注的配色和别的「选中态」统一 —— 和间隔阶梯 / 分段控件 / 已选标签一样：
      选中 = --accent-soft 底 + --ink 勾，未选 = --card 底 + --rule 边。不用原生的饱和绿。
-     选择页（.picker-option input）和编辑属性（.attr-check）同一条规则。 */
-  .picker-option input, .attr-check { appearance:none; -webkit-appearance:none; position:relative; width:16px; height:16px; margin:0; flex:none; cursor:pointer;
+     选择页（.picker-option input）、编辑属性（.attr-check）和设置挑值页（.sp-box）同一条规则。 */
+  .picker-option input, .attr-check, .sp-box { appearance:none; -webkit-appearance:none; position:relative; width:16px; height:16px; margin:0; flex:none; cursor:pointer;
     border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); }
-  .picker-option input:checked, .attr-check:checked { background:var(--accent-soft); border-color:transparent; }
-  .picker-option input:checked::after, .attr-check:checked::after { content:""; position:absolute; left:5px; top:2px; width:4px; height:8px;
+  .picker-option input:checked, .attr-check:checked, [aria-pressed="true"] > .sp-box { background:var(--accent-soft); border-color:transparent; }
+  .picker-option input:checked::after, .attr-check:checked::after, [aria-pressed="true"] > .sp-box::after { content:""; position:absolute; left:5px; top:2px; width:4px; height:8px;
     border:solid var(--ink); border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
   .picker-option input:focus-visible, .attr-check:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   .attr-row.off .ttl { color:var(--ink-3); }
@@ -1375,8 +1304,16 @@
   #scope-overview .lists > .row.dragging { opacity:.5; }
 
   /* 选择题单页（2026-12-02 讨论稿） */
-  #list-picker:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
-  #list-picker .picker-head { padding-bottom:0; }
+  :is(#list-picker, #scope-picker):not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
+  :is(#list-picker, #scope-picker) .picker-head { padding-bottom:0; }
+  /* 挑值页（2026-12-03「算了，属性卡的下拉框，还是改成这种吧」）和学习计划页同一套；新建「…」是按钮版的 .list-new */
+  .list-options button.list-new { color:var(--tag-ink); }
+  #scope-picker-options { max-height:none; }
+  /* 同日用户：「打勾统一改到左边吧，然后方块里面放☑️」→ 挑值页每行最左一个 16px 方框（和编辑属性的勾选框同一条规则），名字后面不再跟 ✓；
+     有下一层的标签行和「新建「…」」没有方框，留同宽的空位让名字对齐。学习计划页是单选，保留名字后的 ✓。 */
+  #scope-picker-options button[aria-pressed] span::after { content:none; }
+  .sp-box { display:inline-block; box-sizing:border-box; }
+  .sp-box.is-blank { visibility:hidden; }
   .list-options { display:flex; flex-direction:column; max-height:260px; overflow-y:auto; }
   .list-options button { display:flex; align-items:center; gap:10px; min-height:45px; padding:10px 7px; border:0; border-bottom:1px solid var(--rule); background:none; color:var(--ink); font:inherit; font-size:var(--t-body); text-align:left; cursor:pointer; }
   .list-options button span, .list-options .list-new span { flex:1; }
@@ -2078,17 +2015,17 @@
           <!-- 2026-12-02 用户：属性单独一张卡，新、旧共用（spec §13 待做「属性和标签分开」）。
                属性 = 题目本身的事实（来源 / 公司 / 题型 / 难度）；标签 = 正文里的 #hashtag。
                同一属性里取或，不同属性之间取且。底部「编辑属性 ›」在同一面板里换页。
-               2026-12-03 用户：「选择和编辑是否可以去掉了？编辑是否也可以换成logo？」→ 去掉每行的「选择 ›」，整行就是开关（点 / Enter / 空格滑开挑值），
+               2026-12-03 用户：「选择和编辑是否可以去掉了？编辑是否也可以换成logo？」→ 去掉每行的「选择 ›」，整行可点（点 / Enter / 空格；原来是滑开下拉，同日改回换页挑值，见 #scope-picker），
                空出来的地方给值标签；「重置」并进「属性」一行：「属性 … ↻ ✎」—— ↻ 清空筛选、✎ 进编辑属性（去别页的放最右，和原来「编辑 ›」同位）。 -->
           <section class="qbox" id="box-attrs">
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：来源（原「平台」）也是属性，从最上面那张卡挪进来，排第一。2026-12-03 用户改：常显示（原「只有一个来源时整行不显示」作废）。 -->
-                <div class="row sf-row" data-dimension="platform" tabindex="0" role="button" aria-expanded="false" aria-label="选择来源"><span class="ttl has-tip" tabindex="0" data-tip="这张卡从哪来，按链接自动认出；勾上的才进复习">来源</span><span class="selected-tags" id="selected-platform"></span></div>
-                <div class="row sf-row" data-dimension="company" tabindex="0" role="button" aria-expanded="false" aria-label="选择公司"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span></div>
-                <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-expanded="false" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
-                <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-expanded="false" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
-                <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-expanded="false" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
+                <div class="row sf-row" data-dimension="platform" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择来源"><span class="ttl has-tip" tabindex="0" data-tip="这张卡从哪来，按链接自动认出；勾上的才进复习">来源</span><span class="selected-tags" id="selected-platform"></span></div>
+                <div class="row sf-row" data-dimension="company" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择公司"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span></div>
+                <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
+                <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
+                <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
                 <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空筛选" data-tip="清空筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" data-tip="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
@@ -2099,7 +2036,7 @@
           <section class="qbox" id="box-tags">
             <div class="qbox-body">
               <div class="lists">
-                <div class="row sf-row" data-dimension="tag" tabindex="0" role="button" aria-expanded="false" aria-label="选择标签"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span></div>
+                <div class="row sf-row" data-dimension="tag" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择标签"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span></div>
               </div>
             </div>
           </section>
@@ -2158,6 +2095,13 @@
             <div class="row"><span class="ttl">反馈</span><button class="text-button" type="button">写反馈 ›</button></div>
           </div>
         </div>
+          <!-- 2026-12-03 用户：「算了，属性卡的下拉框，还是改成这种吧」—— 属性卡 / 标签卡的行点进来换页挑值，和下面「选择学习计划」同一套页面。 -->
+          <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="scope-picker-title" hidden>
+            <div class="picker-head"><button class="text-button" id="scope-picker-back" type="button">‹ 设置</button><h3 id="scope-picker-title">选择公司</h3></div>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="scope-picker-query" type="search" placeholder="搜索或新建公司" aria-label="搜索或新建公司" autocomplete="off"></label>
+            <div id="scope-picker-options" class="list-options"></div>
+            <p id="scope-picker-none" class="aside" hidden>没有匹配项。</p>
+          </section>
           <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑 ›」进来，同一面板换页。
                2026-12-03 用户：「笔记里面只能够选择，但是设置里面可以直接修改」「那就都改吧，然后设置也跟这边」
                → 一页、没有详情页：每行 = 勾选（显示）· 名字 · 值标签（左对齐，字后小字 = 卡数，× 在右）· 悬停 ＋ / ≡。
@@ -2721,77 +2665,71 @@
       });
     });
   }
-  /* 2026-12-03 用户：「这个里面是否也可以改成下拉的形式呢？」「不是，设置里面，改成下拉，但是还是让你保持设计的整体风格啊」
-     → 设置卡的样子一点不动（名字左、绿色值标签靠右、「不限」、蓝字「选择 ›」、40 高的行），只改交互：
-       点「选择 ›」（或点这一行别处）就在这一行下面滑开挑值 —— 筛选框 + 勾选列表（选择页那套样式，不画线，超过 4 行就滚），
-       勾了立刻生效；再点 / Esc 收起；同一时间只开一行。标签卡那一行也一样。
-       同日用户：「选择和编辑是否可以去掉了？」→ 没有「选择 ›」了：整行是开关（tabindex + role=button + aria-expanded，Enter / 空格也行）。
-       标签可分层：不搜时只列当前这一层，有下一层的右边 ›，列表上面一行「‹ 上一层」面包屑；一搜就平铺。
-       原来换整页的选择页（#scope-picker + 清空 / 完成）因此去掉了。来源的名字照旧点字就地改（只改显示名）。 */
-  let sfOpen=null,sfPrefix='';
-  const sfMk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
-  function sfClose(focus){
-    $('#scope-overview .sf-pop')?.remove();const was=sfOpen;sfOpen=null;sfPrefix='';
-    $$('.sf-row').forEach(r=>r.setAttribute('aria-expanded','false'));
-    if(focus&&was)$('.sf-row[data-dimension="'+was+'"]')?.focus();
+  /* 属性卡 / 标签卡的挑值页。2026-12-03 先做成在行下面滑开的下拉，改了一整天的样子后用户：
+     「算了，属性卡的下拉框，还是改成这种吧」（指着「选择学习计划」页）→ 下拉整个去掉，回到同一面板里换页，页面和学习计划那页一模一样
+     （同一套 .picker-head / .picker-search / .list-options：大圆角搜索框、行之间一根线、选中的名字后面绿色 ✓、右边灰字 = 用到它的卡数）。
+     多选：点一行切换左边方框里的勾（同日改：原来是名字后的 ✓），立刻生效；「‹ 设置」/ Esc 回去，不要「完成」。
+     搜索框写「搜索或新建公司」；打的字没有完全对上的，列表第一行是蓝字「新建「…」」：点了建这个值（0 张卡的候选）并勾上。来源 / 清单是固定的，只「搜索来源」，不新建。
+     标签分层：不搜时只列当前这一层，有下一层的行右边 ›，点了进去（第一行「全部「面试」」= 选这一整组），返回键显示上一层；一搜就平铺。
+     来源：点名字的字就地改名（只改显示名，journey.json 的 platformNames），点行别处才是切换。 */
+  const spMk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+  const FIXED_DIMS=['platform','list'];
+  let spName=null,spPrefix='';
+  function countOf(name,v){
+    if(name==='platform')return v==='LeetCode'?records.length:0;
+    return records.filter(r=>name==='company'?r.company.includes(v):name==='technique'?r.technique===v:name==='difficulty'?r.difficulty===v
+      :name==='list'?r.list.includes(v):name==='tag'?tagHit([v],r.tags):false).length;
   }
-  function sfToggle(name,viaKey){
-    if(sfOpen===name){sfClose(true);return;}
-    sfClose(false);sfOpen=name;
-    const row=$('.sf-row[data-dimension="'+name+'"]');row.setAttribute('aria-expanded','true');
-    const pop=sfMk('div','sf-pop');pop.setAttribute('role','region');pop.setAttribute('aria-label','选择'+dimensionNames[name]);
-    const inner=sfMk('div','sf-inner');pop.append(inner);
-    const crumb=sfMk('button','text-button sf-crumb');crumb.type='button';
-    crumb.addEventListener('click',()=>{sfPrefix=parentOf(sfPrefix);fill();});
-    const search=sfMk('label','picker-search');
-    search.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
-    const q=sfMk('input');q.type='search';q.placeholder='搜索'+dimensionNames[name];q.setAttribute('aria-label','搜索'+dimensionNames[name]);q.autocomplete='off';search.append(q);
-    const list=sfMk('div','picker-options');const none=sfMk('p','aside sf-none','没有匹配项');
-    /* 搜索框只在选项多于 6 个时出（来源 3 个就不要） */
-    const many=pickerCatalog[name].length>6;search.hidden=!many;
-    inner.append(search,crumb,list,none);
-    function fill(){
-      const query=q.value.trim().toLocaleLowerCase();const cat=pickerCatalog[name];const browsing=name==='tag'&&!query;
-      crumb.hidden=!(browsing&&sfPrefix);crumb.textContent='‹ '+(parentOf(sfPrefix)||'全部标签')+' / '+sfPrefix.split('/').pop();
-      const opts=cat.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===sfPrefix));
-      list.replaceChildren();
-      opts.forEach(value=>{
-        const o=sfMk('label','picker-option');const i=sfMk('input');i.type='checkbox';i.checked=scopeSelections[name].has(value);
-        const text=sfMk('span',null,browsing&&sfPrefix?value.slice(sfPrefix.length+1):value);
-        i.addEventListener('change',()=>{if(i.checked)scopeSelections[name].add(value);else scopeSelections[name].delete(value);updateScope();});
-        o.append(i,text);
-        if(browsing&&cat.some(x=>x.startsWith(value+'/'))){const into=sfMk('button','text-button po-into','›');into.type='button';into.setAttribute('aria-label','打开 '+value);
-          into.addEventListener('click',e=>{e.preventDefault();sfPrefix=value;fill();});o.append(into);}
-        /* 来源：点名字的字就地改名，回车 / 点别处保存，Esc 取消；只改显示名（journey.json 的 platformNames），cardId 前缀不变，所以不问卡数 */
-        if(name==='platform'){
-          text.classList.add('po-name');text.title='点了改名';
-          text.addEventListener('click',e=>{e.preventDefault();
-            const box=sfMk('input','po-name-input');box.value=value;box.setAttribute('aria-label','来源名称');text.replaceWith(box);box.focus();box.select();
-            let done=false;const finish=save=>{if(done)return;done=true;const next=box.value.trim();
-              if(save&&next&&next!==value&&!pickerCatalog.platform.includes(next)){pickerCatalog.platform=pickerCatalog.platform.map(v=>v===value?next:v);
-                if(scopeSelections.platform.has(value)){scopeSelections.platform.delete(value);scopeSelections.platform.add(next);}updateScope();}
-              fill();};
-            box.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();finish(true);}if(k.key==='Escape'){k.preventDefault();k.stopPropagation();finish(false);}});
-            box.addEventListener('blur',()=>finish(true));box.addEventListener('click',k=>k.preventDefault());});
-        }
-        list.append(o);
-      });
-      none.hidden=opts.length>0;more();
+  function spRender(){
+    const name=spName,q=$('#scope-picker-query').value.trim(),lq=q.toLocaleLowerCase(),cat=pickerCatalog[name],browsing=name==='tag'&&!q;
+    $('#scope-picker-back').textContent=browsing&&spPrefix?'‹ '+(parentOf(spPrefix)||'标签'):'‹ 设置';
+    $('#scope-picker-title').textContent=browsing&&spPrefix?spPrefix:'选择'+dimensionNames[name];
+    const box=$('#scope-picker-options');box.replaceChildren();
+    const sel=scopeSelections[name];
+    const row=(value,label,drill)=>{
+      const b=spMk('button');b.type='button';b.setAttribute('aria-pressed',String(!drill&&sel.has(value)));
+      const t=spMk('span',null,label);const m=spMk('small',null,drill?countOf(name,value)+' 张 ›':countOf(name,value)+' 张');
+      const box_=spMk('i',drill?'sp-box is-blank':'sp-box');box_.setAttribute('aria-hidden','true');b.append(box_,t,m);
+      b.addEventListener('click',e=>{if(drill){spPrefix=value;spRender();if(e.detail===0)box.firstElementChild?.focus();return;}
+        if(sel.has(value))sel.delete(value);else sel.add(value);updateScope();b.setAttribute('aria-pressed',String(sel.has(value)));});
+      if(name==='platform'){t.title='点了改名';t.classList.add('po-name');
+        t.addEventListener('click',e=>{e.stopPropagation();
+          const inp=spMk('input','po-name-input');inp.value=value;inp.setAttribute('aria-label','来源名称');t.replaceWith(inp);inp.focus();inp.select();
+          let done=false;const finish=save=>{if(done)return;done=true;const next=inp.value.trim();
+            if(save&&next&&next!==value&&!cat.includes(next)){pickerCatalog.platform=cat.map(v=>v===value?next:v);if(sel.has(value)){sel.delete(value);sel.add(next);}updateScope();}
+            spRender();};
+          inp.addEventListener('click',e=>e.stopPropagation());
+          inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();finish(true);}if(e.key==='Escape'){e.preventDefault();finish(false);}});
+          inp.addEventListener('blur',()=>finish(true));});}
+      box.append(b);
+    };
+    /* 新建「…」：打的字没有完全对上的才出，排第一 */
+    if(q&&!FIXED_DIMS.includes(name)&&!cat.some(v=>v.toLocaleLowerCase()===lq)){
+      const n=spMk('button','list-new');n.type='button';const nb=spMk('i','sp-box is-blank');nb.setAttribute('aria-hidden','true');n.append(nb,spMk('span',null,'新建「'+q+'」'),spMk('small',null,'0 张'));
+      n.addEventListener('click',()=>{const v=spPrefix&&name==='tag'&&!q.includes('/')?spPrefix+'/'+q:q;cat.push(v);sel.add(v);updateScope();$('#scope-picker-query').value='';spRender();});
+      box.append(n);
     }
-    const more=()=>list.classList.toggle('is-more',list.scrollTop+list.clientHeight<list.scrollHeight-1);
-    list.addEventListener('scroll',more);
-    q.addEventListener('input',fill);fill();
-    /* 先以 0fr 插进去，下一帧再给 is-open，靠过渡滑开（和笔记紫卡的 .attr-pop 同一做法） */
-    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');more();
-    /* 键盘打开才把焦点挪进去；鼠标打开焦点不动，免得出焦点框 */
-    if(viaKey)(many?q:list.querySelector('input'))?.focus();
+    if(browsing&&spPrefix)row(spPrefix,'全部「'+spPrefix.split('/').pop()+'」',false);
+    const opts=cat.filter(v=>v.toLocaleLowerCase().includes(lq)&&(!browsing||parentOf(v)===spPrefix));
+    opts.forEach(v=>row(v,browsing&&spPrefix?v.slice(spPrefix.length+1):v,browsing&&cat.some(x=>x.startsWith(v+'/'))));
+    $('#scope-picker-none').hidden=box.children.length>0;
   }
-  /* 点这一行（名字、值、空白、「不限」）开 / 收；点 × 不算 */
-  /* 同日用户：「但是还是要有>吧？」→ 每行最右一个 ›（不带字），开着时转成 ⌄ */
-  $$('.sf-row').forEach(r=>{const ch=sfMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);
-    r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;sfToggle(r.dataset.dimension);});
-    r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sfToggle(r.dataset.dimension,true);});});
-  $('#scope-overview').addEventListener('keydown',e=>{if(e.key==='Escape'&&sfOpen){e.preventDefault();e.stopPropagation();sfClose(true);}});
+  function spOpen(name){
+    spName=name;spPrefix='';const fixed=FIXED_DIMS.includes(name);
+    const qi=$('#scope-picker-query');qi.value='';qi.placeholder=(fixed?'搜索':'搜索或新建')+dimensionNames[name];qi.setAttribute('aria-label',qi.placeholder);
+    $('#scope-overview').hidden=true;$('#scope-picker').hidden=false;spRender();qi.focus();
+  }
+  function spBack(){
+    if(spName==='tag'&&spPrefix&&!$('#scope-picker-query').value.trim()){spPrefix=parentOf(spPrefix);spRender();return;}
+    const was=spName;spName=null;$('#scope-picker').hidden=true;$('#scope-overview').hidden=false;$('.sf-row[data-dimension="'+was+'"]')?.focus();
+  }
+  $('#scope-picker-back').addEventListener('click',spBack);
+  $('#scope-picker-query').addEventListener('input',spRender);
+  $('#scope-picker').addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.tagName!=='INPUT'||e.key==='Escape'&&e.target.id==='scope-picker-query'){e.preventDefault();spBack();}});
+  /* 行：整行可点（名字 / 值 / 空白 / 「不限」），最右 ›；点 × 只删那个值。键盘 Enter / 空格 */
+  $$('.sf-row').forEach(r=>{const ch=spMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);r.removeAttribute('aria-expanded');r.setAttribute('aria-haspopup','dialog');
+    r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;spOpen(r.dataset.dimension);});
+    r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();spOpen(r.dataset.dimension);});});
   /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
      只在同一张卡里换位置；按在按钮 / 输入框 / 下拉框上不算拖。顺序存 journey.json。 */
   (function(){
