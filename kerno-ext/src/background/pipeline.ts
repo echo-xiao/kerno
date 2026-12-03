@@ -1,11 +1,7 @@
 import { cardIdFor } from "../domain/paths.js";
-import {
-  advance,
-  buildCoverage,
-  startCapture,
-  type StopReason,
-} from "../platforms/leetcode/cursor.js";
+import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
 import type { LcClient } from "../platforms/leetcode/lcClient.js";
+import { listNewSubmissions, resolveItem } from "../platforms/leetcode/collect.js";
 import { activityDay, addDaysLocal, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
 import { creditCompletion } from "../practice/credit.js";
@@ -73,24 +69,13 @@ export type RunResult =
     };
 
 export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
-  const login = await deps.lc.userStatus();
-  if (login.kind === "signedOut") return { kind: "signedOut" };
-  if (login.kind === "failure") return { kind: "failure", detail: login.detail };
-
-  const known = await knownSubmissionIds(deps.db);
-  let state = startCapture({
-    knownIds: known,
+  const listed = await listNewSubmissions(deps.lc, {
+    knownIds: await knownSubmissionIds(deps.db),
     lookbackFrom: deps.firstRun ? daysAgo(deps.now(), deps.lookbackDays) : null,
     maxPages: deps.maxPages,
   });
-  while (!state.done) {
-    state = advance(state, await deps.lc.submissionList(state.offset));
-  }
-
-  // §6.1：同一批按提交时间和提交 ID 的稳定顺序处理。
-  const ordered = [...state.collected].sort(
-    (a, b) => Number(a.timestamp) - Number(b.timestamp) || a.id.localeCompare(b.id),
-  );
+  if (listed.kind !== "listed") return listed;
+  const { state, ordered } = listed;
 
   const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
   const schedules =
@@ -139,50 +124,21 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   }
 
   for (const item of ordered) {
-    // §6.1 要归档的是**终态**提交。判题还没出结果时 statusDisplay 是空的，
-    // 这既不是 AC 也不是失败，是「还不知道」。把它归档会记下一个假的失败，
-    // 而且它的 ID 一旦进本地已知集合，下一轮采集就会停在它这里 ——
-    // 真正的判定结果从此再也采不到。
-    if (!item.statusDisplay) continue;
-
-    const accepted = item.statusDisplay === "Accepted";
-    let problemId = slugMap[item.titleSlug] ?? null;
-    let slug = item.titleSlug;
-    // 不存代码（2026-12-02 用户定）：详情查询只剩一件事 —— AC 了、slug 还没见过时问题号。
-    // 见过的 slug 一个请求都不发；非 AC 且没见过就留待分类。
-    const code: { lang: string; content: string } | null = null;
-    if (accepted && problemId === null) {
-      const detail = await deps.lc.submissionDetail(item.id);
-      problemId = detail.problemId;
-      slug = detail.slug;
-      slugMap[slug] = detail.problemId;
-    }
-
-    const record: SubmissionRecord = {
-      submissionId: item.id,
-      problemId,
-      slug,
-      lang: item.lang,
-      status: item.statusDisplay, // 列表的 statusDisplay，原样
-      accepted,
-      submittedAt: Number(item.timestamp), // 列表的时间戳，唯一权威
-      capturedAt: deps.now(),
-    };
+    const got = await resolveItem(item, {
+      lc: deps.lc,
+      slugMap,
+      companies,
+      readMeta: deps.readMeta,
+      now: deps.now,
+    });
+    if (!got) continue;
+    const { record, meta } = got;
     records.push(record);
+    const problemId = record.problemId;
+    const slug = record.slug;
+    // 不存代码（2026-12-02 用户定）
+    const code: { lang: string; content: string } | null = null;
 
-    const meta = problemId === null ? null : await deps.readMeta(problemId, slug);
-
-    // 公司标签只在「做出来了、而且这道题还没问过」时问一次（§7 的 companies 三值：
-    // null 没问过 / [] 问过了没有 / 数组是真数据）。不做全库刷新 —— 已经是数组的
-    // 一律不再问，哪怕它是空的。问失败就留着 null，下次 AC 再碰运气，
-    // 但**不能因此丢掉这一条归档**：代码和完成事件比公司标签重要得多。
-    if (accepted && problemId !== null && (meta?.companies ?? null) === null && !companies.has(problemId)) {
-      try {
-        companies.set(problemId, { problemId, slug, companies: await deps.lc.companyTags(slug) });
-      } catch (err) {
-        console.log("[kerno] 公司标签没问到:", slug, String(err));
-      }
-    }
     const alreadyToday =
       problemId === null
         ? null
@@ -308,7 +264,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
   const prevCoverage = await getKv<Coverage>(deps.db, "coverage");
   // 账号来自登录态，不是某个从没被写过的配置项。
-  const coverage = buildCoverage(prevCoverage, state, login.username, deps.now());
+  const coverage = buildCoverage(prevCoverage, state, listed.username, deps.now());
   ops.push({ kind: "coverage", coverage });
 
   // 公司标签和这一轮的归档进同一个 commit：它改的也是 meta.json，
