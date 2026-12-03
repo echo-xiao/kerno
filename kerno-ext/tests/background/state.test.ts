@@ -460,3 +460,43 @@ describe("轮次（轮次 spec 界面）", () => {
     expect((await panelState(db, env)).round).toBeNull();
   });
 });
+
+describe("todayAc（spec 2026-12-03 §5：想改成从今天的完成事件算 —— 先把现在的输出钉住）", () => {
+  // 今天 = 2025-11-30（env 的时区）。提交、事件都直接写进 store，和 commitCapture 无关
+  const rec = (submissionId: string, problemId: number, submittedAt: number, status = "Accepted") => ({
+    submissionId, problemId, slug: `p${problemId}`, lang: "python3", status, accepted: status === "Accepted", submittedAt, capturedAt: submittedAt,
+  });
+  const evt = (eventId: string, problemId: number, submissionId: string, at: number) => ({
+    eventId, type: "ReviewCompleted" as const, occurredAt: at, recordedAt: at, cardId: cardIdFor(problemId, `p${problemId}`),
+    problemId, slug: `p${problemId}`, submissionId, source: "free" as const, attemptId: null, originPlanId: null, creditedPlanItems: [],
+    policyVersion: "p", timezone: "America/Los_Angeles", activityDay: "2025-11-30", writerId: "w",
+  });
+
+  it("今天 AC 两道、其中一道交了两次；非 AC 的题不算", async () => {
+    const db = await fresh();
+    for (const r of [
+      rec("1", 7, 1_764_499_000, "Wrong Answer"),
+      rec("2", 7, 1_764_499_100),
+      rec("3", 7, 1_764_499_200), // 同一道题再交一次：同日已推进，没有新事件
+      rec("4", 8, 1_764_499_300),
+      rec("5", 9, 1_764_499_400, "Wrong Answer"), // 只有非 AC：不算
+    ]) await db.put("submissions", r);
+    await db.put("events", evt("e1", 7, "2", 1_764_499_100));
+    await db.put("events", evt("e2", 8, "4", 1_764_499_300));
+    await setKv(db, "schedules", { [cardIdFor(7, "p7")]: { stage: 1, dueAt: "2025-12-01" }, [cardIdFor(8, "p8")]: { stage: 0, dueAt: "2025-12-01" } });
+    expect((await panelState(db, env)).todayAc).toEqual([
+      { problemId: 7, slug: "p7", title: "p7", difficulty: null, completed: true, dueAt: "2025-12-01" },
+      { problemId: 8, slug: "p8", title: "p8", difficulty: null, completed: true, dueAt: "2025-12-01" },
+    ]);
+  });
+
+  // 完成事件给不出这一行：AC 了但没到期（notDue）/ 接入前（backfill）的提交不产生事件，
+  // 面板照样列出来（「·」、没有下次日期，panel/view.ts 的 rowsFor）。所以 todayAc 暂时还读 submissions，见任务 5 报告
+  it("今天 AC 了、但没产生完成事件的题照样列出，completed: false", async () => {
+    const db = await fresh();
+    await db.put("submissions", rec("6", 10, 1_764_499_500));
+    expect((await panelState(db, env)).todayAc).toEqual([
+      { problemId: 10, slug: "p10", title: "p10", difficulty: null, completed: false, dueAt: null },
+    ]);
+  });
+});

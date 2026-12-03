@@ -113,7 +113,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   );
   // 题库读一次：dueAt 的 cardId、分享清单的标题、轮次进度、开轮预览都用这一份
   const library = await allLibrary(d);
-  // 本地「下次」缓存以 cardId 为键（pipeline 写的是事件的 cardId）—— 同一条规则算（spec 2026-12-03 §5）
+  // 本地「下次」缓存以 cardId 为键（收件 background/intake.ts 写的是事件的 cardId）—— 同一条规则算（spec 2026-12-03 §5）
   const cardOf = lcCardIdOf(library);
   const seen = new Set<number>();
   const todayAc = records
