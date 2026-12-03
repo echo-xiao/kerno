@@ -9,7 +9,11 @@ import type { AdapterJob, JobFacts, PlatformAdapter } from "../platforms/types.j
  *     for 每个 job（声明顺序）:
  *         jobAllowed ? run : 跳过；结果记进 earlier
  *         抛错 → 本来源这一轮剩下的 job 都跳过，记日志；核心照常往下走
+ * 返回各来源抛的错（每个来源最多一个）
  * ```
+ *
+ * 错**交回去、不吞**：tickBody 跑完核心、flush、notifyPanel 之后再抛第一个，router 照旧回 `{error}`，
+ * 面板照旧显示 main.bgError（界面显示不变；静默失败的害处见 panel/main.ts）。
  *
  * 请求闸（记忆 never-risk-rate-limits）在三层：tickGate（单飞 + 按来源的最小间隔）给 `capture`；
  * 各 job 的 `alarmOnly` + `allowed`（照抄拆分前的条件）；这里给每个 job 的 `host.fetch` 包一层计数，
@@ -49,7 +53,8 @@ function budgeted(inner: typeof fetch, job: string, max: number | null): typeof 
 export async function runSources(
   sources: readonly SourceRun[],
   tick: { reason: string; legacy: boolean },
-): Promise<void> {
+): Promise<unknown[]> {
+  const errors: unknown[] = [];
   for (const s of sources) {
     const platform = s.adapter.platform;
     if (!s.capture && tick.reason !== "startup") {
@@ -79,6 +84,8 @@ export async function runSources(
       // 拆分前采集抛错会让整轮抛出、连推都不推，而那次推下一轮本来也要做（spec §6）
       if (err instanceof BudgetExceeded) console.log(`[kerno] ${err.message}：这一轮停，不重试`);
       else console.log(`[kerno] ${current} 失败，${platform} 这一轮剩下的活不跑:`, String(err));
+      errors.push(err);
     }
   }
+  return errors;
 }

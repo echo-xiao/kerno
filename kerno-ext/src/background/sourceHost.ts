@@ -17,10 +17,11 @@ export interface HostOpts {
   sleep?: (ms: number) => Promise<void>;
   newId?: (prefix: string) => string;
   /**
-   * 排队署名。只有要 intake 的调用方（心跳里的采集 / 回溯 / 标签回填）给 —— 它们原来就是先
-   * `await getWriterId(d)` 再开跑，这里照旧由调用方先取好，不改 writerId 第一次落盘的时机。
+   * 排队署名。只有要 intake 的调用方（心跳里的采集 / 回溯 / 标签回填）给。可以给一个函数：
+   * 到真要 intake 时才取（心跳给所有 job 共用一个 host，难度清单那一路从不 intake —— 拆分前它的
+   * host 不带 writerId，`getWriterId` 第一次落盘不该因为只跑了清单就提前）。取一次记住。
    */
-  writerId?: string;
+  writerId?: string | (() => Promise<string>);
   /** 读仓库里的 meta（index.ts 用 GitHub 读）。只有采集要；没给的 host 调 readMeta 会抛错 */
   readMeta?: (cardId: CardId, from?: { problemId: number; slug: string }) => Promise<CardMeta | null>;
   /** 收件分类要的：policy、接入时间、当前轮次。只有采集要；只归档 / 只排 op 的批用不到 */
@@ -35,6 +36,9 @@ const realNewId = (prefix: string): string => `${prefix}-${crypto.randomUUID()}`
 export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}): SourceHost {
   const now = opts.now ?? realNow;
   const newId = opts.newId ?? realNewId;
+  let writerId: Promise<string> | null = null;
+  const resolveWriterId = (w: string | (() => Promise<string>)): Promise<string> =>
+    (writerId ??= typeof w === "string" ? Promise.resolve(w) : w());
   return {
     now,
     sleep: opts.sleep ?? realSleep,
@@ -53,7 +57,8 @@ export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}):
     },
     async intake(batch) {
       if (opts.writerId === undefined) throw new Error("SourceHost.intake：这个 host 没给 writerId，不能排队");
-      return intake(d, prefix, { now, newId, writerId: opts.writerId, classify: opts.classify }, batch);
+      const w = await resolveWriterId(opts.writerId);
+      return intake(d, prefix, { now, newId, writerId: w, classify: opts.classify }, batch);
     },
     submissions: { knownIds: () => knownSubmissionIds(d) },
     // 每次调用时才取全局 fetch（不是建 host 时）：和原来 makeLcClient() / fetchCatalog() 的默认参数一样

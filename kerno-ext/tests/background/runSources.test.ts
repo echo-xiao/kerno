@@ -69,7 +69,7 @@ describe("runSources：每个来源按声明顺序跑 job", () => {
   it("顺序 = 声明顺序；allowed 为 false 的跳过", async () => {
     const ran: string[] = [];
     const s = source([job({ name: "a" }, ran), job({ name: "b", allowed: () => false }, ran), job({ name: "c" }, ran)]);
-    await runSources([s.run], { reason: "alarm", legacy: false });
+    expect(await runSources([s.run], { reason: "alarm", legacy: false })).toEqual([]);
     expect(ran).toEqual(["a", "c"]);
   });
 
@@ -130,9 +130,11 @@ describe("maxRequests：调度器给 job 的 fetch 包一层计数", () => {
     const ran: string[] = [];
     const s = source([job({ name: "greedy", calls: 5, maxRequests: 3 }, ran), job({ name: "next" }, ran)]);
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
-    await runSources([s.run], { reason: "alarm", legacy: false });
+    const errors = await runSources([s.run], { reason: "alarm", legacy: false });
     const lines = out.mock.calls.map((c) => c.join(" "));
     out.mockRestore();
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(BudgetExceeded);
     expect(s.log).toEqual(["fetch https://x/greedy/0", "fetch https://x/greedy/1", "fetch https://x/greedy/2"]);
     expect(ran).toEqual(["greedy"]);
     expect(lines.filter((l) => l.includes("预算"))).toHaveLength(1);
@@ -171,25 +173,27 @@ describe("maxRequests：调度器给 job 的 fetch 包一层计数", () => {
 });
 
 describe("一个来源抛错", () => {
-  it("它剩下的 job 跳过；别的来源照跑；runSources 本身不抛（核心和 flush 照常往下走）", async () => {
+  it("它剩下的 job 跳过；别的来源照跑；runSources 本身不抛、把错交回去（tickBody 跑完核心和 flush 再抛）", async () => {
     const ran: string[] = [];
     const boom: AdapterJob = { ...job({ name: "capture" }, ran), run: async () => { ran.push("capture"); throw new Error("LC HTTP 429"); } };
     const lc = source([boom, job({ name: "tags" }, ran), job({ name: "history" }, ran)], { platform: "leetcode" });
     const other = source([job({ name: "other" }, ran)], { platform: "other" });
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
-    await expect(runSources([lc.run, other.run], { reason: "alarm", legacy: false })).resolves.toBeUndefined();
+    const errors = await runSources([lc.run, other.run], { reason: "alarm", legacy: false });
+    expect(errors.map(String)).toEqual(["Error: LC HTTP 429"]);
     const lines = out.mock.calls.map((c) => c.join(" "));
     out.mockRestore();
     expect(ran).toEqual(["capture", "other"]);
     expect(lines.some((l) => l.includes("leetcode.capture") && l.includes("LC HTTP 429"))).toBe(true);
   });
 
-  it("建 host 抛错也一样：本来源停，不往外抛", async () => {
+  it("建 host 抛错也一样：本来源停，不往外抛，错交回去", async () => {
     const ran: string[] = [];
     const s = source([job({ name: "a" }, ran)], { host: async () => { throw new Error("idb"); } });
     const out = vi.spyOn(console, "log").mockImplementation(() => {});
-    await expect(runSources([s.run], { reason: "alarm", legacy: false })).resolves.toBeUndefined();
+    const errors = await runSources([s.run], { reason: "alarm", legacy: false });
     out.mockRestore();
+    expect(errors.map(String)).toEqual(["Error: idb"]);
     expect(ran).toEqual([]);
   });
 });

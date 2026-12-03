@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { lcHost, makeSourceHost } from "../../src/background/sourceHost.js";
 import { LC_KEY, LC_KV } from "../../src/platforms/leetcode/keys.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
@@ -67,6 +67,17 @@ describe("SourceHost.intake / readMeta", () => {
     ]);
     expect(await host.submissions.knownIds()).toEqual(new Set(["9"]));
     expect(await getKv(db, "lc:coverage")).toEqual({ c: 1 });
+  });
+
+  it("writerId 给函数：建 host、读写 kv 都不取，到 intake 才取，且只取一次", async () => {
+    const get = vi.fn(async () => "w-lazy");
+    const host = lcHost(db, { now: () => NOW, newId: (p) => `${p}-1`, writerId: get });
+    await host.kv.put("x", 1);
+    await host.kv.get("x");
+    expect(get).not.toHaveBeenCalled();
+    await host.intake({ platform: "leetcode", archiveOnly: true, completions: [], ops: [{ kind: "companies", updates: [] }] });
+    await host.intake({ platform: "leetcode", archiveOnly: true, completions: [], ops: [{ kind: "companies", updates: [] }] });
+    expect(get).toHaveBeenCalledOnce();
   });
 
   it("没给 writerId 的 host 不能排队", async () => {

@@ -3,7 +3,7 @@ import { LC_KEY } from "./keys.js";
 import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "./lcCatalog.js";
 import { searchProblems } from "./search.js";
 import type { DailyPlan } from "../../practice/planToday.js";
-import type { SourceHost } from "../host.js";
+import { BudgetExceeded, type SourceHost } from "../host.js";
 import { lcEntries } from "../../domain/libraryEntry.js";
 import type { UnixSeconds } from "../../domain/types.js";
 import { lcCardIdOf } from "./cardId.js";
@@ -53,6 +53,8 @@ export async function ensureCatalog(
       await host.kv.put(LC_KEY.catalogFailedAt, null);
       return items;
     } catch (err) {
+      // 超预算是调度器的闸（host.ts）：穿出去停掉这一轮；不是「拉失败」，不记 24 小时停
+      if (err instanceof BudgetExceeded) throw err;
       console.log("[kerno] 题目清单没拉到（24 小时内不再试）:", String(err));
       await host.kv.put(LC_KEY.catalogFailedAt, host.now());
       return stored?.items ?? null;

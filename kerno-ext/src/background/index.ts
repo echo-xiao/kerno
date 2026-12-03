@@ -1009,8 +1009,8 @@ async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<v
 
   // 来源的活（spec 2026-12-03-kerno-adapters-pipeline §6）：LeetCode 的采集 → 标签回填 → 难度清单 → 回溯，
   // 条件照抄原来这里的第 9–12 步（platforms/leetcode/jobs.ts）。放在索引同步之后：刚读进来的那批要先算数。
-  // 某个来源抛错只停它自己，下面的核心和 flush 照常。
-  await runSources(
+  // 某个来源抛错只停它自己，下面的核心和 flush 照常；错留到最后再抛（见函数末尾）。
+  const sourceErrors = await runSources(
     [
       {
         adapter: leetcode,
@@ -1021,7 +1021,8 @@ async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<v
           lcHost(d, {
             now,
             newId: (p) => `${p}-${crypto.randomUUID()}`,
-            writerId: await getWriterId(d),
+            // 到 intake 时才取：只跑难度清单的一轮不该让 writerId 第一次落盘（拆分前清单的 host 不带它）
+            writerId: () => getWriterId(d),
             sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
             // 读哪份 meta：采集按 LeetCode 那一条规则（spec 2026-12-03 §5）算好 cardId 传进来 ——
             // slug 改过名的题读题库里的老文件夹。这里不再自己算，免得两处算出不同的文件夹
@@ -1055,6 +1056,10 @@ async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<v
   // 发生的一切（采集、题库刷新、公司回填）都要等下一次打开才看得见。
   // 推一声「变了」，让它自己来拉。
   await notifyPanel(chrome.runtime);
+
+  // 来源的错留到这里才抛：核心、flush、推面板都做完了，router 照旧回 {error}（「重试」点下去要看得见失败，
+  // panel/main.ts 的 main.bgError）。拆分前采集一抛整轮就抛，各触发源对 tick 拒绝的处理照旧（spec §6）
+  if (sourceErrors.length > 0) throw sourceErrors[0];
 }
 
 async function applySettings(

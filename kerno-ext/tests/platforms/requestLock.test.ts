@@ -374,14 +374,26 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
   });
 
   // 采集抛错（spec §6「唯一的行为变化」，Task 6）：只停 LeetCode —— 它这一轮剩下的活（标签、清单、回溯）都不跑，
-  // 核心（ensureRound / ensureTodayPlan）和 flush 照跑。Task 6 之前整轮抛出、连推都不推：
+  // 核心（ensureRound / ensureTodayPlan）和 flush 照跑，跑完 tickBody 再把错抛出去（router 照旧回 {error}）。Task 6 之前整轮抛出、连推都不推：
   // 快照因此只多出 flush 那几条 GitHub 请求（本来下一轮也要推），LeetCode 请求一条不多，停在 list(0)。
   it("8a. 采集时 submissionList 回 429（交题触发）：只停 LeetCode，核心和 flush 照跑", async () => {
     const t = await world({ failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null) });
     const r = await t.fire("lcSubmissionObserved");
-    expect(r).not.toHaveProperty("error");
+    // 错照旧回给面板（main.bgError 那句）：flush 先跑完，tickBody 最后再抛（界面显示不变）
+    expect(r).toEqual({ error: "Error: LC HTTP 429" });
     expect(t.log).toMatchSnapshot();
     expect(t.log.filter((l) => l.startsWith("lc."))).toEqual(["lc.userStatus()", "lc.submissionList(0)"]);
+  });
+
+  // 点「重试」时采集 429：面板要拿到 {error}（不然按钮点下去像没反应），推照样推了。只断言、不加快照
+  it("8c. 重试时 submissionList 回 429：回应带 error，flush 的请求照发", async () => {
+    const t = await world({ failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null) });
+    const r = await t.fire("retry");
+    expect(r).toEqual({ error: "Error: LC HTTP 429" });
+    expect(t.log.filter((l) => l.startsWith("lc."))).toEqual(["lc.userStatus()", "lc.submissionList(0)"]);
+    const after = t.log.slice(t.log.indexOf("lc.submissionList(0)"));
+    expect(after).toContain("gh.POST /git/commits");
+    expect(after).toContain("gh.PATCH /git/refs/heads/main");
   });
 
   it("8b. 采集时 submissionList 回 429（alarm，标签 / 回溯 / 清单都有活）：同轮不再打 LeetCode，核心和 flush 照跑", async () => {
@@ -392,7 +404,7 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
       failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null),
     });
     const r = await t.fire("alarm");
-    expect(r).not.toHaveProperty("error");
+    expect(r).toEqual({ error: "Error: LC HTTP 429" });
     expect(t.log).toMatchSnapshot();
     expect(t.log.filter((l) => l.startsWith("lc."))).toEqual(["lc.userStatus()", "lc.submissionList(0)"]);
   });

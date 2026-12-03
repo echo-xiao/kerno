@@ -4,6 +4,7 @@ import {
   needsDifficultyCatalog as needs,
   _resetCatalogInflight,
 } from "../../../src/platforms/leetcode/catalog.js";
+import { BudgetExceeded } from "../../../src/platforms/host.js";
 import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
 import { lcHost } from "../../../src/background/sourceHost.js";
 // searchFor 是 background 那层壳（配界面提示）：搜本身在 platforms/leetcode/catalog.ts 的 searchCatalog
@@ -68,6 +69,13 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
     expect(bad).toHaveBeenCalledOnce();
     await ensureCatalog(db, () => NOW + DAY + 1, bad);
     expect(bad).toHaveBeenCalledTimes(2);
+  });
+
+  // 超预算是调度器的闸（platforms/host.ts）：要穿出去停掉这一轮，不能当成「拉失败」记下 24 小时不试
+  it("BudgetExceeded → 原样抛出，不记 catalogFailedAt", async () => {
+    const over = vi.fn(async (): Promise<ParsedCatalog> => { throw new BudgetExceeded("leetcode.catalog", 1); });
+    await expect(ensureCatalog(db, () => NOW, over)).rejects.toBeInstanceOf(BudgetExceeded);
+    expect(await getKv(db, LC_KV.catalogFailedAt)).toBeNull();
   });
 
   it("没有清单又拉失败 → null", async () => {
