@@ -15,7 +15,9 @@ import type { QuestionTags } from "../platforms/leetcode/lcClient.js";
  * 一轮填多少道。414 道全部串行是约 54 秒的 LeetCode 请求（探针实测一次 ~130ms），
  * 一次打完既容易撞限流，也会让一次心跳卡在那里。按批走，心跳每响一次补一批。
  */
-export const COMPANY_BATCH = 40;
+export const COMPANY_BATCH = 20;
+/** 两个请求之间停多久（用户 2026-12-03：「慢一点，不要撞到限流」；和回溯翻页同一个间隔） */
+export const LC_TAGS_GAP_MS = 1500;
 /**
  * 问失败的题：题号 → 失败时刻。24 小时内不再问。
  * 不这样的话，一道总问不到的题（会员题、改了 slug 的题）每次心跳都被重问一遍 ——
@@ -57,6 +59,8 @@ export interface BackfillDeps {
   now: () => UnixSeconds;
   newId: (prefix: string) => string;
   limit: number;
+  /** 请求之间的停顿；不给 = 不停（测试用） */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /**
@@ -100,7 +104,8 @@ export async function backfillLcTags(
   const filled: LibraryEntry[] = [];
   const newlyDone: CardId[] = [];
   let failed = 0;
-  for (const e of batch) {
+  for (const [i, e] of batch.entries()) {
+    if (i > 0 && deps.sleep) await deps.sleep(LC_TAGS_GAP_MS);
     try {
       const tags = await deps.questionTags(e.slug);
       updates.push({

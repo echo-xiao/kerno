@@ -154,7 +154,7 @@ describe("问失败的题：24 小时内不再问，满 3 次就放弃", () => {
 
 // 记忆 never-risk-rate-limits：请求预算写成测试
 describe("请求预算", () => {
-  it("605 张卡：每次心跳 ≤ 40 个 LeetCode 请求、≤ 1 条 outbox（= 1 个 commit），⌈605/40⌉ = 16 次填完，每张只问一次", async () => {
+  it("605 张卡：每次心跳 ≤ 20 个 LeetCode 请求、≤ 1 条 outbox（= 1 个 commit），⌈605/20⌉ = 31 次填完，每张只问一次", async () => {
     await putLibrary(db, Array.from({ length: 605 }, (_, i) => entry(i + 1, ["G"])));
     const asked = new Map<string, number>();
     const questionTags = vi.fn(async (slug: string) => {
@@ -173,13 +173,13 @@ describe("请求预算", () => {
       expect((await db.getAll("outbox")).length - outboxBefore).toBeLessThanOrEqual(1);
       if (r.asked === 0) break;
       ticks += 1;
-      expect(ticks).toBeLessThanOrEqual(16);
+      expect(ticks).toBeLessThanOrEqual(31);
     }
-    expect(ticks).toBe(Math.ceil(605 / 40));
+    expect(ticks).toBe(Math.ceil(605 / 20));
     expect(questionTags).toHaveBeenCalledTimes(605);
     expect(asked.size).toBe(605);
     expect([...asked.values()].every((n) => n === 1)).toBe(true);
-    expect(await db.getAll("outbox")).toHaveLength(16);
+    expect(await db.getAll("outbox")).toHaveLength(31);
     // 填完之后的心跳：零请求
     for (let i = 0; i < 5; i++) await backfillLcTags(deps({ questionTags, newId }));
     expect(questionTags).toHaveBeenCalledTimes(605);
@@ -201,5 +201,15 @@ describe("请求预算", () => {
     expect(historyBackfillAllowed({ ...ok, reason: "panel" })).toBe(false);
     expect(historyBackfillAllowed({ ...ok, capture: false })).toBe(false);
     expect(historyBackfillAllowed({ ...ok, loginState: "signedOut" })).toBe(false);
+  });
+
+  it("同一次心跳里两个请求之间停 1.5 秒（第一个之前不停）", async () => {
+    await putLibrary(db, [entry(1, ["G"]), entry(2, ["G"]), entry(3, ["G"])]);
+    const log: string[] = [];
+    await backfillLcTags(deps({
+      questionTags: vi.fn(async (slug: string) => { log.push("q"); return tagsOf(slug); }),
+      sleep: async (ms: number) => void log.push(`sleep(${ms})`),
+    }));
+    expect(log).toEqual(["q", "sleep(1500)", "q", "sleep(1500)", "q"]);
   });
 });

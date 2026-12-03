@@ -1057,6 +1057,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
         now,
         newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
         limit: COMPANY_BATCH,
+        sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
       });
       companiesAsked = r.asked;
       if (r.asked > 0) console.log("[kerno] LeetCode 标签 ->", r);
