@@ -8,7 +8,6 @@
 // 仓库格式不变、本机状态不变。唯一允许的差别是 Task 7 的 kv 改名（`slugMap` → `lc:slugMap` 等，§7），
 // 值必须逐字节相同 —— 改快照时只许动键名，报告里逐条说明。
 import { beforeEach, describe, expect, it } from "vitest";
-import { seedMeta } from "../../src/platforms/leetcode/capture.js";
 import { runCapture } from "../platforms/leetcode/runCaptureDb.js";
 import { backfillRun } from "../../src/platforms/leetcode/history.js";
 import { lcHost } from "../../src/background/sourceHost.js";
@@ -296,10 +295,10 @@ describe("采集产出（黄金，子项目 2 重构对着比）", () => {
       lastError: null,
     });
     const sleeps: number[] = [];
-    // 任务 4：backfillRun 改吃 SourceHost + deps（db / now / newId / writerId / sleep 进 host，seedMeta 注入）
+    // 任务 4：backfillRun 改吃 SourceHost + deps（db / now / newId / writerId / sleep 进 host）；任务 5：seedMeta 不再注入（回溯自己种、交 host.intake）
     const r = await backfillRun(
       lcHost(db, { now: () => NOW, newId, writerId: "w-gold", sleep: async (ms) => void sleeps.push(ms) }),
-      { lc: lc(all, details), seedMeta },
+      { lc: lc(all, details) },
     );
     expect({ r, sleeps }).toMatchSnapshot("result");
     expect(await dump(db)).toMatchSnapshot("store");

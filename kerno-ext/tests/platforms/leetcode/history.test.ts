@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { backfillState as stateOf, backfillTick as tickOf, setBackfillTarget as retargetOf } from "../../../src/platforms/leetcode/history.js";
 import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
 import { lcHost } from "../../../src/background/sourceHost.js";
-import { seedMeta } from "../../../src/platforms/leetcode/capture.js";
 import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb } from "../../../src/store/db.js";
 import type { CapturedOp, Coverage, SubmissionRecord } from "../../../src/domain/types.js";
@@ -29,7 +28,7 @@ function deps(pages: RawSubmission[][] | Error) {
   let k = 0;
   const sleep = vi.fn(async (_ms: number) => {});
   const host = lcHost(db, { now: () => NOW, newId: (p: string) => `${p}-${k++}`, writerId: "w", sleep });
-  return { host, lc, seedMeta, sleep };
+  return { host, lc, sleep };
 }
 
 // 搬家前这几个函数吃 db / 一包 deps；现在吃 host + deps。测试里包一层，断言一个字不改

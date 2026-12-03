@@ -71,7 +71,7 @@ import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
-import { runCapture, seedMeta } from "../platforms/leetcode/capture.js";
+import { runCapture } from "../platforms/leetcode/capture.js";
 import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
@@ -1098,7 +1098,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
           writerId: await getWriterId(d),
           sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
         }),
-        { lc, seedMeta },
+        { lc },
       );
       if (r.some((x) => x.kind !== "skipped")) console.log("[kerno] 回溯 ->", r);
     } catch (err) {

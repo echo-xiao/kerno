@@ -7,8 +7,10 @@ import {
 import type { LcClient } from "./lcClient.js";
 import type { SourceHost } from "../host.js";
 import { lcCardIdOf } from "./cardId.js";
-import type { CapturedOp, CardMeta, Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
+import type { Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
+import type { IntakeCompletion } from "../../domain/intake.js";
 import { storedCatalog } from "./catalog.js";
+import { seedMeta } from "./capture.js";
 
 /**
  * 回溯提交（spec 2026-12-02 history-backfill）。
@@ -17,7 +19,7 @@ import { storedCatalog } from "./catalog.js";
  * 相邻两次请求之间等 `gapMs`；任何一次失败 → 这一页不算、按退避暂停。
  * 调用方（心跳）再保证：只在定时心跳里、且这一轮公司回填没问过 LeetCode 时调。
  *
- * 只归档：record + AC 代码 + 需要时一份最小 meta。不产生完成事件、不碰阶梯。
+ * 只归档：record + 需要时一份最小 meta，交给核心收件（host.intake，archiveOnly）。不产生完成事件、不碰阶梯。
  * 进度存在 `lc:historyBackfill`（LC_KEY.historyBackfill，host.kv 加前缀）。
  */
 export const PAGE = 20;
@@ -30,17 +32,8 @@ export const GAP_MS = 1500;
 export const PAGES_PER_TICK = 5;
 export const PAGE_GAP_MS = 3000;
 
-/** 种一份最小 meta（background/pipeline.ts 的 seedMeta）。任务 5 换成核心收件（intake）之前由调用方注入 */
-export type SeedMeta = (
-  problemId: number,
-  slug: string,
-  record: SubmissionRecord,
-  known?: { title: string; difficulty: string | null },
-) => CardMeta;
-
 export interface HistoryDeps {
   lc: Pick<LcClient, "submissionList" | "submissionDetail">;
-  seedMeta: SeedMeta;
   gapMs?: number;
 }
 
@@ -65,8 +58,7 @@ export type BackfillTickResult =
 
 /** 一页翻出来、还没落盘的东西 */
 interface PageOut {
-  records: SubmissionRecord[];
-  ops: OutboxOp[];
+  completions: IntakeCompletion[];
   oldest: UnixSeconds | null;
   pageLength: number;
   reachedEnd: boolean;
@@ -83,8 +75,7 @@ async function fetchPage(
 ): Promise<PageOut> {
   const gap = deps.gapMs ?? GAP_MS;
   let requests = 0;
-  const records: SubmissionRecord[] = [];
-  const ops: OutboxOp[] = [];
+  const completions: IntakeCompletion[] = [];
   let oldest: UnixSeconds | null = null;
   const page = await deps.lc.submissionList(offset);
   requests += 1;
@@ -109,7 +100,6 @@ async function fetchPage(
     let problemId = slugMap[item.titleSlug] ?? catalog.get(item.titleSlug)?.id ?? null;
     let slug = item.titleSlug;
     // 不存代码（2026-12-02 用户定）：只有题号不知道时才问详情，见过的题不发请求
-    const code: CapturedOp["code"] = null;
     if (accepted && problemId === null) {
       await host.sleep(gap);
       const detail = await deps.lc.submissionDetail(item.id);
@@ -127,18 +117,22 @@ async function fetchPage(
       submittedAt: ts,
       capturedAt: host.now(),
     };
-    records.push(record);
     known.add(item.id);
     // 仓库里已有的 meta 优先（commitPlan：existing ?? seed）；种子只在题还没进库时用上。
-    let metaSeed = null;
-    if (accepted && problemId !== null) {
-      const c = catalog.get(slug);
-      metaSeed = deps.seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined);
-    }
-    const cardId = problemId === null ? null : cardOf(problemId, slug);
-    ops.push({ kind: "captured", ...(cardId !== null ? { cardId } : {}), record, event: null, schedule: null, code, metaSeed });
+    const c = accepted && problemId !== null ? catalog.get(slug) : undefined;
+    completions.push({
+      cardId: problemId === null ? null : cardOf(problemId, slug),
+      externalId: record.submissionId,
+      at: ts,
+      accepted,
+      meta: null,
+      ...(accepted && problemId !== null
+        ? { seed: seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined) }
+        : {}),
+      record,
+    });
   }
-  return { records, ops, oldest, pageLength: page.length, reachedEnd: picked.reachedEnd, requests };
+  return { completions, oldest, pageLength: page.length, reachedEnd: picked.reachedEnd, requests };
 }
 
 /**
@@ -161,8 +155,7 @@ export async function backfillRun(
   }
   const known = await host.submissions.knownIds();
   const out: BackfillTickResult[] = [];
-  const records: SubmissionRecord[] = [];
-  const ops: OutboxOp[] = [];
+  const completions: IntakeCompletion[] = [];
   let runOldest: UnixSeconds | null = null;
   let reachedEnd = false;
 
@@ -182,11 +175,10 @@ export async function backfillRun(
       out.push({ kind: "failed", error });
       break;
     }
-    records.push(...page.records);
-    ops.push(...page.ops);
+    completions.push(...page.completions);
     if (page.oldest !== null) runOldest = runOldest === null ? page.oldest : Math.min(runOldest, page.oldest);
-    s = afterPage(s, { pageLength: page.pageLength, archived: page.records.length, oldest: page.oldest, reachedEnd: page.reachedEnd });
-    out.push({ kind: "page", archived: page.records.length, requests: page.requests, reachedEnd: page.reachedEnd });
+    s = afterPage(s, { pageLength: page.pageLength, archived: page.completions.length, oldest: page.oldest, reachedEnd: page.reachedEnd });
+    out.push({ kind: "page", archived: page.completions.length, requests: page.requests, reachedEnd: page.reachedEnd });
     if (page.reachedEnd) {
       reachedEnd = true;
       break;
@@ -195,6 +187,7 @@ export async function backfillRun(
 
   const prev = await host.kv.get<Coverage>(LC_KEY.coverage);
   let coverage: Coverage | null = null;
+  const ops: OutboxOp[] = [];
   if (prev) {
     const older = runOldest !== null && (prev.oldestCoveredAt === null || runOldest < prev.oldestCoveredAt);
     const complete = reachedEnd && s.target === "all";
@@ -208,9 +201,15 @@ export async function backfillRun(
     }
   }
 
-  if (ops.length > 0) {
-    await host.queueOps({ records, ops });
-    if (coverage) await host.kv.put(LC_KEY.coverage, coverage);
+  // 一页都没归档、coverage 也没变：没有要排的（拆分前也是这样）。coverage 和 commit 同一个事务
+  if (completions.length > 0 || ops.length > 0) {
+    await host.intake({
+      platform: "leetcode",
+      archiveOnly: true,
+      completions,
+      ops,
+      ...(coverage ? { kvAfter: { [LC_KEY.coverage]: coverage } } : {}),
+    });
   }
   await host.kv.put(LC_KEY.historyBackfill, s);
   return out;

@@ -133,7 +133,8 @@ export async function backfillLcTags(
   }
 
   if (updates.length > 0) {
-    await host.queueOps({ records: [], ops: [{ kind: "companies", updates }] });
+    // 只排来源自己的 op（一条 outbox / 一个 commit），不分类
+    await host.intake({ platform: "leetcode", archiveOnly: true, completions: [], ops: [{ kind: "companies", updates }] });
     // 本地索引当场写回（界面马上看到英文题型；commit 落地后索引重读会再对一遍）
     await host.putLibrary(filled);
   }

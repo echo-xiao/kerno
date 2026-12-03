@@ -1,7 +1,7 @@
 // src/platforms/host.ts
 import type { LibraryEntry } from "../domain/libraryEntry.js";
 import type { IntakeBatch, IntakeResult } from "../domain/intake.js";
-import type { CardId, CardMeta, OutboxOp, SubmissionRecord, UnixSeconds } from "../domain/types.js";
+import type { CardId, CardMeta, UnixSeconds } from "../domain/types.js";
 
 /**
  * 适配器碰本机数据的唯一口子（spec 2026-12-03-kerno-adapters-pipeline §4）。background 实现
@@ -9,7 +9,6 @@ import type { CardId, CardMeta, OutboxOp, SubmissionRecord, UnixSeconds } from "
  *
  * 只开适配器现在真用到的口子。和 spec §4 的差别（任务 4 报告里逐条记了）：
  * - `intake` 返回 IntakeResult（排了哪条、几条完成、几条待分类）：采集的 RunResult 要报这几个数。
- * - `queueOps` 是 `intake` 之前的过渡：回溯、标签回填把已经算好的 op 排成一条 outbox（一个 commit）。
  * - `putLibrary` 吃一批：标签回填一批卡一起落盘（半份索引比没有更糟，见 store/db.ts）。
  * - `submissions.knownIds()` 是 `Set<string>`：提交 ID 本来就是字符串（submissions store 的键）。
  */
@@ -29,8 +28,6 @@ export interface SourceHost {
   library(): Promise<LibraryEntry[]>;
   /** 一批一起落盘 */
   putLibrary(entries: LibraryEntry[]): Promise<void>;
-  /** 这些提交记录 + op 排成**一条** outbox（一个 commit），同一个事务。opId / writerId / createdAt 由 host 给 */
-  queueOps(batch: { records: SubmissionRecord[]; ops: OutboxOp[] }): Promise<void>;
   /**
    * 仓库里这张卡现在的 meta（GitHub，一次 getHead + 一次读文件）。采集在取数循环里一条一条读，
    * 和 LeetCode 请求交错的顺序不变（requestLock 锁着）
@@ -38,7 +35,8 @@ export interface SourceHost {
   readMeta(cardId: CardId): Promise<CardMeta | null>;
   /**
    * 交给核心收件（spec §5，background/intake.ts）：分类、抵扣、阶梯、种 meta，一次 commit；
-   * `kvAfter` 的键不带前缀，host 加，和 commit 同一个事务
+   * `kvAfter` 的键不带前缀，host 加，和 commit 同一个事务。opId / writerId / createdAt 由 host 给。
+   * 采集、历史回溯（archiveOnly）、标签回填（只有 op）都走这一个口子
    */
   intake(batch: IntakeBatch): Promise<IntakeResult>;
   /** LeetCode 自用的 submissions store */

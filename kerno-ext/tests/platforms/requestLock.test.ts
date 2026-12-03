@@ -4,7 +4,6 @@
 // 重构（阶段 5 第 1 步）期间这份快照**只许原样通过，不许 -u 更新**：
 // 它变了，就是重构改了请求数或请求顺序（记忆 never-risk-rate-limits）。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { seedMeta } from "../../src/platforms/leetcode/capture.js";
 import { runCapture } from "./leetcode/runCaptureDb.js";
 import { backfillTick, setBackfillTarget } from "../../src/platforms/leetcode/history.js";
 import { backfillLcTags } from "../../src/platforms/leetcode/tags.js";
@@ -171,10 +170,10 @@ describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
     await setKv(db, "lc:slugMap", { p7: 7 });
     await setBackfillTarget(lcHost(db), "all", NOW);
     const { lc, log } = recorder([[sub("301", "p301", "Accepted", NOW - 100), sub("302", "p7", "Accepted", NOW - 200)]]);
-    // 任务 4：吃 SourceHost + deps（db / now / newId / writerId / sleep 进 host，seedMeta 注入）
+    // 任务 4：吃 SourceHost + deps（db / now / newId / writerId / sleep 进 host）；任务 5：seedMeta 不再注入
     await backfillTick(
       lcHost(db, { now: () => NOW, newId: (p) => `${p}-x`, writerId: "w", sleep: async (ms) => void log.push(`sleep(${ms})`) }),
-      { lc, seedMeta },
+      { lc },
     );
     expect(log).toMatchSnapshot();
   });

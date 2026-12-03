@@ -23,7 +23,7 @@ function tsFiles(dir: string): string[] {
 /** 一个文件里所有相对 import，换算成相对 src/ 的路径（"store/db.js"） */
 function importsOf(file: string): Array<{ spec: string; rel: string }> {
   const out: Array<{ spec: string; rel: string }> = [];
-  for (const m of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/g)) {
+  for (const m of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*["'](\.[^"']+)["']/g)) {
     out.push({ spec: m[1]!, rel: relative(SRC, resolve(dirname(file), m[1]!)).split(sep).join("/") });
   }
   return out;

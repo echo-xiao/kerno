@@ -3,7 +3,7 @@ import { LC_PREFIX } from "../platforms/leetcode/keys.js";
 import type { SourceHost } from "../platforms/host.js";
 import type { CardId, CardMeta, UnixSeconds } from "../domain/types.js";
 import { intake, type IntakeDeps } from "./intake.js";
-import { allLibrary, commitCapture, getKv, knownSubmissionIds, putLibrary, setKv, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, knownSubmissionIds, putLibrary, setKv, type KernoDb } from "../store/db.js";
 
 /**
  * SourceHost 的实现（spec 2026-12-03-kerno-adapters-pipeline §4）：适配器经它碰本机数据。
@@ -17,7 +17,7 @@ export interface HostOpts {
   sleep?: (ms: number) => Promise<void>;
   newId?: (prefix: string) => string;
   /**
-   * 排队署名。只有要 queueOps 的调用方（心跳里的回溯 / 标签回填）给 —— 它们原来就是先
+   * 排队署名。只有要 intake 的调用方（心跳里的采集 / 回溯 / 标签回填）给 —— 它们原来就是先
    * `await getWriterId(d)` 再开跑，这里照旧由调用方先取好，不改 writerId 第一次落盘的时机。
    */
   writerId?: string;
@@ -47,24 +47,6 @@ export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}):
     },
     library: () => allLibrary(d),
     putLibrary: (entries) => putLibrary(d, entries),
-    async queueOps({ records, ops }) {
-      if (opts.writerId === undefined) throw new Error("SourceHost.queueOps：这个 host 没给 writerId，不能排队");
-      await commitCapture(d, {
-        records,
-        events: [],
-        advances: [],
-        entry: {
-          opId: newId("op"),
-          writerId: opts.writerId,
-          ops,
-          status: "pending",
-          attempts: 0,
-          nextAttemptAt: null,
-          lastError: null,
-          createdAt: now(),
-        },
-      });
-    },
     async readMeta(cardId) {
       if (!opts.readMeta) throw new Error("SourceHost.readMeta：这个 host 没给 readMeta");
       return opts.readMeta(cardId);
