@@ -1167,13 +1167,17 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
   const reviewRows: SettingRow[] = [
     // 已选项**全部**渲染，放不下由 CSS 横向滚动，不折叠成 +N（§7）
-    // 公司和标签并成一行（spec §13）：选择页里「公司 ›」「题型 ›」是两组，一次只展开一层。
-    // 公司还在回填时，进度说在这一行下面
-    { kind: "tags", title: "标签", disabled: sc.options.techniques.reason !== null,
-      note: sc.options.techniques.reason ??
-        (sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason : null),
-      tags: sc.techniques, label: "选择 ›",
-      action: "openPicker:techniques" },
+    // 数据上是一维分层标签（spec §13），界面拆成两行（2026-12-02 用户）：
+    // 公司 = 公司/…；题型 = 其余（题型/… 去掉前缀，加上正文里的标签）。
+    { kind: "tags", title: "公司", disabled: !sc.options.techniques.values.some((t) => t.startsWith("公司/")),
+      note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
+        : sc.options.techniques.values.some((t) => t.startsWith("公司/")) ? null : sc.options.companies.reason,
+      tags: sc.techniques.filter((t) => t.startsWith("公司/")).map((t) => t.slice(3)),
+      label: "选择 ›", action: "openPicker:companies" },
+    { kind: "tags", title: "题型", disabled: sc.options.techniques.reason !== null,
+      note: sc.options.techniques.reason,
+      tags: sc.techniques.filter((t) => t !== "公司" && !t.startsWith("公司/")).map((t) => t.replace(/^题型\//, "")),
+      label: "选择 ›", action: "openPicker:techniques" },
     { kind: "tags", title: "题单", disabled: !hasLists, note: listsReason,
       tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
     { kind: "select", title: "时间", disabled: false, note: null,

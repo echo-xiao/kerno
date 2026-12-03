@@ -455,7 +455,7 @@ export type PickerDimension = "companies" | "techniques" | "lists" | "mainList";
 
 const PICKER_NAME: Record<PickerDimension, string> = {
   companies: "公司",
-  techniques: "标签",
+  techniques: "题型",
   lists: "题单",
   mainList: "题单",
 };
@@ -548,13 +548,24 @@ export function renderPicker(
   onClose: () => void,
 ): HTMLElement {
   if (dimension === "mainList") return renderMainListPicker(scope, send, onClose);
-  const group = scope.options[dimension];
+  // 「公司」「题型」两行（2026-12-02 用户：标签拆成两行）是**同一维**分层标签的两半：
+  // 公司 = 公司/…；题型 = 其余（题型/… 摊平到顶层，加上正文标签和别的组）。
+  // 选择页只管自己这一半，完成时另一半原样带上。
+  const tagRow = dimension === "companies" || dimension === "techniques";
+  const GROUP = dimension === "companies" ? "公司" : "题型";
+  const isCompany = (v: string): boolean => v === "公司" || v.startsWith("公司/");
+  const mine = (v: string): boolean =>
+    !tagRow ? true : dimension === "companies" ? isCompany(v) && v !== "公司" : !isCompany(v) && v !== "题型";
+  /** 显示用的路径：去掉本行那个组名 */
+  const disp = (v: string): string => (tagRow && v.startsWith(`${GROUP}/`) ? v.slice(GROUP.length + 1) : v);
+  const group = tagRow ? scope.options.techniques : scope.options[dimension];
   const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
-  const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.title);
+  const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? disp(v) : v.title);
 
   const selectedNow =
-    dimension === "lists" ? scope.lists.map((l) => l.listId) : (scope[dimension] as string[]);
-  const draft = new Set(selectedNow);
+    dimension === "lists" ? scope.lists.map((l) => l.listId) : tagRow ? scope.techniques : (scope[dimension] as string[]);
+  const keep = selectedNow.filter((v) => !mine(v));
+  const draft = new Set(selectedNow.filter(mine));
 
   const section = el("section", undefined);
   section.id = "scope-picker";
@@ -568,7 +579,7 @@ export function renderPicker(
   // 分层标签一次只展开一层（spec §13）：prefix = 现在在哪一组里，"" = 顶层。
   // 在组里时「‹」先回上一层，草稿不丢；在顶层才是放弃草稿、回复习范围
   let prefix = "";
-  const layered = dimension === "techniques";
+  const layered = tagRow;
   back.addEventListener("click", () => {
     if (prefix === "") return onClose(); // 草稿作废：不发消息
     prefix = prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "";
@@ -606,7 +617,7 @@ export function renderPicker(
   footer.append(clear, matched, done);
 
   // 进入时按「已选 → 未选」定序，**之后不再重排**：搜索时行跳动会点错。
-  const ordered = [...group.values].sort(
+  const ordered = [...(group.values as Array<string | ScopeListRef>)].filter((v) => mine(valueOf(v))).sort(
     (a, b) => Number(draft.has(valueOf(b))) - Number(draft.has(valueOf(a))),
   );
 
@@ -621,8 +632,8 @@ export function renderPicker(
    * 二是把 change 事件的目标节点换掉，于是 label 的激活行为落在一个已经脱离
    * 文档的 checkbox 上 —— 表现为「点一下等于没点」。
    */
-  const all = new Set(ordered.map(valueOf));
-  const hasChildren = (value: string): boolean => [...all].some((x) => x.startsWith(`${value}/`));
+  const all = new Set(ordered.map((v) => disp(valueOf(v))));
+  const hasChildren = (shown: string): boolean => [...all].some((x) => x.startsWith(`${shown}/`));
   const parentOf = (value: string): string => (value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : "");
 
   const paint = (): void => {
@@ -630,14 +641,14 @@ export function renderPicker(
     options.replaceChildren();
     // 搜索时不分层，直接列匹配的完整标签；不搜时只列当前这一层
     const browsing = layered && q === "";
-    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? "全部标签" : parentOf(prefix)}` : "‹ 复习范围";
+    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? PICKER_NAME[dimension] : parentOf(prefix)}` : "‹ 复习范围";
     title.textContent = browsing && prefix !== "" ? prefix : `选择${PICKER_NAME[dimension]}`;
     let shown = 0;
     for (const v of ordered) {
       const label = labelOf(v);
       const value = valueOf(v);
       if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
-      if (browsing && parentOf(value) !== prefix) continue;
+      if (browsing && parentOf(disp(value)) !== prefix) continue;
       shown += 1;
 
       const row = el("label", "picker-option");
@@ -657,13 +668,13 @@ export function renderPicker(
         el("small", "po-count", String(group.counts[value] ?? 0)),
       );
       // 有下一层的组：右边「›」进去（勾选框本身 = 选整组）
-      if (browsing && hasChildren(value)) {
+      if (browsing && hasChildren(disp(value))) {
         const into = el("button", "link po-into", "›");
         into.type = "button";
         into.setAttribute("aria-label", `打开 ${label}`);
         into.addEventListener("click", (e) => {
           e.preventDefault();
-          prefix = value;
+          prefix = disp(value);
           paint();
         });
         row.append(into);
@@ -689,8 +700,8 @@ export function renderPicker(
     send({
       v: 1,
       type: "setScope",
-      dimension,
-      values: ordered.map(valueOf).filter((v) => draft.has(v)),
+      dimension: tagRow ? "techniques" : dimension,
+      values: [...keep, ...ordered.map(valueOf).filter((v) => draft.has(v))],
     });
     onClose();
   });

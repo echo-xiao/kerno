@@ -325,31 +325,39 @@ describe("picker（§7：点完成才提交）", () => {
     expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "新建题单"]);
   });
 
-  it("分层标签一次只展开一层：顶层只列组，「›」进去，「‹」回来，搜索时平铺（spec §13）", () => {
+  it("公司 / 题型两行各管一半：题型页把 题型/… 摊平、隐藏公司；公司页只列公司；完成时另一半原样带上（spec §13）", () => {
     const sent: unknown[] = [];
-    const host = mount("techniques", (m) => sent.push(m));
-    host.replaceChildren(
-      renderPicker("techniques", {
-        ...scope,
-        options: { ...scope.options, techniques: {
-          values: ["公司", "公司/Meta", "公司/Google", "组合"],
-          counts: { 公司: 5, "公司/Meta": 3, "公司/Google": 2, 组合: 1 }, reason: null } },
-      }, (m) => sent.push(m), () => {}),
-    );
+    const tagScope = {
+      ...scope,
+      techniques: ["公司/Meta", "题型/回溯"],
+      options: { ...scope.options, techniques: {
+        values: ["公司", "公司/Meta", "公司/Google", "题型", "题型/回溯", "题型/二叉树", "面试", "面试/字节", "组合"],
+        counts: {}, reason: null } },
+    };
+    const host = document.createElement("div");
     const labels = () => [...host.querySelectorAll(".po-label")].map((x) => x.textContent);
-    expect(labels()).toEqual(["公司", "组合"]);
-    host.querySelector<HTMLButtonElement>(".po-into")!.click();
-    expect(labels()).toEqual(["Meta", "Google"]);
-    expect(host.querySelector("h3")!.textContent).toBe("公司");
-    tick(boxes(host)[0]!);
-    host.querySelector<HTMLButtonElement>("#picker-back")!.click(); // 回上一层，草稿不丢
-    expect(labels()).toEqual(["公司", "组合"]);
+
+    host.append(renderPicker("techniques", tagScope, (m) => sent.push(m), () => {}));
+    expect(labels()).toEqual(["回溯", "二叉树", "面试", "组合"]);
+    expect(host.querySelector("h3")!.textContent).toBe("选择题型");
+    host.querySelector<HTMLButtonElement>(".po-into")!.click(); // 面试 ›
+    expect(labels()).toEqual(["字节"]);
+    host.querySelector<HTMLButtonElement>("#picker-back")!.click();
+    expect(labels()).toEqual(["回溯", "二叉树", "面试", "组合"]);
     const q = host.querySelector<HTMLInputElement>("#picker-query")!;
-    q.value = "goo";
+    q.value = "二";
     q.dispatchEvent(new Event("input"));
-    expect(labels()).toEqual(["公司/Google"]);
+    expect(labels()).toEqual(["二叉树"]);
+    tick(boxes(host)[0]!);
     host.querySelector<HTMLButtonElement>("#picker-done")!.click();
-    expect(sent).toEqual([{ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta"] }]);
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta", "题型/回溯", "题型/二叉树"] });
+
+    host.replaceChildren(renderPicker("companies", tagScope, (m) => sent.push(m), () => {}));
+    expect(labels()).toEqual(["Meta", "Google"]);
+    expect(host.querySelector("h3")!.textContent).toBe("选择公司");
+    host.querySelector<HTMLButtonElement>("#picker-clear")!.click();
+    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["题型/回溯"] });
   });
 
   it("勾选不发消息 —— 草稿只在面板里", () => {
