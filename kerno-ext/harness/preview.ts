@@ -122,6 +122,21 @@ const state: PanelState = {
     techniques: ["题型/二叉树", "易错"],
     lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
     platforms: { selected: ["leetcode"], options: { values: ["leetcode", "note"], counts: { leetcode: 414, note: 12 }, reason: null } },
+    // 编辑属性页的数据（?attrs=1 列表 / 2 公司详情 / 3 展开一个值 / 4 添加笔记）
+    attrs: {
+      order: ["@platform", "公司", "题型", "@difficulty", "@lists", "出处"],
+      hidden: ["出处"],
+      names: { 公司: "公司", 题型: "题型" },
+      values: {
+        "@platform": { LeetCode: ["lc-1", "lc-2", "lc-3"], 笔记: ["n-1"] },
+        公司: { Google: ["lc-1", "lc-2", "lc-3"], Meta: ["lc-1", "lc-3"], Amazon: ["lc-2"] },
+        题型: { 回溯: ["lc-1"], 动态规划: ["lc-2", "lc-3"] },
+        "@difficulty": { Easy: ["lc-1"], Medium: ["lc-2"], Hard: ["lc-3"] },
+        "@lists": { "NeetCode 250": ["lc-1", "lc-2"] },
+        出处: { 书: ["n-1"] },
+      },
+      titles: { "lc-1": "22. 括号生成", "lc-2": "322. 零钱兑换", "lc-3": "239. 滑动窗口最大值", "n-1": "堆模板" },
+    },
     time: { kind: "all" },
     matched: 62,
     options: {
@@ -187,4 +202,15 @@ renderPanel(root, viewFor(state, NOW), () => {});
 const openParam = Number(new URLSearchParams(location.search).get("open") ?? "0");
 if (openParam > 0) {
   root.querySelectorAll<HTMLElement>(".conn-steps li:not(.step-more) .step-body")[openParam - 1]?.click();
+}
+
+/** 编辑属性页：照真人那样点进去（?attrs=1..4） */
+const attrsParam = Number(new URLSearchParams(location.search).get("attrs") ?? "0");
+if (attrsParam > 0) {
+  const click = (sel: string, text?: string) =>
+    [...root.querySelectorAll<HTMLElement>(sel)].find((b) => text === undefined || b.textContent?.includes(text))?.click();
+  click("button", "编辑 ›");
+  if (attrsParam >= 2) click("#attr-list .attr-row:nth-child(2) button.link");
+  if (attrsParam >= 3) click("#attr-list button.attr-row", "Google");
+  if (attrsParam >= 4) click(".attr-notes button.add");
 }

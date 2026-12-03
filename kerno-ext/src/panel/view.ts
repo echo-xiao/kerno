@@ -678,6 +678,8 @@ export interface SettingsView {
   prefs: Array<{ rows: SettingRow[] }>;
   /** picker 要用它：候选项、计数、已选。原样带过来，面板不加工 */
   scope: ScopeView;
+  /** 编辑属性页能不能改（连着仓库）。旧夹具没有 = 能改 */
+  canEditAttrs?: boolean;
   connectionNote: string | null;
   /** 设置页顶部那张「连接」卡。已连接时是 null（仓库 / 同步状态那两行照旧） */
   connection: ConnectionCardView | null;
@@ -1466,6 +1468,8 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
     ] }],
     scope: sc,
+    // 编辑属性要写仓库：没连上时只能看
+    canEditAttrs: connected,
     connectionNote: connectionNote(state.connection),
     connection: connectionCard(state.connection, now),
     repoChoice: state.connection.kind === "needsRepo" ? state.connection : null,

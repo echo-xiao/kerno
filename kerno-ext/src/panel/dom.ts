@@ -48,6 +48,7 @@ import {
 } from "./slashCommands.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { reconcile, type Block } from "./reconcile.js";
+import { renderAttrEditor, resetAttrEditor } from "./attrEditor.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
@@ -2059,6 +2060,7 @@ function settingsSend(view: PanelView, send: Send, repaint: () => void): Send {
     const picker = PICKER_ACTION.exec(type);
     if (picker) {
       openPicker = picker[1] as PickerDimension;
+      if (openPicker === "attrEditor") resetAttrEditor();
       return repaint();
     }
     const step = LADDER_ACTION.exec(type);
@@ -2127,6 +2129,26 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
   // picker 盖住整个 pbody：同一时刻只有它一个滚动容器（§7 的那条例外）。
   // 这一轮的 blocks 就只有它一个 —— 等价于今天那条提前 return，
   // 顺带让「settings 不被白建一遍」这件事也成立。
+  // 编辑属性：每次重画整块重建（值随后台推回来的状态变），导航留在 attrEditor.ts 的 ui 里
+  if (openPicker === "attrEditor" && view.settings?.scope.attrs) {
+    const settingsView = view.settings;
+    return [
+      {
+        key: "attr-editor",
+        build: () =>
+          renderAttrEditor(
+            settingsView.scope,
+            send,
+            () => {
+              openPicker = null;
+              repaint();
+            },
+            repaint,
+            settingsView.canEditAttrs !== false,
+          ),
+      },
+    ];
+  }
   if (openPicker && view.settings) {
     const dim = openPicker;
     const scope = view.settings.scope;

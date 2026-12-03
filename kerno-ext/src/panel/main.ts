@@ -1,4 +1,5 @@
 import { acceptImportResult, acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
+import { attrEditorError } from "./attrEditor.js";
 import { viewFor, type PanelState } from "./view.js";
 import { FEEDBACK_REQUEST, OPEN_FEEDBACK, PANEL_PORT, STATE_CHANGED } from "../domain/messages.js";
 import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
@@ -133,6 +134,10 @@ const send: Send = (msg) => {
       if (res && typeof res === "object" && (res as { kind?: unknown }).kind === "importResult") {
         acceptImportResult(res as { imported: number; skipped: number; queued?: number });
         return;
+      }
+      // 编辑属性被拒（重名、值里有 / …）：原因显示在编辑页底
+      if (msg.type === "attrChange" && res && typeof res === "object" && (res as { ok?: unknown }).ok === false) {
+        attrEditorError(String((res as { reason?: unknown }).reason ?? "没改成"));
       }
       if (QUIET.has(String(msg.type))) return;
       return paint();

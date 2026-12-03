@@ -1057,3 +1057,74 @@ a.link { text-decoration: none; }
 .recap-actions button[data-action="shareDaily"] + button[role="menuitemradio"] { border-top: 1px solid var(--rule); }
 /* 「笔记」卡片左上的属性显示位：多个值并排，放不下截断，悬停看全 */
 #recap-chip { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── 编辑属性页（spec 2026-12-03；照稿子 #attr-editor 那段） ── */
+/* 和整页一起滚（不像选择页那样钉成一个 440 高的盒子）：展开几个值、开着搜索时会很长 */
+#attr-editor {
+  display: flex; flex-direction: column; gap: var(--s3);
+  min-height: 440px;
+}
+#attr-editor .picker-head { padding-bottom: 0; }
+#attr-list { display: flex; flex-direction: column; gap: var(--s3); }
+.attr-cap { margin: 0 0 calc(-1 * var(--s2)) 10px; font-size: var(--t-meta); color: var(--ink-3); }
+button.row { width: 100%; font: inherit; text-align: left; border: 0; cursor: pointer; color: inherit; }
+#attr-list .row .meta { font-size: var(--t-meta); color: var(--ink-3); }
+#attr-list .row .ttl { flex: none; }
+#attr-list .attr-row .selected-tags { flex: 1; min-width: 0; }
+.attr-row .chev { color: var(--ink-4); width: 10px; text-align: center; }
+.attr-row.off .ttl { color: var(--ink-3); }
+.attr-add, .attr-add input::placeholder { color: var(--tag-ink); font-size: var(--t-body); }
+/* 勾选框：和别的选中态同一套浅底（稿子 2026-12-02），不用原生的饱和绿 */
+.attr-check {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none;
+  width: 16px; height: 16px; margin: 0; cursor: pointer;
+  border: 1px solid var(--rule); border-radius: var(--r1); background: var(--card);
+}
+.attr-check:checked { background: var(--accent-soft); border-color: transparent; }
+.attr-check:checked::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border: solid var(--ink); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg);
+}
+.attr-check:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.attr-check:disabled { cursor: default; opacity: .5; }
+/* 值的 ×：在绿框里，淡一点 */
+#attr-list .selected-tag button {
+  border: 0; background: none; padding: 0 0 0 4px; margin: 0; cursor: pointer;
+  font: inherit; color: var(--ink-3);
+}
+#attr-list .selected-tag button:disabled { cursor: default; }
+#attr-list input.attr-name {
+  font: inherit; font-size: var(--t-body); width: 9em; margin-left: auto; text-align: right;
+  padding: 0 6px; height: var(--h-ctl); border: 1px solid transparent; border-radius: var(--r1);
+  background: transparent; color: var(--ink);
+}
+#attr-list .attr-add input.attr-name { width: 100%; margin-left: 0; text-align: left; padding: 0; }
+#attr-list input.attr-name:hover, #attr-list input.attr-name:focus { border-color: var(--rule); outline: none; }
+.attr-notes { display: flex; flex-direction: column; padding: 0 10px 6px 26px; background: var(--card); }
+.attr-notes .note {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; width: 100%;
+  font-size: var(--t-meta); color: var(--ink-2); border-top: 1px solid var(--rule);
+}
+.attr-notes .note span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attr-notes .note button { border: 0; background: none; color: var(--ink-3); font-size: var(--t-body); padding: 0 2px; cursor: pointer; }
+.attr-notes .add { color: var(--tag-ink); }
+.attr-search {
+  width: 100%; height: var(--h-ctl); margin: 6px 0 2px; padding: 0 6px;
+  font: inherit; font-size: var(--t-meta);
+  border: 1px solid var(--rule); border-radius: var(--r1); background: var(--ground); color: var(--ink);
+}
+#attr-note:empty { display: none; }
+#attr-note.bad { color: var(--overdue); }
+#attr-note { margin: 0 10px; font-size: var(--t-meta); color: var(--ink-3); }
+/* button.row 的 color: inherit 比 .attr-add 具体，这里再压一次 */
+button.row.attr-add { color: var(--tag-ink); }
+#attr-list button.attr-row .ttl { flex: 1; min-width: 0; }
+.attr-pick {
+  display: block; width: 100%; min-height: 30px; padding: 0; text-align: left;
+  font: inherit; font-size: var(--t-meta); color: var(--ink-2);
+  background: none; border: 0; border-top: 1px solid var(--rule); cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.attr-pick:hover { color: var(--ink); }
+/* 「＋ 添加笔记」靠左（全局 .note button 是靠右的） */
+.attr-notes .note button.add { margin-left: 0; }
