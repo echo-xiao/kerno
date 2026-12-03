@@ -1,4 +1,11 @@
 {
-  "extName": { "message": "Kerno" },
-  "extDescription": { "message": "把 LeetCode 的 AC 记成一次复习完成，写进你自己的私有仓库。" }
+  "extName": {
+    "message": "Kerno"
+  },
+  "extDescription": {
+    "message": "把 LeetCode 的 AC 记成一次复习完成，写进你自己的私有仓库。"
+  },
+  "feedbackMenu": {
+    "message": "反馈…"
+  }
 }

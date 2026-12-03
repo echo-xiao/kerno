@@ -220,10 +220,20 @@ async function connectUnshared(
     } else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");
     return r;
   } catch (err) {
-    const detail = String(err);
+    const detail = userDetail(err);
     await recordFailure(db, "unknown", detail);
     return { ok: false, problem: "unknown", detail };
   }
+}
+
+/** 送到面板的失败说明：只翻译已知的两句 GitError，抛出的错误本身不动 */
+export function userDetail(err: unknown): string {
+  if (err instanceof GitError && err.kind === "auth") {
+    if (err.message === "还没授权") return t("bg.noAuthYet");
+    const m = /^GitHub 授权失效了（(.*)）: (.*)$/s.exec(err.message);
+    if (m) return t("bg.authLostDetail", { reason: m[1] ?? "", code: m[2] ?? "" });
+  }
+  return String(err);
 }
 
 async function recordFailure(db: KernoDb, problem: ConnectProblem, detail: string): Promise<void> {

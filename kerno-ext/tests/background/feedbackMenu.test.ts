@@ -39,3 +39,14 @@ describe("图标右键菜单「反馈…」", () => {
     expect(a.order).toEqual([]);
   });
 });
+
+describe("菜单标题", () => {
+  it("用注入的标题；没有就回退中文", async () => {
+    const create = vi.fn();
+    await installFeedbackMenu({ title: "Feedback…", contextMenus: { removeAll: vi.fn(), create } });
+    expect(create).toHaveBeenCalledWith({ id: FEEDBACK_MENU_ID, title: "Feedback…", contexts: ["action"] });
+    const create2 = vi.fn();
+    await installFeedbackMenu({ title: "", contextMenus: { removeAll: vi.fn(), create: create2 } });
+    expect(create2.mock.calls[0]![0].title).toBe("反馈…");
+  });
+});

@@ -339,4 +339,6 @@ export const zh = {
   "bg.bf.recent": "只采了最近 3 天",
   "bg.bf.running": "正在补",
   "bg.bf.waiting": "等第一页 · 每 5 分钟补一页，第一页最多等 5 分钟",
+  "bg.noAuthYet": "还没授权",
+  "bg.authLostDetail": "GitHub 授权失效了（{reason}）: {code}",
 } as const;

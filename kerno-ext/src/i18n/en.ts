@@ -339,4 +339,6 @@ export const en: Record<keyof typeof zh, string> = {
   "bg.bf.recent": "Only the last 3 days were captured",
   "bg.bf.running": "Filling in",
   "bg.bf.waiting": "Waiting for the first page · one page every 5 minutes, up to 5 minutes for the first",
+  "bg.noAuthYet": "Not authorized yet",
+  "bg.authLostDetail": "GitHub authorization expired ({reason}): {code}",
 };

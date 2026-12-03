@@ -6,6 +6,7 @@ import { reasonFor } from "../../src/background/uiState.js";
 import { backfillLabel, backfillPausedNote } from "../../src/background/backfillLabel.js";
 import { IDLE, retarget } from "../../src/platforms/leetcode/backfill.js";
 import { clearRepoListing, refreshRepoListing } from "../../src/background/repos.js";
+import { userDetail } from "../../src/background/connection.js";
 import { GitError } from "../../src/sync/gitClient.js";
 import { openDb, setKv } from "../../src/store/db.js";
 import { setLang } from "../../src/i18n/index.js";
@@ -80,5 +81,17 @@ describe("英文界面：后台文案不含汉字", () => {
     const paused = { ...retarget(IDLE, "30", 1000), status: "paused" as const, pausedUntil: 5000, lastError: "429" };
     expect(backfillPausedNote(paused, 1000, "UTC")).toMatch(/^暂停到 .+（LeetCode 说太频繁了）$/);
     expect(backfillPausedNote({ ...paused, status: "running" }, 1000, "UTC")).toBeNull();
+  });
+});
+
+describe("connect 失败说明", () => {
+  it("授权类 GitError 按语言翻译，中文原样", () => {
+    const lost = new GitError("auth", 401, "GitHub 授权失效了（expired）: bad_refresh_token");
+    const none = new GitError("auth", 401, "还没授权");
+    expect(userDetail(lost)).toBe("GitHub 授权失效了（expired）: bad_refresh_token");
+    expect(userDetail(none)).toBe("还没授权");
+    setLang("en");
+    expect(userDetail(lost)).toBe("GitHub authorization expired (expired): bad_refresh_token");
+    expect(userDetail(none)).not.toMatch(CJK);
   });
 });

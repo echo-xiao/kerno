@@ -123,6 +123,8 @@ chrome.contextMenus.onClicked.addListener((info, tab) =>
 // 顶层而不是只挂 onInstalled（同上面 openPanelOnIconClick 的道理）：每次唤醒先清再建，
 // 不依赖「这次启动恰好是安装 / 更新」。建失败要看得见，不然右键菜单里静悄悄地没有。
 installFeedbackMenu({
+  // 菜单标题跟浏览器 UI 语言走（_locales），不跟面板里选的语言走：它是 Chrome 自己的界面
+  title: chrome.i18n.getMessage("feedbackMenu"),
   contextMenus: { removeAll: () => chrome.contextMenus.removeAll(), create: (p) => chrome.contextMenus.create(p) },
 }).catch((err) => console.log("[kerno] 右键菜单「反馈…」没建上:", String(err)));
 

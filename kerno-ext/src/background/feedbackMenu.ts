@@ -8,6 +8,8 @@ import { FEEDBACK_REQUEST, OPEN_FEEDBACK } from "../domain/messages.js";
 export const FEEDBACK_MENU_ID = "kerno-feedback";
 
 export interface FeedbackMenuApi {
+  /** 菜单标题（已按界面语言取好）。缺省中文，老调用不用改 */
+  title?: string;
   contextMenus: {
     removeAll(): Promise<void> | void;
     create(p: { id: string; title: string; contexts: ["action"] }): unknown;
@@ -17,7 +19,7 @@ export interface FeedbackMenuApi {
 /** onInstalled 时调：先清再建，重载扩展不会报「id 重复」 */
 export async function installFeedbackMenu(api: FeedbackMenuApi): Promise<void> {
   await api.contextMenus.removeAll();
-  api.contextMenus.create({ id: FEEDBACK_MENU_ID, title: "反馈…", contexts: ["action"] });
+  api.contextMenus.create({ id: FEEDBACK_MENU_ID, title: api.title || "反馈…", contexts: ["action"] });
 }
 
 export interface FeedbackClickApi {
