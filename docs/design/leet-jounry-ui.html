@@ -1225,14 +1225,32 @@
     overscroll-behavior-x:contain; }
   .selected-tags::-webkit-scrollbar { display:none; }
   .selected-tags > * { flex:none; white-space:nowrap; }
-  .row > .picker-open { flex:none; }
+  /* ↻ 清空 / ✎ 编辑属性（2026-12-03）：16 的图、28 的可点区、--ink-3，设置里的图标按钮写法；两个挨着，中间不留空 */
+  .sf-reset { flex:none; display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; border-radius:var(--r1); background:none; color:var(--ink-3); cursor:pointer; }
+  .sf-reset:hover:not(:disabled) { color:var(--ink); }
+  .sf-reset:disabled { opacity:.3; cursor:not-allowed; }
+  .sf-reset.spin svg { animation:sf-spin .4s var(--ease); }
+  @keyframes sf-spin { to { transform:rotate(360deg); } }
+  /* 下滑挑值（2026-12-03）：滑开在这一行下面，和行同宽；选择页那套样式（筛选框 + 勾选行），不画线，超过 4 行就滚 */
+  #scope-overview .sf-row { cursor:pointer; }
+  #scope-overview .sf-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  /* 没有「选择 ›」之后，值标签靠右贴到行尾 */
+  .sf-row .selected-tags { margin-left:auto; }
+  .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; padding:0 10px; font-size:var(--t-body); transition:grid-template-rows .18s var(--ease), opacity .18s var(--ease), padding .18s var(--ease); }
+  .sf-pop.is-open { grid-template-rows:1fr; opacity:1; padding-bottom:var(--s2); }
+  .sf-inner { min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:var(--s1); }
+  .sf-pop .picker-search { padding:6px 10px; border-radius:var(--r2); }
+  .sf-pop .sf-crumb { align-self:flex-start; padding:0; }
+  .sf-pop .picker-options { height:auto; max-height:calc(4 * 36px); }
+  .sf-pop .picker-option { min-height:36px; padding:0 4px; border-bottom:0; }
+  .sf-pop .sf-none { margin:0; }
+  @media (prefers-reduced-motion: reduce) { .sf-reset.spin svg { animation:none; } .sf-pop { transition:none; } }
   /* 小药丸统一规格：2px 6px / 10px / r1。原来 6px 9px / 12px，是 .interval-preview
      那档的三倍内距，公司·标签·题单三行因此比别的行整整高一截。 */
   .selected-tag { display:inline-flex; align-items:center; gap:4px; max-width:100%; padding:2px 6px; background:var(--accent-soft); border:0; color:var(--ink); border-radius:var(--r1); font-size:var(--t-meta); }
   .selected-tag span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .selected-tag button { border:0; background:none; color:var(--ink-2); padding:0 1px; font-size:var(--t-body); line-height:1; }
   .scope-unlimited { color:var(--ink-3); font-size:var(--t-meta); }
-  #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
   .picker-head { display:flex; align-items:center; gap:15px; padding-bottom:18px; }
   /* 编辑属性页（2026-12-02） */
   #attr-editor:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
@@ -1261,6 +1279,9 @@
   #attr-list .ae-name { flex:none; width:5.5em; display:flex; align-items:center; gap:2px; min-width:0; }
   #attr-list .ae-name .ttl { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
   #attr-list .row .selected-tags { flex:1 1 auto; }
+  /* 编辑属性 / 笔记紫卡的值条：单行横滚，右边 --s4 渐隐（插件 .pills 同一个遮罩：贴在容器上，滚动不回主线程；black 是透明通道不是颜色） */
+  :is(#attr-list, .ap-box) .selected-tags { mask-image:linear-gradient(to right, black calc(100% - var(--s4)), transparent); }
+  #attr-list button.ae-new { color:var(--tag-ink); font-size:var(--t-body); cursor:pointer; }
   #attr-list [role="button"].ttl, #attr-list .ae-text[role="button"] { cursor:text; border-radius:var(--r1); }
   #attr-list [role="button"].ttl:hover, #attr-list .ae-text[role="button"]:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
   #attr-list .ae-n { font-size:var(--t-meta); color:var(--ink-3); font-variant-numeric:tabular-nums; }
@@ -1412,7 +1433,8 @@
      平时没值的属性不出行；展开的挑值缩进到值那一列。 */
   .lists.ap-box .row .ttl { flex:none; width:3.5em; overflow:hidden; text-overflow:ellipsis; }
   .lists.ap-box .ap-add-row .ttl { width:auto; }
-  .lists.ap-box .row .selected-tags { flex:1 1 auto; }
+  .lists.ap-box .row .selected-tags { flex:1 1 auto; min-width:0; }
+  .lists.ap-box .ap-plus { flex:none; }
   .lists.ap-box .row .ap-pin { margin-left:auto; }
   .lists.ap-box .ap-plus { min-height:18px; height:18px; padding:0 6px; background:var(--card); color:var(--tag-ink); }
   .lists.ap-box .ap-pin { width:18px; height:18px; }
@@ -1462,9 +1484,6 @@
   .picker-option small { font-size:var(--t-meta); color:var(--ink-3); }
   .picker-option .po-into { font-size:var(--t-body); padding:0 4px; }
   .picker-option .po-name-input { flex:1; min-width:0; font:inherit; font-size:var(--t-body); color:var(--ink); background:var(--card); border:1px solid var(--accent); border-radius:6px; padding:4px 8px; }
-  .picker-footer { display:flex; align-items:center; justify-content:space-between; gap:16px; border-top:1px solid var(--rule); padding:14px 0 0; margin-top:auto; }
-  .picker-footer .cta { padding:10px 20px; font-size:var(--t-body); }
-  #picker-no-results { padding:18px 0; font-size:var(--t-body); }
 
 
   .document-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; }
@@ -1989,18 +2008,19 @@
           </div>
           <!-- 2026-12-02 用户：属性单独一张卡，新、旧共用（spec §13 待做「属性和标签分开」）。
                属性 = 题目本身的事实（来源 / 公司 / 题型 / 难度）；标签 = 正文里的 #hashtag。
-               同一属性里取或，不同属性之间取且。底部「编辑属性 ›」在同一面板里换页。 -->
+               同一属性里取或，不同属性之间取且。底部「编辑属性 ›」在同一面板里换页。
+               2026-12-03 用户：「选择和编辑是否可以去掉了？编辑是否也可以换成logo？」→ 去掉每行的「选择 ›」，整行就是开关（点 / Enter / 空格滑开挑值），
+               空出来的地方给值标签；「重置」并进「属性」一行：「属性 … ↻ ✎」—— ↻ 清空筛选、✎ 进编辑属性（去别页的放最右，和原来「编辑 ›」同位）。 -->
           <section class="qbox" id="box-attrs">
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：来源（原「平台」）也是属性，从最上面那张卡挪进来，排第一。2026-12-03 用户改：常显示（原「只有一个来源时整行不显示」作废）。 -->
-                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="这张卡从哪来，按链接自动认出；勾上的才进复习">来源</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
-                <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
-                <div class="row"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
-                <div class="row"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span><button class="text-button picker-open" data-dimension="difficulty" aria-haspopup="dialog">选择 ›</button></div>
-                <div class="row"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
-                <div class="row"><span class="ttl">重置</span><button class="text-button" id="clear-scope">清空</button></div>
-                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="text-button" id="attr-open" type="button" aria-haspopup="dialog">编辑 ›</button></div>
+                <div class="row sf-row" data-dimension="platform" tabindex="0" role="button" aria-expanded="false" aria-label="选择来源"><span class="ttl has-tip" tabindex="0" data-tip="这张卡从哪来，按链接自动认出；勾上的才进复习">来源</span><span class="selected-tags" id="selected-platform"></span></div>
+                <div class="row sf-row" data-dimension="company" tabindex="0" role="button" aria-expanded="false" aria-label="选择公司"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span></div>
+                <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-expanded="false" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
+                <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-expanded="false" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
+                <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-expanded="false" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
+                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空筛选" title="清空筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" title="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
             </div>
@@ -2010,7 +2030,7 @@
           <section class="qbox" id="box-tags">
             <div class="qbox-body">
               <div class="lists">
-                <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span><button class="text-button picker-open" data-dimension="tag" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row sf-row" data-dimension="tag" tabindex="0" role="button" aria-expanded="false" aria-label="选择标签"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span></div>
               </div>
             </div>
           </section>
@@ -2034,7 +2054,7 @@
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
-                <div class="row keep"><span class="ttl has-tip" tabindex="0" data-tip="按清单顺序取新内容，跳过做过的">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row keep"><span class="ttl has-tip" tabindex="0" data-tip="按清单顺序取新内容，跳过做过的">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button">选择 ›</button></div>
                 <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新增数量，单位：条"><em>条</em></span></label>
               </div>
               <!-- 按学习计划的顺序往下取，跳过已经有卡片的（说明文字用户要求不显示） -->
@@ -2069,13 +2089,6 @@
             <div class="row"><span class="ttl">反馈</span><button class="text-button" type="button">写反馈 ›</button></div>
           </div>
         </div>
-          <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
-            <div class="picker-head"><button class="text-button" id="picker-back">‹ 设置</button><h3 id="picker-title">选择标签</h3></div>
-            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
-            <div id="picker-options" class="picker-options"></div>
-            <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
-            <div class="picker-footer"><button class="text-button" id="picker-clear">清空</button><button class="cta" id="picker-done">完成（0）</button></div>
-          </section>
           <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑 ›」进来，同一面板换页。
                2026-12-03 用户：「笔记里面只能够选择，但是设置里面可以直接修改」「那就都改吧，然后设置也跟这边」
                → 一页、没有详情页：每行 = 勾选（显示）· 名字 · 值标签（左对齐，字后小字 = 卡数，× 在右）· 悬停 ＋ / ≡。
@@ -2610,9 +2623,9 @@
     list:['秋招冲刺','基础巩固','面试高频','二刷计划','本周练习']
   };
   const dimensionNames={platform:'来源',company:'公司',technique:'题型',difficulty:'难度',tag:'标签',list:'清单'};
-  let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null,pickerPrefix='';
   const parentOf=v=>v.includes('/')?v.slice(0,v.lastIndexOf('/')):'';
   function updateScope() {
+    queueMicrotask(()=>document.dispatchEvent(new Event('scope-change')));
     const dimensions=['platform','company','technique','difficulty','tag','list'];
     /* 同一属性里取或，不同属性之间取且；标签按分层匹配（选父级 = 选整组） */
     const sel=k=>[...scopeSelections[k]];
@@ -2634,74 +2647,75 @@
         const chip=document.createElement('span');chip.className='selected-tag';
         const text=document.createElement('span');text.textContent=name==='tag'?'#'+value:value;
         const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','移除'+value);
-        remove.addEventListener('click',()=>{scopeSelections[name].delete(value);updateScope();$('.picker-open[data-dimension="'+name+'"]').focus();});
+        remove.addEventListener('click',()=>{scopeSelections[name].delete(value);updateScope();$('.sf-row[data-dimension="'+name+'"]').focus();});
         chip.append(text,remove);container.appendChild(chip);
       });
     });
   }
-  function renderPicker() {
-    const query=$('#picker-query').value.trim().toLocaleLowerCase();
-    const catalog=pickerCatalog[pickerDimension];
-    /* 标签：不搜时只列当前这一层，搜索时平铺完整标签 */
-    const browsing=pickerDimension==='tag'&&query==='';
-    $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'标签'):'‹ 设置';
-    $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:pickerDimension==='platform'?'复习哪些来源':'选择'+dimensionNames[pickerDimension];
-    const options=catalog.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===pickerPrefix));
-    const container=$('#picker-options');container.replaceChildren();
-    options.forEach(value=>{
-      const row=document.createElement('label');row.className='picker-option';
-      const input=document.createElement('input');input.type='checkbox';input.checked=pickerDraft.has(value);input.value=value;
-      const text=document.createElement('span');text.textContent=browsing&&pickerPrefix?value.slice(pickerPrefix.length+1):value;
-      if(browsing&&catalog.some(x=>x.startsWith(value+'/'))){
-        const into=document.createElement('button');into.type='button';into.className='text-button po-into';into.textContent='›';into.setAttribute('aria-label','打开 '+value);
-        into.addEventListener('click',e=>{e.preventDefault();pickerPrefix=value;renderPicker();});
-        queueMicrotask(()=>row.appendChild(into));
-      }
-      input.addEventListener('change',()=>{if(input.checked)pickerDraft.add(value);else pickerDraft.delete(value);$('#picker-done').textContent='完成（'+pickerDraft.size+'）';const selected=row.querySelector('small');if(selected)selected.remove();if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}});
-      row.append(input,text);
-      /* 来源：原来右边一个「改名」按钮；2026-12-03 和编辑属性同一套（「那就都改吧，然后设置也跟这边」）：
-         直接点名字的字就变输入框，回车 / 点别处保存，Esc 取消；勾选框照旧点勾选框。
-         只改显示名（存 journey.json 的 platformNames，两台电脑一致）；卡片的 cardId 前缀不变，所以不问「会改 N 张卡」 */
-      if(pickerDimension==='platform'){
-        text.classList.add('po-name');text.title='点了改名';
-        text.addEventListener('click',e=>{
-          e.preventDefault();
-          const box=document.createElement('input');box.className='po-name-input';box.value=value;box.setAttribute('aria-label','来源名称');
-          text.replaceWith(box);box.focus();box.select();
-          let done=false;
-          const finish=save=>{
-            if(done)return;done=true;
-            const next=box.value.trim();
-            if(save&&next&&next!==value&&!pickerCatalog.platform.includes(next)){
-              pickerCatalog.platform=pickerCatalog.platform.map(v=>v===value?next:v);
-              for(const set of [pickerDraft,scopeSelections.platform]) if(set.has(value)){set.delete(value);set.add(next);}
-              updateScope();
-            }
-            renderPicker();
-          };
-          box.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();finish(true);}if(k.key==='Escape'){k.preventDefault();k.stopPropagation();finish(false);}});
-          box.addEventListener('blur',()=>finish(true));
-          box.addEventListener('click',k=>k.preventDefault());
-        });
-      }
-      if(input.checked){const mark=document.createElement('small');mark.textContent='已选';row.appendChild(mark);}
-      container.appendChild(row);
-    });
-    $('#picker-no-results').hidden=options.length>0;
-    $('#picker-done').textContent='完成（'+pickerDraft.size+'）';
+  /* 2026-12-03 用户：「这个里面是否也可以改成下拉的形式呢？」「不是，设置里面，改成下拉，但是还是让你保持设计的整体风格啊」
+     → 设置卡的样子一点不动（名字左、绿色值标签靠右、「不限」、蓝字「选择 ›」、40 高的行），只改交互：
+       点「选择 ›」（或点这一行别处）就在这一行下面滑开挑值 —— 筛选框 + 勾选列表（选择页那套样式，不画线，超过 4 行就滚），
+       勾了立刻生效；再点 / Esc 收起；同一时间只开一行。标签卡那一行也一样。
+       同日用户：「选择和编辑是否可以去掉了？」→ 没有「选择 ›」了：整行是开关（tabindex + role=button + aria-expanded，Enter / 空格也行）。
+       标签可分层：不搜时只列当前这一层，有下一层的右边 ›，列表上面一行「‹ 上一层」面包屑；一搜就平铺。
+       原来换整页的选择页（#scope-picker + 清空 / 完成）因此去掉了。来源的名字照旧点字就地改（只改显示名）。 */
+  let sfOpen=null,sfPrefix='';
+  const sfMk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+  function sfClose(focus){
+    $('#scope-overview .sf-pop')?.remove();const was=sfOpen;sfOpen=null;sfPrefix='';
+    $$('.sf-row').forEach(r=>r.setAttribute('aria-expanded','false'));
+    if(focus&&was)$('.sf-row[data-dimension="'+was+'"]')?.focus();
   }
-  function openPicker(name,trigger) {
-    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);pickerPrefix='';
-    $('#picker-title').textContent='选择'+dimensionNames[name];$('#picker-query').placeholder='搜索'+dimensionNames[name];$('#picker-query').setAttribute('aria-label','搜索'+dimensionNames[name]);$('#picker-query').value='';
-    $('#scope-overview').hidden=true;$('#scope-picker').hidden=false;renderPicker();$('#picker-options').scrollTop=0;$('#picker-query').focus();
+  function sfToggle(name){
+    if(sfOpen===name){sfClose(true);return;}
+    sfClose(false);sfOpen=name;
+    const row=$('.sf-row[data-dimension="'+name+'"]');row.setAttribute('aria-expanded','true');
+    const pop=sfMk('div','sf-pop');pop.setAttribute('role','region');pop.setAttribute('aria-label','选择'+dimensionNames[name]);
+    const inner=sfMk('div','sf-inner');pop.append(inner);
+    const crumb=sfMk('button','text-button sf-crumb');crumb.type='button';
+    crumb.addEventListener('click',()=>{sfPrefix=parentOf(sfPrefix);fill();});
+    const search=sfMk('label','picker-search');
+    search.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
+    const q=sfMk('input');q.type='search';q.placeholder='搜索'+dimensionNames[name];q.setAttribute('aria-label','搜索'+dimensionNames[name]);q.autocomplete='off';search.append(q);
+    const list=sfMk('div','picker-options');const none=sfMk('p','aside sf-none','没有匹配项');
+    inner.append(search,crumb,list,none);
+    function fill(){
+      const query=q.value.trim().toLocaleLowerCase();const cat=pickerCatalog[name];const browsing=name==='tag'&&!query;
+      crumb.hidden=!(browsing&&sfPrefix);crumb.textContent='‹ '+(parentOf(sfPrefix)||'全部标签')+' / '+sfPrefix.split('/').pop();
+      const opts=cat.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===sfPrefix));
+      list.replaceChildren();
+      opts.forEach(value=>{
+        const o=sfMk('label','picker-option');const i=sfMk('input');i.type='checkbox';i.checked=scopeSelections[name].has(value);
+        const text=sfMk('span',null,browsing&&sfPrefix?value.slice(sfPrefix.length+1):value);
+        i.addEventListener('change',()=>{if(i.checked)scopeSelections[name].add(value);else scopeSelections[name].delete(value);updateScope();});
+        o.append(i,text);
+        if(browsing&&cat.some(x=>x.startsWith(value+'/'))){const into=sfMk('button','text-button po-into','›');into.type='button';into.setAttribute('aria-label','打开 '+value);
+          into.addEventListener('click',e=>{e.preventDefault();sfPrefix=value;fill();});o.append(into);}
+        /* 来源：点名字的字就地改名，回车 / 点别处保存，Esc 取消；只改显示名（journey.json 的 platformNames），cardId 前缀不变，所以不问卡数 */
+        if(name==='platform'){
+          text.classList.add('po-name');text.title='点了改名';
+          text.addEventListener('click',e=>{e.preventDefault();
+            const box=sfMk('input','po-name-input');box.value=value;box.setAttribute('aria-label','来源名称');text.replaceWith(box);box.focus();box.select();
+            let done=false;const finish=save=>{if(done)return;done=true;const next=box.value.trim();
+              if(save&&next&&next!==value&&!pickerCatalog.platform.includes(next)){pickerCatalog.platform=pickerCatalog.platform.map(v=>v===value?next:v);
+                if(scopeSelections.platform.has(value)){scopeSelections.platform.delete(value);scopeSelections.platform.add(next);}updateScope();}
+              fill();};
+            box.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();finish(true);}if(k.key==='Escape'){k.preventDefault();k.stopPropagation();finish(false);}});
+            box.addEventListener('blur',()=>finish(true));box.addEventListener('click',k=>k.preventDefault());});
+        }
+        list.append(o);
+      });
+      none.hidden=opts.length>0;
+    }
+    q.addEventListener('input',fill);fill();
+    /* 先以 0fr 插进去，下一帧再给 is-open，靠过渡滑开（和笔记紫卡的 .attr-pop 同一做法） */
+    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');q.focus();
   }
-  function closePicker(commit) {
-    if(commit){scopeSelections[pickerDimension]=new Set(pickerDraft);updateScope();}
-    $('#scope-picker').hidden=true;$('#scope-overview').hidden=false;
-    const stableTrigger=$('.picker-open[data-dimension="'+pickerDimension+'"]');
-    (pickerTrigger&&pickerTrigger.isConnected?pickerTrigger:stableTrigger).focus();pickerDimension=null;
-  }
-  $$('.picker-open[data-dimension]').forEach(button=>button.addEventListener('click',()=>openPicker(button.dataset.dimension,button)));
+  /* 点这一行（名字、值、空白、「不限」）开 / 收；点 × 不算 */
+  $$('.sf-row').forEach(r=>{
+    r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;sfToggle(r.dataset.dimension);});
+    r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sfToggle(r.dataset.dimension);});});
+  $('#scope-overview').addEventListener('keydown',e=>{if(e.key==='Escape'&&sfOpen){e.preventDefault();e.stopPropagation();sfClose(true);}});
   /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
      只在同一张卡里换位置；按在按钮 / 输入框 / 下拉框上不算拖。顺序存 journey.json。 */
   (function(){
@@ -2758,6 +2772,11 @@
        · 每个对所有卡生效的改动都先在这一行下面问一句「会改 N 张卡 · 取消 / 确定」，N = 用到它的卡数。
        · 标签里字后面小字是用到这个值的卡数，如「Google 12 ×」。
        · 属性来自各卡的 meta.json：一行的值删光了，这一行就没了；笔记里新建的属性会自己出现在这里（最后一行「面试轮次」就是例子）。
+     同日用户：「不去掉，不换行，只横向滚动，没有的就渐变消失，新属性两边都可以建立，设置和笔记两个里面的属性模块承担一样的功能，但是一个针对单条笔记，一个针对整体的笔记」
+     → 原则：这里和笔记紫卡是同一套功能（加 / 减值、加属性、＋ / ×）。笔记紫卡只动这一张卡，所以不问；这里动所有卡，所以先问「会改 N 张卡」。
+       · ＋ 保留：建一个 0 张卡的值当候选，笔记里挑值时就能勾。
+       · 底部「＋ 新属性」恢复：两边都能建属性。
+       · 值那一条单行横向滚、右边渐隐；＋ 在这一条外面固定在右边，值再多也看得见。
        · 来源、清单的值来自链接和 lists/：名字和值都不能改，没有 ×。
      写请求：顺序 / 显示只写 journey.json；改名 / 合并 / 删除攒成一个 commit。 */
   (function(){
@@ -2863,11 +2882,11 @@
       const tags=el('span','selected-tags');
       Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>tags.append(tag(a,v,notes)));
       /* ＋ 新值：0 张卡，先进候选（journey.json），笔记页挑值时就能勾 */
+      let pl=null;
       if(!a.fixed){
-        const pl=el('button','ae-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+a.name+'加值');
-        pl.addEventListener('click',()=>{const t=el('span');pl.before(t);editing={a,v:''};
+        pl=el('button','ae-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+a.name+'加值');
+        pl.addEventListener('click',()=>{const t=el('span');tags.append(t);editing={a,v:''};
           inline(t,'','新'+a.name,next=>{if(!(next in valuesOf(a)))valuesOf(a)[next]=[];render();});});
-        tags.append(pl);
       }
       const grip=el('button','ae-grip','≡');grip.type='button';grip.setAttribute('aria-label','拖动排序 '+a.name);
       grip.addEventListener('pointerdown',()=>{row.draggable=true;});
@@ -2877,19 +2896,24 @@
         attrs.sort((x,y)=>order.indexOf(x.key)-order.indexOf(y.key));syncCardOrder();render();emit();});
       row.addEventListener('dragover',e=>{if(!dragging||dragging===row)return;e.preventDefault();
         const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;group.insertBefore(dragging,after?row.nextSibling:row);});
-      row.append(chk,nameCol,tags,grip);
+      row.append(chk,nameCol,tags);if(pl)row.append(pl);row.append(grip);
       return row;
     }
     function render(){
       const box=$('#attr-list');box.replaceChildren();
       const g=el('div','lists');
       attrs.forEach(a=>{
-        /* 值删光 = 这个属性没了（属性来自 meta.json） */
-        if(!Object.keys(valuesOf(a)).length)return;
+        /* 值删光 = 这个属性没了（属性来自 meta.json）；刚用「＋ 新属性」建的还没值，先留着 */
+        if(!Object.keys(valuesOf(a)).length&&!a.fresh)return;
         g.append(attrRow(a,g));
         if(pending&&pending.a===a)g.append(confirmLine(pending));
       });
       box.append(g);
+      /* 「＋ 新属性」（同日用户：「新属性两边都可以建立」）：点了变输入框，回车 = 加到末尾、显示，笔记卡的「＋ 属性」列表里也有了 */
+      const g2=el('div','lists');const add=el('button','row ae-new','＋ 新属性');add.type='button';
+      add.addEventListener('click',()=>{if(add.querySelector('input'))return;const t=el('span');add.replaceChildren(t);
+        inline(t,'','新属性名',n=>{if(!attrs.some(x=>x.name===n)){attrs.push({key:'custom-'+n,name:n,on:true,custom:true,fresh:true,values:{}});emit();}render();});});
+      g2.append(add);box.append(g2);
     }
     function show(){editing=null;pending=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
     function back(){pending=null;$('#attr-editor').hidden=true;$('#scope-overview').hidden=false;$('#attr-open').focus();}
@@ -2898,20 +2922,6 @@
     $('#attr-editor').addEventListener('keydown',e=>{if(e.key!=='Escape'||e.target.tagName==='INPUT')return;e.preventDefault();
       if(pending){pending=null;render();return;}back();});
   })();
-  $('#picker-query').addEventListener('input',renderPicker);
-  $('#picker-clear').addEventListener('click',()=>{pickerDraft.clear();renderPicker();});
-  $('#picker-done').addEventListener('click',()=>closePicker(true));
-  $('#picker-back').addEventListener('click',()=>{
-    if(pickerDimension==='tag'&&pickerPrefix&&!$('#picker-query').value.trim()){pickerPrefix=parentOf(pickerPrefix);renderPicker();return;}
-    closePicker(false);
-  });
-  $('#scope-picker').addEventListener('keydown',event=>{
-    if(event.key==='Escape'){event.preventDefault();closePicker(false);}
-    if(event.key==='Tab'){
-      const controls=[...$('#scope-picker').querySelectorAll('button,input')];const first=controls[0],last=controls[controls.length-1];
-      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
-    }
-  });
   /* 间隔阶梯：候选档位全列出来，点一下决定这一档在不在默认阶梯里（多选）。
      做题中那条是单选（挑这一道题的下次间隔），这条定义全局默认 —— 两者共用
      同一份 ladder，单向：那边只读，不回写。
@@ -3277,9 +3287,10 @@
             const x=mk('button','ap-x','×');x.type='button';x.setAttribute('aria-label','去掉 '+v);
             x.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.append(x);}
           tags.append(t);});
-        if(!fixed||!c.v[k].length){const pl=mk('button','ap-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+k+'加值');
-          pl.addEventListener('click',e=>{e.stopPropagation();openPicker(k);});tags.append(pl);}
         row.append(tags);
+        /* ＋ 在值那一条外面、固定在它右边（「不换行，只横向滚动，没有的就渐变消失」：值多了滚，＋ 不跟着滚走） */
+        if(!fixed||!c.v[k].length){const pl=mk('button','ap-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+k+'加值');
+          pl.addEventListener('click',e=>{e.stopPropagation();openPicker(k);});row.append(pl);}
         const pin=mk('button','ap-pin');pin.type='button';pin.innerHTML=PIN;pin.setAttribute('aria-pressed',String(c.show===k));
         pin.setAttribute('aria-label',(c.show===k?'胶囊正在显示':'钉住，胶囊显示')+k);
         pin.addEventListener('click',e=>{e.stopPropagation();c.show=k;chipText(btn);render(btn);});row.append(pin);
@@ -3381,7 +3392,13 @@
   $('#new-goal')?.addEventListener('input',updateScope);
   /* 上限也要刷底部那条：它参与「今天排几道」和「到期的有没有被压住」两个判断 */
   $('#daily-cap')?.addEventListener('input',updateScope);
-  $('#clear-scope').addEventListener('click',()=>{Object.values(scopeSelections).forEach(set=>set.clear());$('#scope-time').value='all';updateScope();});
+  /* 2026-12-03 用户：「清空改成一个旋转的refresh的那个图可以吗？」→ 「重置」行右边的「清空」二字换成 ↻：点了清空属性卡 + 标签卡 + 时间（和原来一样），
+     图转一圈（减弱动效时不转），转完再看要不要变淡；什么都没选时 .3、不能点（和阶梯里不可点的药丸一样）。 */
+  const syncReset=()=>{const b=$('#clear-scope');if(b&&!b.classList.contains('spin'))b.disabled=!Object.values(scopeSelections).some(x=>x.size)&&$('#scope-time').value==='all';};
+  document.addEventListener('scope-change',syncReset);$('#scope-time')?.addEventListener('change',syncReset);
+  $('#clear-scope').addEventListener('click',e=>{const b=e.currentTarget;
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){b.classList.add('spin');b.addEventListener('animationend',()=>{b.classList.remove('spin');syncReset();},{once:true});}
+    Object.values(scopeSelections).forEach(set=>set.clear());$('#scope-time').value='all';updateScope();});
   syncQueues();
   /* 顶栏说的是「在读哪一类」，不是「在读哪道题」—— 题名归卡片，顶栏不重复。
      维度名从当前选中的那个 radio 对应的 label 上取，所以点公司面里的行会
