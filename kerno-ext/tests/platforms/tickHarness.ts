@@ -10,6 +10,7 @@ import { vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 import type { KernoDb } from "../../src/store/db.js";
+import { openV6, putKvV6, type V6Db } from "./dbV6.js";
 
 /** 2026-11-29 10:00 UTC */
 export const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
@@ -273,13 +274,21 @@ function fakeChrome() {
 /**
  * 起一个干净的 background：新的 IndexedDB、新的模块实例（tickGate / 单飞都是模块级的）。
  * `seed` 在 background 模块载入**之前**写本机数据。
+ *
+ * 两种起点，给且只给一个：
+ * - `seed`：库已经是当前版本（openDb 建的），写新键名（`lc:` 下）。
+ * - `seedV6`：真机现在的样子 —— 冻结的 v6 库（dbV6.ts）、kv 里是旧键名（`historyBackfill`、`lcCatalog`、
+ *   `slugMap`、`lcTopicsDone`……）。写完关掉，再让**真的** openDb 升到 v7（store/migrateV7.ts 搬键），
+ *   然后 background 才载入。锁的是「升级之后头几轮发出去的请求」（spec 2026-12-03-kerno-adapters-pipeline §7）。
  */
 export async function startBackground(opts: {
   lc: LcScript;
   repo: Record<string, string>;
   /** head = 假仓库现在的 HEAD（写 syncedHead 用：等于它就不重读题库） */
-  seed: (db: KernoDb, head: string) => Promise<void>;
+  seed?: (db: KernoDb, head: string) => Promise<void>;
+  seedV6?: (db: V6Db, head: string) => Promise<void>;
 }): Promise<TickHarness> {
+  if ((opts.seed === undefined) === (opts.seedV6 === undefined)) throw new Error("seed / seedV6 给且只给一个");
   vi.resetModules();
   (globalThis as { indexedDB: unknown }).indexedDB = new IDBFactory();
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: NOW * 1000 });
@@ -323,17 +332,25 @@ export async function startBackground(opts: {
   // 后台的日志只是噪音
   vi.spyOn(console, "log").mockImplementation(() => {});
 
+  // 连接相关的三个键 v6 / v7 同名（不归 LeetCode），两种起点都这样写
+  const connection: Array<[string, unknown]> = [
+    ["tokens", { accessToken: "gho_test", expiresAt: NOW + 86_400 * 365, refreshToken: "ghr_test", refreshExpiresAt: NOW + 86_400 * 365 }],
+    ["repo", { owner: OWNER, repo: REPO, branch: "main" }],
+    ["writerId", "w-test"],
+  ];
   const { openDb, setKv } = await import("../../src/store/db.js");
+  if (opts.seedV6) {
+    const v6 = await openV6();
+    for (const [k, v] of connection) await putKvV6(v6, k, v);
+    await opts.seedV6(v6, gh.head());
+    v6.close();
+  }
+  // seedV6 时这一步就是 v6 → v7 的真升级
   const db = await openDb();
-  await setKv(db, "tokens", {
-    accessToken: "gho_test",
-    expiresAt: NOW + 86_400 * 365,
-    refreshToken: "ghr_test",
-    refreshExpiresAt: NOW + 86_400 * 365,
-  });
-  await setKv(db, "repo", { owner: OWNER, repo: REPO, branch: "main" });
-  await setKv(db, "writerId", "w-test");
-  await opts.seed(db, gh.head());
+  if (opts.seed) {
+    for (const [k, v] of connection) await setKv(db, k, v);
+    await opts.seed(db, gh.head());
+  }
 
   await import("../../src/background/index.js");
 

@@ -454,3 +454,114 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
     expect(t.log).toMatchSnapshot();
   });
 });
+
+// ---------------------------------------------------------------------------
+// 真机升级那一刻（spec 2026-12-03-kerno-adapters-pipeline §7）：用户的库现在是 v6、LeetCode 的 kv 还是旧名。
+// 下一个构建把它升到 v7（键搬进 `lc:`）。这一步错了要花几百个 LeetCode 请求：在途回溯从 offset 0 重翻，
+// 或者几百张问过标签的卡重新问一遍（记忆 never-risk-rate-limits）。上面的场景都直接写新键名，拦不住这个；
+// 这里从冻结的 v6 库起步（tickHarness 的 seedV6），让真的 openDb 升级，再跑头几轮心跳。
+//
+// 第一轮的 LeetCode 请求和拆分前的代码（53463e1，旧键名原样读）逐条一样 —— 终审用一次性脚本对过：
+// 回溯接着 offset 40 翻，标签只问新采到的那道题，问过的卡一张都不重问。
+
+const OLD_LC_KEYS = [
+  "leetcodeEnabled", "lcLastRunAt", "lastLoginState", "firstRunDone", "firstCapture", "coverage", "slugMap",
+  "historyBackfill", "lcCatalog", "lcCatalogFailedAt", "lcSolvedCount", "lcTopicsDone", "lcTopicsFailCount", "companyFailedAt",
+];
+
+async function v6World(): Promise<TickHarness> {
+  const cards = [lcCard(1, "two-sum"), lcCard(7, "p7", { difficulty: false }), lcCard(3, "p3")];
+  const h = history();
+  return startBackground({
+    lc: { login: "signedIn", ...h },
+    repo: Object.fromEntries(cards.map((c) => [c.path, c.raw])),
+    seedV6: async (d, head) => {
+      const kv = (key: string, value: unknown) => d.put("kv", { key, value });
+      await kv("policy", POLICY);
+      await kv("captureEpochStartedAt", NOW - 86_400 * 30);
+      await kv("syncedHead", head);
+      for (const c of cards) await d.put("library", c.entry);
+      // ---- 旧键名：v6 用户本机现在就是这些 ----
+      // 问过标签的卡：这三张 + 几百张别的（真机约 600）。任何一张被重问都看得见
+      const askedBefore = Array.from({ length: 400 }, (_, i) => `lc-${String(1000 + i)}-x${i}`);
+      await kv("lcTopicsDone", [...cards.map((c) => c.entry.cardId), ...askedBefore]);
+      await kv("lcTopicsFailCount", { 9999: 1 });
+      await kv("companyFailedAt", { 9999: NOW - 100 });
+      // 9 天前拉的清单：p7 缺的难度它补得上，所以这一轮不该再拉
+      await kv("lcCatalog", {
+        fetchedAt: NOW - 86_400 * 9,
+        items: [
+          { id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false },
+          { id: 7, slug: "p7", title: "P7", difficulty: "Medium", paidOnly: false },
+        ],
+      });
+      await kv("lcSolvedCount", 2);
+      // 在途回溯：翻到 offset 40、归档了 30 条。必须接着 40 翻，不从 0 重来、不当成补完
+      await kv("historyBackfill", {
+        target: "all", cutoff: null, offset: 40, oldestSeen: NOW - 86_400 * 3, archived: 30,
+        status: "running", pausedUntil: null, backoff: 3600, lastError: null,
+      });
+      await kv("coverage", {
+        schemaVersion: 1, account: "echo", newestSubmittedAt: NOW - 86_400, oldestCoveredAt: NOW - 86_400 * 3,
+        lastCaptureAt: NOW - 600, incomplete: true, incompleteReason: "firstCaptureLookbackLimit",
+      });
+      await kv("firstRunDone", true);
+      await kv("firstCapture", { total: 6, done: 6, finished: true });
+      await kv("lastLoginState", "ok");
+      await kv("lcLastRunAt", NOW - 600);
+      await kv("slugMap", { "two-sum": 1, p7: 7, p3: 3 });
+      for (const s of h.submissions.slice(3, 6)) {
+        await d.put("submissions", {
+          submissionId: s.id,
+          problemId: s.titleSlug === "p7" ? 7 : 1,
+          slug: s.titleSlug,
+          lang: s.lang,
+          status: s.statusDisplay,
+          accepted: s.statusDisplay === "Accepted",
+          submittedAt: Number(s.timestamp),
+          capturedAt: Number(s.timestamp),
+        });
+      }
+    },
+  });
+}
+
+describe("v6 → v7 升级之后的头几轮（旧键名 → lc:）", () => {
+  afterEach(() => stopBackground());
+
+  it("14. 升级后第一轮 alarm + 两轮 5 分钟后的 alarm：回溯接着 offset 40，问过标签的卡不重问", async () => {
+    const t = await v6World();
+    // 升级跑完了：旧名一个不剩（值搬到了 lc: 下，下面的请求序列证明读到的是原值）
+    const keys = (await t.db.getAllKeys("kv")) as string[];
+    expect(keys.filter((k) => OLD_LC_KEYS.includes(k))).toEqual([]);
+
+    t.log.push("--- 升级后第一轮 alarm ---");
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    // 和拆分前的代码读旧键名时逐条一样（终审脚本 day-wt-old/realistic.log 的第一轮）
+    expect(t.log.filter((l) => l.startsWith("lc."))).toEqual([
+      "lc.userStatus()",
+      "lc.submissionList(0)",
+      "lc.submissionDetail(904)",
+      "lc.questionTags(new-prob)",
+      "lc.submissionList(40)",
+      "lc.submissionDetail(765)",
+      "lc.submissionList(60)",
+      "lc.submissionDetail(740)",
+      "lc.submissionList(80)",
+      "lc.submissionDetail(715)",
+      "lc.submissionList(100)",
+      "lc.submissionDetail(690)",
+      "lc.submissionList(120)",
+    ]);
+    for (const n of [1, 2]) {
+      t.advance(300);
+      t.log.push(`--- 5 分钟后 alarm #${n} ---`);
+      expect(await t.fire("alarm")).not.toHaveProperty("error");
+    }
+    expect(t.log).toMatchSnapshot();
+    const lc = t.log.filter((l) => l.startsWith("lc."));
+    for (const slug of ["two-sum", "p7", "p3"]) expect(lc).not.toContain(`lc.questionTags(${slug})`);
+    expect(lc).not.toContain("lc.submissionList(20)");
+    expect(lc).not.toContain("lc.catalog()");
+  });
+});
