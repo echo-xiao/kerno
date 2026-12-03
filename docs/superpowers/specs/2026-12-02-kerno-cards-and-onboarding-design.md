@@ -239,3 +239,39 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 
 - `---` 分题面 / 答案：笔记里想画分隔线的话会被当成题。可接受，还是换一个更少见的分隔符？
 - 本题页要不要允许改解法名 / 删一份（例如把「解法一」改成「桶排序」）？倾向阶段 2 顺带做。
+
+## 13. 笔记层：meta v3、分层标签、按更新时间排（2026-12-02 定，阶段 1b）
+
+用户定的：所有卡片都是「笔记」，LeetCode 只是在笔记上多一个更新来源。
+
+**meta.json v3**（插件写；用户不写）
+
+```jsonc
+{
+  "schemaVersion": 3,
+  "cardId": "lc-0022-generate-parentheses",
+  "kind": "leetcode",
+  "title": "括号生成",
+  "createdAt": 1700000000,         // 建立时间：LeetCode = 第一次 AC；补出来的 = 插件第一次看到它
+  "updatedAt": 1733000000,         // 最后修改：AC 或保存 card.md，取较晚的
+  "tags": ["组合", "题型/回溯", "公司/Meta"],  // 一份分层标签：正文 #标签 ∪ 题型/… ∪ 公司/…
+  "schedule": { "...": "不变" },
+  "leetcode": {                    // 只有 LeetCode 卡片有
+    "problemId": 22, "slug": "generate-parentheses", "difficulty": "Medium",
+    "firstAcceptedAt": 1700000000, "lastAcceptedAt": 1733000000,
+    "techniques": ["回溯"],         // LeetCode 的题型，进 tags 时加「题型/」
+    "companies": ["Meta"],         // null = 还没问过
+    "companiesFetched": true
+  }
+}
+```
+
+- **读两种格式**：v1/v2（扁平的 problemId / techniques / companies / firstAcceptedAt…）照读；`createdAt`/`updatedAt` 缺省取首次 / 最后 AC。插件**写**任何一份 meta 时都写成 v3。存量由迁移脚本一次转完（先装新插件、确认能读，再跑脚本）。
+- **标签**：正文里 `#标签`（`/` 分层，代码块和标题行不算）。保存 card.md 时同一个 commit 更新 meta 的 `tags` 和 `updatedAt`。`题型/`、`公司/` 两组由 `leetcode` 块算出，不写进正文。
+- **存是平的，看是分层的**（2026-12-02 用户：分层东西太多）：每个标签就是一个字符串，`/` 只是名字的一部分；不存树。界面像文件夹一样**一次只展开一层**：选择页先只列顶层（「公司 274 ›」「题型 40 ›」「组合」…），点「公司 ›」才进去看公司；搜索时不分层、直接列匹配的完整标签。App 读同一份字符串，按 `/` 拆成同样的文件夹浏览。
+- **筛选**：复习范围里「公司」「标签」并成一行「标签」。选父级 = 选整组（选「公司」= 所有公司）。旧的范围设置自动换算一次。
+- **待开始池**按 `updatedAt` 降序（原来是最后 AC）。轮次同理。
+- **只放了 card.md 的文件夹**：`cards/lc-NNNN-slug/card.md` 没有 `meta.json` 时，同步题库时插件读 card.md（每次最多 10 份，防限流），补一份 v3 meta 推上去；`createdAt` = 那一刻。非 `lc-` 的文件夹本阶段**不认**（见下）。
+- **新题卡的题单**：下拉框改成「选择 ›」+ 选择题单页（可搜、单选、「不选」、最后一行「新建题单」开 kerno-feedback/FORMAT.md）。
+
+**不在本阶段**：非 LeetCode 笔记（`cards/react-hooks/`）。插件内部以 `problemId` 为键（§4），认它们要先做 §4 的 cardId 重构，单列阶段 5。FORMAT.md 里先写着，插件暂时跳过这些文件夹。
