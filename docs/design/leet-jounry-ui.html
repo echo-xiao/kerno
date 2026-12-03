@@ -2077,7 +2077,9 @@
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
-                <div class="row keep"><span class="ttl has-tip" tabindex="0" data-tip="按清单顺序取新内容，跳过做过的">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button">选择 ›</button></div>
+                <!-- 2026-12-03 用户：「学习计划的选择也去掉吧，然后设置页面进行选择，都统一起来吧」→ 和属性卡的行同一个样子：名字左、选中的清单（标签样）靠右、最右 ›，
+                     整行可点（点 / Enter / 空格）进「选择学习计划」；没选时右边灰字「不选」。设置页上不再有「选择 ›」字样。 -->
+                <div class="row keep sf-row" id="main-list-open" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择学习计划"><span class="ttl has-tip" tabindex="0" data-tip="按清单顺序取新内容，跳过做过的">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><span class="sf-chev" aria-hidden="true">›</span></div>
                 <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新增数量，单位：条"><em>条</em></span></label>
               </div>
               <!-- 按学习计划的顺序往下取，跳过已经有卡片的（说明文字用户要求不显示） -->
@@ -2768,7 +2770,7 @@
   $('#scope-picker-query').addEventListener('input',spRender);
   $('#scope-picker').addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.tagName!=='INPUT'||e.key==='Escape'&&e.target.id==='scope-picker-query'){e.preventDefault();spBack();}});
   /* 行：整行可点（名字 / 值 / 空白 / 「不限」），最右 ›；点 × 只删那个值。键盘 Enter / 空格 */
-  $$('.sf-row').forEach(r=>{const ch=spMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);r.removeAttribute('aria-expanded');r.setAttribute('aria-haspopup','dialog');
+  $$('.sf-row[data-dimension]').forEach(r=>{const ch=spMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);r.removeAttribute('aria-expanded');r.setAttribute('aria-haspopup','dialog');
     r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;spOpen(r.dataset.dimension);});
     r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();spOpen(r.dataset.dimension);});});
   /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
@@ -2821,9 +2823,11 @@
     function close(){
       const tags=row.querySelector('.selected-tags');tags.innerHTML='';
       if(current){const t=document.createElement('span');t.className='selected-tag';t.textContent=current+' · '+lists.find(([n])=>n===current)[1];tags.appendChild(t);}
+      else{const u=document.createElement('span');u.className='scope-unlimited';u.textContent='不选';tags.appendChild(u);}
       $('#list-picker').hidden=true;$('#scope-overview').hidden=false;$('#main-list-open').focus();
     }
-    $('#main-list-open').addEventListener('click',open);
+    $('#main-list-open').addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;open();});
+    $('#main-list-open').addEventListener('keydown',e=>{if(e.target!==e.currentTarget||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();open();});
     $('#list-picker-back').addEventListener('click',close);
     $('#list-picker-query').addEventListener('input',render);
     $('#list-picker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
