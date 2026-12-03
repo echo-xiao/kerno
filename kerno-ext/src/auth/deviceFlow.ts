@@ -1,4 +1,5 @@
 import { GitError, type GitClient } from "../sync/gitClient.js";
+import { FIRST_README } from "./firstReadme.js";
 import type { UnixSeconds } from "../domain/types.js";
 import { isLegacyLayout } from "../domain/paths.js";
 
@@ -179,7 +180,7 @@ function isEmptyRepoError(err: unknown): boolean {
   );
 }
 
-const FIRST_FILE = "# kerno\n\nKerno 的数据仓库。\n";
+const FIRST_FILE = FIRST_README;
 
 async function afterHead(
   git: GitClient,
