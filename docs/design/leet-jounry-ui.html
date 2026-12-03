@@ -1337,7 +1337,8 @@
   #attr-list .ae-name .ttl { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
   #attr-list .row .selected-tags { flex:1 1 auto; }
   /* 编辑属性 / 笔记紫卡的值条：单行横滚，右边 --s4 渐隐（插件 .pills 同一个遮罩：贴在容器上，滚动不回主线程；black 是透明通道不是颜色） */
-  :is(#attr-list, .ap-box) .selected-tags { mask-image:linear-gradient(to right, black calc(100% - var(--s4)), transparent); }
+  /* 2026-12-03 用户（紫卡题型行）：「这个不要渐隐」→ 紫卡的值条不渐隐，照常横向滚（和设置筛选卡一样）；编辑属性页的保留 */
+  #attr-list .selected-tags { mask-image:linear-gradient(to right, black calc(100% - var(--s4)), transparent); }
   #attr-list button.ae-new { color:var(--tag-ink); font-size:var(--t-body); cursor:pointer; }
   #attr-list [role="button"].ttl, #attr-list .ae-text[role="button"] { cursor:text; border-radius:var(--r1); }
   #attr-list [role="button"].ttl:hover, #attr-list .ae-text[role="button"]:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
@@ -3389,6 +3390,9 @@
         if(q){q.addEventListener('input',fill);
           q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .picker-option input:not(:checked)')?.click();}});}
         pop.append(ed);more();
+        /* 同日「这个搜索框也要调整宽度」：搜索框和值那一列一样宽 —— 左边就是值那一列（.ap-edit 的缩进），右边缘对着值标签条的右边缘（＋ / 图钉那一列不占） */
+        const lab=ed.querySelector('.picker-search');
+        if(lab)lab.style.marginRight=Math.max(0,row.getBoundingClientRect().right-tags.getBoundingClientRect().right)+'px';
       });
       /* 卡片底部「＋ 属性」：悬停这张卡才出（位置一直留着，不跳）；点开 = 这张卡上还没值的属性 + 新建属性 */
       const add=mk('button','row ap-add-row'+(c.adding?' is-open':''));add.type='button';add.append(mk('span','ttl','＋ 属性'));
