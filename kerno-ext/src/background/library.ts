@@ -2,7 +2,7 @@ import { BATCH } from "../library/client.js";
 import type { Round } from "../practice/round.js";
 import { listPathsOf, orphanCards, staleMetas, type TreeEntry } from "../library/index.js";
 import { parseCardTags } from "../content/cardTags.js";
-import { cardIdFor } from "../domain/paths.js";
+import { cardIdFor, cardIdOfMetaPath } from "../domain/paths.js";
 import { encodeMeta } from "../domain/metaCodec.js";
 import { parseList, type ParsedList } from "../library/lists.js";
 import { planToday, type DailyPlan, type PracticeMode } from "../practice/planToday.js";
@@ -97,8 +97,6 @@ export const LIBRARY_PROGRESS_KEY = "libraryProgress";
 /** 一次读多少份 meta：和 GraphQL 那一批一样大，一批一个请求 */
 const LIBRARY_CHUNK = BATCH;
 
-const CARD_DIR = /^cards\/([^/]+)\/meta\.json$/;
-
 /** meta.source = { url, platform }（spec any-content §5）。旧 meta 没有：LeetCode 按 slug 拼，其余算笔记 */
 function sourceOf(meta: CardMeta): { platform: string; url: string | null } {
   const s = meta.source;
@@ -116,7 +114,7 @@ function sourceOf(meta: CardMeta): { platform: string; url: string | null } {
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   // v1–v4 都读成 CardMeta（core-generic §3.1）。身份 = 文件夹名（spec any-content §4）；
   // 不是 cards/<x>/meta.json 的路径就退回 meta 里写的 / 题号算的
-  const dirId = CARD_DIR.exec(path)?.[1];
+  const dirId = cardIdOfMetaPath(path);
   const meta = dirId ? decodeMetaAt(raw, dirId) : decodeMeta(raw);
   if (!meta) return null;
   const cardId = dirId ?? meta.cardId;

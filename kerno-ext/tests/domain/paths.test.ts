@@ -2,20 +2,20 @@ import { describe, expect, it } from "vitest";
 import {
   cardDir,
   cardIdFor,
+  cardIdOfMetaPath,
+  cardMetaPath,
+  cardRecapPath,
   coveragePath,
   extForLang,
   isLegacyLayout,
   journeyPath,
-  metaPath,
   policyPath,
-  recapPath,
-  problemDir,
   reviewsPath,
   solutionName,
   submissionsPath,
 } from "../../src/domain/paths.js";
 
-describe("cardIdFor / problemDir", () => {
+describe("cardIdFor / cardDir", () => {
   it("LeetCode 卡片：lc- + 四位题号 + slug", () => {
     expect(cardIdFor(347, "top-k-frequent-elements")).toBe("lc-0347-top-k-frequent-elements");
     expect(cardIdFor(1, "two-sum")).toBe("lc-0001-two-sum");
@@ -26,9 +26,9 @@ describe("cardIdFor / problemDir", () => {
   });
 
   it("目录在 cards/ 下，复盘文件叫 card.md", () => {
-    expect(problemDir(104, "maximum-depth-of-binary-tree")).toBe("cards/lc-0104-maximum-depth-of-binary-tree");
-    expect(metaPath(1, "two-sum")).toBe("cards/lc-0001-two-sum/meta.json");
-    expect(recapPath(1, "two-sum")).toBe("cards/lc-0001-two-sum/card.md");
+    expect(cardDir(cardIdFor(104, "maximum-depth-of-binary-tree"))).toBe("cards/lc-0104-maximum-depth-of-binary-tree");
+    expect(cardMetaPath(cardIdFor(1, "two-sum"))).toBe("cards/lc-0001-two-sum/meta.json");
+    expect(cardRecapPath(cardIdFor(1, "two-sum"))).toBe("cards/lc-0001-two-sum/card.md");
     expect(cardDir("lc-0001-two-sum")).toBe("cards/lc-0001-two-sum");
   });
 });
@@ -62,19 +62,16 @@ describe("仓库根目录下的路径", () => {
     expect(coveragePath()).toBe("activity/coverage.json");
     expect(journeyPath()).toBe("journey.json");
     expect(policyPath("pol-3f8a1c9e42b7")).toBe("policies/pol-3f8a1c9e42b7.json");
-    expect(metaPath(1, "two-sum")).toBe("cards/lc-0001-two-sum/meta.json");
   });
 });
 
-describe("recapPath", () => {
-  it("题解和 meta.json 在同一个目录下", () => {
-    expect(recapPath(33, "search-in-rotated-sorted-array")).toBe(
-      "cards/lc-0033-search-in-rotated-sorted-array/card.md",
-    );
-  });
-
-  it("UI 叫「题解」，文件是 card.md（§2：不增造 solution.md）", () => {
-    expect(recapPath(1, "two-sum").endsWith("/card.md")).toBe(true);
+describe("cardIdOfMetaPath", () => {
+  it("cards/<id>/meta.json → id；别的路径 → null", () => {
+    expect(cardIdOfMetaPath("cards/lc-0001-two-sum/meta.json")).toBe("lc-0001-two-sum");
+    expect(cardIdOfMetaPath("cards/n-20261203-1200-x/meta.json")).toBe("n-20261203-1200-x");
+    expect(cardIdOfMetaPath("cards/a/b/meta.json")).toBeNull();
+    expect(cardIdOfMetaPath("cards/lc-0001-two-sum/card.md")).toBeNull();
+    expect(cardIdOfMetaPath("problems/0001-two-sum/meta.json")).toBeNull();
   });
 });
 

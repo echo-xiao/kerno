@@ -6,7 +6,7 @@ import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { readFileSync } from "node:fs";
 import { cardIdFor } from "../../src/domain/paths.js";
 import { describe, expect, it } from "vitest";
-import { jsonFile, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
+import { jsonFile, opCardId, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
 import type {
   CapturedOp,
   CompletionEvent,
@@ -1070,5 +1070,89 @@ describe("review op：跳过 ↔ 恢复复习", () => {
     const back = run(true, skipped).files.find((f) => f.path === "cards/n-1/meta.json")!.content;
     expect(JSON.parse(back)).not.toHaveProperty("review");
     expect(planCommit({ ops: [{ kind: "review", cardId: "n-1", review: false }], existing: { "cards/n-1/meta.json": null }, writerId: "w", opId: "o", timezone: "UTC", today: "2026-12-02" }).files.filter((f) => f.path.startsWith("cards/"))).toEqual([]);
+  });
+});
+
+describe("outbox op 以 cardId 为准（core-generic §6）", () => {
+  const NOTE = "n-20261203-1200-x";
+  const noteMeta = JSON.stringify({ schemaVersion: 4, cardId: NOTE, kind: "note", title: "t", tags: [], groups: {}, schedule: { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 } });
+  const LC_META = "cards/lc-0022-generate-parentheses/meta.json";
+  const LC_CARD = "cards/lc-0022-generate-parentheses/card.md";
+  const lcMeta = jsonFile({ ...(JSON.parse(MIGRATED_RAW) as Record<string, unknown>), cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses" });
+  const waiting: Schedule = { ...schedule, state: "waitingForFirstReview", stage: null, dueAt: null };
+  const voided = { eventId: "evt-v9", type: "CompletionVoided" as const, voidsEventId: "evt-1", occurredAt: TS, activityDay: "2026-11-29", writerId: "w-1" };
+  /** 换键之前排进 outbox 的旧条目：没有 cardId，只有题号 + slug（类型上已不允许，所以绕过类型） */
+  const old = (op: Record<string, unknown>): OutboxOp => op as unknown as OutboxOp;
+
+  it("opCardId：有 cardId 用 cardId；只有题号 + slug 用 cardIdFor 补；都没有 → null", () => {
+    expect(opCardId({ cardId: NOTE })).toBe(NOTE);
+    expect(opCardId({ cardId: "", problemId: 22, slug: "generate-parentheses" })).toBe("lc-0022-generate-parentheses");
+    expect(opCardId({ problemId: 22, slug: "generate-parentheses" })).toBe("lc-0022-generate-parentheses");
+    expect(opCardId({})).toBeNull();
+    expect(opCardId({ problemId: 22 })).toBeNull();
+  });
+
+  it("没有题号的 recap（笔记卡）写 cards/<cardId>/card.md 和它的 meta", () => {
+    const op: OutboxOp = { kind: "recap", cardId: NOTE, text: "正文 #标签", baseText: null, images: [], savedAt: TS };
+    expect(requiredPaths([op], "UTC").sort()).toEqual([`cards/${NOTE}/card.md`, `cards/${NOTE}/meta.json`].sort());
+    const { files } = plan([op], { [`cards/${NOTE}/meta.json`]: noteMeta });
+    expect(files.find((f) => f.path === `cards/${NOTE}/card.md`)!.content).toBe("正文 #标签");
+    const m = JSON.parse(files.find((f) => f.path === `cards/${NOTE}/meta.json`)!.content) as Record<string, unknown>;
+    expect(m.tags).toEqual(["标签"]);
+    expect(m.updatedAt).toBe(TS);
+  });
+
+  it("旧形状 recap（只有 problemId + slug）照样写到 cards/lc-0022-…/", () => {
+    const op = old({ kind: "recap", problemId: 22, slug: "generate-parentheses", text: "旧 #回溯", baseText: null, images: [] });
+    expect(requiredPaths([op], "UTC").sort()).toEqual([LC_CARD, LC_META].sort());
+    const { files } = plan([op], { [LC_META]: lcMeta });
+    expect(files.find((f) => f.path === LC_CARD)!.content).toBe("旧 #回溯");
+    expect(files.some((f) => f.path === LC_META)).toBe(true);
+  });
+
+  it("旧形状 void 照样写 lc- meta 和 reviews", () => {
+    const op = old({ kind: "void", problemId: 22, slug: "generate-parentheses", schedule: waiting, event: { ...voided, problemId: 22 } });
+    expect(requiredPaths([op], "UTC").sort()).toEqual([LC_META, "reviews/2026-11.jsonl"].sort());
+    const { files } = plan([op], { [LC_META]: lcMeta });
+    expect(decodeMeta(files.find((f) => f.path === LC_META)!.content)!.schedule).toEqual(waiting);
+  });
+
+  it("没有题号的 void（笔记卡）写 cards/<cardId>/meta.json", () => {
+    const op: OutboxOp = { kind: "void", cardId: NOTE, schedule: waiting, event: { ...voided, cardId: NOTE } };
+    expect(requiredPaths([op], "UTC").sort()).toEqual([`cards/${NOTE}/meta.json`, "reviews/2026-11.jsonl"].sort());
+    expect(plan([op], { [`cards/${NOTE}/meta.json`]: noteMeta }).files.map((f) => f.path).sort()).toEqual([`cards/${NOTE}/meta.json`, "reviews/2026-11.jsonl"].sort());
+  });
+
+  it("旧形状 recapImport 项照样写到 lc- 文件夹；新项只要 cardId", () => {
+    const op = old({ kind: "recapImport", items: [{ problemId: 22, slug: "generate-parentheses", text: "旧" }, { cardId: NOTE, text: "新" }] });
+    const { files } = planCommit({ ops: [op], existing: {}, remotePaths: new Set(), writerId: "w-1", opId: "op-1", timezone: "UTC", today: "2026-11-29" });
+    expect(files.map((f) => f.path).sort()).toEqual([LC_CARD, `cards/${NOTE}/card.md`].sort());
+  });
+
+  it("旧形状 seedCards 卡照样补到 lc- 文件夹", () => {
+    const op = old({ kind: "seedCards", cards: [{ problemId: 22, slug: "generate-parentheses", meta: decodeMeta(lcMeta)! }] });
+    expect(requiredPaths([op], "UTC")).toEqual([LC_META]);
+    expect(plan([op], { [LC_META]: null }).files.map((f) => f.path)).toEqual([LC_META]);
+  });
+
+  it("旧形状 companies 更新照样写到 lc- 文件夹", () => {
+    const op = old({ kind: "companies", updates: [{ problemId: 22, slug: "generate-parentheses", companies: ["Google"] }] });
+    expect(requiredPaths([op], "UTC")).toEqual([LC_META]);
+    const { files } = plan([op], { [LC_META]: lcMeta });
+    expect(decodeMeta(files.find((f) => f.path === LC_META)!.content)!.attrs["公司"]).toEqual(["Google"]);
+  });
+
+  it("既没有 cardId 也没有题号的坏条目：不读、不写，不造 cards/lc-undefined-…", () => {
+    const ops = [
+      old({ kind: "recap", text: "x", baseText: null, images: [] }),
+      old({ kind: "void", schedule: waiting, event: voided }),
+      old({ kind: "recapImport", items: [{ text: "x" }] }),
+      old({ kind: "seedCards", cards: [{ meta: decodeMeta(lcMeta)! }] }),
+      old({ kind: "companies", updates: [{ companies: ["Google"] }] }),
+    ];
+    const paths = requiredPaths(ops, "UTC");
+    expect(paths.filter((p) => p.startsWith("cards/"))).toEqual([]);
+    const { files } = planCommit({ ops, existing: {}, remotePaths: new Set(), writerId: "w-1", opId: "op-1", timezone: "UTC", today: "2026-11-29" });
+    expect(files.filter((f) => f.path.startsWith("cards/"))).toEqual([]);
   });
 });

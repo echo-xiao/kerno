@@ -12,7 +12,7 @@ import {
 } from "./activeProblem.js";
 import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
-import { cardIdFor, cardRecapPath, metaPath } from "../domain/paths.js";
+import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { makeCardIdOf } from "../domain/cardIdOf.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
@@ -490,8 +490,6 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       console.log(`[kerno] 保存失败：${cardId} 没有草稿`);
       return;
     }
-    // outbox 的 recap op 还带题号 / slug（子项目 1 的 Task 5 再放宽）；路径只按 cardId 算
-    const lc = await lcOfCard(d, cardId);
     await commitCapture(d, {
       records: [],
       events: [],
@@ -502,9 +500,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
         ops: [
           {
             kind: "recap",
+            // 只带 cardId：路径按它算（core-generic §6），题号 / slug 只在旧队列条目里还有
             cardId,
-            problemId: lc.problemId,
-            slug: lc.slug,
             text: draft.text,
             baseText: draft.baseText,
             images: draft.pendingImages,
@@ -815,17 +812,6 @@ async function doFlush(d: KernoDb): Promise<void> {
  * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
  * 索引和题单会落在两个不同的提交上。
  */
-/**
- * recap op 还要带的题号 / slug（Task 5 放宽之前）：题库里的 `lc` 优先，
- * 没入库的 LeetCode 卡从 `lc-<题号>-<slug>` 拆出来。都不是就给 0 / ""（路径只按 cardId 算）。
- */
-async function lcOfCard(d: KernoDb, cardId: string): Promise<{ problemId: number; slug: string }> {
-  const lc = (await allLibrary(d)).find((e) => e.cardId === cardId)?.lc;
-  if (lc) return lc;
-  const m = /^lc-(\d+)-(.+)$/.exec(cardId);
-  return m ? { problemId: Number(m[1]), slug: m[2]! } : { problemId: 0, slug: "" };
-}
-
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
   const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
@@ -1034,7 +1020,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       captureEpochStartedAt: epoch,
       readMeta: async (problemId, slug) => {
         const head = await git.getHead();
-        const path = metaPath(problemId, slug);
+        const path = cardMetaPath(cardIdFor(problemId, slug));
         const got = await git.readPaths(head, [path]);
         const raw = got[path];
         return decodeMeta(raw);

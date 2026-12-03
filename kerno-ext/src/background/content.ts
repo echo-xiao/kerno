@@ -1,4 +1,4 @@
-import { cardDir, cardOf, cardRecapPath } from "../domain/paths.js";
+import { cardDir, cardRecapPath, opCardId } from "../domain/paths.js";
 import { fetchMissingImages } from "./images.js";
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import type { CardId, UnixSeconds } from "../domain/types.js";
@@ -127,6 +127,6 @@ export async function refreshRecap(
 async function hasUnpushedRecap(db: KernoDb, cardId: CardId): Promise<boolean> {
   const entries = await db.getAll("outbox");
   return entries.some(
-    (e) => e.status !== "synced" && e.ops.some((op) => op.kind === "recap" && cardOf(op) === cardId),
+    (e) => e.status !== "synced" && e.ops.some((op) => op.kind === "recap" && opCardId(op) === cardId),
   );
 }

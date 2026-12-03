@@ -24,7 +24,6 @@ export function cardIdFor(problemId: number, slug: string): string {
 }
 
 const LEGACY_META = /^problems\/\d{4,}-[^/]+\/meta\.json$/;
-const CARD_META = /^cards\/[^/]+\/meta\.json$/;
 
 /**
  * 还没搬家的仓库：有 `problems/<题号>-<slug>/meta.json`、却一张 `cards/*​/meta.json` 都没有。
@@ -35,7 +34,7 @@ const CARD_META = /^cards\/[^/]+\/meta\.json$/;
 export function isLegacyLayout(paths: Iterable<string>): boolean {
   let legacy = false;
   for (const p of paths) {
-    if (CARD_META.test(p)) return false;
+    if (cardIdOfMetaPath(p) !== null) return false;
     if (!legacy && LEGACY_META.test(p)) legacy = true;
   }
   return legacy;
@@ -53,33 +52,29 @@ export function cardRecapPath(cardId: string): string {
   return `${cardDir(cardId)}/card.md`;
 }
 
+const CARD_META_ID = /^cards\/([^/]+)\/meta\.json$/;
+
+/** `cards/<id>/meta.json` → id；别的路径 → null。卡片身份 = 文件夹名（spec any-content §4） */
+export function cardIdOfMetaPath(path: string): string | null {
+  return CARD_META_ID.exec(path)?.[1] ?? null;
+}
+
 /**
- * 换键之前排进 outbox 的 op 只有题号 + slug。升级（store/migrateV4）会补上 cardId，
- * 这里再兜一次：读的地方永远拿得到卡片。
+ * outbox op 的卡片（core-generic §6）：cardId 为准。换键之前排进 outbox 的 op 只有题号 + slug，
+ * 升级（store/migrateV4）会补上 cardId，这里再兜一次（读的时候补，同 withCardId）。
+ * 两样都没有的坏条目 → null，调用方跳过，不造 `cards/lc-undefined-…`。
  */
-export function cardOf(x: { cardId?: string; problemId?: number; slug?: string }): string {
+export function opCardId(x: { cardId?: string; problemId?: number; slug?: string }): string | null {
   if (typeof x.cardId === "string" && x.cardId !== "") return x.cardId;
   // 只有换键之前排进 outbox、又没被升级补上的才会走到这里 —— 它们都是 LeetCode op
-  return cardIdFor(x.problemId as number, x.slug as string);
+  if (typeof x.problemId === "number" && typeof x.slug === "string" && x.slug !== "") return cardIdFor(x.problemId, x.slug);
+  return null;
 }
 
 /** `lc-0022-…` → 22。不是 LeetCode 卡片 → null */
 export function problemIdOfCard(cardId: string): number | null {
   const m = /^lc-(\d+)-/.exec(cardId);
   return m ? Number(m[1]) : null;
-}
-
-export function problemDir(problemId: number, slug: string): string {
-  return cardDir(cardIdFor(problemId, slug));
-}
-
-export function metaPath(problemId: number, slug: string): string {
-  return `${problemDir(problemId, slug)}/meta.json`;
-}
-
-/** 复盘正文。UI 上叫「题解」，文件名是 card.md（spec 2026-12-02 §3，原 review.md）。 */
-export function recapPath(problemId: number, slug: string): string {
-  return `${problemDir(problemId, slug)}/card.md`;
 }
 
 /** 解法文件名，相对题目目录 —— meta.json 的 `solutions[].file` 存的就是这个。 */

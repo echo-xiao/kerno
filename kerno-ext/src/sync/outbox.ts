@@ -10,7 +10,7 @@ import {
 } from "../store/db.js";
 import { planCommit, requiredPaths } from "./commitPlan.js";
 import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
-import { cardOf, isLegacyLayout } from "../domain/paths.js";
+import { isLegacyLayout, opCardId } from "../domain/paths.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 
 export const MAX_FAST_FORWARD_RETRIES = 3;
@@ -114,8 +114,9 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
       // git 历史里还在 —— 它是「可以找回来的旧版本」，不是「丢了的内容」。
       if (plan.overwritten.length > 0) {
         const op = entry.ops.find((o) => o.kind === "recap");
-        if (op?.kind === "recap") {
-          await setKv(db, OVERWROTE_KEY, { cardId: cardOf(op), at: deps.now() });
+        const cardId = op?.kind === "recap" ? opCardId(op) : null;
+        if (cardId !== null) {
+          await setKv(db, OVERWROTE_KEY, { cardId, at: deps.now() });
         }
       }
 
@@ -214,8 +215,9 @@ export async function flush(deps: FlushDeps): Promise<{
     if (status === "synced") {
       tally.synced += 1;
       for (const op of entry.ops) {
-        if (op.kind === "recap") {
-          tally.pushedRecaps.push({ cardId: cardOf(op), text: op.text });
+        const cardId = op.kind === "recap" ? opCardId(op) : null;
+        if (op.kind === "recap" && cardId !== null) {
+          tally.pushedRecaps.push({ cardId, text: op.text });
         }
       }
     } else if (status === "authRequired") tally.authRequired += 1;
