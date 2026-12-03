@@ -174,6 +174,26 @@ describe("backfillRun：一次心跳只排一条 outbox（一个 commit）", () 
   });
 });
 
+describe("backfillRun：收件失败也按退避暂停（不然下一次心跳立刻把同几页再翻一遍）", () => {
+  it("intake 抛错 → 状态退回这一轮开始时、暂停 backoff 秒、backoff 翻倍；抛给调用方；暂停中不再发请求", async () => {
+    const { backfillRun: run } = await import("../../../src/platforms/leetcode/history.js");
+    await setBackfillTarget(db, "all", NOW);
+    await setKv(db, LC_KV.historyBackfill, { ...(await backfillState(db)), offset: 40, archived: 7 });
+    const d = deps([[sub("a1", NOW - 200)], [sub("a2", NOW - 300)]]);
+    const host = { ...d.host, intake: async () => { throw new Error("idb 写不进去"); } };
+    await expect(run(host, d, 2)).rejects.toThrow("idb 写不进去");
+    expect(d.lc.submissionList).toHaveBeenCalledTimes(2);
+    expect(await backfillState(db)).toMatchObject({
+      offset: 40, archived: 7, status: "paused", pausedUntil: NOW + 3600, backoff: 7200, lastError: "idb 写不进去",
+    });
+    expect(await db.count("submissions")).toBe(0);
+
+    const d2 = deps([[sub("a1", NOW - 200)]]);
+    expect(await run(d2.host, d2, 2)).toEqual([{ kind: "skipped", reason: "paused" }]);
+    expect(d2.lc.submissionList).not.toHaveBeenCalled();
+  });
+});
+
 describe("captured op 带 cardId（spec §5）", () => {
   it("slug 改名：题库里第 1 题是 lc-0001-old，回溯到 slug new 的 AC → op.cardId 是老文件夹", async () => {
     await putLibrary(db, [{

@@ -148,7 +148,8 @@ export async function backfillRun(
   deps: HistoryDeps,
   pages = PAGES_PER_TICK,
 ): Promise<BackfillTickResult[]> {
-  let s = resumeIfDue(await backfillState(host), host.now());
+  const before = resumeIfDue(await backfillState(host), host.now());
+  let s = before;
   if (s.status !== "running") {
     await host.kv.put(LC_KEY.historyBackfill, s);
     return [{ kind: "skipped", reason: s.status as "idle" | "done" | "paused" }];
@@ -203,13 +204,20 @@ export async function backfillRun(
 
   // 一页都没归档、coverage 也没变：没有要排的（拆分前也是这样）。coverage 和 commit 同一个事务
   if (completions.length > 0 || ops.length > 0) {
-    await host.intake({
-      platform: "leetcode",
-      archiveOnly: true,
-      completions,
-      ops,
-      ...(coverage ? { kvAfter: { [LC_KEY.coverage]: coverage } } : {}),
-    });
+    try {
+      await host.intake({
+        platform: "leetcode",
+        archiveOnly: true,
+        completions,
+        ops,
+        ...(coverage ? { kvAfter: { [LC_KEY.coverage]: coverage } } : {}),
+      });
+    } catch (err) {
+      // 收件失败（本机写库出错）：这几页都没落盘，进度退回这一轮开始时，**照样按失败退避** ——
+      // 不记退避的话，下一次允许的心跳会立刻把同样几页再翻一遍（记忆 never-risk-rate-limits）
+      await host.kv.put(LC_KEY.historyBackfill, afterFailure(before, String(err instanceof Error ? err.message : err), host.now()));
+      throw err;
+    }
   }
   await host.kv.put(LC_KEY.historyBackfill, s);
   return out;

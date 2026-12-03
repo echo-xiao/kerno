@@ -30,9 +30,10 @@ export interface SourceHost {
   putLibrary(entries: LibraryEntry[]): Promise<void>;
   /**
    * 仓库里这张卡现在的 meta（GitHub，一次 getHead + 一次读文件）。采集在取数循环里一条一条读，
-   * 和 LeetCode 请求交错的顺序不变（requestLock 锁着）
+   * 和 LeetCode 请求交错的顺序不变（requestLock 锁着）。`from` 是来源记录里的题号 / slug，只给日志和测试看；
+   * 读哪个文件以 cardId 为准（slug 改过名时两者不一致）
    */
-  readMeta(cardId: CardId): Promise<CardMeta | null>;
+  readMeta(cardId: CardId, from?: { problemId: number; slug: string }): Promise<CardMeta | null>;
   /**
    * 交给核心收件（spec §5，background/intake.ts）：分类、抵扣、阶梯、种 meta，一次 commit；
    * `kvAfter` 的键不带前缀，host 加，和 commit 同一个事务。opId / writerId / createdAt 由 host 给。

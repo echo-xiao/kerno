@@ -22,7 +22,7 @@ export interface HostOpts {
    */
   writerId?: string;
   /** 读仓库里的 meta（index.ts 用 GitHub 读）。只有采集要；没给的 host 调 readMeta 会抛错 */
-  readMeta?: (cardId: CardId) => Promise<CardMeta | null>;
+  readMeta?: (cardId: CardId, from?: { problemId: number; slug: string }) => Promise<CardMeta | null>;
   /** 收件分类要的：policy、接入时间、当前轮次。只有采集要；只归档 / 只排 op 的批用不到 */
   classify?: IntakeDeps["classify"];
 }
@@ -47,9 +47,9 @@ export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}):
     },
     library: () => allLibrary(d),
     putLibrary: (entries) => putLibrary(d, entries),
-    async readMeta(cardId) {
+    async readMeta(cardId, from) {
       if (!opts.readMeta) throw new Error("SourceHost.readMeta：这个 host 没给 readMeta");
-      return opts.readMeta(cardId);
+      return opts.readMeta(cardId, from);
     },
     async intake(batch) {
       if (opts.writerId === undefined) throw new Error("SourceHost.intake：这个 host 没给 writerId，不能排队");

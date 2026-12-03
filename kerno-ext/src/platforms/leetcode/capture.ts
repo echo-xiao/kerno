@@ -86,7 +86,7 @@ export async function runCapture(host: SourceHost, deps: CaptureDeps): Promise<R
       companies,
       cardOf,
       // problemId / slug 只给日志看；读哪个文件以 cardId 为准
-      readMeta: (_problemId, _slug, cardId) => host.readMeta(cardId),
+      readMeta: (problemId, slug, cardId) => host.readMeta(cardId, { problemId, slug }),
       now: () => host.now(),
     });
     if (!got) continue;
@@ -118,8 +118,10 @@ export async function runCapture(host: SourceHost, deps: CaptureDeps): Promise<R
   if (companies.size > 0) ops.push({ kind: "companies", updates: [...companies.values()] });
 
   const kvAfter: Record<string, unknown> = {
-    // slugMap 只在采到东西时写：没采到它就没变，也不凭空建这个键（拆分前就是这样）
-    ...(completions.length > 0 ? { [LC_KEY.slugMap]: slugMap } : {}),
+    // slugMap 每次要排队的时候都写（拆分前 pipeline 在 commitCapture 之后无条件 setKv）：
+    // 没采到东西、coverage 却变了（比如第一轮）也写，于是这个键在第一次排队时就建起来。
+    // 什么都不排的那一轮（收件见到空批）照旧不写 —— 拆分前那条路径提前 return，也没写它
+    ...(completions.length > 0 || coverageChanged ? { [LC_KEY.slugMap]: slugMap } : {}),
     [LC_KEY.coverage]: coverage,
     ...(showFirst ? { [LC_KEY.firstCapture]: { total: firstTotal, done: firstDone, finished: true } } : {}),
   };

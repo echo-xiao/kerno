@@ -304,6 +304,23 @@ describe("采集边界", () => {
   });
 });
 
+describe("slugMap 什么时候写（拆分前：每次排队都写）", () => {
+  it("没采到提交、coverage 变了（第一轮）→ 排队，slugMap 一起写（键建起来）", async () => {
+    await runCapture(deps(fakeLc([[]])));
+    expect(await db.getAll("outbox")).toHaveLength(1);
+    expect(await getKv(db, "lc:slugMap")).toEqual({});
+  });
+
+  it("什么都不排的那一轮 → 不写", async () => {
+    await runCapture(deps(fakeLc([[raw("9001")], []])));
+    await setKv(db, "lc:slugMap", { marker: 9 });
+    const before = (await db.getAll("outbox")).length;
+    await runCapture(deps(fakeLc([[raw("9001")]])));
+    expect(await db.getAll("outbox")).toHaveLength(before);
+    expect(await getKv(db, "lc:slugMap")).toEqual({ marker: 9 });
+  });
+});
+
 describe("空批次不排队", () => {
   it("什么都没采到、coverage 也没变 → 不生成新的 outbox 条目", async () => {
     await runCapture(deps(fakeLc([[raw("9001")], []])));
@@ -363,6 +380,37 @@ describe("抵扣今天的计划项（§7.2）", () => {
     const op = await planOpOf();
     expect((op!.plan as DailyPlan).items[0]).toMatchObject({ status: "done", creditedBy: event.eventId });
     expect(op!.plan.revision).toBe(1); // 抵扣不是改设置，不产生新 revision
+  });
+
+  // 收件（intake）在取数循环之后才读 dailyPlan：采集翻页、读 meta 那几秒里人在面板上加的题不会被覆盖掉
+  it("采集途中面板往今天加了一道题 → 本地计划和计划 op 里都有它", async () => {
+    await setKv(db, "dailyPlan", plan());
+    const added = {
+      itemId: "plan-2026-11-29:new:lc-0002-add-two",
+      cardId: "lc-0002-add-two",
+      kind: "new" as const,
+      status: "pending" as const,
+      creditedBy: null,
+    };
+    let edited = false;
+    await runCapture(deps(fakeLc([[raw("9001")], []]), {
+      readMeta: async () => {
+        // 取数循环中间（读 meta 的时候）有人改了计划
+        if (!edited) {
+          const p = (await getKv<DailyPlan>(db, "dailyPlan"))!;
+          await setKv(db, "dailyPlan", { ...p, items: [...p.items, added] });
+          edited = true;
+        }
+        return migratedMeta();
+      },
+    }));
+    expect(edited).toBe(true);
+    const stored = (await getKv<DailyPlan>(db, "dailyPlan"))!;
+    expect(stored.items.map((i) => i.cardId)).toEqual([TWO_SUM, "lc-0002-add-two"]);
+    expect(stored.items[0]!.status).toBe("done");
+    const op = await planOpOf();
+    expect((op!.plan as DailyPlan).items.map((i) => i.cardId)).toEqual([TWO_SUM, "lc-0002-add-two"]);
+    expect((op!.plan as DailyPlan).items[1]).toEqual(added);
   });
 
   it("更新后的计划写回本地，重启后不会再抵扣一遍", async () => {
@@ -760,6 +808,23 @@ describe("slug 改名（spec §5：cardId 只有一条规则）", () => {
     expect(cap.cardId).toBe("lc-0001-old");
     expect(cap.event?.cardId).toBe("lc-0001-old");
     expect(cap.metaSeed).toBeNull();
+  });
+
+  it("readMeta 收到的题号 / slug 是这条提交的（new），读的是老文件夹 —— 日志看得出是哪条提交", async () => {
+    await putLibrary(db, [{
+      kind: "leetcode", lc: { problemId: 1, slug: "old" }, cardId: "lc-0001-old", path: "cards/lc-0001-old/meta.json", blobSha: "a",
+      title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
+      schedule: migratedMeta().schedule,
+    } satisfies LibraryEntry]);
+    await setKv(db, "lc:slugMap", { new: 1 });
+    const seen: string[] = [];
+    await runCapture(deps(fakeLc([[raw("9001", { titleSlug: "new" })], []]), {
+      readMeta: async (p, slug, cardId) => {
+        seen.push(`${p},${slug},${cardId}`);
+        return null;
+      },
+    }));
+    expect(seen).toEqual(["1,new,lc-0001-old"]);
   });
 
   it("公司标签也落在老文件夹：问一次、commit 写进 lc-0001-old，再 AC 一次不再问 questionTags", async () => {
