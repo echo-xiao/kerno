@@ -82,6 +82,8 @@ export interface PanelState {
   appearance: "system" | "light" | "dark";
   /** 「今天」每行难度那一格显示哪个属性（··· › 属性，单选）。缺省「难度」。旧状态没有 */
   attrSlot?: string;
+  /** 「笔记」卡片左上那个标签显示哪个属性。缺省「来源」 */
+  attrSlotNote?: string;
   /**
    * 连上之后那张「有以前的笔记吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
    * 可选是为了老夹具不用改（缺 = 不显示）。
@@ -235,7 +237,7 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "tags" | "
  * `···` 三项按项目规矩处置：复制能用（只读、不依赖任何没做的东西），
  * 分享要有正文才能点（没正文就没有卡），编辑遇到不支持的写法禁用，各带各的原因。
  */
-export function recapFor(recap: RecapState): RecapView {
+export function recapFor(recap: RecapState, noteSlot = "来源"): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const emptyText =
     recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null;
@@ -273,6 +275,10 @@ export function recapFor(recap: RecapState): RecapView {
         note: recap.blocks === null ? (emptyText ?? NOT_WRITTEN) : null,
       },
       { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
+      // 属性（单选）：卡片左上那个标签显示哪个属性（稿子 #recap-attrs-open）
+      ...ATTR_SLOTS.map((a) => ({
+        label: `显示${a}`, action: "pickNoteAttr" as const, value: a, checked: a === noteSlot, disabled: false, note: null,
+      })),
       // 跳过 = 这张卡不再进复习（meta.review:false），再点一次恢复
       recap.skip === true
         ? { label: "恢复复习", action: "toggleSkip", disabled: false, note: null }
@@ -284,6 +290,7 @@ export function recapFor(recap: RecapState): RecapView {
           },
     ],
     skip: recap.skip ?? null,
+    chip: noteSlot === "难度" ? (recap.difficulty ? difficultyOf(recap.difficulty).label : "") : (recap.attrs?.[noteSlot]?.join(" · ") ?? ""),
   };
 }
 
@@ -318,6 +325,8 @@ export interface RecapState {
   nextupDays: number[];
   /** 其中哪一颗按下 —— 必须有预选项，没有预选项就成了 Anki 打分条 */
   nextupCurrent: number;
+  /** 属性显示位要的值（来源 / 公司 / 题型 / 清单…）。旧状态没有 */
+  attrs?: Record<string, string[]>;
   /** meta.review === false（···「跳过」）。null = 题库里还没有这张卡；旧状态没有这个字段 */
   skip?: boolean | null;
 }
@@ -371,7 +380,7 @@ export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code";
 export type RecapAction = "toggleSkip" | "shareRecap" | "editRecap";
 
 /** 标题栏 `···` 菜单里能出现的动作。题解那三项，加「今天」的分享。 */
-export type MenuAction = RecapAction | "shareDaily" | "pickAttr";
+export type MenuAction = RecapAction | "shareDaily" | "pickAttr" | "pickNoteAttr";
 
 export interface MenuItemView {
   label: string;
@@ -416,6 +425,8 @@ export interface ShareRecapView {
 
 export interface RecapView {
   cardId: string;
+  /** 卡片左上那个标签（属性显示位）。空串 = 这张卡没有这个属性，不画。旧夹具没有 = 「LeetCode」 */
+  chip?: string;
   /** meta.review === false（···「跳过」按下）。null = 题库里还没有这张卡。旧夹具没有 */
   skip?: boolean | null;
   /** 原文，给「复制」用 */
@@ -1503,7 +1514,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap:
       state.tab === "problem" && state.recap
-        ? recapFor(state.recap)
+        ? recapFor(state.recap, state.attrSlotNote)
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,

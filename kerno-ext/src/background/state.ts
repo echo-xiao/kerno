@@ -1,3 +1,5 @@
+import { attrsOf } from "../practice/queueView.js";
+import { listsByCard } from "./queue.js";
 import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import { CONFIG } from "../config.js";
 import { backfillState } from "./backfill.js";
@@ -187,6 +189,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
     attrSlot: (await getKv<string>(d, "attrSlot")) ?? "难度",
+    attrSlotNote: (await getKv<string>(d, "attrSlotNote")) ?? "来源",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
     newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
     scope: await scopeView(d, today, tz),
@@ -333,6 +336,8 @@ async function recapState(
     nextupCurrent: currentDays,
     // ···「跳过」↔「恢复复习」。不在题库里的题（还没做过）没有可跳的卡片
     skip: entry === null ? null : entry.skip === true,
+    // 卡片左上那个显示位（··· › 属性）要的值；难度另给（difficulty）
+    attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true),
   };
 }
 

@@ -1055,3 +1055,5 @@ a.link { text-decoration: none; }
 /* ··· 里的属性单选：当前那一项打勾，和别的菜单项同一行高 */
 .recap-actions button[role="menuitemradio"][aria-checked="true"] span::after { content: " ✓"; color: var(--accent-text); }
 .recap-actions button[data-action="shareDaily"] + button[role="menuitemradio"] { border-top: 1px solid var(--rule); }
+/* 「笔记」卡片左上的属性显示位：多个值并排，放不下截断，悬停看全 */
+#recap-chip { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -1768,7 +1768,14 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
 
   const head = el("div", "recap-head");
   // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
-  head.append(el("span", "chip", "LeetCode"));
+  // 卡片左上的属性显示位（··· › 属性，缺省来源）。这张卡没有这个属性就不画
+  const chipText = recap.chip ?? "LeetCode";
+  if (chipText) {
+    const chip = el("span", "chip", chipText);
+    chip.id = "recap-chip";
+    chip.title = chipText;
+    head.append(chip);
+  }
   // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
   // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
   const nextup = el("span", "val pills nextup");
@@ -1824,6 +1831,7 @@ const ICON_PATH: Record<MenuAction | "saveRecap", string> = {
   editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
   // 稿子 #recap-noreview：一个圈 + 一道斜线
   toggleSkip: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM5.6 5.6l12.8 12.8",
+  pickNoteAttr: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3Z",
   // 稿子 #today-attrs：一个标签
   pickAttr: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3Z",
 };
@@ -1983,6 +1991,9 @@ function updateActionMenu(wrap: HTMLElement, items: MenuItemView[], handlers: Me
 /** 题解菜单的处理器。「跳过」↔「恢复复习」发 setSkip；没有卡片时（skip 为 null）不发 */
 function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
   return {
+    pickNoteAttr: (value) => {
+      if (value) send({ v: 1, type: "setAttrSlot", value, where: "note" });
+    },
     toggleSkip:
       recap.skip == null ? undefined : () => send({ v: 1, type: "setSkip", cardId: recap.cardId, skip: !recap.skip }),
     editRecap: () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),

@@ -84,7 +84,7 @@ export const ATTR_SLOTS = ["来源", "公司", "题型", "难度", "清单"] as 
 const PLATFORM_LABEL: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
 
 /** 属性显示位的值。只取手上已有的数据，空的不放 */
-function attrsOf(
+export function attrsOf(
   e: Pick<LibraryEntry, "problemId" | "platform" | "companies" | "techniques" | "groups"> | null,
   lists: readonly string[] | undefined,
   isLc: boolean,

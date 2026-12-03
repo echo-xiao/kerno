@@ -44,7 +44,7 @@ export type Msg =
   /** 属性卡「来源 选择 ›」：勾上的进复习（本机设置，同练习内容） */
   | { v: 1; type: "setReviewPlatforms"; values: string[] }
   /** 「今天」··· › 属性：每行难度那一格显示哪个属性 */
-  | { v: 1; type: "setAttrSlot"; value: string }
+  | { v: 1; type: "setAttrSlot"; value: string; where?: "today" | "note" }
   /** 笔记页 ···「跳过」/「恢复复习」 */
   | { v: 1; type: "setSkip"; cardId: string; skip: boolean }
   | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
@@ -336,7 +336,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "setAttrSlot": {
       if (!(ATTR_SLOTS as readonly string[]).includes(msg.value)) return { ok: false, reason: "没有这个属性" };
       // 只是怎么显示：不重排、不发请求
-      await setKv(d, "attrSlot", msg.value);
+      await setKv(d, msg.where === "note" ? "attrSlotNote" : "attrSlot", msg.value);
       return deps.state();
     }
     case "setSkip": {

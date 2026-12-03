@@ -390,12 +390,20 @@ describe("题解卡（稿子 02 屏）", () => {
     );
   });
 
-  it("··· 菜单：有题解、题库里有卡时三项都能点，顺序 分享 / 编辑 / 跳过", () => {
+  it("··· 菜单：有题解、题库里有卡时都能点，顺序 分享 / 编辑 / 属性（单选）/ 跳过", () => {
     const v = viewFor(withRecap({ skip: false })).recap!;
-    expect(v.menu.map((m) => m.action)).toEqual(["shareRecap", "editRecap", "toggleSkip"]);
+    expect(v.menu.map((m) => m.action)).toEqual(["shareRecap", "editRecap", ...Array(5).fill("pickNoteAttr"), "toggleSkip"]);
+    expect(v.menu.filter((m) => m.checked).map((m) => m.value)).toEqual(["来源"]);
     for (const a of ["shareRecap", "toggleSkip", "editRecap"] as const) {
       expect(v.menu.find((m) => m.action === a)!.disabled, a).toBe(false);
     }
+  });
+
+  it("「笔记」左上属性显示位：缺省来源；选了公司就并排公司；这张卡没有就不画（空串）", () => {
+    const attrs = { 来源: ["LeetCode"], 公司: ["Google", "Meta"] };
+    expect(viewFor(withRecap({ attrs })).recap!.chip).toBe("LeetCode");
+    expect(viewFor({ ...withRecap({ attrs }), attrSlotNote: "公司" }).recap!.chip).toBe("Google · Meta");
+    expect(viewFor({ ...withRecap({ attrs }), attrSlotNote: "题型" }).recap!.chip).toBe("");
   });
 
   it("没题解 / 读失败：分享禁用，原因就是空态那句话", () => {
@@ -802,3 +810,4 @@ describe("整屏引导只给从没连上的新用户（connectedBefore）", () =
     expect(v.onboarding?.connection?.title).toBe("连不上仓库");
   });
 });
+
