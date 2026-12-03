@@ -2520,11 +2520,6 @@
       if(!rows.length)return;const parent=rows[0].parentNode;const anchor=$('#selected-tag').closest('.row');
       rows.forEach(r=>parent.insertBefore(r,anchor));
     }
-    function summary(a){
-      const vs=Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).map(([v])=>v);
-      if(!vs.length) return '还没有值';
-      return vs.slice(0,2).join('、')+(vs.length>2?' 等':'');
-    }
     /* 2026-12-02 用户：显示 / 隐藏不再分两组，改成行首勾选框（和选择页同款）：
        勾上 = 显示在属性卡，不勾 = 不显示（名字变淡）。点勾选框只切换，点其余部分进详情。 */
     function attrRow(a){
@@ -2532,10 +2527,21 @@
       /* 2026-12-02 用户：和选择页的勾选框统一 —— 同一个原生 checkbox，同一条 .picker-option input 规格 */
       const chk=el('input','attr-check');chk.type='checkbox';chk.checked=a.on;chk.setAttribute('aria-label','在属性卡里显示'+a.name);
       chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();});
-      const go=el('button','attr-go');go.type='button';
-      go.appendChild(el('span','ttl',a.name));go.appendChild(el('span','meta',summary(a)));go.appendChild(el('span','chev','›'));
-      go.addEventListener('click',()=>{open=a;openValue=null;render();});
-      row.append(chk,go);
+      /* 2026-12-02 用户：和属性卡同一写法 —— 值是带 × 的绿框（横向滚动），右边「选择 ›」进这个属性的详情页。
+         × = 把这个值从所有笔记里去掉（攒成一个 commit）；平台 / 清单的值来自卡片来源和 lists/，绿框不带 ×。 */
+      const ttl=el('span','ttl',a.name);
+      const tags=el('span','selected-tags');
+      const vals=valuesOf(a);
+      Object.entries(vals).sort((x,y)=>y[1].length-x[1].length).forEach(([v])=>{
+        const chip=el('span','selected-tag');chip.appendChild(el('span',null,v));
+        if(!a.fixed){const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','删除值 '+v);
+          x.addEventListener('click',e=>{e.stopPropagation();delete vals[v];render();});chip.appendChild(x);}
+        tags.appendChild(chip);
+      });
+      if(!tags.children.length)tags.appendChild(el('span','scope-unlimited','没有值'));
+      const pick=el('button','text-button','选择 ›');pick.type='button';pick.setAttribute('aria-label','打开'+a.name);
+      pick.addEventListener('click',()=>{open=a;openValue=null;render();});
+      row.append(chk,ttl,tags,pick);
       /* 2026-12-02 用户：直接拖整行排序，不画 ≡ 手柄、不写提示 */
       row.draggable=true;row.dataset.key=a.key;
       row.addEventListener('dragstart',e=>{dragKey=a.key;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',a.key);});
