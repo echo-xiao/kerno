@@ -2,7 +2,7 @@ import { CONFIG } from "../config.js";
 import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
 import { asShown, normalizeManual, readShown, shownKey, shownProblem, tabFor } from "./activeProblem.js";
-import { currentCardOf, type CurrentCard } from "./currentCard.js";
+import { currentCardOf, shouldRecheck, type CurrentCard } from "./currentCard.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
@@ -159,7 +159,7 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
   const problem = asShown(await currentCard(d));
   const last = readShown(await getKv<unknown>(d, "lastProblem"));
   const tab = tabFor(
-    { cardId: problem?.cardId ?? null, lastCardId: last ? (last.cardId ?? last.url) : null },
+    { cardId: problem?.cardId ?? null, hasLast: last !== null },
     normalizeManual(await getKv<unknown>(d, "manualTab")),
     await getKv<{ cardId: string }>(d, "editing"),
   );
@@ -173,9 +173,9 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
 chrome.tabs.onActivated.addListener(() => {
   void db().then(notifyIfShownChanged);
 });
-chrome.tabs.onUpdated.addListener((_id, info) => {
-  // 只认地址变化：标题、favicon、loading 状态都不影响「在哪道题上」
-  if (info.url !== undefined) void db().then(notifyIfShownChanged);
+chrome.tabs.onUpdated.addListener((_id, info, tab) => {
+  // 只认当前标签页的地址变化（shouldRecheck）：有了 tabs 权限，后台标签页每次跳转也会带 url 来
+  if (shouldRecheck(info, tab)) void db().then(notifyIfShownChanged);
 });
 
 /**

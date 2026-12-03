@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { currentCardOf } from "../../src/background/currentCard.js";
+import { currentCardOf, shouldRecheck } from "../../src/background/currentCard.js";
 import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 
 /**
@@ -121,6 +121,44 @@ describe("不是网页 → 无卡（面板照旧 openProblem 空态）", () => {
     expect(await currentCardOf(db, { url: "chrome-extension://abc/sidepanel.html" })).toBeNull();
     expect(await currentCardOf(db, { url: undefined })).toBeNull();
     expect(await currentCardOf(db, undefined)).toBeNull();
+  });
+});
+
+describe("LeetCode 题页只读 slugMap（每次切页都走这条，不反序列化 lc:catalog）", () => {
+  it("不读 lc:catalog / lc:topicsDone，也不按 lc: 范围 getAll", async () => {
+    await setKv(db, "lc:catalog", { fetchedAt: 1, items: [{ id: 1, slug: "two-sum", difficulty: "Easy" }] });
+    await setKv(db, "lc:topicsDone", ["x"]);
+    await setKv(db, "lc:slugMap", { "brand-new": 9999 });
+    // idb 的方法要 this 是原库，vi.spyOn 会把它弄丢 —— 包一层记下 kv 的读
+    const reads: Array<[string, unknown]> = [];
+    const spy = new Proxy(db, {
+      get(target, prop) {
+        const v = Reflect.get(target, prop, target);
+        if ((prop === "get" || prop === "getAll") && typeof v === "function") {
+          return (store: string, q?: unknown) => {
+            if (store === "kv") reads.push([prop, q]);
+            return v.call(target, store, q);
+          };
+        }
+        return typeof v === "function" ? v.bind(target) : v;
+      },
+    });
+    const got = await currentCardOf(spy, { url: "https://leetcode.com/problems/brand-new/", title: "Brand New - LeetCode" });
+    expect(got?.cardId).toBe("lc-9999-brand-new");
+    expect(reads).toEqual([["get", "lc:slugMap"]]);
+  });
+});
+
+describe("shouldRecheck：tabs.onUpdated 只认当前标签页的地址变化", () => {
+  it("后台标签页换地址 → 不重算", () => {
+    expect(shouldRecheck({ url: "https://example.com/a" }, { active: false })).toBe(false);
+  });
+  it("当前标签页换地址 → 重算", () => {
+    expect(shouldRecheck({ url: "https://example.com/a" }, { active: true })).toBe(true);
+  });
+  it("当前标签页只改标题 / loading → 不重算（和之前一样）", () => {
+    expect(shouldRecheck({ title: "x" } as { url?: string }, { active: true })).toBe(false);
+    expect(shouldRecheck({ status: "complete" } as { url?: string }, { active: true })).toBe(false);
   });
 });
 

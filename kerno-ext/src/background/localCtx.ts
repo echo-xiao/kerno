@@ -12,12 +12,20 @@ export function makeLocalCtx(library: readonly LocalCard[], rows: Readonly<Recor
 }
 
 /**
- * 读出这个适配器前缀下的全部 kv（一次按键范围的 getAll），连同给定的题库包成 LocalCtx。纯本地、零网络。
+ * 读出这个适配器前缀下的 kv，连同给定的题库包成 LocalCtx。纯本地、零网络。
+ * 给了 `keys`（短名）就只按键读这几个；不给读整个前缀（一次按键范围的 getAll）。
  * 题库由调用方给：它多半已经读过了（allLibrary 要补难度，不该为这里再读一遍）。
  */
-export async function localCtxFor(d: KernoDb, adapter: PlatformAdapter, library: readonly LocalCard[]): Promise<LocalCtx> {
+export async function localCtxFor(
+  d: KernoDb,
+  adapter: PlatformAdapter,
+  library: readonly LocalCard[],
+  keys?: readonly string[],
+): Promise<LocalCtx> {
   const prefix = adapter.kvPrefix;
-  const got = await d.getAll("kv", IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+  const got = keys
+    ? (await Promise.all(keys.map((k) => d.get("kv", prefix + k)))).filter((r) => r !== undefined)
+    : await d.getAll("kv", IDBKeyRange.bound(prefix, `${prefix}\uffff`));
   const rows: Record<string, unknown> = {};
   for (const r of got) rows[r.key] = r.value;
   return makeLocalCtx(library, rows, prefix);

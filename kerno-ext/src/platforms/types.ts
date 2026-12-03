@@ -113,6 +113,12 @@ export interface PlatformAdapter {
    * （background/currentCard.ts）。纯函数，只查本机
    */
   tabCard?(ref: SourceRef, tab: { url: string; title: string }, ctx: LocalCtx): TabCard;
+  /**
+   * 认当前标签页（detectTab / tabCard / cardIdFor）要读的 kv 短名。给了就只读这几个键，不给读整个前缀。
+   * 每次切标签页、每次跳转都走这里：LeetCode 前缀下有几千条的 lc:catalog，不该为一个 slugMap 反序列化它
+   * （store/db.ts 的 catalogDifficulty 为同一件事做了缓存）
+   */
+  tabKeys?: readonly string[];
   /** 这些触发绕过本来源的最小间隔 */
   urgentReasons?: readonly string[];
   jobs?: readonly AdapterJob[];

@@ -56,8 +56,8 @@ export function normalizeManual(stored: unknown): ManualTab | null {
  * 「设置」就留在设置；换一道题（或者从别处进到题目页）是新上下文，自动切回本题。
  */
 export function tabFor(
-  /** cardId：当前标签页上「本题」那一屏要显示的卡；lastCardId：上次看过的（只看有没有） */
-  current: { cardId: string | null; lastCardId: string | null },
+  /** cardId：当前标签页上「本题」那一屏要显示的卡；hasLast：有没有上次看过的 */
+  current: { cardId: string | null; hasLast: boolean },
   lastManual: ManualTab | null,
   editing: { cardId: string } | null,
 ): Tab {
@@ -82,7 +82,7 @@ export function tabFor(
   // 面板跳回今天 → 回来还得再点一次。自动切换只负责「进」，不负责「出」：
   // 只要我们还记得最后看过哪道题，就留在本题（它的题解也还显示着，见 state.ts）。
   if (lastManual) return lastManual.tab;
-  return current.lastCardId !== null ? "problem" : "today";
+  return current.hasLast ? "problem" : "today";
 }
 
 /**

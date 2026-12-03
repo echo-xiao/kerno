@@ -34,6 +34,15 @@ describe("LocalCtx.kv 自动加前缀", () => {
     expect(w.kv("slugMap")).toBeUndefined();
   });
 
+  it("给了 keys 只读这几个短名（加前缀），别的键不进 ctx", async () => {
+    await setKv(db, "lc:slugMap", { "two-sum": 1 });
+    await setKv(db, "lc:catalog", { items: [] });
+    const lc = await localCtxFor(db, leetcode, [], ["slugMap", "missing"]);
+    expect(lc.kv("slugMap")).toEqual({ "two-sum": 1 });
+    expect(lc.kv("catalog")).toBeUndefined();
+    expect(lc.kv("missing")).toBeUndefined();
+  });
+
   it("每个适配器都有 kvPrefix（以冒号结尾，互不相同）", async () => {
     const { ADAPTERS } = await import("../../src/platforms/registry.js");
     const prefixes = ADAPTERS.map((a) => a.kvPrefix);

@@ -59,6 +59,9 @@ export const leetcode: PlatformAdapter = {
     };
   },
 
+  /** tabCard 只用 slugMap（题库由调用方给）；lcCardIdFor 的清单兜底认标签页时用不到 */
+  tabKeys: [LC_KEY.slugMap],
+
   // 刚交过题：人在等它被记下来，不受 60 秒间隔限制（retry / connect 是通用的，在 tickGate 里）
   urgentReasons: ["lcSubmissionObserved"],
 

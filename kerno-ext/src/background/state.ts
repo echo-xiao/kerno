@@ -167,7 +167,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   }).order.length;
 
   return {
-    tab: tabFor({ cardId: problem?.cardId ?? null, lastCardId: last ? (last.cardId ?? last.url) : null }, manual, editing),
+    tab: tabFor({ cardId: problem?.cardId ?? null, hasLast: last !== null }, manual, editing),
     // 面板拿 spec §3.1 的形状；LeetCode 的 lc 块留在后台
     currentCard: card && { cardId: card.cardId, platform: card.platform, title: card.title, url: card.url, isNew: card.isNew },
     connection,
