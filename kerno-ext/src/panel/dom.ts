@@ -1040,6 +1040,28 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(ol);
   }
 
+  if (c.enter) {
+    const go = el("button", "cta conn-enter", "进入");
+    go.type = "button";
+    go.addEventListener("click", () => {
+      const repos = c.repos ?? [];
+      const pick =
+        repos.find((r) => r.pressed === true) ??
+        repos.find((r) => r.repo.toLowerCase() === "kerno-data") ??
+        (repos.length === 1 ? repos[0] : undefined);
+      if (pick) {
+        go.disabled = true; // 回话一来整张卡重画
+        send({ v: 1, type: "chooseRepo", owner: pick.owner, repo: pick.repo, branch: pick.branch });
+        return;
+      }
+      // 认不出该用哪个：重新列一遍，把第 1 步的仓库列表打开让人点
+      ui.stepOpen = 0;
+      send({ v: 1, type: "listRepos" });
+      repaintLatest();
+    });
+    wrap.append(go);
+  }
+
   // 等新仓库时不画进度条（2026-12-02 用户删了）：后台照样在等，出现了就自己往下走
 
   if (!reposSlot) {

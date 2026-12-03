@@ -636,6 +636,11 @@ export interface ConnectionCardView {
   repos: Array<{ owner: string; repo: string; branch: string; label: string; tag: string | null; pressed?: boolean }> | null;
   /** 等新仓库时那条来回走的进度条（稿子 .meter.wait） */
   wait?: boolean;
+  /**
+   * 步骤下面那个「进入」（2026-12-02 用户：第 4 步「进入插件」改成一个按钮）。
+   * 点了：列表里压着的那个 → 叫 kerno-data 的 → 只有一个的，选它连上；都没有就重新列、打开第 1 步。
+   */
+  enter?: boolean;
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /**
@@ -737,7 +742,7 @@ const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.
  * 以及连上之后的「有以前的笔记吗？」）。
  *
  * ① 建仓库：右边「打开 ›」开建仓页并开始等；点这一步，已有仓库的列表滑出来，选一个点「用这个」。
- * ② 装上插件。③ 导入历史笔记（可选）：点开是 prompt +「选文件导入」，右边「复制」。④ 进入插件。
+ * ② 装上插件。③ 导入历史笔记（可选）：点开是 prompt，右边「打开 ›」。下面一个「进入」按钮。
  * 解释都在注释里，不上界面。
  */
 export function repoCard(
@@ -751,13 +756,14 @@ export function repoCard(
   const pick = pickCard(c, local, { ...base, mode: "setup", title: "去 GitHub 建好仓库" });
   return {
     ...pick,
+    enter: true,
     // 每步只留短标题，小字都删了（2026-12-02 用户）
     steps: [
       { text: "建仓库", link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
-      { text: "装上插件", link: { label: "打开 ›", url: installUrl() } },
+      // 「装上插件」删了（2026-12-02 用户）：第 1 步「打开 ›」2 秒后会自己补开安装页；
+      // 已有仓库没列出来的，列表下面有「没看到？去安装」
       // 右边「打开 ›」开数据格式那一页（FORMAT.md）；点这一步滑出 prompt 全文
       { text: "导入历史笔记", link: { label: "打开 ›", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
-      { text: "进入插件", link: null },
     ],
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
     wait: local.watching && c.watching === true,

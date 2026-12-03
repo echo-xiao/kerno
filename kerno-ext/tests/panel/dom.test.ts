@@ -1843,6 +1843,14 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
   const step = (root: HTMLElement, n: number) =>
     root.querySelectorAll<HTMLElement>(".conn-steps li:not(.step-more) .step-body")[n]!;
 
+  it("「进入」：选叫 kerno-data 的那个连上；一个都认不出就重新列、打开第 1 步", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    renderPanel(root, at(two), send);
+    btn(root, "进入")!.click();
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "chooseRepo", repo: "kerno-data" }));
+  });
+
   it("一屏四步；点第 1 步，已有仓库列表滑出来；点一行就发 chooseRepo（没有「用这个」），连点不连发", () => {
     const root = document.createElement("div");
     const send = vi.fn();
@@ -1860,14 +1868,14 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
     expect(send.mock.calls.map((c) => c[0])).toEqual([{ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" }]);
   });
 
-  it("第 3 步：点一下滑出 prompt 全文，没有「选文件导入」；右边「打开 ›」", () => {
+  it("第 2 步「导入历史笔记」：点一下滑出 prompt 全文，没有「选文件导入」；右边「打开 ›」", () => {
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
-    step(root, 2).click();
+    step(root, 1).click();
     expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
     expect(btn(root, "选文件导入")).toBeUndefined();
     expect(root.querySelectorAll(".conn-steps a, .conn-steps .link").length).toBeGreaterThan(0);
-    step(root, 2).click();
+    step(root, 1).click();
     expect(root.querySelector(".step-more")).toBeNull();
   });
 

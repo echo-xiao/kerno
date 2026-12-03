@@ -16,7 +16,13 @@ const clientId = fromEnv("KERNO_GITHUB_CLIENT_ID");
 if (!clientId) {
   console.warn("[build] KERNO_GITHUB_CLIENT_ID 为空 —— 授权会失败。见 README 的「Client ID 从哪来」");
 }
-const appSlug = fromEnv("KERNO_GITHUB_APP_SLUG");
+const rawSlug = fromEnv("KERNO_GITHUB_APP_SLUG");
+// slug 只是一段名字（github.com/apps/<slug>）。填成整条 URL 或者没替换的 <slug> 占位，
+// 拼出来的安装链接是 404（2026-12-02 真机）—— 宁可退回 settings/installations
+const appSlug = /^[A-Za-z0-9-]+$/.test(rawSlug) ? rawSlug : "";
+if (rawSlug && !appSlug) {
+  console.warn(`[build] KERNO_GITHUB_APP_SLUG 不像 slug（${rawSlug}）—— 只填 github.com/apps/ 后面那一段。先退回 settings/installations`);
+}
 if (!appSlug) {
   console.warn(
     "[build] KERNO_GITHUB_APP_SLUG 为空 —— 「去装 App」会退回 github.com/settings/installations。见 README",
