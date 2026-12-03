@@ -932,6 +932,31 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(sent).toEqual([{ v: 1, type: "setSkip", cardId: cardIdFor(33, "p33"), skip: true }]);
   });
 
+  it("··· › 属性（稿子）：先只有「属性」一行，点开露出勾选框；选一个发 setAttrSlot，菜单一关又收回", () => {
+    const sent: Record<string, unknown>[] = [];
+    const opt = (label: string, checked: boolean) =>
+      ({ label, action: "pickNoteAttr" as const, value: label, checked, disabled: false, note: null });
+    const host = mountRecap(
+      { menu: [{ label: "编辑", action: "editRecap", disabled: false, note: null }, opt("来源", true), opt("公司", false)] },
+      (m) => sent.push(m),
+    );
+    (host.querySelector(".recap-menu") as HTMLButtonElement).click();
+    const head = host.querySelector<HTMLButtonElement>(".recap-actions .attr-head")!;
+    const opts = () => [...host.querySelectorAll<HTMLButtonElement>(".recap-actions .attr-opt")];
+    expect(head.textContent).toBe("属性");
+    expect(opts().every((o) => o.hidden)).toBe(true);
+    head.click();
+    expect(host.querySelector<HTMLElement>(".recap-actions")!.hidden).toBe(false); // 点「属性」不关菜单
+    expect(opts().map((o) => [o.textContent, o.hidden, o.getAttribute("aria-checked")])).toEqual([
+      ["来源", false, "true"],
+      ["公司", false, "false"],
+    ]);
+    opts()[1]!.click();
+    expect(sent).toEqual([{ v: 1, type: "setAttrSlot", value: "公司", where: "note" }]);
+    (host.querySelector(".recap-menu") as HTMLButtonElement).click();
+    expect(opts().every((o) => o.hidden)).toBe(true);
+  });
+
   it("已跳过 →「恢复复习」发 setSkip skip:false", () => {
     const sent: Record<string, unknown>[] = [];
     const host = mountRecap(

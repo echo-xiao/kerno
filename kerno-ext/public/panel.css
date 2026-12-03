@@ -1053,8 +1053,20 @@ a.link { text-decoration: none; }
 /* 属性显示位（spec any-content §7）：多个值并排，放不下截断，悬停看全 */
 .qsub .qattr { font-style: normal; color: var(--ink-3); display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 /* ··· 里的属性单选：当前那一项打勾，和别的菜单项同一行高 */
-.recap-actions button[role="menuitemradio"][aria-checked="true"] span::after { content: " ✓"; color: var(--accent-text); }
-.recap-actions button[data-action="shareDaily"] + button[role="menuitemradio"] { border-top: 1px solid var(--rule); }
+/* ··· › 属性（稿子 .attr-show）：点「属性」展开，下面一排勾选框，当前那一个打勾 */
+.recap-actions .attr-head { align-self: stretch; border-radius: var(--r1); }
+.recap-actions .attr-head[aria-expanded="true"] { background: var(--accent-soft); }
+.recap-actions .attr-opt { padding-left: 20px; gap: 7px; }
+.recap-actions .attr-opt[hidden] { display: none; }
+.recap-actions .attr-box {
+  position: relative; width: 16px; height: 16px; flex: none; box-sizing: border-box;
+  border: 1px solid var(--rule); border-radius: var(--r1); background: var(--card);
+}
+.recap-actions .attr-opt[aria-checked="true"] .attr-box { background: var(--accent-soft); border-color: transparent; }
+.recap-actions .attr-opt[aria-checked="true"] .attr-box::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border: solid var(--ink); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg);
+}
 /* 「笔记」卡片左上的属性显示位：多个值并排，放不下截断，悬停看全 */
 #recap-chip { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

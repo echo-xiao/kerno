@@ -1954,6 +1954,35 @@ function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
  */
 let menuListeners: AbortController | null = null;
 
+/**
+ * ··· 里的「属性」展开了没有（稿子 #today-attrs / #recap-attrs-open：点「属性」才露出下面那排勾选框）。
+ * 菜单一关就收回去 —— 下次打开还是只有「属性」一行。模块级，理由同 menuListeners。
+ */
+let attrsMenuOpen = false;
+
+/** 菜单里属性选项前那一行「属性」。它不是 MenuItemView：不发消息，只开合 */
+function paintAttrHeader(b: HTMLButtonElement, signal: AbortSignal): void {
+  b.replaceChildren(icon("pickAttr"), el("span", undefined, "属性"));
+  b.disabled = false;
+  b.removeAttribute("title");
+  b.className = "attr-head";
+  b.dataset.action = "attrHead";
+  delete b.dataset.value;
+  b.setAttribute("role", "menuitem");
+  b.removeAttribute("aria-checked");
+  b.setAttribute("aria-expanded", String(attrsMenuOpen));
+  b.addEventListener(
+    "click",
+    (e) => {
+      e.stopPropagation(); // 不让菜单的「选了就关」把它关掉
+      attrsMenuOpen = !attrsMenuOpen;
+      b.setAttribute("aria-expanded", String(attrsMenuOpen));
+      for (const o of b.parentElement!.querySelectorAll<HTMLElement>(".attr-opt")) o.hidden = !attrsMenuOpen;
+    },
+    { signal },
+  );
+}
+
 /** 每个动作点下去做什么。没有处理器的项（或禁用的项）点了什么都不发生 */
 type MenuHandlers = Partial<Record<MenuAction, (value?: string) => void>>;
 
@@ -1970,7 +1999,19 @@ function paintMenuItem(
   handlers: MenuHandlers,
   signal: AbortSignal,
 ): void {
-  b.replaceChildren(icon(item.action), el("span", undefined, item.label));
+  b.removeAttribute("aria-expanded");
+  // 属性选项（稿子 .attr-show）：勾选框 + 名字，缩进在「属性」下面，收着时不出
+  if (item.checked !== undefined) {
+    const box = el("span", "attr-box");
+    box.setAttribute("aria-hidden", "true");
+    b.replaceChildren(box, el("span", undefined, item.label));
+    b.className = "attr-opt";
+    b.hidden = !attrsMenuOpen;
+  } else {
+    b.replaceChildren(icon(item.action), el("span", undefined, item.label));
+    b.className = "";
+    b.hidden = false;
+  }
   b.disabled = item.disabled;
   if (item.note) b.title = item.note;
   else b.removeAttribute("title");
@@ -1992,6 +2033,11 @@ function paintMenuItem(
 function setMenuOpen(wrap: HTMLElement, open: boolean): void {
   const toggle = wrap.querySelector<HTMLButtonElement>(".recap-menu")!;
   const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
+  if (!open && attrsMenuOpen) {
+    attrsMenuOpen = false;
+    for (const o of menu.querySelectorAll<HTMLElement>(".attr-opt")) o.hidden = true;
+    menu.querySelector(".attr-head")?.setAttribute("aria-expanded", "false");
+  }
   menu.hidden = !open;
   toggle.setAttribute("aria-expanded", String(open));
 }
@@ -2007,16 +2053,21 @@ function setMenuOpen(wrap: HTMLElement, open: boolean): void {
  */
 function attachMenuListeners(wrap: HTMLElement, items: MenuItemView[], handlers: MenuHandlers): void {
   const menu = wrap.querySelector<HTMLElement>(".recap-actions")!;
-  // 按钮数量跟着 items 的长度走；通常不会变，但不假设它不会变。
-  while (menu.children.length < items.length) menu.append(el("button", undefined));
-  while (menu.children.length > items.length) menu.lastElementChild?.remove();
+  // 属性选项前插一行「属性」（稿子）。null = 那一行
+  const first = items.findIndex((x) => x.checked !== undefined);
+  const rows: Array<MenuItemView | null> = first < 0 ? items : [...items.slice(0, first), null, ...items.slice(first)];
+  // 按钮数量跟着行数走；通常不会变，但不假设它不会变。
+  while (menu.children.length < rows.length) menu.append(el("button", undefined));
+  while (menu.children.length > rows.length) menu.lastElementChild?.remove();
 
   menuListeners?.abort();
   menuListeners = new AbortController();
   const { signal } = menuListeners;
 
-  items.forEach((item, i) => {
-    paintMenuItem(menu.children[i] as HTMLButtonElement, item, handlers, signal);
+  rows.forEach((item, i) => {
+    const b = menu.children[i] as HTMLButtonElement;
+    if (item === null) paintAttrHeader(b, signal);
+    else paintMenuItem(b, item, handlers, signal);
   });
 
   // **点别处要关。** 不做这件事的后果不是「菜单一直开着」这么轻 —— 它绝对定位在

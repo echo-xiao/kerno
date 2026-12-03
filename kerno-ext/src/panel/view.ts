@@ -309,7 +309,7 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
       { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
       // 属性（单选）：卡片左上那个标签显示哪个属性（稿子 #recap-attrs-open）
       ...slots.map((a) => ({
-        label: `显示${a.label}`, action: "pickNoteAttr" as const, value: a.value, checked: a.value === noteSlot, disabled: false, note: null,
+        label: a.label, action: "pickNoteAttr" as const, value: a.value, checked: a.value === noteSlot, disabled: false, note: null,
       })),
       // 跳过 = 这张卡不再进复习（meta.review:false），再点一次恢复
       recap.skip === true
@@ -555,7 +555,7 @@ function todayMenuFor(d: DailyList, slot = "难度", slots = slotOptions()): Men
     { label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null },
     // 属性（单选）：每行难度那一格显示哪个属性。只能选、不能改值（改值在 设置 › 属性）
     ...slots.map((a) => ({
-      label: `显示${a.label}`, action: "pickAttr" as const, value: a.value, checked: a.value === slot, disabled: false, note: null,
+      label: a.label, action: "pickAttr" as const, value: a.value, checked: a.value === slot, disabled: false, note: null,
     })),
   ];
 }
