@@ -185,8 +185,9 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 - 和 LeetCode 卡片同一套排期：`schedule` 的 `lastCompletedAt` + `stage` → `dueAt`，间隔随 `stage` 拉长。
 - **笔记的「完成时间」= 最后一次修改时间**，对应 LeetCode 的最后一次 AC：改了它（App 或 Chrome 里保存 `card.md`）就算完成一次，往上走一级、从修改时间起排下一次。**不打分**，没有「忘了 / 模糊 / 记得」。
 - 到期只看不改：也算完成一次（否则不想改的卡片会每天堆在「今天」里）；以「看完」的时间排下一次。
-- 只有 `review: true` 的卡片排期；笔记默认 `false`，打开「加入复习」才开始。单张卡片随时开关。
-- **默认值在设置里改**：设置页按来源各一个开关「新卡片默认复习」（LeetCode：开；笔记 / 网页：关；以后的平台各一行）。只影响之后新建的卡片，不批量改已有的。存在 `journey.json` 的 `reviewDefaults: { "<kind 或平台>": boolean }`，两台电脑一致。
+- **加不加入复习 = 属性卡「平台」选择页里勾没勾**（2026-12-02 用户定，取代原来的 `review` 默认值和 `reviewDefaults`）：所有卡片都记排期；勾上的平台进「旧」，没勾的不进。默认勾 LeetCode，笔记 / 网页不勾。不另设开关。
+- **单张例外**：卡片「···」里「不复习这张」→ `meta.review: false`。没有这个字段就按平台走。
+- 晚勾上的平台（比如半年后勾上「笔记」）会一次到期一大批：由「每日上限」挡住，按到期早的先排。
 - 想重来：卡片上「重新开始」把 `stage` 归零（以后做，非必须）。
 
 ### 9.3 把用户已有的笔记搬进来：模板 + 导入（2026-12-02 定方向，阶段 5 做）
@@ -338,7 +339,7 @@ activity/ policies/ reviews/ lists/ journey.json   不变
 1. **cardId 重构（§4，阶段 5）**：插件内部从 `problemId` 换成 `cardId` 为键。没做之前非 `lc-` 文件夹一律跳过 —— 这是最大的阻塞。
 2. **meta v4（本节上面「属性和标签分开」）**：`groups` / `tags` 分开、`scopeRows`；迁移脚本 v3 → v4。
 3. **筛选与排期按 cardId**：`candidates.ts` / 今日队列认非 LeetCode 卡片；平台属性由 `kind` / `source.platform` 推出。
-4. **笔记的复习完成判定（§9.2）**：保存 card.md 或「看完了」= 完成一次；`review` 开关和 `reviewDefaults` 落地。
+4. **笔记的复习完成判定（§9.2）**：保存 card.md 或「看完了」= 完成一次；进不进复习按平台选择页的勾选，单张例外 `meta.review: false`。
 5. **清单解析通用化**：`lists/*.md` 按链接解析（LeetCode / 已知平台 / 任意网址 / `[[cardId]]`），「做过」按 `source.url` / `cardId` 判。
 6. **新内容的「完成」**：非 LeetCode 条目没有 AC 事件 —— 网页写了第一条笔记、笔记卡第一次看完时建卡 / 进复习。
 7. **设置页落地**：属性卡、编辑属性、卡内拖动、学习计划（照设计稿）。
