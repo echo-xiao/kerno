@@ -168,8 +168,9 @@ export function queueView(input: QueueInput): QueueState {
       problemId: entry.problemId,
       slug: entry.slug,
       url: entry.url ?? null,
-      title: entry.title,
-      difficulty: entry.difficulty,
+      // 卡片里缺的（老数据：难度 null、标题是 slug）用本机那份 LeetCode 清单补上，只补显示，零请求
+      title: entry.title && entry.title !== entry.slug ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title),
+      difficulty: entry.difficulty ?? input.newMeta.get(cardId)?.difficulty ?? null,
       kind,
       done: isDone,
       nextDueAt: isDone ? ladderDue : null,

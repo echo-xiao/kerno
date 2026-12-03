@@ -420,3 +420,21 @@ describe("属性显示位要的值（spec any-content §7）", () => {
     expect(q.items[1]!.attrs).toEqual({ 来源: ["LeetCode"] });
   });
 });
+
+describe("卡片里缺难度 / 标题是 slug：用本机 LeetCode 清单补显示（2026-12-03 真机「难度未知」）", () => {
+  it("缺的补上，有的不动", () => {
+    const r = run({
+      plan: plan([item(1), item(2)]),
+      library: [entry(1, TODAY, { difficulty: null, title: "p1" }), entry(2, TODAY)],
+      newMeta: new Map([
+        [c(1), { label: "Correct a Binary Tree", difficulty: "Medium" }],
+        [c(2), { label: "别的名字", difficulty: "Hard" }],
+      ]),
+    });
+    if (r.kind !== "ready") throw new Error(r.kind);
+    expect(r.items.map((i) => [i.title, i.difficulty])).toEqual([
+      ["Correct a Binary Tree", "Medium"],
+      ["题 2", "Easy"],
+    ]);
+  });
+});
