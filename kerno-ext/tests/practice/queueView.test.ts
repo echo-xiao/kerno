@@ -403,3 +403,20 @@ describe("人手排过（manualOrder）", () => {
     expect(q.items.map((i) => i.cardId)).toEqual(cs(1, 2));
   });
 });
+
+describe("属性显示位要的值（spec any-content §7）", () => {
+  it("来源 / 公司 / 题型 / 用户建的 / 清单；空的不放", () => {
+    const q = queueView({
+      plan: plan([item(1), item(2)]),
+      library: [
+        entry(1, "2026-11-20", { companies: ["Meta"], techniques: ["回溯"], groups: { 课程: ["CS61B"] } }),
+        entry(2, "2026-11-20"),
+      ],
+      events: [], today: TODAY, cap: 20, newMeta: new Map(),
+      listsOf: new Map([[c(1), ["秋招冲刺"]]]),
+    });
+    if (q.kind !== "ready") throw new Error(q.kind);
+    expect(q.items[0]!.attrs).toEqual({ 来源: ["LeetCode"], 公司: ["Meta"], 题型: ["回溯"], 课程: ["CS61B"], 清单: ["秋招冲刺"] });
+    expect(q.items[1]!.attrs).toEqual({ 来源: ["LeetCode"] });
+  });
+});

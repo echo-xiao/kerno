@@ -145,7 +145,9 @@ describe("设置", () => {
 
   it("设置页给的是带名字的分组 —— 逐行的细节在 settingsView 那组用例里", () => {
     const v = viewFor({ ...base, tab: "settings" }).settings!;
-    expect(v.mode.title).toBe("练习内容");
+    expect(v.mode.title).toBe("内容");
+    expect(v.attrs).not.toBe(null);
+    expect(v.tags).not.toBe(null);
     expect(v.review).not.toBe(null);
     expect(v.prefs).toHaveLength(4);
   });
@@ -369,8 +371,9 @@ describe("题解卡（稿子 02 屏）", () => {
       expect(note).toContain("| a | b |");
     });
 
-    it("「复制」照常能用 —— 它只读，不改任何东西", () => {
-      expect(withTable().menu.find((m) => m.label === "复制")!.disabled).toBe(false);
+    it("「跳过」照常能用 —— 它不碰正文", () => {
+      const v = viewFor(withRecap({ skip: false, source: "# 标题\n\n| a | b |\n| - | - |", blocks: parseMarkdown("# 标题\n\n| a | b |\n| - | - |") })).recap!;
+      expect(v.menu.find((m) => m.action === "toggleSkip")!.disabled).toBe(false);
     });
 
     it("正常题解不受影响", () => {
@@ -387,9 +390,10 @@ describe("题解卡（稿子 02 屏）", () => {
     );
   });
 
-  it("··· 菜单：有题解时三项都能点", () => {
-    const v = viewFor(withRecap()).recap!;
-    for (const a of ["shareRecap", "copyRecap", "editRecap"] as const) {
+  it("··· 菜单：有题解、题库里有卡时三项都能点，顺序 分享 / 编辑 / 跳过", () => {
+    const v = viewFor(withRecap({ skip: false })).recap!;
+    expect(v.menu.map((m) => m.action)).toEqual(["shareRecap", "editRecap", "toggleSkip"]);
+    for (const a of ["shareRecap", "toggleSkip", "editRecap"] as const) {
       expect(v.menu.find((m) => m.action === a)!.disabled, a).toBe(false);
     }
   });
@@ -409,9 +413,25 @@ describe("题解卡（稿子 02 屏）", () => {
     expect(viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).shareRecap).toBeNull();
   });
 
-  it("没题解时「复制」也禁用 —— 没有东西可复制", () => {
-    const v = viewFor(withRecap({ blocks: null, source: null, empty: "notWritten" })).recap!;
-    expect(v.menu.find((m) => m.action === "copyRecap")!.disabled).toBe(true);
+  it("题库里还没有这张卡（skip 为 null / 旧状态没有）→「跳过」禁用并写理由", () => {
+    for (const skip of [null, undefined]) {
+      const v = viewFor(withRecap({ skip })).recap!;
+      const item = v.menu.find((m) => m.action === "toggleSkip")!;
+      expect(item.label).toBe("跳过");
+      expect(item.disabled, String(skip)).toBe(true);
+      expect(item.note, String(skip)).toBeTruthy();
+    }
+  });
+
+  it("跳过之后菜单那项变「恢复复习」，能点；recap.skip 跟着带出去", () => {
+    const off = viewFor(withRecap({ skip: false })).recap!;
+    expect(off.menu.find((m) => m.action === "toggleSkip")!.label).toBe("跳过");
+    expect(off.skip).toBe(false);
+    const on = viewFor(withRecap({ skip: true })).recap!;
+    const item = on.menu.find((m) => m.action === "toggleSkip")!;
+    expect(item.label).toBe("恢复复习");
+    expect(item.disabled).toBe(false);
+    expect(on.skip).toBe(true);
   });
 
   it("不在题目页 → recap 为 null", () => {
@@ -603,15 +623,15 @@ describe("「今天」的 ··· 菜单（spec 2026-12-02 share-daily）", () =>
     attempts: 3,
   };
 
-  it("菜单只有一项，就叫「分享」；今天有提交时能点", () => {
+  it("第一项是「分享」（后面是属性单选）；今天有提交时能点", () => {
     const v = viewFor({ ...base, daily: emptyDaily({ rows: [row], done: 1 }) });
-    expect(v.todayMenu).toEqual([{ label: "分享", action: "shareDaily", disabled: false, note: null }]);
+    expect(v.todayMenu![0]).toEqual({ label: "分享", action: "shareDaily", disabled: false, note: null });
     expect(v.shareDaily?.rows).toHaveLength(1);
   });
 
   it("今天没有提交：禁用并说明原因，没有卡", () => {
     const v = viewFor({ ...base, daily: emptyDaily() });
-    expect(v.todayMenu).toEqual([{ label: "分享", action: "shareDaily", disabled: true, note: "今天还没有提交" }]);
+    expect(v.todayMenu![0]).toEqual({ label: "分享", action: "shareDaily", disabled: true, note: "今天还没有提交" });
     expect(v.shareDaily).toBeNull();
   });
 

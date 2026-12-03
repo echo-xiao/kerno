@@ -119,8 +119,9 @@ const state: PanelState = {
   // 标签与计数用真库里的数（414 道题、16 个标签），好让比对量到的是真实宽度
   scope: {
     companies: [],
-    techniques: ["二叉树"],
+    techniques: ["题型/二叉树", "易错"],
     lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
+    platforms: { selected: ["leetcode"], options: { values: ["leetcode", "note"], counts: { leetcode: 414, note: 12 }, reason: null } },
     time: { kind: "all" },
     matched: 62,
     options: {
@@ -130,7 +131,7 @@ const state: PanelState = {
         reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
       },
       techniques: {
-        values: ["数组双指针", "二叉树", "贪心", "滑动窗口", "链表双指针", "栈与队列"],
+        values: ["题型", "题型/数组双指针", "题型/二叉树", "题型/贪心", "易错", "面试", "面试/字节"],
         counts: { 数组双指针: 66, 二叉树: 62, 贪心: 57, 滑动窗口: 49, 链表双指针: 31, 栈与队列: 24 },
         reason: null,
       },

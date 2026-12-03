@@ -527,6 +527,32 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await clearDraft(d, problemId);
   },
 
+  setSkip: async (cardId: string, skip: boolean) => {
+    const entry = (await allLibrary(d)).find((e) => e.cardId === cardId);
+    if (!entry) {
+      console.log(`[kerno] 跳过没做成：题库索引里找不到 ${cardId}`);
+      return;
+    }
+    const { skip: _s, ...rest } = entry;
+    await putLibrary(d, [skip ? { ...rest, skip: true } : rest]);
+    await commitCapture(d, {
+      records: [],
+      events: [],
+      advances: [],
+      entry: {
+        opId: `op-${crypto.randomUUID()}`,
+        writerId: await getWriterId(d),
+        ops: [{ kind: "review", cardId, review: !skip }],
+        status: "pending",
+        attempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        createdAt: now(),
+      },
+    });
+    void flushNow(d).then(() => notifyPanel(chrome.runtime));
+  },
+
   setNextDue: async (cardId: string, days: number) => {
     // 每条失败路径都要出声。这两个 return 原先是静默的 —— 真机上「点药丸没反应」
     // 查了半天，而仓库里一条 ScheduleRebased 都没有，日志里也什么都没有。
@@ -1016,6 +1042,8 @@ async function applySettings(
 ): Promise<void> {
   const existing = await getKv<Journey>(d, "journey");
   const journey: Journey = {
+    // 别的键原样留着（scopeRows 等）：这里只更新连接 / 规则那几项
+    ...(existing ?? {}),
     schemaVersion: existing?.schemaVersion ?? 1,
     domain: "leetcode",
     contentRoot: existing?.contentRoot ?? "cards",

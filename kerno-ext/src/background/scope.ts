@@ -1,5 +1,5 @@
 import { tagsOf, upgradeScopeTags, withAncestors } from "../practice/tags.js";
-import { ANY_SCOPE, type Scope, type ScopeContext } from "../practice/candidates.js";
+import { ANY_SCOPE, DEFAULT_REVIEW_PLATFORMS, platformOf, type Scope, type ScopeContext } from "../practice/candidates.js";
 import { countsByValue, matchedCount } from "../practice/scopeCount.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import type { StoredList } from "./library.js";
@@ -32,9 +32,13 @@ export async function currentScope(d: KernoDb): Promise<Scope> {
  * 进复习的来源（设置 › 属性 › 来源，存 journey.json 的 reviewPlatforms；spec any-content §6）。
  * 没写过 → 缺省（只有 LeetCode）。
  */
+/** 本机的「复习哪些来源」（属性卡 › 来源）。没设过 = 缺省（只 LeetCode） */
+export const REVIEW_PLATFORMS_KEY = "reviewPlatforms";
+
 export async function reviewPlatformsOf(d: KernoDb): Promise<readonly string[] | undefined> {
-  const j = await getKv<{ reviewPlatforms?: unknown }>(d, "journey");
-  const v = j?.reviewPlatforms;
+  const local = await getKv<unknown>(d, REVIEW_PLATFORMS_KEY);
+  // 旧的写法在 journey 里（spec 初稿）；本机设置优先
+  const v = local ?? (await getKv<{ reviewPlatforms?: unknown }>(d, "journey"))?.reviewPlatforms;
   return Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : undefined;
 }
 
@@ -174,9 +178,42 @@ export async function scopeView(
       },
     },
     mainListId: await mainListIdOf(d),
+    mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
+    platforms: platformsView(library, ctx.reviewPlatforms),
     listErrors: lists
       .filter((l) => l.errors.length > 0)
       .map((l) => ({ listId: l.listId, text: errorTextFor(l) })),
+  };
+}
+
+/** 学习计划做到哪了：清单里本地已有卡片的条数（做过 = 有卡片，spec any-content §8）。零请求 */
+async function mainListProgressOf(
+  d: KernoDb,
+  lists: readonly StoredList[],
+  library: readonly LibraryEntry[],
+  refOf: ListRefOf,
+): Promise<{ done: number } | undefined> {
+  const id = await mainListIdOf(d);
+  const list = id ? lists.find((l) => l.listId === id) : undefined;
+  if (!list) return undefined;
+  const have = new Set(library.map((e) => e.cardId));
+  return { done: listCardIds(list, refOf).filter((c) => have.has(c)).length };
+}
+
+/** 题库里有的来源（LeetCode 在前，其余按名字）+ 每个来源几张卡 + 勾了哪些 */
+function platformsView(
+  library: readonly LibraryEntry[],
+  reviewPlatforms: readonly string[] | undefined,
+): NonNullable<ScopeView["platforms"]> {
+  const counts: Record<string, number> = {};
+  for (const e of library) {
+    const p = platformOf(e);
+    counts[p] = (counts[p] ?? 0) + 1;
+  }
+  const values = Object.keys(counts).sort((a, b) => (a === "leetcode" ? -1 : b === "leetcode" ? 1 : a.localeCompare(b)));
+  return {
+    selected: [...(reviewPlatforms ?? DEFAULT_REVIEW_PLATFORMS)],
+    options: { values, counts, reason: null },
   };
 }
 

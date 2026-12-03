@@ -70,6 +70,8 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       paths.add(cardMetaPath(cardOf(op)));
       // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
       for (const img of op.images) paths.add(img.path);
+    } else if (op.kind === "review") {
+      paths.add(cardMetaPath(op.cardId));
     } else if (op.kind === "noteEdited") {
       paths.add(cardMetaPath(op.cardId));
       if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
@@ -315,6 +317,14 @@ export function planCommit(input: CommitInput): {
         op.event.eventId,
         JSON.stringify(op.event),
       );
+      continue;
+    }
+    if (op.kind === "review") {
+      const key = cardMetaPath(op.cardId);
+      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      if (!base) continue; // 远端没有这张卡的 meta：不凭一个开关造一张卡
+      const { review: _r, ...rest } = base;
+      metas.set(key, op.review ? (rest as typeof base) : { ...rest, review: false });
       continue;
     }
     if (op.kind === "noteEdited") {

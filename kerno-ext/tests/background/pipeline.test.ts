@@ -726,3 +726,11 @@ describe("首次采集进度（firstCapture）", () => {
     expect(await getKv(db, "firstCapture")).toBeNull();
   });
 });
+
+describe("新卡片的标题 / 难度来自本机的 LeetCode 清单（Python 退休缺口）", () => {
+  const rec = { submissionId: "1", problemId: 22, slug: "generate-parentheses", lang: "python3", status: "Accepted", accepted: true, submittedAt: 5, capturedAt: 6 };
+  it("清单里有就用；没有退回 slug", () => {
+    expect(seedMeta(22, "generate-parentheses", rec, { title: "括号生成", difficulty: "Medium" })).toMatchObject({ title: "括号生成", difficulty: "Medium" });
+    expect(seedMeta(22, "generate-parentheses", rec)).toMatchObject({ title: "generate-parentheses", difficulty: null });
+  });
+});

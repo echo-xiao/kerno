@@ -2,7 +2,8 @@ import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { setBackfillTarget } from "./backfill.js";
 import { setLcEnabled } from "./leetcodeSwitch.js";
 import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
-import { currentScope } from "./scope.js";
+import { currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
+import { ATTR_SLOTS } from "../practice/queueView.js";
 import { changeRepo, chooseRepo } from "./repos.js";
 import type { PolicyParamsInput } from "../practice/policyChange.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
@@ -40,6 +41,12 @@ export type Msg =
   | { v: 1; type: "setPracticeMode"; value: PracticeMode }
   | { v: 1; type: "setNewGoal"; value: number }
   | { v: 1; type: "setMainList"; value: string }
+  /** 属性卡「来源 选择 ›」：勾上的进复习（本机设置，同练习内容） */
+  | { v: 1; type: "setReviewPlatforms"; values: string[] }
+  /** 「今天」··· › 属性：每行难度那一格显示哪个属性 */
+  | { v: 1; type: "setAttrSlot"; value: string }
+  /** 笔记页 ···「跳过」/「恢复复习」 */
+  | { v: 1; type: "setSkip"; cardId: string; skip: boolean }
   | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists"; values: string[] }
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
@@ -139,6 +146,7 @@ export interface RouterDeps {
   discardDraft: (problemId: number) => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (cardId: string, days: number) => Promise<void>;
+  setSkip: (cardId: string, skip: boolean) => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前轮停掉，按现在的范围开下一轮（今天开始），再重建今天 */
   restartRound: () => Promise<void>;
@@ -314,6 +322,26 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     }
     case "setNewGoal": {
       await setKv(d, "newGoal", msg.value);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setReviewPlatforms": {
+      if (!Array.isArray(msg.values) || !msg.values.every((v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v))) {
+        return { ok: false, reason: "来源不对" };
+      }
+      await setKv(d, REVIEW_PLATFORMS_KEY, [...new Set(msg.values)]);
+      await deps.applyAndRebuild();
+      return deps.state();
+    }
+    case "setAttrSlot": {
+      if (!(ATTR_SLOTS as readonly string[]).includes(msg.value)) return { ok: false, reason: "没有这个属性" };
+      // 只是怎么显示：不重排、不发请求
+      await setKv(d, "attrSlot", msg.value);
+      return deps.state();
+    }
+    case "setSkip": {
+      if (!isCardId(msg.cardId) || typeof msg.skip !== "boolean") return { ok: false, reason: "卡片不对" };
+      await deps.setSkip(msg.cardId, msg.skip);
       await deps.applyAndRebuild();
       return deps.state();
     }

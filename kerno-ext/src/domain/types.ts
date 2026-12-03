@@ -285,6 +285,8 @@ export type OutboxOp =
       schedule: Schedule | null;
       event: CompletionEvent | null;
     }
+  /** 「跳过」↔「恢复复习」：meta.review = false / 去掉这个键（spec any-content §6） */
+  | { kind: "review"; cardId: CardId; review: boolean }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload)
   /** 轮次快照（§8 plans/rounds）。和完成日志、计划同一个 commit */

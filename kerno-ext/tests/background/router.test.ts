@@ -32,6 +32,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   importRecaps: vi.fn(async () => ({ kind: "importResult" as const, imported: 0, queued: 0, skipped: 0 })),
   dismissImportOffer: vi.fn(async () => {}),
   setNextDue: vi.fn(async () => {}),
+  setSkip: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   restartRound: vi.fn(async () => {}),
   searchProblems: vi.fn(async () => ({ kind: "searchResults", q: "", results: [], source: "local", note: null })),
@@ -585,5 +586,31 @@ describe("importRecaps", () => {
     const d = deps();
     await handleMessage({ v: 1, type: "dismissImportOffer" }, d);
     expect(d.dismissImportOffer).toHaveBeenCalled();
+  });
+});
+
+describe("跳过 / 来源（阶段 5 第 6 步）", () => {
+  it("setSkip 落到后台并重排；cardId 不对就拒绝", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "setSkip", cardId: "n-1", skip: true }, d)).toEqual({ state: "ok" });
+    expect(d.setSkip).toHaveBeenCalledWith("n-1", true);
+    expect(await handleMessage({ v: 1, type: "setSkip", cardId: "../x", skip: true }, d)).toMatchObject({ ok: false });
+  });
+
+  it("setReviewPlatforms 存本机、去重；怪字符串拒绝", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["leetcode", "note", "note"] }, d);
+    expect(await getKv(d.db, "reviewPlatforms")).toEqual(["leetcode", "note"]);
+    expect(await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["../x"] }, d)).toMatchObject({ ok: false });
+  });
+});
+
+describe("属性显示位（今天 ··· › 属性）", () => {
+  it("只认那五个；存 kv，不重排", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "setAttrSlot", value: "公司" }, d);
+    expect(await getKv(d.db, "attrSlot")).toBe("公司");
+    expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    expect(await handleMessage({ v: 1, type: "setAttrSlot", value: "x" }, d)).toMatchObject({ ok: false });
   });
 });

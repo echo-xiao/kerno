@@ -21,6 +21,11 @@ export interface QueueItem {
   /** 在今天的计划里吗。false = 自由完成（§6.2） */
   inPlan: boolean;
   /**
+   * 属性显示位要的值（spec any-content §7：「今天」每行难度那一格显示哪个属性）。
+   * 键是属性名：来源 / 公司 / 题型 / 清单。没有值的属性不出现。旧夹具没有
+   */
+  attrs?: Record<string, string[]>;
+  /**
    * 今天让它变成 ✓ 的那条完成事件（同题多条取最后一条）。撤销入口要它。
    * null = 没有可撤的事件（没完成，或者只是计划里标了 done）。
    */
@@ -69,6 +74,30 @@ export interface QueueInput {
   newMeta: ReadonlyMap<CardId, NewProblemMeta>;
   /** 轮次方式没有「下次日期」和「逾期」：什么时候再来由轮次决定。缺省阶梯 */
   method?: "interval" | "round";
+  /** cardId → 它在哪几份清单里（清单标题）。只为属性显示位 */
+  listsOf?: ReadonlyMap<CardId, string[]>;
+}
+
+/** 属性显示位的选项，和设置里属性卡同一份、同一顺序（稿子 #today-attrs） */
+export const ATTR_SLOTS = ["来源", "公司", "题型", "难度", "清单"] as const;
+
+const PLATFORM_LABEL: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+
+/** 属性显示位的值。只取手上已有的数据，空的不放 */
+function attrsOf(
+  e: Pick<LibraryEntry, "problemId" | "platform" | "companies" | "techniques" | "groups"> | null,
+  lists: readonly string[] | undefined,
+  isLc: boolean,
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const platform = e ? (e.platform ?? (e.problemId !== null ? "leetcode" : "note")) : isLc ? "leetcode" : null;
+  if (platform) out["来源"] = [PLATFORM_LABEL[platform] ?? platform];
+  const companies = e && Array.isArray(e.companies) ? (e.companies as string[]) : [];
+  if (companies.length > 0) out["公司"] = companies;
+  if (e?.techniques && e.techniques.length > 0) out["题型"] = e.techniques;
+  for (const [k, vs] of Object.entries(e?.groups ?? {})) if (vs.length > 0) out[k] = vs;
+  if (lists && lists.length > 0) out["清单"] = [...lists];
+  return out;
 }
 
 /** 组内序号。四组的顺序是硬的：! · + ✓（新题在已完成之前）。 */
@@ -124,6 +153,7 @@ export function queueView(input: QueueInput): QueueState {
         overdueDays: null,
         inPlan,
         eventId: eventIdOf(cardId, isDone),
+        attrs: attrsOf(null, input.listsOf?.get(cardId), meta.problemId !== undefined),
       });
       return;
     }
@@ -147,6 +177,7 @@ export function queueView(input: QueueInput): QueueState {
       overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
       inPlan,
       eventId: eventIdOf(cardId, isDone),
+      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.problemId !== null),
     });
   };
 

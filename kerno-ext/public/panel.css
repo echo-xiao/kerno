@@ -269,7 +269,20 @@ body {
 .q.fresh .due { color: var(--ink-2); }
 
 /* ---- 设置：卡片 + 行。行高由行自己定，不跟控件走 ---- */
-.card { display: flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r2); overflow: hidden; }
+/* 不用 overflow:hidden 裁圆角：会把行名说明（.has-tip）裁掉，最后一行的说明整个看不见（spec any-content §9）。
+   圆角交给首尾两行自己带 */
+.card { display: flex; flex-direction: column; gap: 0; background: var(--card); border-radius: var(--r2); }
+.card > :first-child { border-top-left-radius: inherit; border-top-right-radius: inherit; }
+.card > :last-child { border-bottom-left-radius: inherit; border-bottom-right-radius: inherit; }
+
+/* 行名说明（spec any-content §9）：不放图标、不变光标；悬停或键盘聚焦行名才出，在这一行正下方居中 */
+.row:has(.has-tip) { position: relative; }
+.row .has-tip { position: static; outline-offset: 2px; }
+.row .has-tip:hover::after, .row .has-tip:focus-visible::after {
+  content: attr(data-tip); position: absolute; left: 50%; transform: translateX(-50%); top: calc(100% - 4px);
+  padding: 2px 6px; border-radius: var(--r2); background: var(--card); color: var(--ink-3);
+  font: 400 var(--t-meta)/1.4 inherit; white-space: nowrap; z-index: 5; pointer-events: none;
+}
 
 .row {
   display: flex; align-items: center; gap: 9px;
@@ -994,6 +1007,8 @@ mark { background: var(--hl); color: inherit; }
 .kswitch[aria-checked="true"] { background: var(--accent-soft); }
 .kswitch[aria-checked="true"] i { transform: translateX(10px); background: var(--accent-text); box-shadow: none; }
 .kswitch:disabled { opacity: .45; cursor: default; }
+/* 拨杆只有 24×14，点击区域撑到 28px 高（spec any-content §9），外观不变 */
+.kswitch::before { content: ""; position: absolute; inset: -7px -4px; }
 
 /* 「滑出来」：笔记存在哪？里展开的仓库列表、等仓库第 3 步展开的 prompt（2026-12-02） */
 @keyframes kslide { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
@@ -1034,3 +1049,9 @@ a.link { text-decoration: none; }
 .conn-enter { width: 100%; }
 .conn-enter:disabled { opacity: 1; cursor: default; }
 .conn-enter-meter { margin-top: 10px; }
+
+/* 属性显示位（spec any-content §7）：多个值并排，放不下截断，悬停看全 */
+.qsub .qattr { font-style: normal; color: var(--ink-3); display: inline-block; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* ··· 里的属性单选：当前那一项打勾，和别的菜单项同一行高 */
+.recap-actions button[role="menuitemradio"][aria-checked="true"] span::after { content: " ✓"; color: var(--accent-text); }
+.recap-actions button[data-action="shareDaily"] + button[role="menuitemradio"] { border-top: 1px solid var(--rule); }

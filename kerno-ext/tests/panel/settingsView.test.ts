@@ -47,6 +47,8 @@ const rows = (s: PanelState) => {
   const v = viewFor(s).settings!;
   return [
     v.mode,
+    ...(v.attrs?.rows ?? []),
+    ...(v.tags?.rows ?? []),
     ...(v.review?.rows ?? []),
     ...(v.fresh?.rows ?? []),
     ...v.prefs.flatMap((g) => g.rows),
@@ -56,24 +58,35 @@ const titles = (s: PanelState) => rows(s).map((r) => r.title);
 const row = (s: PanelState, title: string) => rows(s).find((r) => r.title === title)!;
 
 describe("设置页照着设计稿的形状", () => {
-  it("分组和稿子一致：练习内容 → 复习卡 → 新题卡 → 应用", () => {
+  it("分组和稿子一致：内容 → 属性卡 → 标签卡 → 旧卡 → 新卡 → 应用", () => {
     const v = viewFor(base).settings!;
-    expect(v.mode.title).toBe("练习内容");
+    expect(v.mode.title).toBe("内容");
+    // 三档顺序照稿子：新 / 旧 / 新+旧
+    expect(v.mode.kind === "seg" && v.mode.options.map((o) => [o.value, o.label])).toEqual([
+      ["new", "新"],
+      ["review", "旧"],
+      ["learn", "新+旧"],
+    ]);
     // base 是只复习：新题卡不存在，不是空数组
-    expect(v.review!.rows[0]!.title).toBe("公司"); // 一维分层标签，界面拆成公司 / 题型两行
+    expect(v.attrs!.rows[0]!.title).toBe("公司"); // 只有一个来源时「来源」行不出
+    expect(v.tags!.rows.map((r) => r.title)).toEqual(["标签"]);
+    expect(v.review!.rows[0]!.title).toBe("时间");
     expect(v.fresh).toBe(null);
     expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "LeetCode", "反馈"]);
   });
 
-  it("复习卡的行顺序 = 范围 → 额度 → 节奏", () => {
+  it("行顺序 = 属性（公司 / 题型 / 清单 / 重置）→ 标签 → 旧卡：时间 → 额度 → 节奏", () => {
     expect(titles(base)).toEqual([
-      "练习内容",
-      // 范围：一维分层标签拆成两行（2026-12-02）
+      "内容",
+      // 属性卡：一维分层标签拆成 公司 / 题型 两行，加清单和重置
       "公司",
       "题型",
-      "题单",
+      "清单",
+      "重置",
+      // 标签卡
+      "标签",
+      // 旧卡：时间
       "时间",
-      "重置筛选",
       // 额度
       "每日上限",
       // 节奏
@@ -92,16 +105,18 @@ describe("设置页照着设计稿的形状", () => {
     ]);
   });
 
-  it("切到复习+新题时新题卡出现，带卡底那句说明", () => {
+  it("切到新+旧时新卡出现，带卡底那句说明", () => {
     const s = { ...base, practiceMode: "learn" as const };
     const v = viewFor(s).settings!;
     // 「新建题单」挪进选择题单页的最后一行（2026-12-02）
-    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["题单", "每天新题"]);
-    expect(v.fresh!.note).toContain("按题单顺序");
+    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["学习计划", "每日新增"]);
+    expect(v.fresh!.note).toBe(""); // 稿子：卡底说明不显示，挪进「学习计划」的行名说明
   });
 
-  it("只做新题时复习卡整张不存在 —— 不是空数组", () => {
+  it("只做新题时属性 / 标签 / 旧卡整张不存在 —— 不是空数组", () => {
     const v = viewFor({ ...base, practiceMode: "new" }).settings!;
+    expect(v.attrs).toBe(null);
+    expect(v.tags).toBe(null);
     expect(v.review).toBe(null);
     expect(v.fresh).not.toBe(null);
   });
@@ -115,7 +130,7 @@ describe("做不了的行：画出来、禁用、给原因", () => {
   // 2B-3 之后「时间」和「重置筛选」无条件解禁（它们不依赖任何数据），
   // 「公司」等公司数据、「标签」等题库、其余三行等题单 —— 判据见下面
   // 「2B-3 的解禁判据」那一节。base 的范围是空的，所以这些都还禁着。
-  const needsQueue = ["练习内容", "公司", "题型", "题单"];
+  const needsQueue = ["内容", "公司", "题型", "清单", "标签"];
 
   it.each(needsQueue)("%s 是禁用的", (title) => {
     expect(row(base, title).disabled).toBe(true);
@@ -176,7 +191,7 @@ describe("能用的那几行拿到真值", () => {
     expect(r.kind).toBe("num");
     if (r.kind !== "num") return;
     expect(r.value).toBe(20);
-    expect(r.unit).toBe("道");
+    expect(r.unit).toBe("条");
   });
 
   it("仓库那行显示 owner / repo", () => {
@@ -231,8 +246,8 @@ const withScope = (over: Partial<PanelState["scope"]>): PanelState => ({
 /** 两张卡各有一行叫「题单」（复习卡是筛选、新题卡是来源），所以按卡取。 */
 const freshRow = (s: PanelState, title: string) =>
   viewFor({ ...s, practiceMode: "learn" }).settings!.fresh!.rows.find((r) => r.title === title)!;
-const reviewRow = (s: PanelState, title: string) =>
-  viewFor(s).settings!.review!.rows.find((r) => r.title === title)!;
+const attrRow = (s: PanelState, title: string) =>
+  viewFor(s).settings!.attrs!.rows.find((r) => r.title === title)!;
 
 const hasLists = {
   options: {
@@ -246,24 +261,24 @@ const hasLists = {
 };
 
 describe("2B-3 的解禁判据", () => {
-  it("没有题单时，练习内容和新题卡那两行都禁用，理由是缺题单", () => {
+  it("没有题单时，内容和新卡那两行都带缺题单的理由（学习计划仍能点进去）", () => {
     const s = withScope({});
     const mode = viewFor(s).settings!.mode;
     expect(mode.disabled).toBe(true);
     expect(mode.note).toContain("lists/");
-    for (const t of ["题单", "每天新题"]) expect(freshRow(s, t).note).toContain("lists/");
-    // 「题单」没有题单也能点进去：选择页底下就是「新建题单」
-    expect(freshRow(s, "题单").disabled).toBe(false);
-    expect(freshRow(s, "每天新题").disabled).toBe(true);
+    for (const t of ["学习计划", "每日新增"]) expect(freshRow(s, t).note).toContain("lists/");
+    // 「学习计划」没有题单也能点进去：选择页底下就是「新建题单」
+    expect(freshRow(s, "学习计划").disabled).toBe(false);
+    expect(freshRow(s, "每日新增").disabled).toBe(true);
   });
 
-  it("有题单时解禁，新题卡那个下拉的 options 是题单标题", () => {
+  it("有题单时解禁，学习计划那行进选择题单页", () => {
     const s = withScope(hasLists);
     expect(viewFor(s).settings!.mode.disabled).toBe(false);
-    for (const t of ["题单", "每天新题"]) {
+    for (const t of ["学习计划", "每日新增"]) {
       expect(freshRow(s, t).disabled).toBe(false);
     }
-    const r = freshRow(s, "题单");
+    const r = freshRow(s, "学习计划");
     expect(r.kind === "tags" && r.action).toBe("openPicker:mainList");
   });
 
@@ -279,12 +294,39 @@ describe("2B-3 的解禁判据", () => {
     expect(row(s, "公司").note).toContain("公司数据");
   });
 
-  it("已选的分层标签分到两行，去掉组名显示", () => {
+  it("题型只看 题型/…：只有正文标签时题型禁用、标签解禁", () => {
+    const s = withScope({
+      options: {
+        ...emptyScope().options,
+        techniques: { values: ["组合"], counts: { 组合: 3 }, reason: null },
+      },
+    });
+    expect(row(s, "题型").disabled).toBe(true);
+    expect(row(s, "标签").disabled).toBe(false);
+    expect(row(s, "标签").note).toBeNull();
+  });
+
+  it("没有正文标签时标签行禁用并写理由", () => {
+    const s = withScope({
+      options: {
+        ...emptyScope().options,
+        techniques: { values: ["公司/Meta", "题型/回溯"], counts: { "公司/Meta": 1, "题型/回溯": 1 }, reason: null },
+      },
+    });
+    const r = row(s, "标签");
+    expect(r.disabled).toBe(true);
+    expect(r.note).toBe("正文里还没有 #标签");
+    expect(r.kind === "tags" && r.action).toBe("openPicker:tags");
+  });
+
+  it("已选的分层标签分到三行（公司 / 题型 / 标签），去掉组名显示", () => {
     const s = withScope({ techniques: ["公司/Meta", "题型/回溯", "组合"] });
     const c = row(s, "公司");
     const t = row(s, "题型");
+    const g = row(s, "标签");
     expect(c.kind === "tags" && c.tags).toEqual(["Meta"]);
-    expect(t.kind === "tags" && t.tags).toEqual(["回溯", "组合"]);
+    expect(t.kind === "tags" && t.tags).toEqual(["回溯"]);
+    expect(g.kind === "tags" && g.tags).toEqual(["组合"]);
   });
 
   it("公司还在回填：进度说在「公司」那一行下面", () => {
@@ -298,7 +340,7 @@ describe("2B-3 的解禁判据", () => {
     expect(row(s, "公司").note).toBe("正在补公司标签，还剩 3 题");
   });
 
-  it("时间和重置筛选无条件解禁，时间三档照稿子", () => {
+  it("时间和重置无条件解禁，时间三档照稿子", () => {
     const s = withScope({});
     const r = row(s, "时间");
     expect(r.disabled).toBe(false);
@@ -307,7 +349,22 @@ describe("2B-3 的解禁判据", () => {
       "最近 30 天",
       "最近 7 天",
     ]);
-    expect(row(s, "重置筛选").disabled).toBe(false);
+    expect(row(s, "重置").disabled).toBe(false);
+    expect(row(s, "重置")).toMatchObject({ kind: "link", label: "清空", action: "clearScope" });
+  });
+
+  it("来源只有一个时不出；多于一个时排在属性卡第一行，显示已勾的来源名", () => {
+    const one = withScope({ platforms: { selected: ["leetcode"], options: { values: ["leetcode"], counts: { leetcode: 3 }, reason: null } } });
+    expect(titles(one)).not.toContain("来源");
+    const many = withScope({
+      platforms: { selected: ["leetcode", "note"], options: { values: ["leetcode", "note", "web"], counts: {}, reason: null } },
+    });
+    const v = viewFor(many).settings!;
+    expect(v.attrs!.rows.map((r) => r.title)).toEqual(["来源", "公司", "题型", "清单", "重置"]);
+    const r = v.attrs!.rows[0]!;
+    expect(r.kind === "tags" && r.tags).toEqual(["LeetCode", "笔记"]);
+    expect(r.kind === "tags" && r.action).toBe("openPicker:platforms");
+    expect(r.tip).toBeTruthy();
   });
 
   it("时间选中值跟着范围走", () => {
@@ -324,13 +381,13 @@ describe("2B-3 的解禁判据", () => {
 
   it("已选项全部渲染成 tag，不折叠", () => {
     const many = Array.from({ length: 12 }, (_, i) => `标签${i}`);
-    const r = row(withScope({ techniques: many }), "题型");
+    const r = row(withScope({ techniques: many }), "标签");
     expect(r.kind === "tags" && r.tags).toEqual(many);
   });
 
-  it("已选题单显示标题而不是文件路径", () => {
+  it("已选清单显示标题而不是文件路径", () => {
     const s = withScope({ ...hasLists, lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }] });
-    const r = reviewRow(s, "题单");
+    const r = attrRow(s, "清单");
     expect(r.kind === "tags" && r.tags).toEqual(["秋招冲刺"]);
   });
 
@@ -353,11 +410,27 @@ describe("下拉行的值必须在选项里", () => {
     },
   };
 
-  it("题单行：没选 = 空，选了 = 显示标题（选择 › 进选择题单页）", () => {
-    const none = freshRow(withScope({ ...withLists, mainListId: null }), "题单");
+  it("学习计划行：没选 = 空，选了 = 显示标题（选择 › 进选择题单页）", () => {
+    const none = freshRow(withScope({ ...withLists, mainListId: null }), "学习计划");
     expect(none.kind === "tags" && none.tags).toEqual([]);
-    const picked = freshRow(withScope({ ...withLists, mainListId: "lists/a.md" }), "题单");
+    const picked = freshRow(withScope({ ...withLists, mainListId: "lists/a.md" }), "学习计划");
     expect(picked.kind === "tags" && picked.tags).toEqual(["A"]);
+  });
+
+  it("学习计划有进度时标题后面带 · 做过/总数；没算出来只显示名字", () => {
+    const sized = {
+      options: {
+        ...emptyScope().options,
+        lists: { values: [{ listId: "lists/a.md", title: "A", size: 250 }], counts: { "lists/a.md": 250 }, reason: null },
+      },
+    };
+    const withProgress = freshRow(
+      withScope({ ...sized, mainListId: "lists/a.md", mainListProgress: { done: 63 } }),
+      "学习计划",
+    );
+    expect(withProgress.kind === "tags" && withProgress.tags).toEqual(["A · 63/250"]);
+    const noProgress = freshRow(withScope({ ...sized, mainListId: "lists/a.md" }), "学习计划");
+    expect(noProgress.kind === "tags" && noProgress.tags).toEqual(["A"]);
   });
 
   it("时间行送的是天数，显示的是人话", () => {

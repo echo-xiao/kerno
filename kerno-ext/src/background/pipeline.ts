@@ -1,3 +1,4 @@
+import { storedCatalog } from "./catalog.js";
 import { cardIdFor } from "../domain/paths.js";
 import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
 import type { LcClient } from "../platforms/leetcode/lcClient.js";
@@ -84,6 +85,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   const { state, ordered } = listed;
 
   const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
+  // 新建卡片的标题 / 难度：本机那份 LeetCode 清单（已缓存，零请求）。没有就退回 slug
+  const catalogBySlug = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
   const schedules =
     (await getKv<Record<CardId, { stage: number; dueAt: string | null }>>(deps.db, "schedules")) ?? {};
   // 今天的队列。完成了队列里的题要把那一项翻成 done，而且翻的结果必须和
@@ -244,7 +247,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       code,
       metaSeed:
         outcome.kind === "completion" && meta === null && problemId !== null
-          ? seedMeta(problemId, slug, record)
+          ? seedMeta(problemId, slug, record, catalogBySlug.get(slug))
           : null,
     };
     ops.push(op);
@@ -358,7 +361,12 @@ function pendingInPlan(plan: DailyPlan | null, cardId: CardId, at: UnixSeconds, 
 }
 
 /** 仓库里还没有这道题时的最小 meta。不存代码、不存题面。 */
-export function seedMeta(problemId: number, slug: string, record: SubmissionRecord): ProblemMeta {
+export function seedMeta(
+  problemId: number,
+  slug: string,
+  record: SubmissionRecord,
+  known?: { title: string; difficulty: string | null },
+): ProblemMeta {
   return {
     schemaVersion: 2,
     domain: "leetcode",
@@ -366,8 +374,8 @@ export function seedMeta(problemId: number, slug: string, record: SubmissionReco
     kind: "leetcode",
     problemId,
     slug,
-    title: slug,
-    difficulty: null,
+    title: known?.title || slug,
+    difficulty: known?.difficulty ?? null,
     techniques: null,
     companies: null,
     firstAcceptedAt: record.submittedAt,

@@ -274,7 +274,7 @@ describe("picker（§7：点完成才提交）", () => {
   };
 
   function mount(
-    dimension: "companies" | "techniques" | "lists",
+    dimension: "companies" | "techniques" | "tags" | "lists",
     send: Send | Partial<ScopeView> = () => {},
   ) {
     const host = document.createElement("div");
@@ -313,7 +313,7 @@ describe("picker（§7：点完成才提交）", () => {
     };
     host.append(renderPicker("mainList", withLists, (m) => sent.push(m), () => { closed += 1; }));
     const rows = () => [...host.querySelectorAll<HTMLButtonElement>(".main-list-row")];
-    expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "秋招冲刺", "不选", "新建题单"]);
+    expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "秋招冲刺", "不选", "新建清单"]);
     expect(rows()[0]!.getAttribute("aria-pressed")).toBe("true");
     rows()[3]!.click();
     expect(sent.pop()).toMatchObject({ type: "openUrl", url: expect.stringContaining("FORMAT.md") });
@@ -323,10 +323,10 @@ describe("picker（§7：点完成才提交）", () => {
     const q = host.querySelector<HTMLInputElement>("#picker-query")!;
     q.value = "neet";
     q.dispatchEvent(new Event("input"));
-    expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "新建题单"]);
+    expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "新建清单"]);
   });
 
-  it("公司 / 题型两行各管一半：题型页把 题型/… 摊平、隐藏公司；公司页只列公司；完成时另一半原样带上（spec §13）", () => {
+  it("公司 / 题型 / 标签三行各管一份：题型页只列 题型/…（去前缀）；标签页列其余、分层；公司页只列公司；完成时另外两份原样带上（spec any-content §7–§8）", () => {
     const sent: unknown[] = [];
     const tagScope = {
       ...scope,
@@ -339,12 +339,8 @@ describe("picker（§7：点完成才提交）", () => {
     const labels = () => [...host.querySelectorAll(".po-label")].map((x) => x.textContent);
 
     host.append(renderPicker("techniques", tagScope, (m) => sent.push(m), () => {}));
-    expect(labels()).toEqual(["回溯", "二叉树", "面试", "组合"]);
+    expect(labels()).toEqual(["回溯", "二叉树"]);
     expect(host.querySelector("h3")!.textContent).toBe("选择题型");
-    host.querySelector<HTMLButtonElement>(".po-into")!.click(); // 面试 ›
-    expect(labels()).toEqual(["字节"]);
-    host.querySelector<HTMLButtonElement>("#picker-back")!.click();
-    expect(labels()).toEqual(["回溯", "二叉树", "面试", "组合"]);
     const q = host.querySelector<HTMLInputElement>("#picker-query")!;
     q.value = "二";
     q.dispatchEvent(new Event("input"));
@@ -352,6 +348,17 @@ describe("picker（§7：点完成才提交）", () => {
     tick(boxes(host)[0]!);
     host.querySelector<HTMLButtonElement>("#picker-done")!.click();
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta", "题型/回溯", "题型/二叉树"] });
+
+    host.replaceChildren(renderPicker("tags", tagScope, (m) => sent.push(m), () => {}));
+    expect(labels()).toEqual(["面试", "组合"]);
+    expect(host.querySelector("h3")!.textContent).toBe("选择标签");
+    host.querySelector<HTMLButtonElement>(".po-into")!.click(); // 面试 ›
+    expect(labels()).toEqual(["字节"]);
+    host.querySelector<HTMLButtonElement>("#picker-back")!.click();
+    expect(labels()).toEqual(["面试", "组合"]);
+    tick(boxes(host).find((b) => b.value === "组合")!);
+    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta", "题型/回溯", "组合"] });
 
     host.replaceChildren(renderPicker("companies", tagScope, (m) => sent.push(m), () => {}));
     expect(labels()).toEqual(["Meta", "Google"]);
@@ -363,14 +370,14 @@ describe("picker（§7：点完成才提交）", () => {
 
   it("勾选不发消息 —— 草稿只在面板里", () => {
     const sent: unknown[] = [];
-    const host = mount("techniques", (m) => sent.push(m));
+    const host = mount("tags", (m) => sent.push(m));
     tick(boxes(host)[1]!);
     expect(sent).toEqual([]);
   });
 
   it("点完成发一条 setScope，整组替换", () => {
     const sent: Array<Record<string, unknown>> = [];
-    const host = mount("techniques", (m) => sent.push(m));
+    const host = mount("tags", (m) => sent.push(m));
     tick(boxes(host)[1]!);
     (host.querySelector("#picker-done") as HTMLButtonElement).click();
     expect(sent).toEqual([
@@ -380,7 +387,7 @@ describe("picker（§7：点完成才提交）", () => {
 
   it("Esc 丢掉草稿，什么都不发（§7：返回或 Esc 放弃草稿）", () => {
     const sent: unknown[] = [];
-    const host = mount("techniques", (m) => sent.push(m));
+    const host = mount("tags", (m) => sent.push(m));
     tick(boxes(host)[1]!);
     host
       .querySelector("#scope-picker")!
@@ -390,18 +397,18 @@ describe("picker（§7：点完成才提交）", () => {
 
   it("返回键也只是关掉，不提交", () => {
     const sent: unknown[] = [];
-    const host = mount("techniques", (m) => sent.push(m));
+    const host = mount("tags", (m) => sent.push(m));
     (host.querySelector("#picker-back") as HTMLButtonElement).click();
     expect(sent).toEqual([]);
   });
 
   it("已选置顶", () => {
-    const host = mount("techniques");
+    const host = mount("tags");
     expect(host.querySelector("#picker-options")!.textContent).toMatch(/^二叉树/);
   });
 
   it("搜索时不重排 —— 打字时行跳动会点错", () => {
-    const host = mount("techniques");
+    const host = mount("tags");
     const q = host.querySelector("#picker-query") as HTMLInputElement;
     q.value = "贪";
     q.dispatchEvent(new Event("input", { bubbles: true }));
@@ -410,7 +417,7 @@ describe("picker（§7：点完成才提交）", () => {
   });
 
   it("没有匹配项时出稿子那句话", () => {
-    const host = mount("techniques");
+    const host = mount("tags");
     const q = host.querySelector("#picker-query") as HTMLInputElement;
     q.value = "zzz";
     q.dispatchEvent(new Event("input", { bubbles: true }));
@@ -418,7 +425,7 @@ describe("picker（§7：点完成才提交）", () => {
   });
 
   it("每个选项带计数 —— 选之前就知道会筛出多少", () => {
-    const host = mount("techniques");
+    const host = mount("tags");
     const counts = [...host.querySelectorAll("#picker-options .po-count")].map((n) => n.textContent);
     expect(counts).toEqual(["62", "57", "49"]);
   });
@@ -427,31 +434,31 @@ describe("picker（§7：点完成才提交）", () => {
     // 写的是「当前」不是「将匹配」：勾选不发消息（§7），面板算不出草稿的总数 ——
     // 同一维多选是 OR、带重叠，per-option 的计数加不出来。「选它会多筛出多少」
     // 由每个选项自带的计数回答，这一行回答的是「现在这个范围筛出多少」。
-    const host = mount("techniques", { matched: 85 });
+    const host = mount("tags", { matched: 85 });
     expect(host.querySelector(".picker-matched")!.textContent).toBe("当前匹配 85 题");
   });
 
   it("完成按钮带已选数", () => {
-    const host = mount("techniques");
+    const host = mount("tags");
     expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（1）");
   });
 
   it("清空只清草稿，不提交", () => {
     const sent: unknown[] = [];
-    const host = mount("techniques", (m) => sent.push(m));
+    const host = mount("tags", (m) => sent.push(m));
     (host.querySelector("#picker-clear") as HTMLButtonElement).click();
     expect(sent).toEqual([]);
     expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（0）");
   });
 
   it("是 dialog，可被辅助技术识别", () => {
-    const dlg = mount("techniques").querySelector("#scope-picker") as HTMLElement;
+    const dlg = mount("tags").querySelector("#scope-picker") as HTMLElement;
     expect(dlg.getAttribute("role")).toBe("dialog");
     expect(dlg.getAttribute("aria-modal")).toBe("true");
   });
 
   it("选项是真 checkbox，键盘能到（§7：不能只靠鼠标滚轮）", () => {
-    const host = mount("techniques");
+    const host = mount("tags");
     expect(boxes(host)).toHaveLength(3);
     expect(boxes(host)[0]!.checked).toBe(true);
   });
@@ -476,6 +483,28 @@ describe("picker（§7：点完成才提交）", () => {
     tick(host.querySelector<HTMLInputElement>("#picker-options input")!);
     (host.querySelector("#picker-done") as HTMLButtonElement).click();
     expect(sent[0]!.values).toEqual(["lists/fall.md"]);
+  });
+
+  it("选择来源页：勾选不发，点完成发一条 setReviewPlatforms（按选项顺序，题库外的旧选择原样留着）", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = document.createElement("div");
+    const withPlatforms: ScopeView = {
+      ...scope,
+      platforms: { selected: ["gone", "leetcode"], options: { values: ["leetcode", "note", "web"], counts: { leetcode: 3, note: 2, web: 1 }, reason: null } },
+    };
+    host.append(renderPicker("platforms", withPlatforms, (m) => sent.push(m), () => {}));
+    expect(host.querySelector("h3")!.textContent).toBe("选择来源");
+    expect([...host.querySelectorAll(".po-label")].map((x) => x.textContent)).toEqual(["LeetCode", "笔记", "网页"]);
+    const web = [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find((b) => b.value === "web")!;
+    tick(web);
+    expect(sent).toEqual([]);
+    host.querySelector<HTMLButtonElement>(".cta")!.click();
+    expect(sent).toEqual([{ v: 1, type: "setReviewPlatforms", values: ["gone", "leetcode", "web"] }]);
+  });
+
+  it("清单的选择页标题用新名字", () => {
+    const lists = renderPicker("lists", scope, () => {}, () => {});
+    expect(lists.querySelector("h3")!.textContent).toBe("选择清单");
   });
 
   it("源码里没有 +N 折叠逻辑（§7：已选项全部渲染）", () => {
@@ -544,6 +573,39 @@ describe("下拉框要真的能用", () => {
     sel.selectedIndex = 1;
     sel.dispatchEvent(new Event("change", { bubbles: true }));
     expect(sent[0]!.value).toBe("lists/neetcode-250.md");
+  });
+
+  it("带 tip 的行：行名是 has-tip、能用键盘聚焦、data-tip 是那句说明；不带 tip 的行没有这些", () => {
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        tab: "settings",
+        appearance: "system" as const,
+        rows: [],
+        settings: {
+          first: "rules",
+          scope: emptyScope(),
+          connectionNote: null,
+          connection: null,
+          appearance: "system",
+          mode: modeRow,
+          review: { rows: [{ ...selectRow, title: "时间", tip: "只复习这段时间里做过的" }, { ...selectRow, title: "无说明" }] },
+          fresh: null,
+          prefs: [],
+        },
+      },
+      () => {},
+    );
+    const ttls = [...root.querySelectorAll<HTMLElement>(".row .ttl")];
+    const withTip = ttls.find((t) => t.textContent === "时间")!;
+    expect(withTip.classList.contains("has-tip")).toBe(true);
+    expect(withTip.tabIndex).toBe(0);
+    expect(withTip.dataset.tip).toBe("只复习这段时间里做过的");
+    const plain = ttls.find((t) => t.textContent === "无说明")!;
+    expect(plain.classList.contains("has-tip")).toBe(false);
+    expect(plain.dataset.tip).toBeUndefined();
   });
 
   it("禁用的行不发消息", () => {
@@ -806,8 +868,9 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       { days: 14, label: "14天", current: false },
     ],
     write: { label: "写一条", disabled: true, note: "写题解要等编辑那一片" },
+    skip: false,
     menu: [
-      { label: "复制", action: "copyRecap" as const, disabled: false, note: null },
+      { label: "跳过", action: "toggleSkip" as const, disabled: false, note: null },
       { label: "分享", action: "shareRecap" as const, disabled: true, note: "等导出" },
       { label: "编辑", action: "editRecap" as const, disabled: true, note: "等编辑" },
     ],
@@ -860,44 +923,36 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(write.title).toBeTruthy();
   });
 
-  it("··· 菜单一条消息都不发 —— 三项要么是本地动作要么禁着", () => {
+  it("··· 菜单：禁着的两项不发消息，「跳过」只发一条 setSkip", () => {
     const sent: Record<string, unknown>[] = [];
-    // jsdom 没有 navigator.clipboard：不垫一个，点「复制」就是一个未捕获的异常
-    // （vitest 会让整轮退出码非零），而这条测的只是「不发消息」。
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async () => {} },
-      configurable: true,
-    });
     const host = mountRecap({}, (m) => sent.push(m));
     const byAction = (a: string) =>
       host.querySelector(`.recap-actions button[data-action="${a}"]`) as HTMLButtonElement;
-    for (const a of ["shareRecap", "editRecap", "copyRecap"]) byAction(a).click();
+    for (const a of ["shareRecap", "editRecap", "toggleSkip"]) byAction(a).click();
+    expect(sent).toEqual([{ v: 1, type: "setSkip", cardId: cardIdFor(33, "p33"), skip: true }]);
+  });
+
+  it("已跳过 →「恢复复习」发 setSkip skip:false", () => {
+    const sent: Record<string, unknown>[] = [];
+    const host = mountRecap(
+      { skip: true, menu: [{ label: "恢复复习", action: "toggleSkip", disabled: false, note: null }] },
+      (m) => sent.push(m),
+    );
+    const btn = host.querySelector<HTMLButtonElement>('.recap-actions button[data-action="toggleSkip"]')!;
+    expect(btn.textContent).toContain("恢复复习");
+    btn.click();
+    expect(sent).toEqual([{ v: 1, type: "setSkip", cardId: cardIdFor(33, "p33"), skip: false }]);
+  });
+
+  // 「禁不禁」是视图模型算的（skip == null），这一层只管「点了会不会发消息」
+  it("题库里还没有这张卡（skip 为 null）时点「跳过」什么都不发", () => {
+    const sent: Record<string, unknown>[] = [];
+    const host = mountRecap(
+      { skip: null, menu: [{ label: "跳过", action: "toggleSkip", disabled: true, note: "还没做过的题没有卡片，不用跳过" }] },
+      (m) => sent.push(m),
+    );
+    (host.querySelector('.recap-actions button[data-action="toggleSkip"]') as HTMLButtonElement).click();
     expect(sent).toEqual([]);
-  });
-
-  it("「复制」复制的是**原文**（markdown 源码），不是渲染后的文字", async () => {
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async (t: string) => void written.push(t) },
-      configurable: true,
-    });
-    const host = mountRecap({ source: "==**原文**==在此" });
-    (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
-    await Promise.resolve();
-    expect(written).toEqual(["==**原文**==在此"]);
-  });
-
-  // 「禁不禁」是视图模型算的（source === null），这一层只管「点了会不会碰剪贴板」
-  it("没原文时点「复制」不碰剪贴板", async () => {
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async (t: string) => void written.push(t) },
-      configurable: true,
-    });
-    const host = mountRecap({ blocks: null, source: null, emptyText: "这道题还没写笔记。" });
-    (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
-    await Promise.resolve();
-    expect(written).toEqual([]);
   });
 
   it("<script> 当文字显示 —— 整条链路上都不许变成元素", () => {
@@ -942,7 +997,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       const host = mountRecap();
       document.body.append(host);
       const menu = open(host);
-      (host.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
+      (host.querySelector('.recap-actions button[data-action="toggleSkip"]') as HTMLButtonElement).click();
       expect(menu.hidden).toBe(true);
       host.remove();
     });
@@ -972,7 +1027,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
         emptyText: null,
         nextup: [{ days: 7, label: "7天", current: true }],
         write: { label: "写笔记", disabled: true, note: "等编辑" },
-        menu: [{ label: "复制", action: "copyRecap", disabled: false, note: null }],
+        menu: [{ label: "跳过", action: "toggleSkip", disabled: false, note: null }],
       },
     },
     () => {},
@@ -1325,8 +1380,9 @@ describe("keyed 复用：重画不换节点", () => {
     emptyText: null,
     nextup: [{ days: 3, label: "3天", current: true }],
     write: { label: "写笔记", disabled: false, note: null },
+    skip: false,
     menu: [
-      { action: "copyRecap", label: "复制", disabled: false, note: null },
+      { action: "toggleSkip", label: "跳过", disabled: false, note: null },
       { action: "editRecap", label: "编辑", disabled: false, note: null },
     ],
   };
@@ -1373,7 +1429,7 @@ describe("keyed 复用：重画不换节点", () => {
       recap: {
         ...recap,
         menu: [
-          { action: "copyRecap" as const, label: "复制", disabled: false, note: null },
+          { action: "toggleSkip" as const, label: "跳过", disabled: false, note: null },
           { action: "editRecap" as const, label: "编辑", disabled: true, note: "有处理不了的写法" },
         ],
       },
@@ -1467,7 +1523,7 @@ describe("keyed 复用：重画不换节点", () => {
               note: null,
               tags: [],
               label: "选择 ›",
-              action: "openPicker:techniques",
+              action: "openPicker:tags",
             },
           ],
         },
@@ -1492,7 +1548,7 @@ describe("keyed 复用：重画不换节点", () => {
     expect(box.checked).toBe(true);
 
     // 这一下走的是 reconcile 的 update 路径：bodyBlocks 在 picker 开着时只产出
-    // 一个 key 是 `picker:techniques` 的 block，且声明了空 update —— 没有它，
+    // 一个 key 是 `picker:tags` 的 block，且声明了空 update —— 没有它，
     // 这个 block 没有 update 字段，reconcile 就会把这一块当成「重建」，picker
     // 会被换成一个全新节点，刚勾的那一项也跟着没了。
     renderPanel(root, settingsView, () => {});
@@ -1506,29 +1562,23 @@ describe("keyed 复用：重画不换节点", () => {
     ).toBe(true);
   });
 
-  it("repaint 换了 recap.source（problemId 不变）→ 点复制用的是新文字，不是 build 那一刻的旧文字（review finding 1）", async () => {
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async (t: string) => void written.push(t) },
-      configurable: true,
-    });
+  it("repaint 换了 recap.skip（problemId 不变）→ 点「跳过 / 恢复复习」用的是新状态，不是 build 那一刻的旧状态（review finding 1）", () => {
+    const sent: Record<string, unknown>[] = [];
+    const send = (m: Record<string, unknown>) => sent.push(m);
     const root = document.createElement("div");
-    renderPanel(root, problemView, () => {});
+    renderPanel(root, problemView, send);
     // problemId 没变，key 还是 menu:33 → 走 update，不是重建；菜单节点原地复用，
-    // 如果点击监听是 build 那一刻闭包住的，这里点复制会拿到编辑前的那份 source。
-    const edited: PanelView = { ...problemView, recap: { ...recap, source: "# 33\n\n编辑之后的正文" } };
-    renderPanel(root, edited, () => {});
-    (root.querySelector('.recap-actions button[data-action="copyRecap"]') as HTMLButtonElement).click();
-    await Promise.resolve();
-    expect(written).toEqual(["# 33\n\n编辑之后的正文"]);
+    // 如果点击监听是 build 那一刻闭包住的，这里点下去会按旧的 skip:false 再发一次 skip:true。
+    const skipped: PanelView = {
+      ...problemView,
+      recap: { ...recap, skip: true, menu: [{ action: "toggleSkip", label: "恢复复习", disabled: false, note: null }, recap.menu[1]!] },
+    };
+    renderPanel(root, skipped, send);
+    (root.querySelector('.recap-actions button[data-action="toggleSkip"]') as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "setSkip", cardId: recap.cardId, skip: false }]);
   });
 
-  it("build 时禁着（没挂监听）→ repaint 解禁 → 点一下真的触发，不是「画了但没接线」（review finding 1）", async () => {
-    const written: string[] = [];
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText: async (t: string) => void written.push(t) },
-      configurable: true,
-    });
+  it("build 时禁着（没挂监听）→ repaint 解禁 → 点一下真的触发，不是「画了但没接线」（review finding 1）", () => {
     const sent: Record<string, unknown>[] = [];
     const send = (m: Record<string, unknown>) => sent.push(m);
     const lockedMenu = recap.menu.map((m) => ({ ...m, disabled: true, note: "等编辑" }));
@@ -1538,13 +1588,12 @@ describe("keyed 复用：重画不换节点", () => {
     // repaint 解禁：走 update，节点没换，但监听必须跟着这一轮的 disabled 重新挂上
     renderPanel(root, { ...problemView, recap: { ...recap, menu: recap.menu } }, send);
 
-    const copyBtn = root.querySelector<HTMLButtonElement>(
-      '.recap-actions button[data-action="copyRecap"]',
+    const skipBtn = root.querySelector<HTMLButtonElement>(
+      '.recap-actions button[data-action="toggleSkip"]',
     )!;
-    expect(copyBtn.disabled).toBe(false);
-    copyBtn.click();
-    await Promise.resolve();
-    expect(written).toEqual([recap.source]);
+    expect(skipBtn.disabled).toBe(false);
+    skipBtn.click();
+    expect(sent).toContainEqual({ v: 1, type: "setSkip", cardId: recap.cardId, skip: true });
 
     const editBtn = root.querySelector<HTMLButtonElement>(
       '.recap-actions button[data-action="editRecap"]',

@@ -979,3 +979,16 @@ describe("seedCards：补 meta（spec §13）", () => {
   });
 });
 
+
+describe("review op：跳过 ↔ 恢复复习", () => {
+  const meta = JSON.stringify({ schemaVersion: 4, cardId: "n-1", kind: "note", title: "t", tags: [], groups: {}, schedule: { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 } });
+  const run = (review: boolean, base = meta) =>
+    planCommit({ ops: [{ kind: "review", cardId: "n-1", review }], existing: { "cards/n-1/meta.json": base }, writerId: "w", opId: "o", timezone: "UTC", today: "2026-12-02" });
+  it("跳过写 review:false；恢复去掉这个键；远端没有 meta 不造", () => {
+    const skipped = run(false).files.find((f) => f.path === "cards/n-1/meta.json")!.content;
+    expect(JSON.parse(skipped).review).toBe(false);
+    const back = run(true, skipped).files.find((f) => f.path === "cards/n-1/meta.json")!.content;
+    expect(JSON.parse(back)).not.toHaveProperty("review");
+    expect(planCommit({ ops: [{ kind: "review", cardId: "n-1", review: false }], existing: { "cards/n-1/meta.json": null }, writerId: "w", opId: "o", timezone: "UTC", today: "2026-12-02" }).files.filter((f) => f.path.startsWith("cards/"))).toEqual([]);
+  });
+});

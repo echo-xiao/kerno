@@ -4,6 +4,7 @@ import type { Block } from "../content/markdown.js";
 import { countChars } from "./editor.js";
 import { CONFIG } from "../config.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
+import { ATTR_SLOTS } from "../practice/queueView.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import type { DailyList } from "../practice/dailyList.js";
@@ -45,6 +46,13 @@ export interface ScopeView {
     lists: ScopeOptionGroup<ScopeListRef>;
   };
   mainListId: string | null;
+  /**
+   * 属性卡「来源」（spec any-content §9）：题库里有哪些来源、勾了哪些进复习。
+   * 只有一个来源时那一行不显示。旧状态里没有
+   */
+  platforms?: { selected: string[]; options: ScopeOptionGroup<string> };
+  /** 学习计划做到哪了：清单里本地已有卡片的条数。旧状态里没有 */
+  mainListProgress?: { done: number };
   /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
   listErrors: Array<{ listId: string; text: string }>;
 }
@@ -72,6 +80,8 @@ export interface PanelState {
   /** 轮次方式下当前 active 那一轮的进度；阶梯方式 / 这一轮做完在等明天是 null */
   round: { number: number; done: number; total: number; missing: number; scopeChanged: boolean } | null;
   appearance: "system" | "light" | "dark";
+  /** 「今天」每行难度那一格显示哪个属性（··· › 属性，单选）。缺省「难度」。旧状态没有 */
+  attrSlot?: string;
   /**
    * 连上之后那张「有以前的笔记吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
    * 可选是为了老夹具不用改（缺 = 不显示）。
@@ -133,6 +143,8 @@ export interface RowView {
   title: string;
   /** 稿子里是 <em class="difficulty easy">Easy</em>，所以这里是结构不是字串 */
   difficulty: { label: string; cls: string } | null;
+  /** 属性显示位选了难度以外的属性时：那几个值并排（放不下截断，悬停看全）。有它就不画难度 */
+  attr?: string | null;
   /** 「3 天」/「下次 12-02」；今天到期的行没有它 */
   due: string | null;
   href: string;
@@ -215,7 +227,7 @@ export type PanelAction =
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
 export type FeedbackAction = "openFeedback" | "copyListPrompt";
-export type PickerAction = `openPicker:${"companies" | "techniques" | "lists" | "mainList"}`;
+export type PickerAction = `openPicker:${"companies" | "techniques" | "tags" | "platforms" | "lists" | "mainList"}`;
 
 /**
  * 题解卡的视图模型。
@@ -251,7 +263,7 @@ export function recapFor(recap: RecapState): RecapView {
     // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
     // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
     write: { label: "写一条", disabled: blocked !== null, note: blocked },
-    // 顺序照稿子：分享 / 编辑 / 复制
+    // 顺序照稿子：分享 / 编辑 / 跳过（「复制」2026-12-02 用户去掉）
     menu: [
       // 有正文才有卡可分享；没有时原因就是空态那句话
       {
@@ -261,9 +273,17 @@ export function recapFor(recap: RecapState): RecapView {
         note: recap.blocks === null ? (emptyText ?? NOT_WRITTEN) : null,
       },
       { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
-      // 「复制」照常能用 —— 它只读，不改任何东西
-      { label: "复制", action: "copyRecap", disabled: recap.source === null, note: null },
+      // 跳过 = 这张卡不再进复习（meta.review:false），再点一次恢复
+      recap.skip === true
+        ? { label: "恢复复习", action: "toggleSkip", disabled: false, note: null }
+        : {
+            label: "跳过",
+            action: "toggleSkip",
+            disabled: recap.skip == null,
+            note: recap.skip == null ? "还没做过的题没有卡片，不用跳过" : null,
+          },
     ],
+    skip: recap.skip ?? null,
   };
 }
 
@@ -298,6 +318,8 @@ export interface RecapState {
   nextupDays: number[];
   /** 其中哪一颗按下 —— 必须有预选项，没有预选项就成了 Anki 打分条 */
   nextupCurrent: number;
+  /** meta.review === false（···「跳过」）。null = 题库里还没有这张卡；旧状态没有这个字段 */
+  skip?: boolean | null;
 }
 
 /** 编辑态。它的存在本身就是「编辑器开着」—— 草稿在，编辑器就在。 */
@@ -346,14 +368,17 @@ export interface RecapEditorView {
 export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code";
 
 /** `···` 菜单里的三项。复制是本地动作，另外两项等后续片。 */
-export type RecapAction = "copyRecap" | "shareRecap" | "editRecap";
+export type RecapAction = "toggleSkip" | "shareRecap" | "editRecap";
 
 /** 标题栏 `···` 菜单里能出现的动作。题解那三项，加「今天」的分享。 */
-export type MenuAction = RecapAction | "shareDaily";
+export type MenuAction = RecapAction | "shareDaily" | "pickAttr";
 
 export interface MenuItemView {
   label: string;
   action: MenuAction;
+  /** 单选项（pickAttr）：送什么、是不是当前这一个 */
+  value?: string;
+  checked?: boolean;
   disabled: boolean;
   /** 禁用的原因（悬停可见）。能点的项是 null */
   note: string | null;
@@ -391,6 +416,8 @@ export interface ShareRecapView {
 
 export interface RecapView {
   cardId: string;
+  /** meta.review === false（···「跳过」按下）。null = 题库里还没有这张卡。旧夹具没有 */
+  skip?: boolean | null;
   /** 原文，给「复制」用 */
   /**
    * 题解里引用的图：相对路径（`assets/<hash>.png`）→ data URL。只含本地缓存里有的。
@@ -479,9 +506,15 @@ export function shareRecapFor(recap: RecapState, account: string | null): ShareR
 }
 
 /** 「今天」的 `···`：只有一项。和「本题」那一项同名 —— 在哪个 tab 就分享哪个 */
-function todayMenuFor(d: DailyList): MenuItemView[] {
+function todayMenuFor(d: DailyList, slot = "难度"): MenuItemView[] {
   const none = d.rows.length === 0;
-  return [{ label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null }];
+  return [
+    { label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null },
+    // 属性（单选）：每行难度那一格显示哪个属性。只能选、不能改值（改值在 设置 › 属性）
+    ...ATTR_SLOTS.map((a) => ({
+      label: `显示${a}`, action: "pickAttr" as const, value: a, checked: a === slot, disabled: false, note: null,
+    })),
+  ];
 }
 
 /**
@@ -529,8 +562,13 @@ export function importResultText(imported: number, skipped: number, queued = 0):
   return parts.join("，") + hint;
 }
 
-/** 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。 */
-export type SettingRow =
+/**
+ * 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。
+ * tip = 行名说明（spec any-content §9）：悬停 / 聚焦行名才出，一行灰字。看名字就懂的行不加。
+ */
+export type SettingRow = SettingRowKind & { tip?: string };
+
+type SettingRowKind =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
       options: Array<{ value: string; label: string; disabled: boolean }>; current: string;
       /** 禁用的行可以没有 action —— 它不发消息。见「语言 / 外观」两行 */
@@ -586,7 +624,13 @@ export interface SettingsView {
   first: "connection" | "rules";
   /** 练习内容那一行。它决定下面哪张卡出现 */
   mode: SettingRow;
-  /** 复习卡。只做新题时为 null —— 不是空数组，是「这一档没有这组设置」 */
+  /**
+   * 属性卡 + 标签卡（spec any-content §8）：两张卡一起筛（不同卡之间取且），编辑分开。
+   * 只做新题时为 null（新题按学习计划的顺序取，不受它们约束）。旧夹具没有
+   */
+  attrs?: { rows: SettingRow[] } | null;
+  tags?: { rows: SettingRow[] } | null;
+  /** 旧（复习）卡。只做新题时为 null —— 不是空数组，是「这一档没有这组设置」 */
   review: { rows: SettingRow[] } | null;
   /** 新题卡。只复习时为 null。note 是卡底那句说明 */
   fresh: { rows: SettingRow[]; note: string } | null;
@@ -979,7 +1023,9 @@ export function difficultyOf(d: string | null): { label: string; cls: string } {
   return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "未知", cls: "unknown" };
 }
 
-function queueRows(items: readonly QueueItem[], date: string): RowView[] {
+export { ATTR_SLOTS } from "../practice/queueView.js";
+
+function queueRows(items: readonly QueueItem[], date: string, slot = "难度"): RowView[] {
   return items.map((i, idx) => {
     const flag: RowView["flag"] = i.done
       ? "✓"
@@ -997,7 +1043,9 @@ function queueRows(items: readonly QueueItem[], date: string): RowView[] {
       // 新题的标题来自题单，可能是空的（用户只写了题号）。
       // 那就只显题号 —— 「1929. 」后面拖一个点更难看。
       title: i.title ? `${num}${i.title}` : i.problemId === null ? i.cardId : String(i.problemId),
-      difficulty: difficultyOf(i.difficulty),
+      ...(slot === "难度"
+        ? { difficulty: difficultyOf(i.difficulty) }
+        : { difficulty: null, attr: i.attrs?.[slot]?.join(" · ") || null }),
       // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
       due:
         i.done && i.nextDueAt
@@ -1017,7 +1065,7 @@ function queueRows(items: readonly QueueItem[], date: string): RowView[] {
 function rowsFor(state: PanelState): RowView[] {
   // 「今天」是队列；「本题」是这道题今天的提交记录。两件事，两个来源。
   if (state.tab === "today") {
-    return state.queue.kind === "ready" ? queueRows(state.queue.items, state.queue.date) : [];
+    return state.queue.kind === "ready" ? queueRows(state.queue.items, state.queue.date, state.attrSlot) : [];
   }
 
   // 有题解卡时不列：这一行是 2A「本题最小版」的占位（三 tab spec 第 6 条），
@@ -1162,6 +1210,14 @@ const TIME_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 
+/** 「NeetCode 250 · 63/250」：学习计划带进度（做过 = 本地有卡片）。进度没算出来时只显示名字 */
+function planLabel(sc: ScopeView, listId: string): string {
+  const ref = sc.options.lists.values.find((l) => l.listId === listId);
+  const title = ref?.title ?? listId;
+  const done = sc.mainListProgress;
+  return done && ref?.size ? `${title} · ${done.done}/${ref.size}` : title;
+}
+
 function settingsFor(state: PanelState, now: number): SettingsView {
   const connected = state.connection.kind === "connected";
   const sc = state.scope;
@@ -1171,47 +1227,66 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const listsReason = sc.options.lists.reason;
   const hasLists = listsReason === null;
 
+  // 「内容」三档：新 / 旧 / 新+旧（spec any-content §8；值仍是 new / review / learn）
   const mode: SettingRow = {
-    kind: "seg", title: "练习内容", disabled: !hasLists, note: listsReason,
+    kind: "seg", title: "内容", disabled: !hasLists, note: listsReason,
     current: state.practiceMode, action: "setPracticeMode",
     options: [
-      // 「只复习」本身不需要题单，但没有题单时整行都不可动 ——
+      // 「只复习」本身不需要清单，但没有清单时整行都不可动 ——
       // 一行里两档能点一档不能点，比整行灰着更难理解。
-      { value: "review", label: "复习", disabled: !hasLists },
-      { value: "new", label: "新题", disabled: !hasLists },
-      { value: "learn", label: "复习+新题", disabled: !hasLists },
+      { value: "new", label: "新", disabled: !hasLists },
+      { value: "review", label: "旧", disabled: !hasLists },
+      { value: "learn", label: "新+旧", disabled: !hasLists },
     ],
   };
+
+  const platforms = sc.platforms;
+  const PLATFORM_NAME: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+  // 属性卡（新旧共用的筛选，spec any-content §7–§8）：来源 → 公司 → 题型 → 清单 → 重置。
+  // 来源只有一个时整行不显示（稿子）
+  const attrRows: SettingRow[] = [
+    ...(platforms && platforms.options.values.length > 1
+      ? [{ kind: "tags", title: "来源", disabled: false, note: null, tip: "这张卡从哪来，按链接自动认出；勾上的才进复习",
+           tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => PLATFORM_NAME[p] ?? p),
+           label: "选择 ›", action: "openPicker:platforms" } as SettingRow]
+      : []),
+    { kind: "tags", title: "公司", disabled: !sc.options.techniques.values.some((t) => t.startsWith("公司/")),
+      note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
+        : sc.options.techniques.values.some((t) => t.startsWith("公司/")) ? null : sc.options.companies.reason,
+      tags: sc.techniques.filter((t) => t.startsWith("公司/")).map((t) => t.slice(3)),
+      label: "选择 ›", action: "openPicker:companies" },
+    { kind: "tags", title: "题型", disabled: !sc.options.techniques.values.some((t) => t.startsWith("题型/")),
+      note: sc.options.techniques.reason,
+      tags: sc.techniques.filter((t) => t.startsWith("题型/")).map((t) => t.slice(3)),
+      label: "选择 ›", action: "openPicker:techniques" },
+    { kind: "tags", title: "清单", disabled: !hasLists, note: listsReason,
+      tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
+    // 「重置」清空属性和标签两张卡（稿子）
+    { kind: "link", title: "重置", disabled: false, note: null, label: "清空", action: "clearScope" },
+  ];
+  // 标签卡：正文里的 #标签（公司 / 题型以外的都算在这里，包括用户建的属性 课程/…）
+  const isAttr = (t: string): boolean => t === "公司" || t === "题型" || t.startsWith("公司/") || t.startsWith("题型/");
+  const tagRows: SettingRow[] = [
+    { kind: "tags", title: "标签", disabled: !sc.options.techniques.values.some((t) => !isAttr(t)),
+      note: sc.options.techniques.values.some((t) => !isAttr(t)) ? null : "正文里还没有 #标签",
+      tags: sc.techniques.filter((t) => !isAttr(t)), label: "选择 ›", action: "openPicker:tags" },
+  ];
 
   // 复习卡 = 这条队列的整条管道：范围（从题库里挑哪些）→ 额度（今天几道）
   // → 节奏（做完之后怎么排）。
   //
   // 范围在**卡里面**而不是另起一张卡：它是管道的第一段。独立成卡会被读成
   // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
+  // 旧（复习）卡：时间（只对复习有意义）→ 额度 → 节奏。清单挪进了属性卡（稿子）
   const reviewRows: SettingRow[] = [
-    // 已选项**全部**渲染，放不下由 CSS 横向滚动，不折叠成 +N（§7）
-    // 数据上是一维分层标签（spec §13），界面拆成两行（2026-12-02 用户）：
-    // 公司 = 公司/…；题型 = 其余（题型/… 去掉前缀，加上正文里的标签）。
-    { kind: "tags", title: "公司", disabled: !sc.options.techniques.values.some((t) => t.startsWith("公司/")),
-      note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
-        : sc.options.techniques.values.some((t) => t.startsWith("公司/")) ? null : sc.options.companies.reason,
-      tags: sc.techniques.filter((t) => t.startsWith("公司/")).map((t) => t.slice(3)),
-      label: "选择 ›", action: "openPicker:companies" },
-    { kind: "tags", title: "题型", disabled: sc.options.techniques.reason !== null,
-      note: sc.options.techniques.reason,
-      tags: sc.techniques.filter((t) => t !== "公司" && !t.startsWith("公司/")).map((t) => t.replace(/^题型\//, "")),
-      label: "选择 ›", action: "openPicker:techniques" },
-    { kind: "tags", title: "题单", disabled: !hasLists, note: listsReason,
-      tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },
-    { kind: "select", title: "时间", disabled: false, note: null,
+    { kind: "select", title: "时间", disabled: false, note: null, tip: "只复习这段时间里做过的",
       value: sc.time.kind === "all" ? "all" : String(sc.time.days),
       options: TIME_OPTIONS, action: "setScopeTime" },
-    { kind: "link", title: "重置筛选", disabled: false, note: null, label: "清空",
-      action: "clearScope" },
     { kind: "num", title: "每日上限", disabled: false, note: null,
-      value: state.policy.dailyCap, unit: "道", action: "setDailyCap" },
+      value: state.policy.dailyCap, unit: "条", action: "setDailyCap" },
     // 切方式要产生一条推得上去的 PolicyActivated —— 没连仓库就和间隔阶梯一样整行禁用
     { kind: "seg", title: "复习方式", disabled: !connected, note: connected ? null : NOT_CONNECTED,
+      tip: "阶梯按间隔到期；轮次全部过一遍算一轮",
       current: state.policy.method, action: "pickMethod",
       apply: { intervals: state.policy.intervals, dailyCap: state.policy.dailyCap,
                timezone: state.policy.timezone, roundSize: state.policy.roundSize,
@@ -1232,7 +1307,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
               : "这一轮做完了，明天从头再来",
             dot: null },
         ] as SettingRow[])
-      : [{ kind: "pills", title: "间隔阶梯", disabled: !connected,
+      : [{ kind: "pills", title: "间隔阶梯", disabled: !connected, tip: "每完成一次升一级，点一下开关这一档",
            note: connected ? null : NOT_CONNECTED,
            current: state.policy.intervals,
            apply: { dailyCap: state.policy.dailyCap, timezone: state.policy.timezone },
@@ -1244,11 +1319,11 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const freshRows: SettingRow[] = [
     // 2026-12-02 用户：下拉框改成「选择 ›」+ 选择题单页（可搜、单选、「不选」、最后一行「新建题单」）。
     // 没有题单也能点进去：那页底下就是「新建题单」
-    { kind: "tags", title: "题单", disabled: false, note: listsReason,
-      tags: sc.mainListId ? [sc.options.lists.values.find((l) => l.listId === sc.mainListId)?.title ?? sc.mainListId] : [],
+    { kind: "tags", title: "学习计划", disabled: false, note: listsReason, tip: "按清单顺序取新内容，跳过做过的",
+      tags: sc.mainListId ? [planLabel(sc, sc.mainListId)] : [],
       label: "选择 ›", action: "openPicker:mainList" },
-    { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
-      value: state.newGoal, unit: "道", action: "setNewGoal" },
+    { kind: "num", title: "每日新增", disabled: !hasLists, note: listsReason,
+      value: state.newGoal, unit: "条", action: "setNewGoal" },
   ];
 
   // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
@@ -1284,6 +1359,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const lc = state.leetcode ?? { on: true, account: null, lastRunAt: null };
   const leetcode: SettingRow[] = [
     { kind: "switch", title: "LeetCode", disabled: false, on: lc.on, action: "setLeetcode",
+      tip: "每 5 分钟拉一次 AC，自动建卡、排复习",
       note: lc.on ? null : LEETCODE_OFF_NOTE },
   ];
   if (lc.on) {
@@ -1294,7 +1370,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         dot: signedOut || state.capture.kind === "failure" ? "bad" : null },
       // 回溯：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
       // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
-      { kind: "seg", title: "回溯", disabled: !connected,
+      { kind: "seg", title: "回溯", disabled: !connected, tip: "往回补的 LeetCode 提交，每 5 分钟一页",
         note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
         current: state.backfill?.target ?? "off", action: "setBackfill",
         options: [
@@ -1311,11 +1387,13 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   return {
     first: connected ? "rules" : "connection",
     mode,
+    attrs: state.practiceMode === "new" ? null : { rows: attrRows },
+    tags: state.practiceMode === "new" ? null : { rows: tagRows },
     review: state.practiceMode === "new" ? null : { rows: reviewRows },
     fresh:
       state.practiceMode === "review"
         ? null
-        : { rows: freshRows, note: "按题单顺序往下取，跳过已经做过的。" },
+        : { rows: freshRows, note: "" /* 稿子：卡底说明用户要求不显示（行名说明里有） */ },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: leetcode }, { rows: [
       // 「导入题解」+「复制 prompt」不是设置项（2026-12-02 用户定）：连上之后最上面那张卡（importOffer）
@@ -1429,7 +1507,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
-    todayMenu: state.tab === "today" ? todayMenuFor(state.daily) : null,
+    todayMenu: state.tab === "today" ? todayMenuFor(state.daily, state.attrSlot) : null,
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
     search: state.tab === "today" && state.queue.kind === "ready",

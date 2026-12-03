@@ -110,8 +110,8 @@ function barBlocks(view: PanelView, send: Send): Block[] {
       ? {
           // 和题解菜单不同的 key：从「今天」切到「本题」时老那棵连同开着的菜单一起清掉
           key: "menu:today",
-          build: () => actionMenu(today, todayHandlers),
-          update: (node) => updateActionMenu(node, today, todayHandlers),
+          build: () => actionMenu(today, todayHandlers(send)),
+          update: (node) => updateActionMenu(node, today, todayHandlers(send)),
         }
       : { key: "slot", build: () => el("span", "pslot") };
   // 搜索开着：整条标题栏就是搜索框（用户 2026-12-02 选的 A 方案）。
@@ -191,8 +191,14 @@ function list(view: PanelView, send: Send): HTMLElement {
 
     const sub = el("span", "qsub");
     if (r.difficulty) sub.append(el("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    // 属性显示位（··· › 属性）：多个值并排，放不下截断，悬停看全（稿子 .qattr）
+    if (r.attr) {
+      const at = el("em", "qattr", r.attr);
+      at.title = r.attr;
+      sub.append(at);
+    }
     // 间隔点只在两边都有东西时才出现 —— 否则行尾会留一个孤立的「·」。
-    if (r.difficulty && r.due) sub.append(document.createTextNode(" · "));
+    if ((r.difficulty || r.attr) && r.due) sub.append(document.createTextNode(" · "));
     if (r.due) sub.append(el("span", "due", r.due));
     main.append(sub);
 
@@ -291,14 +297,25 @@ function notes(view: PanelView, send: Send): HTMLElement[] {
   });
 }
 
-function rowShell(r: { title: string; disabled: boolean; note: string | null; sub?: string }): HTMLElement {
+/** 行名 + 说明（spec any-content §9）：悬停或键盘聚焦行名才出，CSS 画（.has-tip::after） */
+function ttlWithTip(title: string, tip: string | undefined): HTMLElement {
+  const t = el("span", "ttl", title);
+  if (tip) {
+    t.classList.add("has-tip");
+    t.tabIndex = 0;
+    t.dataset.tip = tip;
+  }
+  return t;
+}
+
+function rowShell(r: { title: string; disabled: boolean; note: string | null; sub?: string; tip?: string }): HTMLElement {
   const el_ = el("div", `row${r.disabled ? " off" : ""}`);
   if (r.sub) {
     const t = el("span", "ttl ttl-sub");
     t.append(el("span", undefined, r.title), el("small", undefined, r.sub));
     el_.append(t);
   } else {
-    el_.append(el("span", "ttl", r.title));
+    el_.append(ttlWithTip(r.title, r.tip));
   }
   // 禁用的行必须说得出原因。悬停能看到，不占那 330px 的宽。
   if (r.note) el_.title = r.note;
@@ -451,14 +468,60 @@ function control(r: SettingRow, send: Send): HTMLElement {
   }
 }
 
-export type PickerDimension = "companies" | "techniques" | "lists" | "mainList";
+export type PickerDimension = "companies" | "techniques" | "tags" | "platforms" | "lists" | "mainList";
 
 const PICKER_NAME: Record<PickerDimension, string> = {
   companies: "公司",
   techniques: "题型",
-  lists: "题单",
-  mainList: "题单",
+  tags: "标签",
+  platforms: "来源",
+  lists: "清单",
+  mainList: "学习计划",
 };
+
+/**
+ * 属性卡「来源 选择 ›」（spec any-content §9）：勾上 = 进复习。选项按题库里实际有的来源生成。
+ * 点「完成」才提交（同别的选择页），Esc / 返回放弃。
+ */
+function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void): HTMLElement {
+  const NAME: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+  const p = scope.platforms ?? { selected: ["leetcode"], options: { values: [], counts: {}, reason: null } };
+  const draft = new Set(p.selected);
+  const section = el("section", undefined);
+  section.id = "scope-picker";
+  section.setAttribute("role", "dialog");
+  section.setAttribute("aria-modal", "true");
+  const head = el("div", "picker-head");
+  const back = el("button", "link", "‹ 设置");
+  back.id = "picker-back";
+  back.addEventListener("click", onClose);
+  head.append(back, el("h3", undefined, "选择来源"));
+  const options = el("div", "picker-options");
+  for (const v of p.options.values) {
+    const label = el("label", "picker-option");
+    const box = el("input") as HTMLInputElement;
+    box.type = "checkbox";
+    box.checked = draft.has(v);
+    box.addEventListener("change", () => (box.checked ? draft.add(v) : draft.delete(v)));
+    box.value = v;
+    label.append(box, el("span", "po-label", NAME[v] ?? v), el("small", "po-count", String(p.options.counts[v] ?? 0)));
+    options.append(label);
+  }
+  const footer = el("div", "picker-footer");
+  const done = el("button", "cta", "完成");
+  done.addEventListener("click", () => {
+    // 顺序照选项顺序，不照勾选顺序（同 renderPicker）；不在题库里的旧选择原样留着
+    const keep = p.selected.filter((v) => !p.options.values.includes(v));
+    send({ v: 1, type: "setReviewPlatforms", values: [...keep, ...p.options.values.filter((v) => draft.has(v))] });
+    onClose();
+  });
+  footer.append(done);
+  section.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") onClose();
+  });
+  section.append(head, options, footer);
+  return section;
+}
 
 /**
  * 新题卡的「选择题单」页（2026-12-02 用户）。和复习范围的选择页同一套外观，但是**单选**：
@@ -475,7 +538,7 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
   const back = el("button", "link", "‹ 设置");
   back.id = "picker-back";
   back.addEventListener("click", onClose);
-  head.append(back, el("h3", undefined, "选择题单"));
+  head.append(back, el("h3", undefined, "选择学习计划"));
 
   const search = el("label", "picker-search");
   search.innerHTML = MAG_SVG;
@@ -489,7 +552,7 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
 
   const options = el("div", "picker-options main-list-options");
   options.id = "picker-options";
-  const empty = el("p", "picker-none", "没有这个题单，可以点「新建题单」。");
+  const empty = el("p", "picker-none", "没有这份清单，可以点「新建清单」。");
   empty.id = "picker-no-results";
   empty.hidden = true;
 
@@ -516,7 +579,7 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
       options.append(row(l.title, l.size === undefined ? "" : `${l.size} 道`, scope.mainListId === l.listId, () => choose(l.listId)));
     }
     if (q === "") options.append(row("不选", "今天不排新题", scope.mainListId === null, () => choose("")));
-    options.append(row("新建题单", "按格式建 ›", null, () => send({ v: 1, type: "openUrl", url: FORMAT_URL }), " main-list-new"));
+    options.append(row("新建清单", "按格式建 ›", null, () => send({ v: 1, type: "openUrl", url: FORMAT_URL }), " main-list-new"));
     empty.hidden = shown.length > 0 || q === "";
   };
   query.addEventListener("input", paint);
@@ -548,17 +611,18 @@ export function renderPicker(
   onClose: () => void,
 ): HTMLElement {
   if (dimension === "mainList") return renderMainListPicker(scope, send, onClose);
-  // 「公司」「题型」两行（2026-12-02 用户：标签拆成两行）是**同一维**分层标签的两半：
-  // 公司 = 公司/…；题型 = 其余（题型/… 摊平到顶层，加上正文标签和别的组）。
-  // 选择页只管自己这一半，完成时另一半原样带上。
-  const tagRow = dimension === "companies" || dimension === "techniques";
-  const GROUP = dimension === "companies" ? "公司" : "题型";
-  const isCompany = (v: string): boolean => v === "公司" || v.startsWith("公司/");
+  if (dimension === "platforms") return renderPlatformPicker(scope, send, onClose);
+  // 「公司」「题型」「标签」三行是**同一维**分层标签的三份（spec any-content §7–§8）：
+  // 公司 = 公司/…；题型 = 题型/…；标签 = 其余（正文标签、用户建的属性）。
+  // 选择页只管自己这一份，完成时另外两份原样带上。
+  const tagRow = dimension === "companies" || dimension === "techniques" || dimension === "tags";
+  const GROUP = dimension === "companies" ? "公司" : dimension === "techniques" ? "题型" : "";
+  const isAttr = (v: string): boolean => v === "公司" || v === "题型" || v.startsWith("公司/") || v.startsWith("题型/");
   const mine = (v: string): boolean =>
-    !tagRow ? true : dimension === "companies" ? isCompany(v) && v !== "公司" : !isCompany(v) && v !== "题型";
+    !tagRow ? true : GROUP === "" ? !isAttr(v) : v.startsWith(`${GROUP}/`);
   /** 显示用的路径：去掉本行那个组名 */
-  const disp = (v: string): string => (tagRow && v.startsWith(`${GROUP}/`) ? v.slice(GROUP.length + 1) : v);
-  const group = tagRow ? scope.options.techniques : scope.options[dimension];
+  const disp = (v: string): string => (GROUP && v.startsWith(`${GROUP}/`) ? v.slice(GROUP.length + 1) : v);
+  const group = tagRow ? scope.options.techniques : scope.options[dimension as "lists"];
   const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
   const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? disp(v) : v.title);
 
@@ -573,7 +637,7 @@ export function renderPicker(
   section.setAttribute("aria-modal", "true");
 
   const head = el("div", "picker-head");
-  const back = el("button", "link", "‹ 复习范围");
+  const back = el("button", "link", "‹ 设置");
   back.id = "picker-back";
   const title = el("h3", undefined, `选择${PICKER_NAME[dimension]}`);
   // 分层标签一次只展开一层（spec §13）：prefix = 现在在哪一组里，"" = 顶层。
@@ -641,7 +705,7 @@ export function renderPicker(
     options.replaceChildren();
     // 搜索时不分层，直接列匹配的完整标签；不搜时只列当前这一层
     const browsing = layered && q === "";
-    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? PICKER_NAME[dimension] : parentOf(prefix)}` : "‹ 复习范围";
+    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? PICKER_NAME[dimension] : parentOf(prefix)}` : "‹ 设置";
     title.textContent = browsing && prefix !== "" ? prefix : `选择${PICKER_NAME[dimension]}`;
     let shown = 0;
     for (const v of ordered) {
@@ -835,10 +899,13 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   const out = onboardingCards(s, send);
   out.push(card([s.mode], send));
 
+  // 属性卡 → 标签卡 → 旧卡 → 新卡（稿子 03 屏）
+  if (s.attrs) out.push(card(s.attrs.rows, send));
+  if (s.tags) out.push(card(s.tags.rows, send));
   if (s.review) out.push(card(s.review.rows, send));
   if (s.fresh) {
     out.push(card(s.fresh.rows, send));
-    out.push(el("p", "card-note", s.fresh.note));
+    if (s.fresh.note) out.push(el("p", "card-note", s.fresh.note));
   }
   for (const group of s.prefs) out.push(card(group.rows, send));
 
@@ -1177,7 +1244,7 @@ export function tickCountdowns(root: ParentNode, now: number): void {
  */
 let openPicker: PickerDimension | null = null;
 
-const PICKER_ACTION = /^openPicker:(companies|techniques|lists|mainList)$/;
+const PICKER_ACTION = /^openPicker:(companies|techniques|tags|platforms|lists|mainList)$/;
 
 /**
  * 面板本地的瞬时状态，收在一处。
@@ -1755,7 +1822,10 @@ const ICON_PATH: Record<MenuAction | "saveRecap", string> = {
   // 和「本题」的分享同一个图标：两边的「分享」是同一件事，只是分享的东西不同
   shareDaily: "M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4",
   editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
-  copyRecap: "M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6",
+  // 稿子 #recap-noreview：一个圈 + 一道斜线
+  toggleSkip: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM5.6 5.6l12.8 12.8",
+  // 稿子 #today-attrs：一个标签
+  pickAttr: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3Z",
 };
 
 function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
@@ -1788,7 +1858,7 @@ function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
 let menuListeners: AbortController | null = null;
 
 /** 每个动作点下去做什么。没有处理器的项（或禁用的项）点了什么都不发生 */
-type MenuHandlers = Partial<Record<MenuAction, () => void>>;
+type MenuHandlers = Partial<Record<MenuAction, (value?: string) => void>>;
 
 /**
  * 给一个菜单项按钮刷一遍该有的样子：图标、文案、disabled、title，和它的点击
@@ -1808,8 +1878,18 @@ function paintMenuItem(
   if (item.note) b.title = item.note;
   else b.removeAttribute("title");
   b.dataset.action = item.action;
-  const run = item.disabled ? undefined : handlers[item.action];
-  if (run) b.addEventListener("click", run, { signal });
+  // 单选项（属性显示位）：role / aria-checked 说清楚哪一个是当前的
+  if (item.checked !== undefined) {
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", String(item.checked));
+  } else {
+    b.setAttribute("role", "menuitem");
+    b.removeAttribute("aria-checked");
+  }
+  if (item.value !== undefined) b.dataset.value = item.value;
+  else delete b.dataset.value;
+  const handler = item.disabled ? undefined : handlers[item.action];
+  if (handler) b.addEventListener("click", () => handler(item.value), { signal });
 }
 
 function setMenuOpen(wrap: HTMLElement, open: boolean): void {
@@ -1900,13 +1980,11 @@ function updateActionMenu(wrap: HTMLElement, items: MenuItemView[], handlers: Me
   attachMenuListeners(wrap, items, handlers);
 }
 
-/**
- * 题解菜单的处理器。「复制」是**面板本地**的动作：剪贴板 API 在 service worker 里没有，
- * 所以它不发消息（原先发了一条路由里没有分支的 `copyRecap`，点了什么都不发生）。
- */
+/** 题解菜单的处理器。「跳过」↔「恢复复习」发 setSkip；没有卡片时（skip 为 null）不发 */
 function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
   return {
-    copyRecap: recap.source !== null ? () => void navigator.clipboard.writeText(recap.source!) : undefined,
+    toggleSkip:
+      recap.skip == null ? undefined : () => send({ v: 1, type: "setSkip", cardId: recap.cardId, skip: !recap.skip }),
     editRecap: () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
     shareRecap: () => {
       ui.shareOpen = "recap";
@@ -1915,12 +1993,17 @@ function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
   };
 }
 
-const todayHandlers: MenuHandlers = {
-  shareDaily: () => {
-    ui.shareOpen = "daily";
-    repaintLatest();
-  },
-};
+function todayHandlers(send: Send): MenuHandlers {
+  return {
+    shareDaily: () => {
+      ui.shareOpen = "daily";
+      repaintLatest();
+    },
+    pickAttr: (value) => {
+      if (value) send({ v: 1, type: "setAttrSlot", value });
+    },
+  };
+}
 
 /** 当前规则那条梯子在哪一行上。没有那一行（轮次复习）时是 null。 */
 function ladderIn(view: PanelView): number[] | null {

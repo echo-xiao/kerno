@@ -186,6 +186,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
+    attrSlot: (await getKv<string>(d, "attrSlot")) ?? "难度",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
     newGoal: (await getKv<number>(d, "newGoal")) ?? 0,
     scope: await scopeView(d, today, tz),
@@ -330,6 +331,8 @@ async function recapState(
     dueAt,
     nextupDays: nextupWindow(intervals, currentDays),
     nextupCurrent: currentDays,
+    // ···「跳过」↔「恢复复习」。不在题库里的题（还没做过）没有可跳的卡片
+    skip: entry === null ? null : entry.skip === true,
   };
 }
 

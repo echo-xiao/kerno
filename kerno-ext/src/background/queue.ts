@@ -33,7 +33,24 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     cap: deps.cap,
     method: deps.method,
     newMeta: await newProblemMeta(deps.db),
+    listsOf: await listsByCard(deps.db),
   });
+}
+
+/** cardId → 所在清单的标题（属性显示位「清单」）。只读本地 */
+async function listsByCard(db: KernoDb): Promise<Map<CardId, string[]>> {
+  const out = new Map<CardId, string[]>();
+  const refOf = await listRefResolver(db);
+  for (const list of (await getKv<StoredList[]>(db, "lists")) ?? []) {
+    for (const i of list.items) {
+      const id = refOf(i);
+      if (id === null) continue;
+      const titles = out.get(id) ?? [];
+      if (!titles.includes(list.title)) titles.push(list.title);
+      out.set(id, titles);
+    }
+  }
+  return out;
 }
 
 /**
