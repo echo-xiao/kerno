@@ -1317,32 +1317,23 @@
   /* 2026-12-03 用户：「笔记下滑，是否可以延展卡片呢？保证风格统一？」—— 滑开的是卡片自己变长，写法和设置 › 属性卡同一套：
      .lists / .row / .ttl / .selected-tags / .text-button.picker-open「选择 ›」/ .row.attr-add「＋ 新属性」，
      展开后的搜索和勾选列表用设置选择页的 .picker-search / .picker-options / .picker-option。
-     同日再改，用户：「但是这个是笔记上的卡片，是否要小一点呢？卡片没有体现出来，都是纯白的」——
-     所以它是白卡里的一张小卡：底色用设置页垫底的 --panel（白卡放在它上面才浮出来，这里反过来，小卡沉下去一层），圆角 --r2，
-     行之间 --rule 细线；比设置紧凑一档：行高约 30、名字和值都用 --t-meta、小标签和勾选框缩小、内距收紧。不加新颜色。 */
-  .lists.ap-box { background:var(--panel); border-radius:var(--r2); }
-  .ap-box > * + * { border-top:1px solid var(--rule); }
-  .lists.ap-box .row { min-height:30px; padding:3px 8px; gap:7px; background:transparent; border-left:0; border-right:0; border-bottom:0; }
-  .lists.ap-box > .row:first-child { border-top:0; }
+     同日再改，用户：「但是这个是笔记上的卡片，是否要小一点呢？卡片没有体现出来，都是纯白的」，并要求对齐设计系统
+     （docs/2026-11-17-kerno-design-system.md）：
+     · 面：白卡（--card）里的一张凹陷小卡，用 --inset（§2.1「凹陷面」），不加新颜色、不加阴影（§7 层次先靠底色差）。
+     · 圆角 --r2：§5「内层 ≈ 外层 − 内距」= 面板 --r4 16 − 正文区内距 --s4 16 ≈ 0，按公式会是直角；但这张小卡不贴面板的角，
+       公式管不到，所以跟设置页同一位置的 .lists 一样用 --r2。
+     · 行高不另立一档：§6 面板列表行只有 40 一档（.lists .row），控件 24（--h-ctl）—— 这里全部照用，不缩。
+       「小一点」只靠凹陷底色 + 和设置同样的组内不画线（用户：「卡片去掉灰色的线」—— 行之间、展开的勾选列表里都不画 --rule，只靠间距）；值本来就是 --t-meta，属性名照设置行用 --t-body。
+     · 展开的勾选行同样落在 40（--h-row），不用设置选择页的 45。间距用 --s* token。 */
+  .lists.ap-box { background:var(--inset); border-radius:var(--r2); }
+  .lists.ap-box .row { background:transparent; }
   .lists.ap-box .row:hover { background:var(--accent-soft); }
-  .ap-box .row .ttl, .ap-box .row.attr-add { font-size:var(--t-meta); }
-  .ap-box .row .selected-tags { gap:4px; }
-  .lists.ap-box .row .selected-tags > * { min-height:20px; }
-  .ap-box .selected-tag { padding:0 5px; }
-  .ap-box .selected-tag button { font-size:var(--t-meta); }
-  .lists.ap-box .row .text-button { height:20px; }
-  .ap-box .attr-check, .ap-box .picker-option input { width:14px; height:14px; }
-  .ap-box .attr-check:checked::after, .ap-box .picker-option input:checked::after { left:4px; top:1.5px; width:3.5px; height:7px; }
-  .ap-edit { display:flex; flex-direction:column; gap:2px; padding:5px 8px 4px 29px; }
-  .ap-edit .picker-search { height:26px; padding:0 8px; gap:6px; border-radius:var(--r2); }
-  .ap-edit .picker-search svg { width:12px; height:12px; }
-  .ap-edit .picker-search input { font-size:var(--t-meta); }
-  .ap-edit .picker-options { height:auto; max-height:150px; }
-  .ap-edit .picker-option { min-height:28px; padding:0 2px; gap:7px; font-size:var(--t-meta); }
-  .ap-edit .picker-option:last-child { border-bottom:0; }
-  .ap-edit .picker-option small { font-size:var(--t-meta); }
-  button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-meta); color:var(--tag-ink); text-align:left; }
-  .ap-box .row .ap-add-input { flex:1; min-width:0; height:22px; padding:0 6px; border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-meta); }
+  .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 var(--s3) var(--s2); }
+  .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
+  .ap-edit .picker-option { min-height:var(--h-row); padding-top:0; padding-bottom:0; }
+  .ap-edit .picker-option { border-bottom:0; }
+  button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
+  .ap-box .row .ap-add-input { flex:1; min-width:0; height:var(--h-ctl); padding:0 var(--s2); border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); }
   .ap-box .row .ap-add-input:focus { outline:none; border-color:var(--accent); }
   @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition:none; } }
   /* 网页上的笔记（2026-12-03 用户：只存链接 + 自己写的，不摘文章）：题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边 */
