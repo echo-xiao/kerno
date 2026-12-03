@@ -1268,9 +1268,11 @@
   .sf-pop .picker-option .po-name-input { text-align:right; }
   .sf-pop .picker-search input { text-align:right; }
   .sf-pop .sf-none { text-align:right; }
-  /* 滚动条挪到左边（容器 rtl、行 ltr），不然它占掉右边一条，勾选框就对不上 ⌄ 了 */
-  .sf-pop .picker-options { direction:rtl; }
-  .sf-pop .picker-options > * { direction:ltr; }
+  /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
+     底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
+  .sf-pop .picker-options { scrollbar-width:none; }
+  .sf-pop .picker-options.is-more { mask-image:linear-gradient(to bottom, black calc(100% - var(--s4)), transparent); }
+  .sf-pop .picker-options::-webkit-scrollbar { display:none; }
   @media (prefers-reduced-motion: reduce) { .sf-reset.spin svg { animation:none; } .sf-pop { transition:none; } }
   /* 小药丸统一规格：2px 6px / 10px / r1。原来 6px 9px / 12px，是 .interval-preview
      那档的三倍内距，公司·标签·题单三行因此比别的行整整高一截。 */
@@ -2734,11 +2736,13 @@
         }
         list.append(o);
       });
-      none.hidden=opts.length>0;
+      none.hidden=opts.length>0;more();
     }
+    const more=()=>list.classList.toggle('is-more',list.scrollTop+list.clientHeight<list.scrollHeight-1);
+    list.addEventListener('scroll',more);
     q.addEventListener('input',fill);fill();
     /* 先以 0fr 插进去，下一帧再给 is-open，靠过渡滑开（和笔记紫卡的 .attr-pop 同一做法） */
-    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');
+    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');more();
     /* 键盘打开才把焦点挪进去；鼠标打开焦点不动，免得出焦点框 */
     if(viaKey)(many?q:list.querySelector('input'))?.focus();
   }
