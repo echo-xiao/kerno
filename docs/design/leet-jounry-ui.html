@@ -1287,6 +1287,8 @@
      同日用户（指着紫卡的搜索框）：「不要灰色边」→ 两处都不要灰边：这里白卡上用 --inset 填色的无边框（还是看得出是个框），聚焦只把放大镜加深。 */
   .sf-pop .picker-search { margin-bottom:var(--s1); padding:0 6px; border:1px solid transparent; border-radius:var(--r1); background:var(--inset); }
   .sf-pop .picker-search:focus-within { color:var(--ink-2); }
+  /* 同日用户：「太长了」→ 搜索框短一点、靠右：10em（--t-meta 下约 110px，「搜索公司」放得下），右边缘照旧对着值标签条，左边空着 */
+  .sf-pop .picker-search { align-self:flex-end; width:10em; font-size:var(--t-meta); }
   .sf-pop .picker-search input, .sf-pop .picker-search input:focus, .sf-pop .picker-search input:focus-visible { outline:none; }
   /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
      底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
