@@ -1,0 +1,39 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`发给 LeetCode 的请求序列（重构期间不许变） > 回溯：一页；只给没见过的 AC 问详情，问之前先等 gap 1`] = `
+[
+  "lc.submissionList(0)",
+  "sleep(1500)",
+  "lc.submissionDetail(301)",
+]
+`;
+
+exports[`发给 LeetCode 的请求序列（重构期间不许变） > 补公司：只问 companies 为 null 的，按题号升序 1`] = `
+[
+  "lc.companyTags(p5)",
+  "lc.companyTags(p9)",
+]
+`;
+
+exports[`发给 LeetCode 的请求序列（重构期间不许变） > 采集：没见过的题问题号、meta 没公司的问公司、判题中的跳过、见过的题不发详情 1`] = `
+[
+  "lc.userStatus()",
+  "lc.submissionList(0)",
+  "lc.submissionList(4)",
+  "lc.submissionDetail(101)",
+  "git.readMeta(101,p101)",
+  "lc.companyTags(p101)",
+  "git.readMeta(101,p101)",
+  "git.readMeta(7,p7)",
+]
+`;
+
+exports[`发给 LeetCode 的请求序列（重构期间不许变） > 首轮：只回看 lookbackDays 天 1`] = `
+[
+  "lc.userStatus()",
+  "lc.submissionList(0)",
+  "lc.submissionDetail(201)",
+  "git.readMeta(201,p201)",
+  "lc.companyTags(p201)",
+]
+`;
