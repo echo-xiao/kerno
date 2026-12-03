@@ -11,8 +11,10 @@
  * 值一个字节都不改 —— 在途的 historyBackfill（offset / archived / oldestSeen / pausedUntil / backoff …）
  * 接着翻，不从头、不当成补完。
  *
- * 跑在 versionchange 事务里，**不抛**：抛了整个升级回滚、扩展打不开库。单个键出错只打一行日志，
- * 那个键留在旧名下（下次 openDb 不会再跑这一步，但留着的只是一份读不到的旧值，不坏别的）。
+ * 跑在 versionchange 事务里，**不抛**：抛了整个升级回滚、扩展打不开库。
+ * 循环里的 try/catch 只兜得住 JS 层的错（值形状怪、代码 bug）：那个键打一行日志、留在旧名下，
+ * 别的键照搬。**兜不住 IndexedDB 请求本身失败** —— 失败的请求会让整个升级事务 abort，
+ * catch 了也救不回来，整次升级回滚（下次 openDb 再从头跑，所以要可重复跑）。
  */
 export const LC_KV_V7: ReadonlyArray<readonly [old: string, next: string]> = [
   ["leetcodeEnabled", "lc:enabled"],

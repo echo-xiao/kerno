@@ -1,14 +1,7 @@
-import type { Tab } from "../panel/view.js";
-import { matchUrl } from "../platforms/registry.js";
+import type { Tab } from "../domain/types.js";
 
-/**
- * 当前标签页是不是一道 LeetCode 题目页。
- * 只认 leetcode.com 的 /problems/<slug>；提交列表、题单页都不算。
- */
-export function slugFromUrl(url: string | undefined): string | null {
-  const ref = matchUrl(url);
-  return ref?.platform === "leetcode" ? ref.externalId : null;
-}
+// 认 LeetCode 题目页（slugFromUrl）、从 slug 认题号（resolveProblem）搬到了 platforms/leetcode/tab.ts
+// （spec 2026-12-03-kerno-adapters-pipeline §8）；这里只留选 tab / 显示哪道题这些通用的。
 
 /**
  * 面板该显示哪个 tab。优先级：手动选择 > 自动切换 > 默认今天。
@@ -84,28 +77,6 @@ export function tabFor(
   // 只要我们还记得最后看过哪道题，就留在本题（它的题解也还显示着，见 state.ts）。
   if (lastManual) return lastManual.tab;
   return current.lastSlug !== null ? "problem" : "today";
-}
-
-/**
- * 从 slug 认出这是哪道题。
- *
- * **先问题库索引，再退回 slugMap。** 顺序反了就是真机上那个现象：打开 33 显示
- * 「还没写题解」，而仓库里那份 card.md 有 2103 字节 —— 因为 slugMap 是**采集**
- * 建的，只有被采到过提交的题才在里面；取不到时题号是 0，于是去读
- * `cards/lc-0000-…/card.md`，树里当然没有。而题库索引里 414 道全都有。
- *
- * 两边都没有时题号给 0：它既没入库也没被采到过（比如一道全新的题）。
- * 标题优先用题库里的 —— 那是 meta.json 里的中文名，比从页面标题切出来的准。
- */
-export function resolveProblem(
-  slug: string,
-  library: ReadonlyArray<{ problemId: number; slug: string; title: string }>,
-  slugMap: Record<string, number>,
-  pageTitle?: string,
-): { problemId: number; slug: string; title: string } {
-  const entry = library.find((e) => e.slug === slug);
-  if (entry) return { problemId: entry.problemId, slug, title: entry.title };
-  return { problemId: slugMap[slug] ?? 0, slug, title: pageTitle ?? slug };
 }
 
 /** 面板上「本题」那一屏显示的是哪道题 */

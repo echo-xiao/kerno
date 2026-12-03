@@ -2,15 +2,8 @@ import { LC_KV } from "../platforms/leetcode/keys.js";
 import { CONFIG } from "../config.js";
 import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
-import {
-  normalizeManual,
-  resolveProblem,
-  shownKey,
-  shownProblem,
-  slugFromUrl,
-  tabFor,
-  type ShownProblem,
-} from "./activeProblem.js";
+import { normalizeManual, shownKey, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
+import { resolveProblem, slugFromUrl } from "../platforms/leetcode/tab.js";
 import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
@@ -1045,7 +1038,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   }
 
   // LeetCode 标签回填：公司 + 题型（topicTags，2026-12-03 起 题型 = 它）+ 难度，一题一个请求。
-  // 一轮 40 道，只在定时心跳里，填完了自己停（每张卡问过就记进 lcTopicsDone，不再问）。
+  // 一轮 40 道，只在定时心跳里，填完了自己停（每张卡问过就记进 `lc:topicsDone`，不再问）。
   // 放在索引同步之后：刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
   let companiesAsked = 0;
