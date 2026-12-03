@@ -85,6 +85,8 @@ export interface PanelState {
    * 「去重新授权」「去设置」。缺 = false（老夹具）
    */
   connectedBefore?: boolean;
+  /** 连上了、题库第一次还没读完：{ done, total }（total 0 = 还在列文件）。读完是 null */
+  libraryLoading?: { done: number; total: number } | null;
   /**
    * LeetCode 这一层（2026-12-02）：笔记之上的「平台更新器」，设置页单独一组、一个开关。
    * 缺 = 开着（老夹具不用改）。account = 采集时认出的 LeetCode 用户名；lastRunAt = 最近一次采集跑完的时刻
@@ -641,6 +643,8 @@ export interface ConnectionCardView {
    * 点了：列表里压着的那个 → 叫 kerno-data 的 → 只有一个的，选它连上；都没有就重新列、打开第 1 步。
    */
   enter?: boolean;
+  /** 导入进度 0..1（一条实心进度条）；null = 还不知道总数 */
+  progress?: number | null;
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /**
@@ -1312,6 +1316,19 @@ function settingsFor(state: PanelState, now: number): SettingsView {
  * 这时面板只画 K 顶栏 + 这一张卡，不管当前 tab —— 别的设置都要等它。
  */
 function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
+  // 「进入」之后先把笔记导完再进去（2026-12-02 用户）：整屏一张卡，带进度
+  const loading = state.libraryLoading;
+  if (loading) {
+    return {
+      connection: {
+        title: "正在导入你的笔记…",
+        lines: [loading.total > 0 ? `${loading.done} / ${loading.total}` : "正在读取仓库…"],
+        progress: loading.total > 0 ? loading.done / loading.total : null,
+        bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
+      },
+      repoChoice: null,
+    };
+  }
   // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
   const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
   if (connection) return { connection, repoChoice: state.connection.kind === "needsRepo" ? state.connection : null };

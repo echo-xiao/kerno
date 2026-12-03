@@ -1,3 +1,4 @@
+import { BATCH } from "../library/client.js";
 import type { Round } from "../practice/round.js";
 import { listPathsOf, orphanCards, staleMetas, type TreeEntry } from "../library/index.js";
 import { parseCardTags } from "../content/cardTags.js";
@@ -28,6 +29,8 @@ export interface LibraryDeps {
   tree: (commitSha: string) => Promise<TreeEntry[]>;
   /** 按路径批量读 blob。名字里的 meta 是历史 —— 题单也走这条路 */
   readMetas: (commitSha: string, paths: string[]) => Promise<Record<string, string | null>>;
+  /** 读完一批报一次（第一次连上时「正在导入你的笔记 x / y」用） */
+  onProgress?: (done: number, total: number) => Promise<void>;
 }
 
 export interface StoredList extends ParsedList {
@@ -101,6 +104,12 @@ function companiesOf(value: unknown): string[] | null {
   return strings.length === value.length ? strings : null;
 }
 
+/** 第一次读题库的进度 { done, total }（state.ts 读；读完清掉） */
+export const LIBRARY_PROGRESS_KEY = "libraryProgress";
+
+/** 一次读多少份 meta：和 GraphQL 那一批一样大，一批一个请求 */
+const LIBRARY_CHUNK = BATCH;
+
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   // v1 / v2 / v3 都读成扁平的（spec §13）
   const meta = decodeMeta(raw);
@@ -138,24 +147,28 @@ export async function syncLibrary(
 
   if (fetch.length === 0) return { read: 0, skipped: known.size, broken: [] };
 
-  const contents = await deps.readMetas(
-    commitSha,
-    fetch.map((e) => e.path),
-  );
-
+  // 一批一批读、一批一批存：第一次连上时面板能报进度（2026-12-02 用户），
+  // 中途断了已读的那几批也留着，下次只补剩下的（按 blob SHA）
   const good: LibraryEntry[] = [];
   const broken: string[] = [];
-  for (const e of fetch) {
-    const raw = contents[e.path];
-    // 读不回来就跳过：宁可索引里少一道题，也不要一条「存在但没有内容」的记录 ——
-    // 后者会被当成一道没有调度的题排进队列。
-    if (raw === null || raw === undefined) continue;
-    const entry = entryFrom(e.path, e.sha, raw);
-    if (entry) good.push(entry);
-    else broken.push(e.path);
+  await deps.onProgress?.(0, fetch.length);
+  for (let i = 0; i < fetch.length; i += LIBRARY_CHUNK) {
+    const chunk = fetch.slice(i, i + LIBRARY_CHUNK);
+    const contents = await deps.readMetas(commitSha, chunk.map((e) => e.path));
+    const batch: LibraryEntry[] = [];
+    for (const e of chunk) {
+      const raw = contents[e.path];
+      // 读不回来就跳过：宁可索引里少一道题，也不要一条「存在但没有内容」的记录 ——
+      // 后者会被当成一道没有调度的题排进队列。
+      if (raw === null || raw === undefined) continue;
+      const entry = entryFrom(e.path, e.sha, raw);
+      if (entry) batch.push(entry);
+      else broken.push(e.path);
+    }
+    if (batch.length > 0) await putLibrary(deps.db, batch);
+    good.push(...batch);
+    await deps.onProgress?.(Math.min(i + LIBRARY_CHUNK, fetch.length), fetch.length);
   }
-
-  if (good.length > 0) await putLibrary(deps.db, good);
   return { read: good.length, skipped: known.size - broken.length, broken };
 }
 

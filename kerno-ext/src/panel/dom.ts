@@ -1050,6 +1050,16 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(ol);
   }
 
+  if (c.progress !== undefined) {
+    const meter = el("div", "meter");
+    meter.setAttribute("role", "progressbar");
+    meter.setAttribute("aria-label", "导入进度");
+    const bar = el("i");
+    bar.style.width = `${Math.round((c.progress ?? 0) * 100)}%`;
+    meter.append(bar);
+    wrap.append(meter);
+  }
+
   if (c.enter) {
     const go = el("button", "cta conn-enter", "进入");
     go.type = "button";

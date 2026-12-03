@@ -355,3 +355,12 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     expect(await seedOrphanCards(seedDeps(paths))).toEqual({ seeded: 10, left: 3 });
   });
 });
+
+describe("syncLibrary 报进度（第一次导入）", () => {
+  it("一批报一次：0/N 开头，N/N 结尾", async () => {
+    const seen: Array<[number, number]> = [];
+    await syncLibrary({ ...deps(), onProgress: async (d, t) => { seen.push([d, t]); } });
+    expect(seen[0]).toEqual([0, 2]);
+    expect(seen.at(-1)).toEqual([2, 2]);
+  });
+});

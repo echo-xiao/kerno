@@ -25,7 +25,7 @@ import {
 } from "../store/db.js";
 import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
-import { ensureTodayPlan, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
+import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
@@ -778,7 +778,17 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
     tree: (sha: string) => git.treeEntries(sha),
     readMetas: (sha: string, paths: string[]) => lib.readMetas(sha, paths),
   };
-  const r = await syncLibrary(libraryDeps);
+  // 第一次读（这台电脑上还没读完过一次）才报进度：面板据此画「正在导入你的笔记 x / y」
+  const firstTime = (await getKv<string>(d, "syncedHead")) === null;
+  const r = await syncLibrary({
+    ...libraryDeps,
+    onProgress: firstTime
+      ? async (done, total) => {
+          await setKv(d, LIBRARY_PROGRESS_KEY, { done, total });
+          await notifyPanel(chrome.runtime);
+        }
+      : undefined,
+  });
   // 题单和题库一起刷：范围筛选和主线题单都等它，而它只有几个文件，
   // SHA 没变时是 0 个请求。
   const l = await syncLists(libraryDeps);
@@ -792,6 +802,10 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
   // 记早了会把一次半成品当成「这个提交已经读过了」。
   await setKv(d, "syncedHead", head);
+  if (firstTime) {
+    await setKv(d, LIBRARY_PROGRESS_KEY, null);
+    await notifyPanel(chrome.runtime); // 导入完了：面板从「正在导入」换到设置页
+  }
   console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
   if (r.read > 0) await drainImportQueue(d);
   // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画

@@ -1,3 +1,4 @@
+import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import { CONFIG } from "../config.js";
 import { backfillState } from "./backfill.js";
 import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
@@ -172,6 +173,11 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     },
     // policy 只由 connect 成功写出、之后不删：有它就是连上过（整屏引导只给新用户）
     connectedBefore: policy !== null,
+    // 连上了、但这台电脑上题库一次都还没读完：面板整屏「正在导入你的笔记 x / y」（2026-12-02 用户）
+    libraryLoading:
+      policy !== null && (await getKv<string>(d, "syncedHead")) == null
+        ? ((await getKv<{ done: number; total: number }>(d, LIBRARY_PROGRESS_KEY)) ?? { done: 0, total: 0 })
+        : null,
     importOffer: {
       show: (await getKv<string>(d, "importOffer")) !== "done",
       queued: ((await getKv<unknown[]>(d, "importPending")) ?? []).length,
