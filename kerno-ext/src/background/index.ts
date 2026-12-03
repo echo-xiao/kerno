@@ -888,7 +888,7 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   const l = await syncLists(libraryDeps);
   // 另一台改了属性排列（scopeRows 等）：journey.json 的 sha 变了才读，没变零请求
   await syncJourney(libraryDeps).catch((err: unknown) => console.log("[kerno] 拉 journey.json 失败:", String(err)));
-  // 只放了 card.md 的 lc- 文件夹：补 meta（spec §13；一次最多 10 份、一个请求）
+  // 只放了 card.md 的 cards/<id>/ 文件夹：补 meta（spec §13、core-generic §8；一次最多 10 份、一个请求）
   const seeded = await seedOrphanCards({
     ...libraryDeps,
     now,

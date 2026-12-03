@@ -219,17 +219,32 @@ export function seedMetaFromCard(
   };
 }
 
+const FRONT_MATTER = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+const TAGS_ONLY = /^#[^\s#]+(?:\s+#[^\s#]+)*$/;
+
+/** card.md 的题名：跳过开头的 front matter 和只有 `#标签` 的行，取第一行非空的（去掉 Markdown 标题的 #） */
+function titleOfCard(md: string): string | undefined {
+  for (const raw of md.replace(FRONT_MATTER, "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "" || TAGS_ONLY.test(line)) continue;
+    const title = line.replace(/^#+\s*/, "").trim();
+    if (title !== "") return title;
+  }
+  return undefined;
+}
+
 /**
  * 只放了 card.md 的非 LeetCode 卡片补出来的 meta（core-generic §8）：kind note，
- * 题名取 card.md 第一行非空的（去掉 Markdown 标题的 #），没有就用 cardId。
+ * 题名见 titleOfCard，没有就用 cardId。cardSha = 树里那份 card.md 的 blob sha：
+ * 不记的话同一次同步的 recordNoteEdits 会把它当「改过」，多排一条 outbox、多一次提交。
  */
-export function seedNoteMetaFromCard(cardId: CardId, md: string, at: UnixSeconds): CardMeta {
-  const first = md.split("\n").map((l) => l.replace(/^\s*#+\s*/, "").trim()).find((l) => l !== "");
+export function seedNoteMetaFromCard(cardId: CardId, md: string, at: UnixSeconds, cardSha: string): CardMeta {
   return {
     schemaVersion: 4,
     cardId,
     kind: "note",
-    title: first ?? cardId,
+    title: titleOfCard(md) ?? cardId,
+    cardSha,
     attrs: {},
     firstCompletedAt: null,
     lastCompletedAt: null,
@@ -275,7 +290,7 @@ export async function seedOrphanCards(
       const md = texts[o.cardPath]!;
       return o.lc
         ? { ...o.lc, dir: o.dir, meta: seedMetaFromCard(o.lc.problemId, o.lc.slug, md, at, byId.get(o.lc.problemId)) }
-        : { dir: o.dir, meta: seedNoteMetaFromCard(o.cardId, md, at) };
+        : { dir: o.dir, meta: seedNoteMetaFromCard(o.cardId, md, at, o.cardSha) };
     });
   if (cards.length === 0) return { seeded: 0, left: orphans.length };
 

@@ -414,6 +414,40 @@ describe("只放了 card.md 的文件夹：补 meta（spec §13）", () => {
     expect(note.meta).toMatchObject({ kind: "note", title: "React hooks 的闭包陷阱" });
   });
 
+  it("补出来的笔记 meta 带上 card.md 的 blob sha：同一次同步里 recordNoteEdits 不再出 noteEdited、outbox 只有一条", async () => {
+    const { seedOrphanCards } = await import("../../src/background/library.js");
+    const { recordNoteEdits } = await import("../../src/background/noteEdits.js");
+    const { detectNoteEdits } = await import("../../src/practice/noteEdits.js");
+    const { defaultPolicyParams } = await import("../../src/practice/policy.js");
+    const policy = { schemaVersion: 1, policyVersion: "p", createdAt: 1, ...defaultPolicyParams("UTC") };
+    await setKv(db, "policy", policy);
+    await setKv(db, "journey", { reviewPlatforms: ["leetcode", "note"] });
+    const tree = [{ path: "cards/n-20261203-1200-x/card.md", sha: "card-blob-1" }];
+    const d = { ...seedDeps([]), tree: async () => tree, readMetas: vi.fn(async () => ({ [tree[0]!.path]: "# 闭包陷阱" })) };
+    expect(await seedOrphanCards(d)).toEqual({ seeded: 1, left: 0 });
+    const lib = await allLibrary(db);
+    expect(lib[0]).toMatchObject({ cardId: "n-20261203-1200-x", cardSha: "card-blob-1" });
+    // 推上去的 meta 也带着：推完重读远端那份，cardSha 一样不变
+    const [queued] = await db.getAll("outbox");
+    expect(queued!.ops[0]).toMatchObject({ kind: "seedCards", cards: [{ meta: { cardSha: "card-blob-1" } }] });
+    const pure = detectNoteEdits({
+      tree, library: lib, reviewPlatforms: ["leetcode", "note"], lastSyncedAt: null, now: 1_800_000_000 as never,
+      policy, advancedOn: () => null, writerId: "w", newEventId: () => "evt-1",
+    });
+    expect(pure).toEqual([]);
+    expect(await recordNoteEdits({ db, tree, now: () => 1_800_000_000 as never, writerId: "w", newId: (p) => `${p}-2` })).toEqual({ edits: 0, completions: 0 });
+    expect(await db.count("outbox")).toBe(1);
+  });
+
+  it("笔记题名：跳过开头的 front matter 和只有 #标签 的行；都没有就用 cardId", async () => {
+    const { seedNoteMetaFromCard } = await import("../../src/background/library.js");
+    const fm = "---\ntitle: x\ntags: [a]\n---\n\n#react #hooks\n\n# 闭包陷阱\n正文";
+    expect(seedNoteMetaFromCard("n-1", fm, 1 as never, "s").title).toBe("闭包陷阱");
+    expect(seedNoteMetaFromCard("n-2", "---\na: 1\n---\n#react  #hooks\n", 1 as never, "s").title).toBe("n-2");
+    // 带 # 的标题（"# 标题"）不是标签行；正文里夹着标签的行照常当题名
+    expect(seedNoteMetaFromCard("n-3", "用 #react 写的\n", 1 as never, "s").title).toBe("用 #react 写的");
+  });
+
   it("本机有 leetcode.com 清单 → 题名用英文名、难度一起带上（零请求）", async () => {
     const { seedOrphanCards } = await import("../../src/background/library.js");
     await setKv(db, "lcCatalog", { fetchedAt: 1, items: [{ id: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", paidOnly: false }] });

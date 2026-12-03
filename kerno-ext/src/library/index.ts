@@ -16,6 +16,8 @@ export interface OrphanCard {
   dir: string;
   cardId: string;
   cardPath: string;
+  /** card.md 的 blob sha（树里现成的）：补出来的笔记 meta 记下它，同步时才不会当成「改过」 */
+  cardSha: string;
   /** 文件夹名是 `lc-<题号>-<slug>` 的才有 */
   lc?: { problemId: number; slug: string };
 }
@@ -34,7 +36,8 @@ export function orphanCards(entries: readonly TreeEntry[]): OrphanCard[] {
     const dir = `cards/${cardId}`;
     if (metas.has(`${dir}/meta.json`)) continue;
     const lc = LC_ID.exec(cardId);
-    out.push(lc ? { dir, cardId, cardPath: e.path, lc: { problemId: Number(lc[1]), slug: lc[2]! } } : { dir, cardId, cardPath: e.path });
+    const base = { dir, cardId, cardPath: e.path, cardSha: e.sha };
+    out.push(lc ? { ...base, lc: { problemId: Number(lc[1]), slug: lc[2]! } } : base);
   }
   return out;
 }

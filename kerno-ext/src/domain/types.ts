@@ -261,7 +261,7 @@ export type OutboxOp =
   | CapturedOp
   | { kind: "coverage"; coverage: Coverage }
   | { kind: "companies"; updates: readonly CompanyUpdate[] }
-  /** 只放了 card.md 的 lc- 文件夹：插件补的 meta（spec §13）。远端已有 meta 就不写 */
+  /** 只放了 card.md 的 cards/<id>/ 文件夹：插件补的 meta（spec §13、core-generic §8；LeetCode 卡才有题号 / slug）。远端已有 meta 就不写 */
   | { kind: "seedCards"; cards: ReadonlyArray<{ cardId: CardId; problemId?: number; slug?: string; meta: CardMeta }> }
   | {
       kind: "reschedule";

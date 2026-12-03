@@ -27,11 +27,12 @@ describe("orphanCards（core-generic §8：认所有 cards/<id>/）", () => {
       e("lists/x.md", "g"),
     ]);
     expect(got).toEqual([
-      { dir: "cards/n-20261203-1200-x", cardId: "n-20261203-1200-x", cardPath: "cards/n-20261203-1200-x/card.md" },
+      { dir: "cards/n-20261203-1200-x", cardId: "n-20261203-1200-x", cardPath: "cards/n-20261203-1200-x/card.md", cardSha: "a" },
       {
         dir: "cards/lc-0022-generate-parentheses",
         cardId: "lc-0022-generate-parentheses",
         cardPath: "cards/lc-0022-generate-parentheses/card.md",
+        cardSha: "b",
         lc: { problemId: 22, slug: "generate-parentheses" },
       },
     ]);
