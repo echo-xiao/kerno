@@ -1570,96 +1570,7 @@
   </section>
 
   <!-- 2026-12-02 讨论稿：第一次迁移。每屏一句话、一个动作。不用 AI：同一题结构不同的代码按「解法一、二…」各留一份，自己比较。先迁 3 天，其余在后台慢慢补（有闸，防限流）。 -->
-  <section id="data-format">
-    <!-- 2026-12-02 讨论稿：「数据格式」一页，做进插件里（formats.html），新标签页打开，不联网、跟着插件版本走。
-         入口：引导第 3 步、设置「新建题单」各一个「格式说明 ›」。用户拿自己转好的文件对着这一页比。
-         kerno-data 的 README 只放一行链接指过来。 -->
-    <style>
-      #data-format .doc { max-width: 720px; background: var(--card); border-radius: var(--r3); padding: var(--s6) var(--s5); box-shadow: var(--lift, 0 1px 3px rgba(0,0,0,.06)); display:flex; flex-direction:column; gap: var(--s5); }
-      #data-format .doc h3 { margin: 0; font-size: var(--t-title); }
-      #data-format .doc h4 { margin: 0 0 var(--s2); font-size: var(--t-body); }
-      #data-format .doc p { margin: 0 0 var(--s2); color: var(--ink-2); font-size: 14px; line-height: 1.6; }
-      #data-format .doc pre { margin: 0; padding: var(--s3); border-radius: var(--r2); background: var(--inset); font-family: var(--mono); font-size: var(--t-meta); line-height: 1.6; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
-      #data-format .doc .head { display:flex; align-items:baseline; justify-content:space-between; gap: var(--s3); }
-      #data-format .doc .muted { color: var(--ink-3); font-size: var(--t-meta); }
-    </style>
-    <div class="sec-head"><h2><span class="kicker">格式</span>数据格式 · 一页对照</h2><p>插件里的一页，新标签页打开。仓库长什么样、每种文件怎么写、两个 prompt，都在这里；自己转好的文件对着比。</p></div>
-    <div class="doc">
-      <h3>Kerno 数据格式</h3>
-
-      <div>
-        <h4>仓库长这样</h4>
-        <pre>kerno-data/
-  cards/
-    lc-0022-generate-parentheses/
-      card.md        你的笔记（自己写 / AI 转）
-      meta.json      插件自动生成，不用写
-  lists/
-    neetcode-250.md  题单，一份一个文件
-    秋招冲刺.md</pre>
-        <p class="muted">文件夹名 = lc- + 四位题号 + LeetCode 题目链接里的那段英文（slug）。别的目录（activity / plans / policies / reviews）插件自己管，不用碰。</p>
-      </div>
-
-      <div>
-        <h4>笔记 · cards/…/card.md</h4>
-        <pre># 22. 括号生成
-
-难点在于条件，什么时候（，什么时候 ）……这个是&lt;mark&gt;**路径填充**&lt;/mark&gt;的问题。
-
-```python
-def generateParenthesis(n): ...
-```
-
-#回溯 #面试/字节</pre>
-        <p class="muted">第一行 # 题号. 题名；重点用 &lt;mark&gt;**…**&lt;/mark&gt;；代码进代码块；最后一行标签，可以分层（#公司/Meta、#题型/二叉树）。</p>
-      </div>
-
-      <div>
-        <h4>题单 · lists/*.md</h4>
-        <pre># NeetCode 250
-
-| 题号 | 题目 | 难度 |
-| --- | --- | --- |
-| [1929](https://leetcode.com/problems/concatenation-of-array/) | Concatenation of Array | Easy |
-| [217](https://leetcode.com/problems/contains-duplicate/) | Contains Duplicate | Easy |</pre>
-        <p class="muted">只要标题和一张表；行的顺序就是做题顺序。做没做过、什么时候做的，插件自己算，不写在这里。</p>
-      </div>
-
-      <div>
-        <h4>meta.json</h4>
-        <p>插件自动生成和更新（建立时间、更新时间、标签、复习日期），不用手写。只放了 card.md 的文件夹，插件同步时会自己补上。</p>
-      </div>
-
-      <div>
-        <div class="head"><h4>prompt · 转笔记</h4><button class="text-button" type="button">复制</button></div>
-        <pre>把下面的笔记整理成 Kerno 仓库里的文件。规则：
-1. 一道 LeetCode 题一个文件，路径是 cards/lc-<四位题号>-<题目 slug>/card.md，
-   例如 cards/lc-0022-generate-parentheses/card.md。一次给多道就分别输出多个文件，每个文件前写出路径。
-2. 第一行写「# 题号. 题名」，例如「# 22. 括号生成」。
-3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
-4. 重点句子用 &lt;mark&gt;**…**&lt;/mark&gt; 标出（原文里加粗、高亮、标颜色的地方）。
-5. 代码放进代码块并标语言，例如 ```python，代码一个字都不要改。
-6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
-7. 不要写 meta.json、不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
-
-笔记：
-&lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre>
-      </div>
-
-      <div>
-        <div class="head"><h4>prompt · 建题单</h4><button class="text-button" type="button">复制</button></div>
-        <pre>把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
-1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
-2. 下面只放一张表，不要别的说明文字、不要分小节。
-3. 表头固定是「| 题号 | 题目 | 难度 |」，第二行是「| --- | --- | --- |」。
-4. 每道题一行：题号写 LeetCode 题号，可以写成链接，例如 [22](https://leetcode.com/problems/generate-parentheses/)；题目写题名；难度写 Easy / Medium / Hard。
-5. 行的顺序就是做题顺序；同一道题只出现一次。
-
-题目：
-&lt;在这里粘贴题目列表，或者给一个题单链接&gt;</pre>
-      </div>
-    </div>
-  </section>
+  <!-- 「数据格式」一页挪到 GitHub：https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md（2026-12-02）。「格式说明 ›」新标签页打开它 -->
 
   <section id="first-migration">
     <style>
@@ -1887,7 +1798,7 @@ def generateParenthesis(n): ...
                 <label class="row keep"><span class="ttl">题单</span><select id="main-list"><option>NeetCode 250</option><option>秋招冲刺</option></select></label>
                 <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
                 <!-- 2026-12-02 用户：不展开，右边「复制」点一下就把题单 prompt 放进剪贴板（变「已复制」1.5 秒） -->
-                <div class="row"><span class="ttl ttl-sub"><span>新建题单</span><small>复制 prompt 给 AI 排成表格，放进 kerno-data/lists/ · <a href="#data-format">格式说明 ›</a></small></span><button class="text-button" type="button">复制</button></div>
+                <div class="row"><span class="ttl ttl-sub"><span>新建题单</span><small>复制 prompt 给 AI 排成表格，放进 kerno-data/lists/ · <a href="https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md" target="_blank" rel="noopener noreferrer">格式说明 ›</a></small></span><button class="text-button" type="button">复制</button></div>
               </div>
               <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
             </div>
