@@ -13,6 +13,7 @@ import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
 import type { Journey, Policy, UnixSeconds } from "../domain/types.js";
 import { requireRepo } from "./repo.js";
+import { makeLibraryClient } from "../library/client.js";
 import { backfillState, setBackfillTarget } from "./backfill.js";
 
 export async function getWriterId(db: KernoDb): Promise<string> {
@@ -125,6 +126,9 @@ export function gitFor(db: KernoDb, now: () => UnixSeconds): GitClient {
     repo: () => requireRepo(db),
     token: tokenProvider(db, now),
     onUnauthorized: () => recoverFromUnauthorized(db, now),
+    // 提交前读 meta 一批 100 份一个请求（编辑属性一次改很多张卡）
+    readBatch: (sha, paths) =>
+      makeLibraryClient({ repo: () => requireRepo(db), token: tokenProvider(db, now) }).readMetas(sha, paths),
   });
 }
 

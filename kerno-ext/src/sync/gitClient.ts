@@ -79,6 +79,12 @@ export interface GitConfig {
    */
   onUnauthorized?: () => Promise<void>;
   fetchImpl?: typeof fetch;
+  /**
+   * 批量读文本（GraphQL，一批 100 份一个请求；library/client.ts）。给了它，readPaths
+   * 读两份以上就走这条，不再一份一个 `/git/blobs` —— 编辑属性一次改几百张卡的 meta，
+   * 逐个读就是几百个 core 请求。它给 null 的（二进制 / 太大）再按 blob 单读。
+   */
+  readBatch?: (commitSha: string, paths: string[]) => Promise<Record<string, string | null>>;
 }
 
 export function makeGitClient(cfg: GitConfig): GitClient {
@@ -193,6 +199,24 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     return map;
   }
 
+  /** 批量读失败也要是 GitError —— outbox 按 kind 决定重试 / 停手（限流必须停） */
+  async function readBatchAsGit(commitSha: string, paths: string[]): Promise<Record<string, string | null>> {
+    try {
+      return await cfg.readBatch!(commitSha, paths);
+    } catch (err) {
+      if (err instanceof GitError) throw err;
+      const msg = err instanceof Error ? err.message : String(err);
+      const status = Number(/HTTP (\d+)/.exec(msg)?.[1] ?? 0);
+      const kind: GitErrorKind =
+        status === 429 || /rate limit/i.test(msg) ? "rateLimited"
+          : status === 401 ? "auth"
+            : status === 403 ? "forbidden"
+              : status === 0 && !/GraphQL/.test(msg) ? "network"
+                : "other";
+      throw new GitError(kind, status, msg);
+    }
+  }
+
   // 提成具名函数：readOne 遇到 >1MB 的文件要退回这条路。
   async function readPathsImpl(
     commitSha: string,
@@ -200,12 +224,17 @@ export function makeGitClient(cfg: GitConfig): GitClient {
   ): Promise<Record<string, string | null>> {
     const bySha = await blobShaByPath(commitSha);
     const out: Record<string, string | null> = {};
-    for (const path of paths) {
-      const sha = bySha.get(path);
-      if (!sha) {
-        out[path] = null;
+    const present = paths.filter((p) => bySha.has(p));
+    for (const p of paths) if (!bySha.has(p)) out[p] = null;
+    // 树里有的才去读：树说没有就是没有，不为它花请求
+    const batched = cfg.readBatch && present.length >= 2 ? await readBatchAsGit(commitSha, present) : {};
+    for (const path of present) {
+      const got = batched[path];
+      if (typeof got === "string") {
+        out[path] = got;
         continue;
       }
+      const sha = bySha.get(path)!;
       const blob = await api<{ content: string; encoding: string }>(`/git/blobs/${sha}`);
       out[path] = blob.encoding === "base64" ? decodeBase64(blob.content) : blob.content;
     }

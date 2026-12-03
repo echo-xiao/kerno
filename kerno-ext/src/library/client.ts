@@ -53,7 +53,8 @@ export function makeLibraryClient(cfg: LibraryClientConfig): LibraryClient {
         query: `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {\n${fields}\n} }`,
       }),
     });
-    if (!res.ok) throw new Error(`GraphQL HTTP ${res.status}`);
+    // 带上正文：二级限流是 403 + "secondary rate limit"，调用方要靠这句认出限流
+    if (!res.ok) throw new Error(`GraphQL HTTP ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
 
     const body = (await res.json()) as {
       data?: { repository?: Record<string, { text?: string } | null> };

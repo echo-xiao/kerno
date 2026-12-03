@@ -142,6 +142,55 @@ describe("readPaths", () => {
   });
 });
 
+describe("readPaths 批量读（编辑属性一次改很多张卡）", () => {
+  const tree = (n: number) => ({
+    "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+    "git/trees/t1": {
+      status: 200,
+      body: { truncated: false, tree: Array.from({ length: n }, (_, i) => ({ path: `c${i}/meta.json`, type: "blob", sha: `b${i}` })) },
+    },
+    "git/blobs/b1": { status: 200, body: { encoding: "base64", content: btoa("bin") } },
+  });
+
+  it("两份以上走批量，一份 blob 都不读；树里没有的不交给批量", async () => {
+    const { impl, calls } = routed(tree(300));
+    const readBatch = vi.fn(async (_sha: string, paths: string[]) => Object.fromEntries(paths.map((p) => [p, `x:${p}`])));
+    const paths = [...Array.from({ length: 300 }, (_, i) => `c${i}/meta.json`), "gone/meta.json"];
+    const got = await makeGitClient({ ...cfg(impl), readBatch }).readPaths("base1", paths);
+    expect(readBatch).toHaveBeenCalledTimes(1);
+    expect(readBatch.mock.calls[0]![1]).not.toContain("gone/meta.json");
+    expect(got["c7/meta.json"]).toBe("x:c7/meta.json");
+    expect(got["gone/meta.json"]).toBeNull();
+    expect(calls.filter((c) => c.url.includes("git/blobs/")).length).toBe(0);
+  });
+
+  it("批量给 null 的（二进制 / 太大）才按 blob 单读", async () => {
+    const { impl, calls } = routed(tree(3));
+    const readBatch = async () => ({ "c0/meta.json": "a", "c1/meta.json": null, "c2/meta.json": "c" });
+    const got = await makeGitClient({ ...cfg(impl), readBatch }).readPaths("base1", ["c0/meta.json", "c1/meta.json", "c2/meta.json"]);
+    expect(got["c1/meta.json"]).toBe("bin");
+    expect(calls.filter((c) => c.url.includes("git/blobs/")).length).toBe(1);
+  });
+
+  it("只读一份照旧走 blob（不为一份发 GraphQL）", async () => {
+    const { impl } = routed(tree(3));
+    const readBatch = vi.fn(async () => ({}));
+    await makeGitClient({ ...cfg(impl), readBatch }).readPaths("base1", ["c1/meta.json"]);
+    expect(readBatch).not.toHaveBeenCalled();
+  });
+
+  it("批量撞限流 → GitError rateLimited（outbox 靠它停手，不能当成普通错误重试）", async () => {
+    const { impl } = routed(tree(3));
+    const readBatch = async () => {
+      throw new Error("GraphQL HTTP 403: You have exceeded a secondary rate limit");
+    };
+    await expect(makeGitClient({ ...cfg(impl), readBatch }).readPaths("base1", ["c0/meta.json", "c1/meta.json"])).rejects.toMatchObject({
+      name: "GitError",
+      kind: "rateLimited",
+    });
+  });
+});
+
 describe("createCommit", () => {
   it("文本内联进 tree：N 个文件 0 次 blob POST、一次 tree POST", async () => {
     const { impl, calls } = routed({
