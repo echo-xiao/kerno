@@ -1,4 +1,3 @@
-import { activityDay, localTime } from "../../domain/dates.js";
 import type { UnixSeconds } from "../../domain/types.js";
 import type { RawSubmission } from "./cursor.js";
 
@@ -96,21 +95,4 @@ export function afterFailure(s: BackfillState, error: string, now: UnixSeconds):
 export function resumeIfDue(s: BackfillState, now: UnixSeconds): BackfillState {
   if (s.status !== "paused" || s.pausedUntil === null || s.pausedUntil > now) return s;
   return { ...s, status: s.target === null ? "idle" : "running", pausedUntil: null };
-}
-
-const n = (x: number): string => x.toLocaleString("en-US");
-
-/** 设置页「回溯」下面那句进度。 */
-export function backfillLabel(s: BackfillState, now: UnixSeconds, tz: string): string {
-  const reached = s.oldestSeen === null ? null : activityDay(s.oldestSeen, tz);
-  const progress = [reached && `已补到 ${reached}`, s.archived > 0 && `新归档 ${n(s.archived)} 条`].filter(Boolean) as string[];
-  if (s.status === "done") {
-    return ["已补完", reached && `补到 ${reached}`, s.archived > 0 && `新归档 ${n(s.archived)} 条`].filter(Boolean).join(" · ");
-  }
-  if (s.status === "paused" && s.pausedUntil !== null && s.pausedUntil > now) {
-    const why = s.lastError?.includes("429") ? "LeetCode 说太频繁了" : "上一次没取到";
-    return [...progress, `暂停到 ${localTime(s.pausedUntil, tz)}（${why}）`].join(" · ");
-  }
-  if (s.target === null) return progress.length ? [...progress, "已停"].join(" · ") : "只采了最近 3 天";
-  return progress.length ? [...progress, "正在补"].join(" · ") : "等第一页 · 每 5 分钟补一页，第一页最多等 5 分钟";
 }

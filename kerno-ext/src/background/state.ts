@@ -4,7 +4,7 @@ import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import { CONFIG } from "../config.js";
 import { backfillState } from "./backfill.js";
 import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
-import { backfillLabel } from "../platforms/leetcode/backfill.js";
+import { backfillLabel, backfillPausedNote } from "./backfillLabel.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
 import { recentNotice } from "./notice.js";
@@ -34,6 +34,7 @@ import { cnLookup, displayTitle, type CnLookup } from "./cnCatalog.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { dailyList } from "../practice/dailyList.js";
+import { setLang, t } from "../i18n/index.js";
 
 /**
  * 面板状态的唯一产地（数据流 §4.3：状态码到此为止）。
@@ -64,6 +65,7 @@ export async function dailyCapOf(d: KernoDb): Promise<number> {
 }
 
 export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState> {
+  setLang(await currentLang(d));
   const policy = await getKv<Policy>(d, "policy");
   const tokens = await getTokens(d);
   const tz = policy?.timezone ?? env.fallbackTimezone;
@@ -82,7 +84,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       : lastLogin === "failure"
         ? { kind: "failure" }
         : coverage?.incomplete
-          ? { kind: "incomplete", reason: `首次只回溯了 ${CONFIG.lookbackDays} 天` }
+          ? { kind: "incomplete", reason: t("bg.firstLookback", { days: CONFIG.lookbackDays }) }
           : { kind: "ok" };
 
   const problem = await env.currentProblem();
@@ -360,6 +362,7 @@ async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<N
   return {
     target: s.target ?? "off",
     label: backfillLabel(s, now, tz),
+    pausedNote: backfillPausedNote(s, now, tz),
     // 分子是「已在仓库里的题数」（本机 library 的条数），不是 s.archived：
     // archived 数的是提交，而总数 num_solved 数的是题
     inRepo: await libraryCount(d),

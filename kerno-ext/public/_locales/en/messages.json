@@ -1,0 +1,4 @@
+{
+  "extName": { "message": "Kerno" },
+  "extDescription": { "message": "Turns each LeetCode AC into a finished review and saves it to your own private repo." }
+}

@@ -2,6 +2,7 @@ import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { GitError } from "../sync/gitClient.js";
 import type { PreflightProblem } from "../auth/deviceFlow.js";
 import { getRepo, putRepo, type RepoRef } from "./repo.js";
+import { t } from "../i18n/index.js";
 
 /** 选仓库那一屏的一行。公开仓库要在选之前就知道 —— 题解会被所有人看见 */
 export interface RepoChoice extends RepoRef {
@@ -175,11 +176,11 @@ async function refreshRepoListingOnce(
 
 function listErrorText(err: unknown): string {
   if (err instanceof GitError) {
-    if (err.kind === "network") return "连不上 GitHub —— 断网了？";
-    if (err.kind === "auth") return "GitHub 授权失效了，重新授权一次";
-    return `GitHub 没给列表（${err.status}）`;
+    if (err.kind === "network") return t("bg.repoOffline");
+    if (err.kind === "auth") return t("bg.repoAuth");
+    return t("bg.repoListStatus", { status: err.status });
   }
-  return `列仓库没成功：${String(err)}`;
+  return t("bg.repoListFail", { err: String(err) });
 }
 
 type Refusal = { ok: false; reason: string };
@@ -187,7 +188,7 @@ type Refusal = { ok: false; reason: string };
 /** 已经连着一个仓库了 —— 换仓库是数据迁移的问题，首版不做（spec「不做」） */
 async function refuseIfConnected(db: KernoDb): Promise<Refusal | null> {
   if (await getKv<unknown>(db, "policy")) {
-    const reason = "已经连着一个仓库了 —— 换仓库还没做（本地待推的和题库缓存都绑着它）";
+    const reason = t("bg.repoAlready");
     console.log("[kerno] 选仓库被拒：", reason);
     return { ok: false, reason };
   }
@@ -210,14 +211,14 @@ export async function chooseRepo(
   const refused = await refuseIfConnected(db);
   if (refused) return refused;
   if (!SEGMENT.test(choice.owner) || !SEGMENT.test(choice.repo) || !BRANCH.test(choice.branch)) {
-    const reason = `仓库名不对：${choice.owner}/${choice.repo}@${choice.branch}`;
+    const reason = t("bg.repoBadName", { repo: `${choice.owner}/${choice.repo}@${choice.branch}` });
     console.log("[kerno] 选仓库被拒：", reason);
     return { ok: false, reason };
   }
   // 列表在手的时候只认列表里的：选错仓库的代价是往别人的仓库里写东西
   const listed = repoListing(db).repos;
   if (listed && !listed.some((r) => r.owner === choice.owner && r.repo === choice.repo)) {
-    const reason = `${choice.owner}/${choice.repo} 不在能选的那几个里`;
+    const reason = t("bg.repoNotListed", { repo: `${choice.owner}/${choice.repo}` });
     console.log("[kerno] 选仓库被拒：", reason);
     return { ok: false, reason };
   }

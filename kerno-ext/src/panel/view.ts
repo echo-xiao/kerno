@@ -137,6 +137,8 @@ export interface PanelState {
   backfill?: {
     target: "off" | "30" | "90" | "all";
     label: string;
+    /** 退避等待中的那句「暂停到 …（原因）」；没在退避 = null / 缺（老夹具缺时回退去认 label 的最后一段） */
+    pausedNote?: string | null;
     /** 已在仓库里的题数（本机 library 的条数） */
     inRepo: number;
     /** 账号做过的题数（目录响应的 num_solved）。还没拉到 = null */
@@ -1567,8 +1569,11 @@ function backfillNote(bf: PanelState["backfill"], first: PanelState["firstCaptur
   if (bf?.status === "done") return t("bf.done", { x });
   const head = total !== null ? t("bf.headN", { x, total }) : t("bf.head", { x });
   if ((bf?.target ?? "off") === "off") return t("bf.stopped", { head });
-  const last = bf?.label.split(" · ").pop() ?? "";
-  if (bf?.status === "paused" && last.startsWith("暂停到")) return `${head} · ${last}`;
+  if (bf?.status === "paused") {
+    const last = bf.label.split(" · ").pop() ?? "";
+    const note = bf.pausedNote !== undefined ? bf.pausedNote : last.startsWith("暂停到") ? last : null;
+    if (note) return `${head} · ${note}`;
+  }
   return t("bf.running", { head });
 }
 

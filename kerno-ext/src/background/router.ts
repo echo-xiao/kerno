@@ -10,6 +10,8 @@ import type { PolicyParamsInput } from "../practice/policyChange.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import { OPENED_FROM_KEY, type OpenedFrom } from "./pipeline.js";
 import type { PanelAction, Tab } from "../panel/view.js";
+import { setLang, t } from "../i18n/index.js";
+import { currentLang } from "./lang.js";
 
 /**
  * 面板和 content script 发过来的消息。
@@ -230,6 +232,7 @@ export function isGithubUrl(url: unknown): boolean {
 
 export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown> {
   const d = deps.db;
+  setLang(await currentLang(d));
   /** 改范围的三条路由共用：整组替换，最后重建。 */
   const putScope = async (next: Scope): Promise<unknown> => {
     await setKv(d, "scope", { ...next, v: 3 });
@@ -262,7 +265,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 消息可能从别处来（isTrusted 只认扩展 id，不认是哪一页发的）。只开 github.com：
       // 这条路的全部用途就是输码页、建仓库、装 App 那三个链接。
       if (!isGithubUrl(msg.url)) {
-        const reason = `不开这个地址：${String(msg.url).slice(0, 80)}`;
+        const reason = t("bg.urlRefused", { url: String(msg.url).slice(0, 80) });
         console.log("[kerno] openUrl 被拒：", reason);
         return { ok: false, reason };
       }
@@ -325,17 +328,18 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     case "setLanguage":
       // 本机偏好，不进仓库（plan 2026-12-03 bilingual：和外观同一条路）
-      if (msg.value !== "system" && msg.value !== "zh" && msg.value !== "en") return { ok: false, reason: "语言不对" };
+      if (msg.value !== "system" && msg.value !== "zh" && msg.value !== "en") return { ok: false, reason: t("bg.badLang") };
       await setKv(d, "language", msg.value);
+      setLang(msg.value === "system" ? await currentLang(d) : msg.value);
       return deps.state();
     case "setBackfill": {
       const v = msg.value;
-      if (v !== "off" && v !== "30" && v !== "90" && v !== "all") return { ok: false, reason: "回溯范围不对" };
+      if (v !== "off" && v !== "30" && v !== "90" && v !== "all") return { ok: false, reason: t("bg.badBackfill") };
       await setBackfillTarget(d, v === "off" ? null : v, Math.floor(Date.now() / 1000));
       return deps.state();
     }
     case "setLeetcode":
-      if (typeof msg.value !== "boolean") return { ok: false, reason: "开关值不对" };
+      if (typeof msg.value !== "boolean") return { ok: false, reason: t("bg.badSwitch") };
       await setLcEnabled(d, msg.value);
       return deps.state();
     case "restartRound":
@@ -345,18 +349,18 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // **不回状态**：每停一下打字就来一次
       return deps.searchProblems(String(msg.q ?? "").slice(0, 100));
     case "addToToday": {
-      if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: "题号不对" };
+      if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: t("bg.badProblem") };
       const r = await deps.addToToday(msg.problemId, typeof msg.slug === "string" ? msg.slug : undefined);
       if (!r.ok) return r;
       return deps.state();
     }
     case "removeFromToday":
-      if (!isCardId(msg.cardId)) return { ok: false, reason: "卡片不对" };
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
       await deps.removeFromToday(msg.cardId);
       return deps.state();
     case "reorderToday":
       if (!Array.isArray(msg.cardIds) || !msg.cardIds.every(isCardId)) {
-        return { ok: false, reason: "顺序不对" };
+        return { ok: false, reason: t("bg.badOrder") };
       }
       await deps.reorderToday(msg.cardIds);
       return deps.state();
@@ -377,7 +381,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     }
     case "setReviewPlatforms": {
       if (!Array.isArray(msg.values) || !msg.values.every((v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v))) {
-        return { ok: false, reason: "来源不对" };
+        return { ok: false, reason: t("bg.badSource") };
       }
       await setKv(d, REVIEW_PLATFORMS_KEY, [...new Set(msg.values)]);
       await deps.applyAndRebuild();
@@ -386,7 +390,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "setAttrSlot": {
       // 五个内置的 + 用户建的属性（名字规则同 nameError：不含 /、不以 @ 开头）
       if (!(ATTR_SLOTS as readonly string[]).includes(msg.value) && !(typeof msg.value === "string" && /^[^/@][^/]{0,39}$/.test(msg.value))) {
-        return { ok: false, reason: "没有这个属性" };
+        return { ok: false, reason: t("bg.noAttr") };
       }
       // 只是怎么显示：不重排、不发请求
       await setKv(d, msg.where === "note" ? "attrSlotNote" : "attrSlot", msg.value);
@@ -394,7 +398,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     }
     case "attrChange": {
       const change = attrChangeOf(msg.change);
-      if (!change) return { ok: false, reason: "改动不对" };
+      if (!change) return { ok: false, reason: t("bg.badChange") };
       const r = await deps.attrChange(change);
       if (!r.ok) return r;
       return deps.state();
@@ -404,7 +408,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     }
     case "setSkip": {
-      if (!isCardId(msg.cardId) || typeof msg.skip !== "boolean") return { ok: false, reason: "卡片不对" };
+      if (!isCardId(msg.cardId) || typeof msg.skip !== "boolean") return { ok: false, reason: t("bg.badCard") };
       await deps.setSkip(msg.cardId, msg.skip);
       await deps.applyAndRebuild();
       return deps.state();
@@ -434,7 +438,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "setNextDue": {
       // 轮次方式下也能改（2026-12-02 用户定）：阶梯日期在轮次里本来就照常推进
       // （轮次 spec D：切回阶梯不用重算），这里改的就是那个日期。
-      if (!isCardId(msg.cardId)) return { ok: false, reason: "卡片不对" };
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
       await deps.setNextDue(msg.cardId, msg.days);
       return deps.state();
     }
@@ -471,12 +475,12 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // 面板不用为此重算一遍全量。
       const plan = await getKv<DailyPlan>(d, "dailyPlan");
       if (!plan || plan.date !== msg.date) {
-        const reason = `面板上那份队列（${msg.date}）和本地的计划（${plan?.date ?? "没有"}）不是同一天，没记`;
+        const reason = t("bg.queueMismatch", { date: msg.date, plan: plan?.date ?? t("bg.planNone") });
         console.log("[kerno] openedFromQueue:", reason);
         return { ok: false, reason };
       }
       if (!plan.items.some((i) => i.cardId === msg.cardId && i.status === "pending")) {
-        const reason = `${msg.cardId} 在 ${plan.date} 的计划里没有未完成的项，没什么可抵扣的`;
+        const reason = t("bg.nothingToCredit", { cardId: msg.cardId, date: plan.date });
         console.log("[kerno] openedFromQueue:", reason);
         return { ok: false, reason };
       }

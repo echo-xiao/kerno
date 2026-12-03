@@ -9,6 +9,7 @@ import { currentLang } from "./lang.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
 import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
 import { attrOrder, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
+import { t } from "../i18n/index.js";
 
 /**
  * 探针实测（`docs/acceptance.md` 的 2B-3 #27）：公司标签**拿得到** ——
@@ -18,11 +19,11 @@ import { attrOrder, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLa
  *
  * 禁用理由里**不许**出现「需要会员」—— 探针之前那句是猜的，实测推翻了它。
  */
-const NO_COMPANY_DATA = "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填";
+const NO_COMPANY_DATA = (): string => t("bg.noCompanyData");
 /** 回填在跑的时候说进度 —— 那会儿用户关心的是「还要等多久」，不是「为什么没有」。 */
-const companyProgress = (pending: number) => `正在补公司标签，还剩 ${pending} 题`;
-const NO_LISTS = "仓库里 lists/ 还没有题单";
-const NO_LIBRARY = "题库还没读到";
+const companyProgress = (pending: number): string => t("bg.companyProgress", { n: pending });
+const NO_LISTS = (): string => t("bg.noLists");
+const NO_LIBRARY = (): string => t("bg.noLibrary");
 
 export async function currentScope(d: KernoDb): Promise<Scope> {
   const s = (await getKv<Scope>(d, "scope")) ?? ANY_SCOPE;
@@ -104,9 +105,9 @@ function unionOf(library: readonly LibraryEntry[], key: "techniques" | "companie
 
 function errorTextFor(list: StoredList): string {
   const parts = list.errors.map((e) =>
-    e.kind === "duplicate" ? `第 ${e.line} 行题号重复` : `第 ${e.line} 行读不懂`,
+    e.kind === "duplicate" ? t("bg.listDup", { line: e.line }) : t("bg.listBad", { line: e.line }),
   );
-  return `${list.title}：${parts.join("、")}`;
+  return t("bg.listErrText", { title: list.title, parts: parts.join(t("bg.listErrSep")) });
 }
 
 export async function scopeView(
@@ -151,7 +152,7 @@ export async function scopeView(
       : unfilled > 0 && unfilled < library.length
         ? companyProgress(unfilled)
         // 全问完了但一家公司都没有，也该继续说「没数据」—— 解禁一个空列表没有意义
-        : NO_COMPANY_DATA;
+        : NO_COMPANY_DATA();
 
   return {
     companies: scope.companies,
@@ -169,7 +170,7 @@ export async function scopeView(
         values: techniques,
         counts: count("techniques", techniques),
         // 标签 414/414 有值，所以空只可能是题库还没读到 —— 两种说法不能混
-        reason: techniques.length === 0 ? NO_LIBRARY : null,
+        reason: techniques.length === 0 ? NO_LIBRARY() : null,
       },
       lists: {
         values: listRefs,
@@ -177,14 +178,14 @@ export async function scopeView(
           "lists",
           listRefs.map((l) => l.listId),
         ),
-        reason: lists.length === 0 ? NO_LISTS : null,
+        reason: lists.length === 0 ? NO_LISTS() : null,
       },
     },
     difficulties: scope.difficulties ?? [],
     difficultyOptions: {
       values: DIFFICULTY_ORDER.filter((v) => library.some((e) => e.difficulty === v)),
       counts: count("difficulties", DIFFICULTY_ORDER),
-      reason: library.some((e) => e.difficulty) ? null : "题库里还没有难度",
+      reason: library.some((e) => e.difficulty) ? null : t("bg.noDifficulty"),
     },
     mainListId: await mainListIdOf(d),
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
@@ -227,7 +228,8 @@ async function mainListProgressOf(
   return { done: listCardIds(list, refOf).filter((c) => have.has(c)).length };
 }
 
-const PLATFORM_LABEL: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+const platformLabel = (p: string): string =>
+  p === "leetcode" ? "LeetCode" : p === "note" ? t("platform.note") : p === "web" ? t("platform.web") : p;
 
 /** 属性卡的行 + 编辑属性页的数据。只读本地，零请求 */
 async function attrsView(
@@ -246,7 +248,7 @@ async function attrsView(
     (byValue[value] ??= []).push(cardId);
   };
   for (const e of library) {
-    add("@platform", PLATFORM_LABEL[platformOf(e)] ?? platformOf(e), e.cardId);
+    add("@platform", platformLabel(platformOf(e)), e.cardId);
     if (e.difficulty) add("@difficulty", e.difficulty, e.cardId);
     for (const key of order) if (!key.startsWith("@")) for (const v of valuesOf(e, key)) add(key, v, e.cardId);
   }

@@ -1,5 +1,6 @@
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
+import { t } from "../i18n/index.js";
 
 export const NOTICE_KEY = "notice";
 
@@ -57,5 +58,4 @@ export function remoteChangedWhileEditing(input: {
   return input.baseSha !== input.freshSha;
 }
 
-export const REMOTE_CHANGED_TEXT =
-  "远端这份已经变了 —— 你改的是打开编辑器时那一版，保存会覆盖它（旧的那版在 git 历史里）。";
+export const remoteChangedText = (): string => t("bg.remoteChanged");

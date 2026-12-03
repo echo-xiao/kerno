@@ -3,6 +3,7 @@ import type { UnixSeconds } from "../domain/types.js";
 import type { AuthError, AuthLost } from "./auth.js";
 import type { ConnectProblem, RepoChoice } from "./repos.js";
 import type { Overwrote } from "../sync/outbox.js";
+import { t } from "../i18n/index.js";
 
 export type SyncStatus =
   | { kind: "never" }
@@ -71,24 +72,24 @@ const OVERWROTE_FRESH = 120;
 export function reasonFor(lastError: string): { reason: string; action: "retry" | "reauth" } {
   // 旧格式仓库（outbox 的 LEGACY_LAYOUT_ERROR）。「重试」= 跑一轮心跳：搬完家 HEAD 变了就放开
   if (lastError.includes("旧格式")) {
-    return { reason: "仓库还是旧格式，先搬家", action: "retry" };
+    return { reason: t("bg.sync.legacy"), action: "retry" };
   }
   if (lastError.includes("notFastForward")) {
-    return { reason: "仓库上有别的改动，正在重新合并", action: "retry" };
+    return { reason: t("bg.sync.merge"), action: "retry" };
   }
   if (lastError.startsWith("401")) {
-    return { reason: "GitHub 授权失效了", action: "reauth" };
+    return { reason: t("bg.sync.auth"), action: "reauth" };
   }
   if (lastError.startsWith("403") && lastError.includes("forbidden")) {
-    return { reason: "这个仓库没有写权限", action: "reauth" };
+    return { reason: t("bg.sync.noWrite"), action: "reauth" };
   }
   if (lastError.includes("rateLimited")) {
-    return { reason: "请求太频繁，等一会儿自动重试", action: "retry" };
+    return { reason: t("bg.sync.rate"), action: "retry" };
   }
   if (lastError.startsWith("404")) {
-    return { reason: "找不到仓库 —— App 没装到这个仓库，或者仓库名不对", action: "reauth" };
+    return { reason: t("bg.sync.notFound"), action: "reauth" };
   }
-  return { reason: "同步没成功，稍后自动重试", action: "retry" };
+  return { reason: t("bg.sync.fail"), action: "retry" };
 }
 
 export function syncStatus(

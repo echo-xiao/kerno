@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import { daysBetween } from "../domain/dates.js";
 import type { CardId, CivilDate, CompletionEvent } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
@@ -85,7 +86,8 @@ export interface QueueInput {
 /** 属性显示位的选项，和设置里属性卡同一份、同一顺序（稿子 #today-attrs） */
 export const ATTR_SLOTS = ["来源", "公司", "题型", "难度", "清单"] as const;
 
-const PLATFORM_LABEL: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+const platformLabel = (p: string): string =>
+  p === "leetcode" ? "LeetCode" : p === "note" ? t("platform.note") : p === "web" ? t("platform.web") : p;
 
 /** 属性显示位的值。只取手上已有的数据，空的不放 */
 export function attrsOf(
@@ -96,7 +98,7 @@ export function attrsOf(
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   const platform = e ? (e.platform ?? (e.problemId !== null ? "leetcode" : "note")) : isLc ? "leetcode" : null;
-  if (platform) out["来源"] = [PLATFORM_LABEL[platform] ?? platform];
+  if (platform) out["来源"] = [platformLabel(platform)];
   const companies = e && Array.isArray(e.companies) ? (e.companies as string[]) : [];
   if (companies.length > 0) out["公司"] = companies;
   if (e?.techniques && e.techniques.length > 0) out["题型"] = topicName ? e.techniques.map(topicName) : e.techniques;

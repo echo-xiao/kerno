@@ -15,6 +15,7 @@ import type { Journey, Policy, UnixSeconds } from "../domain/types.js";
 import { requireRepo } from "./repo.js";
 import { makeLibraryClient } from "../library/client.js";
 import { backfillState, setBackfillTarget } from "./backfill.js";
+import { t } from "../i18n/index.js";
 
 export async function getWriterId(db: KernoDb): Promise<string> {
   const existing = await getKv<string>(db, "writerId");
@@ -200,7 +201,7 @@ async function connectUnshared(
 ): Promise<ConnectResult> {
   if (await getKv<Policy>(db, "policy")) {
     console.log("[kerno] connect 被拒：已经连着了");
-    return { ok: false, problem: "alreadyConnected", detail: "已经连着了" };
+    return { ok: false, problem: "alreadyConnected", detail: t("bg.alreadyConnected") };
   }
   try {
     const r = await connectOnce(db, now);

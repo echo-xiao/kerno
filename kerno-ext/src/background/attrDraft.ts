@@ -11,6 +11,7 @@ import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameError, seenAttrs, valueError, valuesOf } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
+import { t } from "../i18n/index.js";
 
 export const ATTR_DRAFT_KEY = "attrDraft";
 export const ATTR_IDLE_SECONDS = 3;
@@ -216,14 +217,14 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
   const existing = attrOrder(journey, seenAttrs(library));
   switch (c.op) {
     case "edit": {
-      if (c.group.startsWith("@")) return { ok: false, reason: "这个属性不能改值" };
+      if (c.group.startsWith("@")) return { ok: false, reason: t("bg.attrNoEditValue") };
       const bad = c.add.map(valueError).find((x) => x !== null);
       if (bad) return { ok: false, reason: bad };
       await applyAttrEdits(d, [{ cardId: c.cardId, group: c.group, add: c.add.map((v) => v.trim()), remove: c.remove }], now);
       return { ok: true, scopeChanged: false };
     }
     case "removeValue": {
-      if (c.group.startsWith("@")) return { ok: false, reason: "这个属性不能改值" };
+      if (c.group.startsWith("@")) return { ok: false, reason: t("bg.attrNoEditValue") };
       await removeAttrValue(d, c.group, c.value, now);
       // 筛选里选着这个值的话，留着它就是一个筛不出任何东西的条件
       const scope = await currentScope(d);
@@ -233,7 +234,7 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       return { ok: true, scopeChanged: true };
     }
     case "rename": {
-      if (c.from.startsWith("@")) return { ok: false, reason: "这个属性不能改名" };
+      if (c.from.startsWith("@")) return { ok: false, reason: t("bg.attrNoRename") };
       const to = c.to.trim();
       if (to === c.from) return { ok: true, scopeChanged: false };
       // 公司 / 题型改显示名：不和 meta 键冲突，只查空和斜杠

@@ -2,6 +2,7 @@ import { pollOnce, requestDeviceCode, type DeviceCode } from "../auth/deviceFlow
 import { getKv, patchOutbox, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
 import { LEGACY_LAYOUT_ERROR } from "../sync/outbox.js";
+import { t } from "../i18n/index.js";
 
 /**
  * 授权进行中 —— **落盘**（spec §3.1）。
@@ -55,7 +56,7 @@ export async function beginAuth(db: KernoDb, deps: AuthDeps): Promise<PublicAuth
   if (cur && cur.error === null && cur.expiresAt > deps.now()) return publicAuth(cur);
   if (!deps.clientId) {
     // 构建时就警告过（scripts/build.mjs）。这里再说一次人话，而不是去 GitHub 碰一个必败的请求
-    throw new Error("没配 GitHub App 的 Client ID（.env.local 的 KERNO_GITHUB_CLIENT_ID），重新构建一次");
+    throw new Error(t("bg.noClientId"));
   }
   const dc = await requestDeviceCode(deps.clientId, deps.now(), deps.fetchImpl);
   const next: PendingAuth = { ...dc, error: null };

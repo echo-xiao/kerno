@@ -3,6 +3,7 @@ import type { DailyPlan, PlanVersion } from "../practice/planToday.js";
 import { allLibrary, commitCapture, getKv, setKv, type KernoDb } from "../store/db.js";
 import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
 import { cardIdResolver } from "./cardIds.js";
+import { t } from "../i18n/index.js";
 
 /**
  * 「今天」上的两个人手操作：加入今天、拖拽排序（spec 2026-12-02 今天搜索加题）。
@@ -42,9 +43,9 @@ export async function addToToday(
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const plan = await todayPlan(deps);
   // 题库还没读到时不会有计划（ensureTodayPlan 不生成空计划）—— 这里不替它造一份
-  if (!plan) return { ok: false, reason: "今天的计划还没排出来" };
+  if (!plan) return { ok: false, reason: t("bg.planNotReady") };
   const cardId = (await cardIdResolver(deps.db))(problemId, slug);
-  if (cardId === null) return { ok: false, reason: `${problemId} 这道题本机还不认识（题目清单没拉到）` };
+  if (cardId === null) return { ok: false, reason: t("bg.unknownProblem", { id: problemId }) };
   const solved = (await allLibrary(deps.db)).some((e) => e.cardId === cardId);
   const next = addToPlan(plan, { cardId, kind: solved ? "review" : "new" }, { ...deps.ctx, createdAt: deps.now() });
   if (next) await save(deps, next.plan, next.version);

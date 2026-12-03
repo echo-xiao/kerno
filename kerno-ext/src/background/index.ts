@@ -42,7 +42,7 @@ import { buildImport, drainPending, mergePending, type PendingRecap } from "../c
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, putDraft } from "./draft.js";
-import { putNotice, remoteChangedWhileEditing, REMOTE_CHANGED_TEXT } from "./notice.js";
+import { putNotice, remoteChangedWhileEditing, remoteChangedText } from "./notice.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
 import {
@@ -82,6 +82,8 @@ import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
 import type { PracticeMode } from "../practice/planToday.js";
+import { setLang, t } from "../i18n/index.js";
+import { currentLang } from "./lang.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
@@ -359,7 +361,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
           freshSha: after.recapSha,
         })
       ) {
-        await putNotice(d, REMOTE_CHANGED_TEXT, false, now());
+        await putNotice(d, remoteChangedText(), false, now());
         await notifyPanel(chrome.runtime);
         return { changed: true };
       }
@@ -439,7 +441,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
     if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
       // 这个项目在静默失败上栽过四次，这是第五处。出声。
-      await putNotice(d, "这条笔记里有处理不了的写法，先在 GitHub 上改一下", true, now());
+      await putNotice(d, t("bg.noteUnsupported"), true, now());
       await notifyPanel(chrome.runtime);
       return;
     }
@@ -640,7 +642,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   },
   previewPolicy: async (params) => {
     const policy = await getKv<Policy>(d, "policy");
-    if (!policy) return { ok: false, reason: "还没连上数据仓库" };
+    if (!policy) return { ok: false, reason: t("bg.noPolicy") };
     return previewPolicy({ policy, dailyCap: await dailyCapOf(d) }, params);
   },
   applyPolicy: async (params) => {
@@ -932,6 +934,7 @@ function tick(reason: string): Promise<void> {
 
 async function tickBody(reason: string, capture: boolean): Promise<void> {
   const d = await db();
+  setLang(await currentLang(d));
   if (!(await getTokens(d))) return; // 没授权就什么都不做
   const policy = await getKv<Policy>(d, "policy");
   if (!policy) return; // 没连接过
