@@ -347,7 +347,9 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 看起来像连接失败，其实只是在等一件不相干的事。
     if (r.ok) {
       clearRepoListing(d); // 连上了，选仓库那一屏的列表用不着了
-      await flushNow(d);
+      // 推 outbox 也**不等**（2026-12-02 真机：「进入好卡」—— 断开期间攒了一堆，
+      // 全推完才回话）。和别处一样 void：推完它自己会推一声面板
+      void flushNow(d);
       // 第一次采集**不等**（spec §3.4「起第一次 tick」）：它跑完自己会推一声
       void tick("connect");
     }

@@ -1051,6 +1051,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
         (repos.length === 1 ? repos[0] : undefined);
       if (pick) {
         go.disabled = true; // 回话一来整张卡重画
+        go.textContent = "正在连接…";
         send({ v: 1, type: "chooseRepo", owner: pick.owner, repo: pick.repo, branch: pick.branch });
         return;
       }
