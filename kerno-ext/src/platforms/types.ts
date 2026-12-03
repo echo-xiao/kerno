@@ -24,6 +24,7 @@ export interface SourceRef {
  */
 export interface LocalCard {
   cardId: CardId;
+  title?: string;
   source?: { url: string; platform: string };
   lc?: { problemId: number; slug: string };
 }
@@ -36,6 +37,17 @@ export interface LocalCtx {
    * host.kv 要短名，写错只会静默读空 —— 子项目 2 总审查）。生产里由 background/localCtx.ts 建
    */
   kv: (key: string) => unknown;
+}
+
+/** 当前标签页对应的卡（适配器给的那部分；platform / isNew 由 background 补） */
+export interface TabCard {
+  /** null = 本机还没有这张卡 */
+  cardId: CardId | null;
+  title: string;
+  /** 这页的规范链接（网页是归一化网址；LeetCode 是题目页） */
+  url: string;
+  /** LeetCode 卡才有 */
+  lc?: { problemId: number; slug: string };
 }
 
 export interface JobOutcome {
@@ -90,7 +102,17 @@ export interface PlatformAdapter {
   match(url: string): SourceRef | null;
   /** 这个来源条目在本机对应哪张卡。纯函数，只查本机；没有 → null */
   cardIdFor(ref: SourceRef, ctx: LocalCtx): CardId | null;
+  /**
+   * 这个网址归不归我（不管认不认得是哪一条）。归我而 match 不认 = 「无卡」，**不落给后面的适配器** ——
+   * LeetCode 的列表页、提交页不该被 web 兜成「写一条」（spec 2026-12-03-kerno-generic-ui §3.1）
+   */
+  owns?(url: string): boolean;
   detectTab?(tab: { url: string; title: string }): SourceRef | null;
+  /**
+   * 当前标签页 → 卡（标题、规范链接、cardId）。不给就用通用的：cardIdFor + 题库标题 / 页面标题 + 归一化网址
+   * （background/currentCard.ts）。纯函数，只查本机
+   */
+  tabCard?(ref: SourceRef, tab: { url: string; title: string }, ctx: LocalCtx): TabCard;
   /** 这些触发绕过本来源的最小间隔 */
   urgentReasons?: readonly string[];
   jobs?: readonly AdapterJob[];

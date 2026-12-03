@@ -8,7 +8,7 @@ import { cardIdFor } from "../../src/domain/paths.js";
 const base: PanelState = {
   tab: "today",
   notice: null,
-  currentProblem: null,
+  currentCard: null,
   connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 },
   capture: { kind: "ok" },
@@ -33,6 +33,8 @@ const base: PanelState = {
 };
 
 const ac = (over: Partial<PanelState["todayAc"][number]> = {}): PanelState["todayAc"][number] => ({
+  // 卡片 id 跟着题号 / slug 走（和后台 state.ts 同一条规则），除非显式给了
+  cardId: over.cardId ?? cardIdFor(over.problemId ?? 643, over.slug ?? "maximum-average-subarray-i"),
   problemId: 643,
   slug: "maximum-average-subarray-i",
   title: "最大平均子数组 I",
@@ -47,7 +49,7 @@ describe("本题 tab 的行来自今天的提交", () => {
     viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { cardId: "lc-0643-maximum-average-subarray-i", problemId: 643, slug: "maximum-average-subarray-i", title: "最大平均子数组 I" },
+      currentCard: { cardId: "lc-0643-maximum-average-subarray-i", platform: "leetcode", title: "最大平均子数组 I", url: "https://leetcode.com/problems/maximum-average-subarray-i/", isNew: false },
       ...over,
     });
 
@@ -69,11 +71,11 @@ describe("本题 tab 有题解卡时不再列提交记录（2026-12-02 真机：
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "22. 括号生成" },
+      currentCard: { cardId: "lc-0022-generate-parentheses", platform: "leetcode", title: "22. 括号生成", url: "https://leetcode.com/problems/generate-parentheses/", isNew: false },
       todayAc: [ac({ problemId: 22, slug: "generate-parentheses", title: "generate-parentheses", completed: false })],
       recap: {
         cardId: cardIdFor(22, "generate-parentheses"),
-        problemId: 22, slug: "generate-parentheses", title: "22. 括号生成", blocks: [], empty: null,
+        url: "https://leetcode.com/problems/generate-parentheses/", shareName: "22-generate-parentheses", title: "22. 括号生成", blocks: [], empty: null,
         source: "", images: {}, difficulty: null, dueAt: null, nextupDays: [1, 3, 7], nextupCurrent: 3,
       },
     });
@@ -181,12 +183,7 @@ describe("本题", () => {
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: {
-        cardId: "lc-0643-maximum-average-subarray-i",
-        problemId: 643,
-        slug: "maximum-average-subarray-i",
-        title: "最大平均子数组 I",
-      },
+      currentCard: { cardId: "lc-0643-maximum-average-subarray-i", platform: "leetcode", title: "最大平均子数组 I", url: "https://leetcode.com/problems/maximum-average-subarray-i/", isNew: false },
       todayAc: [ac(), ac({ problemId: 1, slug: "two-sum" })],
     });
     expect(v.rows.map((r) => r.id)).toEqual(["643"]);
@@ -196,7 +193,7 @@ describe("本题", () => {
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { cardId: "lc-0001-two-sum", problemId: 1, slug: "two-sum", title: "两数之和" },
+      currentCard: { cardId: "lc-0001-two-sum", platform: "leetcode", title: "两数之和", url: "https://leetcode.com/problems/two-sum/", isNew: false },
     });
     expect(v.empty).toContain("今天还没有");
   });
@@ -310,7 +307,7 @@ describe("今天 tab 渲染真实队列", () => {
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { cardId: "lc-0001-two-sum", problemId: 1, slug: "two-sum", title: "两数之和" },
+      currentCard: { cardId: "lc-0001-two-sum", platform: "leetcode", title: "两数之和", url: "https://leetcode.com/problems/two-sum/", isNew: false },
       queue: ready([qi({ problemId: 999 })]),
       todayAc: [ac({ problemId: 1, slug: "two-sum", title: "两数之和" })],
     });
@@ -322,11 +319,11 @@ describe("题解卡（稿子 02 屏）", () => {
   const withRecap = (over: Partial<NonNullable<PanelState["recap"]>> = {}): PanelState => ({
     ...base,
     tab: "problem",
-    currentProblem: { cardId: "lc-0033-p33", problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
+    currentCard: { cardId: "lc-0033-p33", platform: "leetcode", title: "33. 搜索旋转排序数组", url: "https://leetcode.com/problems/p33/", isNew: false },
     recap: { images: {},
       cardId: cardIdFor(33, "p33"),
-      problemId: 33,
-      slug: "p33",
+      url: "https://leetcode.com/problems/p33/",
+      shareName: "33-p33",
       title: "33. 搜索旋转排序数组",
       difficulty: "Medium",
       blocks: parseMarkdown("# 33 · 复盘\n\n==**分析一，**==三层"),
@@ -456,7 +453,7 @@ describe("题解卡（稿子 02 屏）", () => {
   });
 
   it("不在题目页 → recap 为 null", () => {
-    expect(viewFor({ ...base, tab: "problem", currentProblem: null, recap: null }).recap).toBeNull();
+    expect(viewFor({ ...base, tab: "problem", currentCard: null, recap: null }).recap).toBeNull();
   });
 
   it("别的 tab 上不给题解卡 —— 它只属于「本题」", () => {
@@ -722,8 +719,8 @@ describe("每日清单卡的文字", () => {
 describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
   const recap = () => ({
     cardId: cardIdFor(22, "generate-parentheses"),
-    problemId: 22,
-    slug: "generate-parentheses",
+    url: "https://leetcode.com/problems/generate-parentheses/",
+    shareName: "22-generate-parentheses",
     title: "22. 括号生成",
     blocks: parseMarkdown("# 22. 括号生成 · 复盘\n\n难点在于条件"),
     images: {},

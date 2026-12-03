@@ -180,8 +180,8 @@ export interface RouterDeps {
   /** 开 / 停等新仓库。同步：开始只是起一个循环，不等它 */
   watchNewRepo: (on: boolean) => void;
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
-  /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
-  currentSlug: () => Promise<string | null>;
+  /** 当前标签页上「本题」那一屏的卡（手动选 tab 时连它一起记，见 activeProblem.tabFor）；不在卡上 → null */
+  currentCardId: () => Promise<string | null>;
   /** 打开编辑器：把当前正文和它的基准存成草稿。**cardId 从面板来** ——
       面板明明知道自己在哪张卡上，让后台从当前标签页反查就要碰那道
       「allLibrary 里没有它就 return」的静默闸。 */
@@ -321,14 +321,14 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "reauth":
       // 先切 tab 再开始授权：授权请求失败（断网）时，人至少已经站在设置页那张卡前面，
       // 而不是留在原地看一条红字。切 tab 的写法和 setTab 那条一样。
-      await setKv(d, "manualTab", { tab: "settings", slug: await deps.currentSlug() });
+      await setKv(d, "manualTab", { tab: "settings", cardId: await deps.currentCardId() });
       await setKv(d, "editing", null);
       await deps.startAuth();
       return deps.state();
     case "setTab":
-      // 手动选择要记住，**连同它是在哪道题上做的**：在这道题上点了「设置」就留在
+      // 手动选择要记住，**连同它是在哪张卡上做的**：在这道题上点了「设置」就留在
       // 设置，但换一道题是新上下文，该自动切回「本题」（见 activeProblem.tabFor）。
-      await setKv(d, "manualTab", { tab: msg.tab, slug: await deps.currentSlug() });
+      await setKv(d, "manualTab", { tab: msg.tab, cardId: await deps.currentCardId() });
       // **切走就不算在编辑了**（草稿一个字不动）。
       // 不清的话 tabFor 会一直回 "problem" —— 编辑器开着的时候点「今天」
       // 「设置」被压掉，tab 卡死在本题。

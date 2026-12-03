@@ -8,10 +8,20 @@ import { clearRepoListing, refreshRepoListing, setRepoSuggestion, setRepoWatchin
 
 // 这个文件存在本身就是 Task 7 的产物：2B-2 时 state() 还在 index.ts 里，
 // 而 index.ts 模块级就调 chrome.runtime.onInstalled，import 它直接崩。
+/** LeetCode 题页上的当前卡（background/currentCard.ts 给的形状） */
+const lcCur = (problemId: number, slug: string, title: string) => ({
+  cardId: cardIdFor(problemId, slug),
+  platform: "leetcode",
+  title,
+  url: `https://leetcode.com/problems/${slug}/`,
+  isNew: false,
+  lc: { problemId, slug },
+});
+
 const env: StateEnv = {
   now: () => 1_764_500_000,
   fallbackTimezone: "America/Los_Angeles",
-  currentProblem: async () => null,
+  currentCard: async () => null,
   // 不在题目页时它根本不会被调到；给一个「还没写题解」的空壳就够了
   loadRecap: async (cardId: string) => ({
     cardId,
@@ -89,10 +99,31 @@ describe("面板状态", () => {
   it("当前题由 env 给 —— state.ts 里不碰 chrome.tabs", async () => {
     const s = await panelState(await fresh(), {
       ...env,
-      currentProblem: async () => ({ cardId: "lc-0042-x", problemId: 42, slug: "x", title: "X" }),
+      currentCard: async () => lcCur(42, "x", "X"),
     });
-    expect(s.currentProblem?.problemId).toBe(42);
+    // 面板拿到的是 spec §3.1 的形状：LeetCode 的 lc 块不往面板带
+    expect(s.currentCard).toEqual({ cardId: "lc-0042-x", platform: "leetcode", title: "X", url: "https://leetcode.com/problems/x/", isNew: false });
     expect(s.tab).toBe("problem");
+  });
+
+  it("网页（有卡 / 没卡）：currentCard 照给；「本题」那一屏照旧显示上次那道 LeetCode 题（网页的样子在 Task 4）", async () => {
+    const db = await fresh();
+    await setKv(db, "lastProblem", { problemId: 33, slug: "p33", title: "33. 旧形状" });
+    const web = { cardId: null, platform: "web", title: "知乎", url: "https://zhihu.com/question/1", isNew: true };
+    const s = await panelState(db, { ...env, currentCard: async () => web });
+    expect(s.currentCard).toEqual(web);
+    expect(s.tab).toBe("problem");
+    // 旧形状的 lastProblem 照读：cardId 现算
+    expect(s.recap?.cardId).toBe("lc-0033-p33");
+    expect(s.recap?.title).toBe("33. 旧形状");
+    expect(s.recap?.url).toBe("https://leetcode.com/problems/p33/");
+  });
+
+  it("网页、也没看过题 → 和原来一样：今天，没有题解卡", async () => {
+    const web = { cardId: null, platform: "web", title: "知乎", url: "https://zhihu.com/question/1", isNew: true };
+    const s = await panelState(await fresh(), { ...env, currentCard: async () => web });
+    expect(s.tab).toBe("today");
+    expect(s.recap).toBeNull();
   });
 
   it("每日上限缺省 20（产品初值，§5.1）", async () => {
@@ -161,7 +192,7 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
 
   const envOn33: StateEnv = {
     ...env,
-    currentProblem: async () => ({ cardId: "lc-0033-p33", problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" }),
+    currentCard: async () => lcCur(33, "p33", "33. 搜索旋转排序数组"),
     loadRecap: async (cardId: string) => ({
       cardId,
       recap: "# 33\n\n正文",
@@ -175,6 +206,11 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
     await putLibrary(db, [withSchedule({})]);
     const s = await panelState(db, envOn33);
     expect(s.recap!.difficulty).toBe("Medium");
+    // 题解卡按 cardId，不带题号 / slug；分享卡的链接和文件名由后台给（和原来逐字一样）
+    expect(s.recap).not.toHaveProperty("problemId");
+    expect(s.recap).not.toHaveProperty("slug");
+    expect(s.recap!.url).toBe("https://leetcode.com/problems/p33/");
+    expect(s.recap!.shareName).toBe("33-p33");
   });
 
   it("到期日正好落在梯子上 → 按下的就是那一档（刚改过期的题）", async () => {
@@ -213,7 +249,7 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
 describe("editing 决定编辑器开没开", () => {
   const on = (problemId: number): StateEnv => ({
     ...env,
-    currentProblem: async () => ({ cardId: cardIdFor(problemId, `p${problemId}`), problemId, slug: `p${problemId}`, title: "t" }),
+    currentCard: async () => lcCur(problemId, `p${problemId}`, "t"),
   });
   const half = { cardId: "lc-0033-p33", text: "一半", baseText: "", baseSha: null, pendingImages: [], updatedAt: 1 };
 
@@ -485,8 +521,8 @@ describe("todayAc（spec 2026-12-03 §5：想改成从今天的完成事件算 �
     await db.put("events", evt("e2", 8, "4", 1_764_499_300));
     await setKv(db, "schedules", { [cardIdFor(7, "p7")]: { stage: 1, dueAt: "2025-12-01" }, [cardIdFor(8, "p8")]: { stage: 0, dueAt: "2025-12-01" } });
     expect((await panelState(db, env)).todayAc).toEqual([
-      { problemId: 7, slug: "p7", title: "p7", difficulty: null, completed: true, dueAt: "2025-12-01" },
-      { problemId: 8, slug: "p8", title: "p8", difficulty: null, completed: true, dueAt: "2025-12-01" },
+      { cardId: "lc-0007-p7", problemId: 7, slug: "p7", title: "p7", difficulty: null, completed: true, dueAt: "2025-12-01" },
+      { cardId: "lc-0008-p8", problemId: 8, slug: "p8", title: "p8", difficulty: null, completed: true, dueAt: "2025-12-01" },
     ]);
   });
 
@@ -496,7 +532,7 @@ describe("todayAc（spec 2026-12-03 §5：想改成从今天的完成事件算 �
     const db = await fresh();
     await db.put("submissions", rec("6", 10, 1_764_499_500));
     expect((await panelState(db, env)).todayAc).toEqual([
-      { problemId: 10, slug: "p10", title: "p10", difficulty: null, completed: false, dueAt: null },
+      { cardId: "lc-0010-p10", problemId: 10, slug: "p10", title: "p10", difficulty: null, completed: false, dueAt: null },
     ]);
   });
 });

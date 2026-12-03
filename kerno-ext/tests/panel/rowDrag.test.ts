@@ -5,7 +5,7 @@ import { viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 
 const state = (connected = true, cardRows: Record<string, string[]> = {}): PanelState => ({
-  tab: "settings", notice: null, currentProblem: null,
+  tab: "settings", notice: null, currentCard: null,
   connection: connected ? { kind: "connected", owner: "o", repo: "r" } : { kind: "needsAuth", reason: "never" },
   sync: { kind: "synced", at: 1 }, capture: { kind: "ok" },
   policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },

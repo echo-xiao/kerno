@@ -5,7 +5,7 @@ import { emptyDaily, emptyScope } from "./fixtures.js";
 const state = (attrs?: Partial<AttrsView>, techniques: string[] = [], selected: string[] = []): PanelState => {
   const sc = emptyScope();
   return {
-    tab: "settings", notice: null, currentProblem: null,
+    tab: "settings", notice: null, currentCard: null,
     connection: { kind: "connected", owner: "o", repo: "r" },
     sync: { kind: "synced", at: 1 }, capture: { kind: "ok" },
     policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },

@@ -27,8 +27,12 @@ describe("matchUrl", () => {
     expect(ADAPTERS.map((a) => a.platform)).toEqual(["leetcode", "web", "note"]);
     expect(ADAPTERS[0]).toBe(leetcode);
     expect(matchUrl("https://leetcode.com/problems/two-sum/")?.platform).toBe("leetcode");
-    // 不是题目页的 http(s) 链接由 web 兜底（spec §3）
-    expect(matchUrl("https://leetcode.com/submissions/")?.platform).toBe("web");
+    // LeetCode 域名上不是题目页的链接：leetcode 认下（无卡），不落给 web —— 免得列表页、提交页显示「写一条」
+    expect(matchUrl("https://leetcode.com/submissions/")).toBeNull();
+    expect(matchUrl("https://leetcode.com/problemset/")).toBeNull();
+    expect(leetcode.owns?.("https://www.leetcode.com/u/x/")).toBe(true);
+    expect(leetcode.owns?.("https://notleetcode.com/")).toBe(false);
+    // 别的 http(s) 链接由 web 兜底（spec §3）
     expect(matchUrl("https://example.com/problems/two-sum/")?.platform).toBe("web");
   });
 });

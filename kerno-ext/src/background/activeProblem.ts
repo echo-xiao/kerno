@@ -1,6 +1,6 @@
-import type { Tab } from "../domain/types.js";
+import type { CardId, Tab } from "../domain/types.js";
 
-// 认 LeetCode 题目页（slugFromUrl）、从 slug 认题号（resolveProblem）搬到了 platforms/leetcode/tab.ts
+// 认 LeetCode 题目页（slugFromUrl）、从 slug 认题号（resolveProblem）搬到了 platforms/leetcode/（tab.ts、cardId.ts）
 // （spec 2026-12-03-kerno-adapters-pipeline §8）；这里只留选 tab / 显示哪道题这些通用的。
 
 /**
@@ -11,13 +11,13 @@ import type { Tab } from "../domain/types.js";
  * 哪怕人还停在题目页上。
  */
 /**
- * 手动选过的 tab，**连同它是在哪道题上选的**。
+ * 手动选过的 tab，**连同它是在哪张卡上选的**。
  *
- * slug 为 null = 当时不在题目页上。
+ * cardId 为 null = 当时不在卡上（子项目 3 之前存的是 LeetCode slug，见 normalizeManual）。
  */
 export interface ManualTab {
   tab: Tab;
-  slug: string | null;
+  cardId: string | null;
 }
 
 /**
@@ -32,8 +32,13 @@ export interface ManualTab {
  * 旧值当成「不在题目页时做的选择」（slug 为 null），这是它当时的语义。
  */
 export function normalizeManual(stored: unknown): ManualTab | null {
-  if (typeof stored === "string") return { tab: stored as Tab, slug: null };
-  if (stored && typeof stored === "object" && "tab" in stored) return stored as ManualTab;
+  if (typeof stored === "string") return { tab: stored as Tab, cardId: null };
+  if (stored && typeof stored === "object" && "tab" in stored) {
+    const o = stored as { tab: Tab; cardId?: unknown };
+    // 2026-12-03 之前的 {tab, slug}：slug 换不出 cardId（要题库），当成「不在卡上做的选择」。
+    // 只差一次：升级后头一回回到那道题上，自动切回「本题」，而不是留在当时手点的那个 tab
+    return { tab: o.tab, cardId: typeof o.cardId === "string" ? o.cardId : null };
+  }
   return null;
 }
 
@@ -51,7 +56,8 @@ export function normalizeManual(stored: unknown): ManualTab | null {
  * 「设置」就留在设置；换一道题（或者从别处进到题目页）是新上下文，自动切回本题。
  */
 export function tabFor(
-  current: { slug: string | null; lastSlug: string | null },
+  /** cardId：当前标签页上「本题」那一屏要显示的卡；lastCardId：上次看过的（只看有没有） */
+  current: { cardId: string | null; lastCardId: string | null },
   lastManual: ManualTab | null,
   editing: { cardId: string } | null,
 ): Tab {
@@ -66,8 +72,8 @@ export function tabFor(
   if (editing) return "problem";
 
   // 在题目页：只有「在同一道题上做出的选择」才压得过自动切换
-  if (current.slug !== null) {
-    if (lastManual && lastManual.slug === current.slug) return lastManual.tab;
+  if (current.cardId !== null) {
+    if (lastManual && lastManual.cardId === current.cardId) return lastManual.tab;
     return "problem";
   }
   // 不在题目页：**不主动切走**。
@@ -76,16 +82,51 @@ export function tabFor(
   // 面板跳回今天 → 回来还得再点一次。自动切换只负责「进」，不负责「出」：
   // 只要我们还记得最后看过哪道题，就留在本题（它的题解也还显示着，见 state.ts）。
   if (lastManual) return lastManual.tab;
-  return current.lastSlug !== null ? "problem" : "today";
+  return current.lastCardId !== null ? "problem" : "today";
 }
 
-/** 面板上「本题」那一屏显示的是哪道题 */
-export interface ShownProblem {
+/**
+ * 面板上「本题」那一屏显示的是哪张卡（kv `lastProblem` 存的就是它）。
+ *
+ * 子项目 3 换了形（spec 2026-12-03-kerno-generic-ui §3.1）：按 cardId，不再是 {problemId, slug, title}。
+ * 旧行由 readShown 照读。
+ */
+export interface ShownCard {
   /** 2026-12-03 之前存下的 lastProblem 没有它（cardIds.shownCardId 现算） */
-  cardId?: string;
-  problemId: number;
-  slug: string;
+  cardId?: CardId;
+  platform: string;
   title: string;
+  url: string;
+  /** LeetCode 卡才有：分享卡的文件名、旧行现算 cardId 用 */
+  lc?: { problemId: number; slug: string };
+}
+
+const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${slug}/`;
+
+/** 读 kv 里的 `lastProblem`：新形状原样；旧的 {cardId?, problemId, slug, title} 换成 LeetCode 卡；认不出来 → null */
+export function readShown(stored: unknown): ShownCard | null {
+  if (!stored || typeof stored !== "object") return null;
+  const o = stored as Record<string, unknown>;
+  if (typeof o.platform === "string" && typeof o.url === "string" && typeof o.title === "string") return o as unknown as ShownCard;
+  if (typeof o.problemId === "number" && typeof o.slug === "string") {
+    return {
+      ...(typeof o.cardId === "string" ? { cardId: o.cardId } : {}),
+      platform: "leetcode",
+      title: typeof o.title === "string" ? o.title : o.slug,
+      url: PROBLEM_URL(o.slug),
+      lc: { problemId: o.problemId, slug: o.slug },
+    };
+  }
+  return null;
+}
+
+/**
+ * 当前卡进不进「本题」那一屏。现在只有 LeetCode 卡进 —— 网页 / 笔记的样子在子项目 3 Task 4 才画，
+ * 在那之前切到别的网页，面板和原来一样：留在上次那道题上（或 openProblem 空态）。
+ */
+export function asShown(card: { cardId: CardId | null; platform: string; title: string; url: string; lc?: ShownCard["lc"] } | null): ShownCard | null {
+  if (!card || !card.lc || card.cardId === null) return null;
+  return { cardId: card.cardId, platform: card.platform, title: card.title, url: card.url, lc: card.lc };
 }
 
 /**
@@ -100,21 +141,18 @@ export interface ShownProblem {
  * 渲染那边写的是 `problem ?? last`，刷新那边只写了 `problem` —— 两处各算各的，
  * 迟早对不上。现在只有一处。
  */
-export function shownProblem(
-  current: ShownProblem | null,
-  last: ShownProblem | null,
-): ShownProblem | null {
+export function shownProblem(current: ShownCard | null, last: ShownCard | null): ShownCard | null {
   return current ?? last ?? null;
 }
 
 /**
- * 「面板该显示什么」的指纹：显示哪道题 + 哪个 tab。
+ * 「面板该显示什么」的指纹：显示哪张卡 + 哪个 tab。
  *
  * 切标签页是最频繁的动作，而其中绝大多数**不改变面板该画的东西** ——
  * 推一声就是一次全量状态。拿这个 key 和上一次比，一样就不推（index.ts）。
  *
- * 只收 problemId 不收 slug：slug 变而题号没变（改名）不影响面板画什么。
+ * 按 cardId：LeetCode 题 slug 改名时卡片文件夹不变（lcCardIdOf），面板画的也不变。
  */
-export function shownKey(shown: Pick<ShownProblem, "problemId" | "slug"> | null, tab: Tab): string {
-  return `${shown?.problemId ?? "none"}|${tab}`;
+export function shownKey(cardId: string | null, tab: Tab): string {
+  return `${cardId ?? "none"}|${tab}`;
 }

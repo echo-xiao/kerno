@@ -85,8 +85,12 @@ export interface PanelState {
   tab: Tab;
   /** 一句一次性的话（打不开编辑器 / 远端这份变了）。见 background/notice.ts */
   notice: { text: string; bad: boolean } | null;
-  /** cardId：「本题」页的编辑器消息按它发（后台由题库 / 题号 + slug 算好，零网络） */
-  currentProblem: { cardId: string; problemId: number; slug: string; title: string } | null;
+  /**
+   * 当前标签页是哪张卡（spec 2026-12-03-kerno-generic-ui §3.1；后台 background/currentCard.ts 算好，零网络）。
+   * null = 不是网页（chrome://）或 LeetCode 上不是题目页的页面。cardId null = 网页、本机还没有它的卡。
+   * 网页的样子在子项目 3 Task 4 画；在那之前面板只认 LeetCode 卡（其余照旧 openProblem 空态）
+   */
+  currentCard: { cardId: string | null; platform: string; title: string; url: string; isNew: boolean } | null;
   connection: ConnectionStatus;
   sync: SyncStatus;
   capture: CaptureStatus;
@@ -156,6 +160,8 @@ export interface PanelState {
   /** 编辑态。null = 没在编辑（有草稿就等于编辑器开着） */
   recapEditor: RecapEditorState | null;
   todayAc: Array<{
+    /** 和 currentCard.cardId 比：「本题」只列这张卡今天的提交 */
+    cardId: string;
     problemId: number;
     slug: string;
     title: string;
@@ -318,8 +324,6 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
     source: recap.source,
     images: recap.images,
     cardId: recap.cardId,
-    problemId: recap.problemId,
-    slug: recap.slug,
     title: recap.title,
     heading,
     blocks: body,
@@ -364,11 +368,13 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
 
 /** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
 export interface RecapState {
-  /** 改期、编辑器消息都按它（以卡片为键） */
+  /** 改期、编辑器消息、DOM 的 reconcile 键都按它（以卡片为键） */
   cardId: string;
-  problemId: number;
-  slug: string;
   title: string;
+  /** 分享卡上的链接（LeetCode 是题目页） */
+  url: string;
+  /** 分享图文件名 `kerno-<shareName>.png`（LeetCode 是 `<题号>-<slug>`，和原来一样） */
+  shareName: string;
   /** 题库里的难度原文；题库没有这道题就是 null。分享卡页脚用 */
   difficulty: string | null;
   /** 已解析的节点树。面板不解析 markdown —— 业务不在面板 */
@@ -503,10 +509,6 @@ export interface RecapView {
    */
   images: Record<string, string>;
   source: string | null;
-  /** 药丸发消息要用它。放在视图模型里而不是 dom.ts 的模块变量里 ——
-      后者在两次渲染交错时会串题。 */
-  problemId: number;
-  slug: string;
   title: string;
   /**
    * 题解里的第一个 `# 标题`，**摘出来放在正文外面**。
@@ -574,8 +576,8 @@ export function shareRecapFor(recap: RecapState, account: string | null): ShareR
     images: recap.images,
     name: account,
     difficulty: recap.difficulty === null ? null : difficultyOf(recap.difficulty),
-    url: PROBLEM_URL(recap.slug),
-    fileName: `kerno-${recap.problemId}-${recap.slug}.png`,
+    url: recap.url,
+    fileName: `kerno-${recap.shareName}.png`,
   };
 }
 
@@ -1150,9 +1152,9 @@ function rowsFor(state: PanelState): RowView[] {
   // 题解卡出来之后它只是重复上面那张卡，还显示成 slug + 「未知」（2026-12-02 真机）。
   if (state.recap) return [];
 
-  const source = state.currentProblem
-    ? state.todayAc.filter((a) => a.problemId === state.currentProblem!.problemId)
-    : state.todayAc;
+  // 当前卡是 LeetCode 题：只列它今天的提交。别的页（网页的样子在 Task 4）照旧列全部
+  const cur = state.currentCard?.platform === "leetcode" ? state.currentCard : null;
+  const source = cur ? state.todayAc.filter((a) => a.cardId === cur.cardId) : state.todayAc;
   // 顺序固定：未完成在前，已完成沉底（设计稿 01 屏）。
   const ordered = [...source].sort((a, b) => Number(a.completed) - Number(b.completed));
 
@@ -1183,7 +1185,8 @@ function emptyFor(state: PanelState, rowCount: number): string | null {
     return t("empty.readFailed");
   }
   if (state.tab === "problem") {
-    return state.currentProblem
+    // 网页 / 笔记的样子在子项目 3 Task 4 画：在那之前只有 LeetCode 题页算「在题上」，别的照旧 openProblem
+    return state.currentCard?.platform === "leetcode"
       ? t("empty.noneForProblem")
       : t("empty.openProblem");
   }
@@ -1620,7 +1623,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     appearance: state.appearance,
     rows,
     // 题解卡在时不出空态：「这里会跟着切过去」和一张真的题解卡同时出现是自相矛盾。
-    // 真扩展里 currentProblem 和 recap 总是一起有/一起没有，但视图模型不该允许
+    // 真扩展里 LeetCode 的 currentCard 和 recap 总是一起有/一起没有，但视图模型不该允许
     // 这个组合存在（真机截图上它就同时出现了）。
     empty:
       state.tab === "settings" || (state.tab === "problem" && state.recap)

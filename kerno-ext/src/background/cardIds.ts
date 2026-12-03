@@ -21,12 +21,16 @@ export async function cardIdOfProblem(d: KernoDb, problemId: number, slug: strin
   return lcCardIdOfProblem(lcHost(d), problemId, slug);
 }
 
-/** 面板显示着的那道题的卡片。2026-12-03 之前存下的 lastProblem 没有 cardId，现算（纯本地） */
+/**
+ * 面板显示着的那张卡。2026-12-03 之前存下的 lastProblem 没有 cardId，按 LeetCode 题号 + slug 现算（纯本地）。
+ * 两样都没有（不该出现：readShown 只放行带 cardId 的新形状和带 lc 的旧形状）→ null
+ */
 export async function shownCardId(
   d: KernoDb,
-  shown: { cardId?: CardId; problemId: number; slug: string },
-): Promise<CardId> {
-  return shown.cardId ?? cardIdOfProblem(d, shown.problemId, shown.slug);
+  shown: { cardId?: CardId; lc?: { problemId: number; slug: string } },
+): Promise<CardId | null> {
+  if (shown.cardId !== undefined) return shown.cardId;
+  return shown.lc ? cardIdOfProblem(d, shown.lc.problemId, shown.lc.slug) : null;
 }
 
 /** 清单一行 → cardId（题号 / slug / [[cardId]] / 网址），数据全取本地 */

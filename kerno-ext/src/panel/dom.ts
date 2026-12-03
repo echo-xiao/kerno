@@ -96,7 +96,7 @@ function nav(view: PanelView, send: Send): HTMLElement {
  * 位置），「今天」放它自己的 `···`（只有「分享」一项），「设置」留位不留按钮 —— 位置是固定的，否则切 tab 时导航会跳。
  *
  * **右槽是这一层唯一有瞬时状态的块**：菜单开没开是 `menu.hidden`，只在 DOM 里。
- * `menu:<problemId>` 和 `slot` 是两个不同的 key，这是故意的 —— 从题目页切走时
+ * `menu:<cardId>` 和 `slot` 是两个不同的 key，这是故意的 —— 从题目页切走时
  * key 变了，老那棵连同它开着的菜单一起被清掉，正是想要的。
  */
 function barBlocks(view: PanelView, send: Send): Block[] {
@@ -106,7 +106,7 @@ function barBlocks(view: PanelView, send: Send): Block[] {
   const today = view.todayMenu ?? null;
   const slot: Block = recap
     ? {
-        key: `menu:${recap.problemId}`,
+        key: `menu:${recap.cardId}`,
         build: () => actionMenu(recap.menu, recapHandlers(recap, send)),
         update: (node) => updateActionMenu(node, recap.menu, recapHandlers(recap, send)),
       }
@@ -1945,7 +1945,7 @@ function icon(action: MenuAction | "saveRecap"): SVGSVGElement {
  *
  * **两份活都归它管**：
  * 1. 每个菜单项按钮的点击监听 —— 这些监听闭包住这一轮的菜单项和处理器（题解菜单或「今天」菜单，
- *    如 recap 的 `source` 内容、`problemId`），菜单节点现在会被 `update` 原地复用，不摘旧的就会在同一个
+ *    如 recap 的 `source` 内容、`cardId`），菜单节点现在会被 `update` 原地复用，不摘旧的就会在同一个
  *    按钮上叠出一层又一层旧监听，点一下同时触发好几个版本的 recap（复制复制出
  *    编辑前的原文，就是这条路径没摘干净）。
  * 2. 挂在 `document` 上的「点别处 / 按 Esc 关掉」—— 这是原来就有的理由：
@@ -2116,7 +2116,7 @@ function actionMenu(items: MenuItemView[], handlers: MenuHandlers): HTMLElement 
 /**
  * 菜单的 `update`：重新走一遍 `attachMenuListeners`，**不枚举哪个字段变了**。
  *
- * 之前这里只拷 disabled / title 两样，漏了监听本身 —— `source`、`problemId`
+ * 之前这里只拷 disabled / title 两样，漏了监听本身 —— `source`、`cardId`
  * 都可能在两次重画之间换掉，而「复制」「编辑」的点击处理器闭包住的是
  * build 那一刻的值。只拷字段治不好这个病：`source` 从一段文字变成另一段
  * 文字，null 性没变，没有任何字段表示「这个闭包该报废了」。
@@ -2318,7 +2318,7 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
   } else if (recap) {
     // 题解卡**没有瞬时状态**：菜单在 bar 里，药丸是 aria-pressed，
     // 正文是渲染出来的。所以不声明 update，照旧重建。
-    out.push({ key: `recap:${recap.problemId}`, build: () => recapCard(recap, send) });
+    out.push({ key: `recap:${recap.cardId}`, build: () => recapCard(recap, send) });
   }
 
   if (ui.feedbackOpen) {
@@ -2542,7 +2542,7 @@ function takePendingFoot(card: HTMLElement): { stateText: string; count: number 
  * 保的是：光标、选区、撤销栈、输入法组合。它们全在 `.recap-input` 那棵里,
  * 而这个函数一个字都不碰它。`view.dir` / `view.tools` 同理不碰 ——
  * 它们只在 build（`recapEditorCard`）时用一次，构成这张卡的固定结构
- * （存图的目录、工具栏按钮），假设对同一个 `problemId` 不会变；
+ * （存图的目录、工具栏按钮），假设对同一个 `cardId` 不会变；
  * 真的变了（额外任务，不在这个函数范围内）也不是靠这里的 `update` 去追。
  *
  * `saving` 那道闸：打字那 500ms 里面板自己写过 footer（见 dirty），后台手上

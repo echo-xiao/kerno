@@ -17,7 +17,7 @@ afterEach(() => setLang("zh"));
 const env: StateEnv = {
   now: () => 1_764_500_000,
   fallbackTimezone: "UTC",
-  currentProblem: async () => null,
+  currentCard: async () => null,
   loadRecap: async (cardId) => ({ cardId, recap: null, recapSha: null, readAt: 1 }),
 };
 

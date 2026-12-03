@@ -871,8 +871,6 @@ describe("复习方式：点选项只出预览，应用才落盘（轮次 spec �
 describe("题解卡渲染（稿子 02 屏）", () => {
   const recap: RecapView = { images: {},
     cardId: cardIdFor(33, "p33"),
-    problemId: 33,
-    slug: "p33",
     title: "33. 搜索旋转排序数组",
     heading: null,
     blocks: parseMarkdown("==**分析一，**==三层"),
@@ -1059,8 +1057,6 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
       recapEditor: null,
       recap: { images: {},
         cardId: cardIdFor(33, "p33"),
-        problemId: 33,
-        slug: "p33",
         title: "33",
         heading: null,
         blocks: parseMarkdown("正文"),
@@ -1413,8 +1409,6 @@ describe("keyed 复用：重画不换节点", () => {
   const recap: RecapView = { images: {},
     source: "# 33\n\n正文",
     cardId: cardIdFor(33, "p33"),
-    problemId: 33,
-    slug: "p33",
     title: "33. 搜索旋转排序数组",
     heading: null,
     blocks: parseMarkdown("正文"),
@@ -2046,7 +2040,7 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
 });
 
 const settingsBase = (): PanelState => ({
-  tab: "settings", notice: null, currentProblem: null,
+  tab: "settings", notice: null, currentCard: null,
   queue: { kind: "ready", date: "2026-11-29", items: [], progress: { completed: 0, due: 0, cap: 20 } },
   connection: { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 }, capture: { kind: "ok" },

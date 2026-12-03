@@ -1,12 +1,10 @@
-import { LC_KV } from "../platforms/leetcode/keys.js";
 import { CONFIG } from "../config.js";
 import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
-import { normalizeManual, shownKey, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
-import { resolveProblem, slugFromUrl } from "../platforms/leetcode/tab.js";
+import { asShown, normalizeManual, readShown, shownKey, shownProblem, tabFor } from "./activeProblem.js";
+import { currentCardOf, type CurrentCard } from "./currentCard.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
-import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
@@ -158,14 +156,15 @@ let lastPushed: string | null = null;
  * 两处都走 activeProblem 里那两个纯函数，不各自推断。
  */
 async function notifyIfShownChanged(d: KernoDb): Promise<void> {
-  const problem = await currentProblem(d);
-  const last = await getKv<ShownProblem>(d, "lastProblem");
+  const problem = asShown(await currentCard(d));
+  const last = readShown(await getKv<unknown>(d, "lastProblem"));
   const tab = tabFor(
-    { slug: problem?.slug ?? null, lastSlug: last?.slug ?? null },
+    { cardId: problem?.cardId ?? null, lastCardId: last ? (last.cardId ?? last.url) : null },
     normalizeManual(await getKv<unknown>(d, "manualTab")),
     await getKv<{ cardId: string }>(d, "editing"),
   );
-  const key = shownKey(shownProblem(problem, last), tab);
+  const shown = shownProblem(problem, last);
+  const key = shownKey(shown ? await shownCardId(d, shown) : null, tab);
   if (key === lastPushed) return;
   lastPushed = key;
   await notifyPanel(chrome.runtime);
@@ -284,7 +283,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await removeFromToday(await todayDepsFor(d), cardId);
     flushSoon(d);
   },
-  currentSlug: async () => (await currentProblem(d))?.slug ?? null,
+  currentCardId: async () => asShown(await currentCard(d))?.cardId ?? null,
   tick,
   /**
    * 只刷面板上那道题的题解，内容真变了才推一声。
@@ -373,7 +372,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return { changed: true };
   },
   connect: async () => {
-    const r = await connect(d, now, async () => (await currentProblem(d))?.slug ?? null);
+    const r = await connect(d, now, async () => asShown(await currentCard(d))?.cardId ?? null);
     // 只推 outbox，不在这里跑采集。采集是分钟级的活（首次要翻几十页、逐条查详情），
     // 让它挡在 connect 的回应前面，界面就会一直停在「正在连接仓库…」，
     // 看起来像连接失败，其实只是在等一件不相干的事。
@@ -661,7 +660,7 @@ const stateOf = (d: KernoDb) =>
   panelState(d, {
     now,
     fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    currentProblem: () => currentProblem(d),
+    currentCard: () => currentCard(d),
     // **纯本地**：面板每一次重画都会走这里，挂网络就是「切 tab 不丝滑」
     loadRecap: (cardId) => cachedRecap(d, cardId),
   });
@@ -800,7 +799,7 @@ async function doFlush(d: KernoDb): Promise<void> {
 
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
-  const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+  const cur = shownProblem(asShown(await currentCard(d)), readShown(await getKv<unknown>(d, "lastProblem")));
   return cur ? shownCardId(d, cur) : null;
 }
 
@@ -1099,23 +1098,18 @@ async function applySettings(
   await setKv(d, "journey", journey);
 }
 
-/** 当前标签页在哪道题上。拿不到 URL 就当作不在题目页，不猜。 */
-async function currentProblem(
-  d: KernoDb,
-): Promise<{ cardId: string; problemId: number; slug: string; title: string } | null> {
+/**
+ * 当前标签页是哪张卡（spec 2026-12-03-kerno-generic-ui §3.1，background/currentCard.ts）。拿不到 URL 就当作没有，不猜。
+ * 读别的网页的 URL / 标题靠 manifest 的 `tabs` 权限。纯本地。
+ */
+async function currentCard(d: KernoDb): Promise<CurrentCard | null> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  const slug = slugFromUrl(tab?.url);
-  if (!slug) return null;
-  const slugMap = (await getKv<Record<string, number>>(d, LC_KV.slugMap)) ?? {};
-  // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
-  const lc = lcEntries(await allLibrary(d));
-  const found = resolveProblem(slug, lc.map((e) => ({ ...e.lc, title: e.title })), slugMap, tab?.title?.split(" - ")[0]);
-  // 卡片：LeetCode 那一条规则（spec 2026-12-03 §5），用上面已读的题库，不多读
-  const cardId = lcCardIdOf(lc)(found.problemId, slug);
-  const got = { cardId, ...found };
-  // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）
-  await setKv(d, "lastProblem", got);
-  return got;
+  const card = await currentCardOf(d, tab);
+  // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）。
+  // 只记进「本题」那一屏的卡（现在只有 LeetCode，asShown）；形状是 ShownCard，旧行由 readShown 照读
+  const shown = asShown(card);
+  if (shown) await setKv(d, "lastProblem", shown);
+  return card;
 }
 
 /**

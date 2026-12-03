@@ -8,7 +8,8 @@ import { backfillState } from "../platforms/leetcode/history.js";
 import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { lcHost } from "./sourceHost.js";
 import { backfillLabel, backfillPausedNote } from "./backfillLabel.js";
-import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
+import { asShown, normalizeManual, readShown, shownProblem, tabFor, type ShownCard } from "./activeProblem.js";
+import type { CurrentCard } from "./currentCard.js";
 import { getDraft } from "./draft.js";
 import { recentNotice } from "./notice.js";
 import { imageMap } from "./images.js";
@@ -55,8 +56,8 @@ export interface StateEnv {
   now: () => UnixSeconds;
   /** policy 还没有时用哪个时区。生产里是 Intl 解析出来的本机时区 */
   fallbackTimezone: string;
-  /** 当前标签页在哪道题上。生产里读 chrome.tabs */
-  currentProblem: () => Promise<{ cardId: string; problemId: number; slug: string; title: string } | null>;
+  /** 当前标签页是哪张卡（background/currentCard.ts）。生产里读 chrome.tabs */
+  currentCard: () => Promise<CurrentCard | null>;
   /**
    * 读这道题的题解，**纯本地、零网络**（见 content.ts 的 cachedRecap）。
    * 带网络的刷新在 tick 里，不在这条路上。
@@ -91,14 +92,18 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
           ? { kind: "incomplete", reason: t("bg.firstLookback", { days: CONFIG.lookbackDays }) }
           : { kind: "ok" };
 
-  const problem = await env.currentProblem();
+  const card = await env.currentCard();
+  // 当前卡里进「本题」那一屏的（现在只有 LeetCode 卡，见 activeProblem.asShown）
+  const problem = asShown(card);
   // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
-  const last = await getKv<ShownProblem>(d, "lastProblem");
+  // 旧形状（{problemId, slug, title}）照读（readShown）
+  const last = readShown(await getKv<unknown>(d, "lastProblem"));
   // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
   // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
   const shownRaw = shownProblem(problem, last);
-  const shown = shownRaw ? { ...shownRaw, cardId: await shownCardId(d, shownRaw) } : null;
+  const shownId = shownRaw ? await shownCardId(d, shownRaw) : null;
+  const shown = shownRaw && shownId !== null ? { ...shownRaw, cardId: shownId } : null;
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
   const editing = await getKv<{ cardId: string }>(d, "editing");
 
@@ -119,6 +124,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const todayAc = records
     .filter((r) => (seen.has(r.problemId as number) ? false : seen.add(r.problemId as number)))
     .map((r) => ({
+      cardId: cardOf(r.problemId as number, r.slug),
       problemId: r.problemId as number,
       slug: r.slug,
       title: r.slug,
@@ -161,8 +167,9 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   }).order.length;
 
   return {
-    tab: tabFor({ slug: problem?.slug ?? null, lastSlug: last?.slug ?? null }, manual, editing),
-    currentProblem: problem,
+    tab: tabFor({ cardId: problem?.cardId ?? null, lastCardId: last ? (last.cardId ?? last.url) : null }, manual, editing),
+    // 面板拿 spec §3.1 的形状；LeetCode 的 lc 块留在后台
+    currentCard: card && { cardId: card.cardId, platform: card.platform, title: card.title, url: card.url, isNew: card.isNew },
     connection,
     // 刚覆盖过远端那一版就说一句（两分钟内算「刚」）。它压过「已同步」——
     // 两件事都真，但人更需要知道的是那件。
@@ -310,13 +317,15 @@ async function editorState(d: KernoDb, cardId: string): Promise<PanelState["reca
 async function recapState(
   d: KernoDb,
   env: StateEnv,
-  problem: { cardId: string; problemId: number; slug: string; title: string } | null,
+  problem: (ShownCard & { cardId: string }) | null,
   intervals: readonly number[],
   today: CivilDate,
 ): Promise<PanelState["recap"]> {
   if (!problem) return null;
   const content = await env.loadRecap(problem.cardId);
-  const entry = (await allLibrary(d)).find((e) => e.lc?.problemId === problem.problemId) ?? null;
+  // 按 cardId 找（spec 2026-12-03-kerno-generic-ui §3.1）。LeetCode 卡的 cardId 由 lcCardIdOf 算：题库里有同题号的卡
+  // 就是它的文件夹名 —— 和原来按题号找到的是同一条
+  const entry = (await allLibrary(d)).find((e) => e.cardId === problem.cardId) ?? null;
   // 当前档：**先看实际到期日**，它落在梯子上就用它；否则回落到阶段对应的那一档。
   //
   // 为什么不能只看阶段：改期**不动阶段**（那是定下来的 —— 日期是日期、阶段是阶段），
@@ -334,9 +343,10 @@ async function recapState(
   return {
     // 题库里有就是真实文件夹名；没有（还没做过的题）按题号 + slug 算 —— 改期只对题库里的生效
     cardId: entry?.cardId ?? problem.cardId,
-    problemId: problem.problemId,
-    slug: problem.slug,
     title: problem.title,
+    // 分享卡：链接和文件名（LeetCode 照旧 `kerno-<题号>-<slug>.png`）
+    url: problem.url,
+    shareName: problem.lc ? `${problem.lc.problemId}-${problem.lc.slug}` : problem.cardId,
     // 分享卡页脚用。entry 上面已经读出来了 —— 零新读
     difficulty: entry ? difficultyOf(entry) : null,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),

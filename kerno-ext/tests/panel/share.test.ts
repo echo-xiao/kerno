@@ -345,8 +345,8 @@ describe("dom 接线：「本题」的 ··· → 分享 → 预览", () => {
     settings: null,
     recap: recapFor({
       cardId: cardIdFor(22, "generate-parentheses"),
-      problemId: 22,
-      slug: "generate-parentheses",
+      url: "https://leetcode.com/problems/generate-parentheses/",
+      shareName: "22-generate-parentheses",
       title: "22. 括号生成",
       difficulty: "Medium",
       blocks,

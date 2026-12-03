@@ -39,7 +39,7 @@ export const emptyDaily = (over: Partial<DailyList> = {}): DailyList => ({
 export const fullFixture: PanelState = {
   tab: "today",
   notice: null,
-  currentProblem: { cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses" },
+  currentCard: { cardId: "lc-0022-generate-parentheses", platform: "leetcode", title: "Generate Parentheses", url: "https://leetcode.com/problems/generate-parentheses/", isNew: false },
   connection: { kind: "connected", owner: "echo", repo: "kerno-data" },
   sync: { kind: "pending", count: 2 },
   capture: { kind: "ok" },
@@ -91,8 +91,8 @@ export const fullFixture: PanelState = {
   },
   recap: {
     cardId: "lc-0022",
-    problemId: 22,
-    slug: "generate-parentheses",
+    url: "https://leetcode.com/problems/generate-parentheses/",
+    shareName: "22-generate-parentheses",
     title: "22. Generate Parentheses",
     difficulty: "Medium",
     blocks: [{ kind: "heading", level: 1, inline: [{ kind: "text", text: "22. Generate Parentheses" }] }, { kind: "paragraph", inline: [{ kind: "text", text: "易错" }] }],
@@ -105,7 +105,7 @@ export const fullFixture: PanelState = {
     skip: false,
   },
   recapEditor: { cardId: "lc-0022-generate-parentheses", dir: "cards/lc-0022", images: {}, text: "易错", state: "saved" },
-  todayAc: [{ problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", completed: true, dueAt: "2026-12-05" }],
+  todayAc: [{ cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", completed: true, dueAt: "2026-12-05" }],
   daily: emptyDaily({
     account: "echo",
     done: 1,

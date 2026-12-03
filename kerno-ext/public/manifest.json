@@ -22,7 +22,8 @@
     "storage",
     "alarms",
     "sidePanel",
-    "contextMenus"
+    "contextMenus",
+    "tabs"
   ],
   "host_permissions": [
     "https://leetcode.com/*",

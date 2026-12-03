@@ -3,7 +3,7 @@ import { viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 
 const base: PanelState = {
-  tab: "today", notice: null, currentProblem: null,
+  tab: "today", notice: null, currentCard: null,
   connection: { kind: "connected", owner: "o", repo: "r" },
   sync: { kind: "synced", at: 1 }, capture: { kind: "ok" },
   policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },
