@@ -1330,42 +1330,38 @@
   /* 编辑工具栏：「草稿自动保存」「N 字」不折行 */
   .notes-ground .draft-state, .notes-ground .draft-count { white-space:nowrap; }
   .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 0 var(--s2); }
-  /* 2026-12-03 用户：「是否所有的 增加 删除 可以用苹果的那种，长按，出现抖动，有+和-的形式，以及显示胶囊，就显示定起来那个？」
-     平时只读：名字 · 值（不带 ×），没有「选择 ›」「新属性」；点一行 = 挑值（搜索 + 勾选 + 新建）。
-     长按一行或一个值（500ms，挪动超过 6px 取消）进编辑态：名字和值抖动；值左上角红色「−」删这个值，行首「−」把这个属性从这张卡拿掉
-     （来源必填，没有 −）；多选的行末尾一个「＋」打开挑值；最后多一行「＋ 新属性」。
-     胶囊显示哪个 =「定起来那个」：编辑态每行右边一个图钉，点了这一行顶到最上面，胶囊就显示它；平时被钉的那行就是第一行，不另显示图钉。
-     原本顶上有「编辑 / 完成」文字按钮（鼠标用户不会想到长按）；2026-12-03 用户：「去掉编辑，值标签全放左边来」→ 去掉，只剩长按进入。Esc / 点这块外面 = 退出。
-     编辑态里点名字 / 值 = 就地改名（输入框），只改这张卡；改成这行已有的值 = 合并成一个。没有单独的「改名」。
-     徽标视觉 16，可点区外扩到 28（§6）；颜色用 --overdue（调色板里唯一的警示色，§2.1），字 --card。减少动态效果时不抖，只出徽标。 */
-  .ap-editing .selected-tags { overflow:visible; }
-  .ap-editing .selected-tag { position:relative; }
-  .ap-editing .selected-tag:has(> .ap-badge) { padding-left:12px; }  /* 让出左上角徽标，字不被盖住 */
-  .ap-badge { position:relative; flex:none; display:grid; place-items:center; width:16px; height:16px; padding:0; border:0; border-radius:var(--rp);
-    background:var(--overdue); color:var(--card); font:600 var(--t-meta)/1.4 var(--sans); cursor:pointer; }
-  .ap-badge::after { content:""; position:absolute; inset:-6px; }
-  /* 设置里的 .selected-tag button（× 的样式）权重更高，这里把徽标的样子在同一权重上再写一遍 */
-  .selected-tag > .ap-badge { position:absolute; top:-6px; left:-6px; width:16px; height:16px; padding:0; border-radius:var(--rp);
-    background:var(--overdue); color:var(--card); font:600 var(--t-meta)/1.4 var(--sans); }
-  .ap-badge-space { flex:none; width:16px; }
-  .ap-plus { border:0; padding:0 var(--s2); min-height:var(--h-ctl); border-radius:var(--r1); background:var(--accent-soft); color:var(--ink); font:inherit; font-size:var(--t-meta); cursor:pointer; }
-  .ap-pin { position:relative; flex:none; display:grid; place-items:center; width:var(--h-ctl); height:var(--h-ctl); padding:0; border:0; border-radius:var(--r1);
-    background:none; color:var(--ink-3); cursor:pointer; }
-  .ap-pin::after { content:""; position:absolute; inset:-2px; }
-  .ap-pin svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
-  .ap-pin[aria-pressed="true"] { color:var(--ink); }
+  /* 2026-12-03 编辑方式：先做过「苹果的那种，长按，出现抖动，有+和-」，同日用户：「抖动的形式，在电脑上好像不好操作，还是算了吧」——
+     这是鼠标用的侧栏，长按没人会想到，抖动也难点，所以长按 / 抖动 / 红色 − / 编辑态全部去掉，改成悬停才露出（键盘用 :focus-within 一样露出）：
+     · 悬停哪一行，只那一行露出：最后一个值后面一个 ＋（打开这一行的挑值）、最右边一个空心图钉。用透明度渐显，位置一直占着，悬停前后标签不挪。
+     · ×：先做成悬停才出、叠在标签右上角；同日用户指着设置里的「动态规划 ×」说「你现在这个❌还是直接放右边吧」
+       → 和设置 .selected-tag 同一个结构：× 在标签里面、字的右边，一直显示（不靠悬停）；来源没有 ×（必填、按链接认出）。
+     · 图钉：点了这一行顶到最上面、胶囊显示它；被钉的那一行不悬停也一直显示实心图钉。
+     · 同日用户：「笔记里面只能够选择，但是设置里面可以直接修改」—— 笔记页只给这张卡挑：
+       × 从这张卡拿掉这个值，＋ / 单击一行打开挑值（勾已有的值；新建「…」保留，因为值只能靠用一次来加），「＋ 属性」给这张卡加一个属性。
+       改名、合并、删值、删属性（对所有卡生效的那些）只在 设置 › 编辑属性 里做；笔记页没有双击改名。
+     · 去掉最后一个值 = 这一行消失 = 这张卡不再有这个属性；没有单独的「删属性」。
+     · 图钉在每行最右（用户：「订针放右边吧」）。
+     · 卡片悬停时最底下露出一行淡淡的「＋ 属性」（--tag-ink、11px）：点开列出这张卡上还没值的属性 + 「新建属性…」；选一个 = 出这一行并打开挑值。
+     可点区靠伪元素外扩到 28（§6）；只用 token。 */
+  .ap-plus, .ap-pin, .ap-add-row { opacity:0; pointer-events:none; transition:opacity .12s; }
+  .ap-box .row:hover :is(.ap-plus, .ap-pin), .ap-box .row:focus-within :is(.ap-plus, .ap-pin),
+  .ap-pin[aria-pressed="true"], .ap-box:hover .ap-add-row, .ap-box:focus-within .ap-add-row, .ap-add-row.is-open { opacity:1; pointer-events:auto; }
+  @media (prefers-reduced-motion: reduce) { .ap-plus, .ap-pin, .lists.ap-box .ap-add-row { transition:none; } }
+  /* × = 设置 .selected-tag button 原样（--ink-2、无底），只是可点区用伪元素撑到 28 高 */
+  .ap-box .selected-tag > .ap-x { position:relative; cursor:pointer; }
+  .ap-box .selected-tag > .ap-x:hover { color:var(--ink); }
+  .ap-x::after { content:""; position:absolute; inset:-5px -3px; }
+  .ap-plus { position:relative; border:0; padding:0 6px; border-radius:var(--r1); font:inherit; cursor:pointer; }
+  .ap-plus::after { content:""; position:absolute; inset:-5px; }
+  .ap-pin { position:relative; flex:none; display:grid; place-items:center; padding:0; border:0; border-radius:var(--r1); background:none; color:var(--ink-3); cursor:pointer; }
+  .ap-pin svg { fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .ap-pin:hover, .ap-pin[aria-pressed="true"] { color:var(--ink); }
   .ap-pin[aria-pressed="true"] svg { fill:currentColor; }
-  .ap-add-row { color:var(--tag-ink); }
-  /* 编辑态里名字和值就是输入框（用户：「改名就直接在方块里面直接编辑就好了，为啥还要用改名这种方式？」）：
-     点哪个就地变成同样大小的输入框，回车 / 点别处保存，Esc 取消；只改这张卡。 */
-  .ap-editing .ttl, .ap-editing .selected-tag > span { cursor:text; }
-  .ap-inline { width:calc(var(--n, 4) * 1em + 2 * var(--s1)); min-width:3em; max-width:12em; height:var(--h-ctl); padding:0 var(--s1); border:1px solid var(--accent); border-radius:var(--r1);
-    background:var(--card); color:var(--ink); font:inherit; font-size:inherit; outline:none; }
-  .ap-editing .is-renaming { animation:none; }
-  @keyframes ap-jiggle { 0% { transform:rotate(-1.2deg); } 50% { transform:rotate(1.2deg); } 100% { transform:rotate(-1.2deg); } }
-  .ap-editing .ttl, .ap-editing .selected-tag { animation:ap-jiggle .3s ease-in-out infinite; }
-  .ap-editing .row:nth-child(even) .ttl, .ap-editing .selected-tag:nth-child(even) { animation-delay:-.15s; }
-  @media (prefers-reduced-motion: reduce) { .ap-editing .ttl, .ap-editing .selected-tag { animation:none; } }
+  button.ap-add-row { width:100%; border:0; background:none; font:inherit; text-align:left; cursor:pointer; }
+  /* 「现在这个好太多了」（d7fc127）：平时的样子一点不改 —— 所以「＋ 属性」这行平时高度为 0，悬停 / 聚焦这张卡才展开（会把下面正文推一行，这是唯一的位移） */
+  .lists.ap-box .row.ap-add-row { min-height:0; max-height:0; overflow:hidden; transition:opacity .12s, max-height .12s; }
+  .lists.ap-box:hover .row.ap-add-row, .lists.ap-box:focus-within .row.ap-add-row, .lists.ap-box .row.ap-add-row.is-open { max-height:calc(var(--t-body) * 1.75); min-height:calc(var(--t-body) * 1.75); }
+  .ap-box .ttl, .ap-box .selected-tag > span { cursor:pointer; }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
   button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
@@ -1378,7 +1374,7 @@
        行高跟正文的节奏走：一行 = 正文字号 × 1.75（≈23），不是 §6 的 40 —— **用户明确要的例外（2026-12-03），审查别再报**。
        值标签 = 白底小方块：--card 底、--r1、高 18、左右 6、--ink 字、无描边（深色里 --card 是深色，不刺眼）。
        点一行（平时）在这一行下面滑出挑值：白色筛选框（--card，高 22，11px）+ 同节奏的勾选行 + 新建「…」，不画线。
-       删 / 加值仍在长按抖动的编辑态里（−/＋）；徽标视觉缩到 14，可点区仍外扩到 28（§6）。 */
+       删 / 加值：悬停一行才露出 × / ＋（见上面「编辑方式」那段）。 */
   .lists.ap-box { background:var(--tag-bg); border-radius:var(--r2); padding:var(--s2) var(--s3); font-size:var(--t-meta); }
   .lists.ap-box .row { min-height:calc(var(--t-body) * 1.75); padding:0; gap:var(--s2); background:none; border:0; border-radius:0; }
   .lists.ap-box .row:hover { background:none; }
@@ -1388,34 +1384,36 @@
   .lists.ap-box .selected-tag { height:18px; padding:0 6px; background:var(--card); color:var(--ink); font-size:var(--t-meta); border-radius:var(--r1); }
   .lists.ap-box .scope-unlimited { color:var(--ink-2); }
   /* 2026-12-03 用户：「去掉编辑，值标签全放左边来」「课程没有的就不用」：
-     名字一列定宽，值标签紧跟着左对齐（所有行的值从同一个 x 开始）；抖动态里 ＋ 跟在最后一个值后面，图钉仍在最右。
+     名字一列定宽，值标签紧跟着左对齐（所有行的值从同一个 x 开始）；＋ 跟在最后一个值后面，图钉在最右；（「编辑 / 完成」按钮同日去掉）。
      平时没值的属性不出行；展开的挑值缩进到值那一列。 */
   .lists.ap-box .row .ttl { flex:none; width:3.5em; overflow:hidden; text-overflow:ellipsis; }
   .lists.ap-box .ap-add-row .ttl { width:auto; }
   .lists.ap-box .row .selected-tags { flex:1 1 auto; }
   .lists.ap-box .row .ap-pin { margin-left:auto; }
-  .lists.ap-box .ap-badge { width:14px; height:14px; }
-  .lists.ap-box .ap-badge::after { inset:-7px; }
-  .lists.ap-box .selected-tag > .ap-badge { top:-5px; left:-5px; width:14px; height:14px; }
-  .lists.ap-box .ap-badge-space { width:14px; }
-  .lists.ap-box.ap-editing .selected-tag:has(> .ap-badge) { padding-left:10px; }
   .lists.ap-box .ap-plus { min-height:18px; height:18px; padding:0 6px; background:var(--card); color:var(--tag-ink); }
   .lists.ap-box .ap-pin { width:18px; height:18px; }
   .lists.ap-box .ap-pin::after { inset:-5px; }
   .lists.ap-box .ap-pin svg { width:12px; height:12px; }
-  .lists.ap-box .ap-inline, .lists.ap-box .ap-add-input { height:18px; font-size:var(--t-meta); }
+  .lists.ap-box .ap-add-input { height:18px; font-size:var(--t-meta); }
   .lists.ap-box .ap-add-row .ttl { color:var(--tag-ink); }
   .lists.ap-box .ap-edit { gap:var(--s1); padding:var(--s1) 0 var(--s2) calc(3.5em + var(--s2)); }
-  .lists.ap-box.ap-editing .ap-edit { padding-left:calc(14px + var(--s2) + 3.5em + var(--s2)); }
+
   .lists.ap-box .ap-edit .picker-search { height:22px; padding:0 var(--s2); gap:var(--s1); border-radius:var(--r1); background:var(--card); }
   .lists.ap-box .ap-edit .picker-search svg { width:12px; height:12px; }
   .lists.ap-box .ap-edit .picker-search input { font-size:var(--t-meta); }
   .lists.ap-box .ap-edit .picker-options { max-height:calc(6 * var(--t-body) * 1.75); }
+  /* 2026-12-03 用户看到紫卡里挑值列表（.ap-edit .picker-options，行展开后超过 6 行才滚）的滚动条是灰绿的：「是不是要改成跟字体一样的紫色？」
+     → 紫卡里能滚的地方滚动条用 --tag-ink（和属性名同色），半透明（同拖动中 .5 的做法），轨道透明；深浅色都跟 token 走。 */
+  .lists.ap-box .picker-options { scrollbar-width:thin; scrollbar-color:color-mix(in srgb, var(--tag-ink) 50%, transparent) transparent; }
+  .lists.ap-box .picker-options::-webkit-scrollbar { width:6px; }
+  .lists.ap-box .picker-options::-webkit-scrollbar-track { background:transparent; }
+  .lists.ap-box .picker-options::-webkit-scrollbar-thumb { border-radius:var(--rp); background:color-mix(in srgb, var(--tag-ink) 50%, transparent); }
   .lists.ap-box .ap-edit .picker-option { min-height:calc(var(--t-body) * 1.75); padding:0; gap:var(--s2); font-size:var(--t-meta); color:var(--ink); }
   .lists.ap-box .ap-edit .picker-option small { font-size:var(--t-meta); }
   .lists.ap-box .ap-edit .picker-option input { width:14px; height:14px; background:var(--card); }
   .lists.ap-box .ap-edit .picker-option input:checked::after { left:4px; top:1.5px; width:3.5px; height:7px; }
   .lists.ap-box button.picker-option.ap-new { font-size:var(--t-meta); }
+  .lists.ap-box button.picker-option.ap-attr-opt { color:var(--ink); }
   @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition:none; } }
   /* 网页上的笔记（2026-12-03 用户：只存链接 + 自己写的，不摘文章）：题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边 */
   .note-title { width:calc(100% + 12px); margin:0 -6px; padding:2px 6px; border:1px solid transparent; border-radius:var(--r1); background:transparent;
@@ -3181,60 +3179,37 @@
     function chipText(btn){const c=cards[btn.dataset.card];const key=c.v[c.show]?.length?c.show:'来源';const vs=c.v[key];
       const t=vs.join(' · ');const el=btn.querySelector('.ac-text');el.textContent=t;btn.title=key+'：'+vs.join('、');}
     /* 2026-12-03「这两张卡片是否可以保持一致」：行和设置 › 属性卡同一份 DOM（.row / .ttl / .selected-tags）。
-       同日：「苹果的那种，长按，出现抖动，有+和-」—— 平时只读，长按进编辑态（见 CSS 那段注释；「编辑」按钮用户去掉了）。 */
+       同日用户：「抖动的形式，在电脑上好像不好操作，还是算了吧」—— 长按 / 抖动 / 红色 − 全部去掉（这是鼠标用的侧栏），
+       改成悬停才露出：最后一个值后面 ＋、最右图钉、卡片底部「＋ 属性」；× 在标签里一直显示（「你现在这个❌还是直接放右边吧」）。
+       「笔记里面只能够选择，但是设置里面可以直接修改」：这里不改名，改名 / 合并 / 删只在 设置 › 编辑属性。见 CSS 那段注释。 */
     const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6Z"/><path d="M12 15v6"/></svg>';
-    /* 就地改：把这个方块换成同样宽的输入框；回车 / 失焦保存，Esc 取消 */
-    function inlineEdit(el,val,save,cancel){
-      const box=el.closest('.selected-tag')||el;box.classList.add('is-renaming');
-      const inp=mk('input','ap-inline');inp.value=val;inp.style.setProperty('--n',Math.max(2,[...val].length));
-      inp.setAttribute('aria-label','改 '+val);el.replaceWith(inp);inp.focus();inp.select();
-      let done=false;const finish=ok=>{if(done)return;done=true;const v=inp.value.trim();ok&&v&&v!==val?save(v):cancel();};
-      inp.addEventListener('input',()=>inp.style.setProperty('--n',Math.max(2,[...inp.value].length)));
-      inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();finish(true);}if(e.key==='Escape'){e.preventDefault();finish(false);}});
-      inp.addEventListener('blur',()=>finish(true));
-      inp.addEventListener('click',e=>e.stopPropagation());inp.addEventListener('pointerdown',e=>e.stopPropagation());
-    }
-    function setEdit(btn,on){const c=cards[btn.dataset.card];c.edit=on;if(!on)c.open=null;render(btn);}
     function render(btn){
       const c=cards[btn.dataset.card], pop=btn.closest('.recap').querySelector('.ap-box'), name='ap-'+btn.dataset.card;
       const prevEd=pop.querySelector('.ap-edit');const keepQ=prevEd&&prevEd.dataset.k===c.open?(prevEd.querySelector('input[type=search]')?.value||''):'';
-      pop.replaceChildren();pop.classList.toggle('ap-editing',!!c.edit);
-      if(!pop.dataset.bound){bindPress(btn,pop);pop.dataset.bound='1';}
+      pop.replaceChildren();
+      const openPicker=k=>{c.adding=false;c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();};
       /* 钉住的那个排第一 */
       const order=[c.show,...c.attrs.filter(k=>k!==c.show)];
       order.forEach(k=>{
-        /* 用户：「课程没有的就不用」—— 平时这张卡上没值的属性整行不出；抖动态里才出（名字 + ＋） */
-        if(!c.edit&&!c.v[k].length)return;
+        /* 用户：「课程没有的就不用」—— 这张卡上没值的属性不出行（正在给它挑值时除外）。去掉最后一个值 = 这一行消失 = 从这张卡拿掉这个属性 */
+        if(!c.v[k].length&&c.open!==k)return;
+        const fixed=k in SINGLE;
         const row=mk('div','row');row.dataset.k=k;
-        if(c.edit&&k==='来源')row.append(mk('span','ap-badge-space'));  /* 来源没有 −，留出同宽的位，名字对齐 */
-        if(c.edit&&k!=='来源'){const m=mk('button','ap-badge','−');m.type='button';m.setAttribute('aria-label','从这张卡拿掉'+k);
-          m.addEventListener('click',e=>{e.stopPropagation();c.attrs=c.attrs.filter(x=>x!==k);c.v[k]=[];if(c.show===k)c.show='来源';if(c.open===k)c.open=null;chipText(btn);render(btn);});row.append(m);}
         const nameEl=mk('span','ttl',k);row.append(nameEl);
-        if(c.edit&&k!=='来源')nameEl.addEventListener('click',e=>{e.stopPropagation();
-          inlineEdit(nameEl,k,n=>{ /* 改这张卡上的属性名；改成这张卡已有的属性 = 值并过去 */
-            const vs=c.v[k];c.v[n]=[...new Set([...(c.v[n]||[]),...vs])];delete c.v[k];
-            c.attrs=c.attrs.includes(n)?c.attrs.filter(x=>x!==k):c.attrs.map(x=>x===k?n:x);
-            if(!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>{if(cc!==c)cc.v[n]=cc.v[n]||[];});}
-            if(c.show===k)c.show=n;if(c.open===k)c.open=null;chipText(btn);render(btn);},()=>render(btn));});
         const tags=mk('span','selected-tags');
         c.v[k].forEach(v=>{const t=mk('span','selected-tag');t.dataset.v=v;const tx=mk('span',null,v);t.append(tx);
-          if(c.edit&&k!=='来源')tx.addEventListener('click',e=>{e.stopPropagation();
-            inlineEdit(tx,v,n=>{ /* 只改这张卡：换掉这个值；改成这行已有的值 = 合并 */
-              c.v[k]=[...new Set(c.v[k].map(y=>y===v?n:y))];if(catalog[k]&&!catalog[k].includes(n))catalog[k].push(n);chipText(btn);render(btn);},()=>render(btn));});
-          if(c.edit&&k!=='来源'){const m=mk('button','ap-badge','−');m.type='button';m.setAttribute('aria-label','去掉 '+v);
-            m.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.prepend(m);}
+          if(k!=='来源'){ /* 只从这张卡拿掉这个值；值本身还在，改名 / 删去设置 */
+            const x=mk('button','ap-x','×');x.type='button';x.setAttribute('aria-label','去掉 '+v);
+            x.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.append(x);}
           tags.append(t);});
-        const fixed=k in SINGLE;
-        if(c.edit&&(!fixed||!c.v[k].length)){const pl=mk('button','ap-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+k+'加值');
-          pl.addEventListener('click',e=>{e.stopPropagation();c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});tags.append(pl);}
-        else if(!c.v[k].length)tags.append(mk('span','scope-unlimited','未填'));
+        if(!fixed||!c.v[k].length){const pl=mk('button','ap-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+k+'加值');
+          pl.addEventListener('click',e=>{e.stopPropagation();openPicker(k);});tags.append(pl);}
         row.append(tags);
-        if(c.edit){const pin=mk('button','ap-pin');pin.type='button';pin.innerHTML=PIN;pin.setAttribute('aria-pressed',String(c.show===k));
-          pin.setAttribute('aria-label',(c.show===k?'胶囊正在显示':'钉住，胶囊显示')+k);
-          pin.addEventListener('click',e=>{e.stopPropagation();c.show=k;chipText(btn);render(btn);});row.append(pin);}
-        /* 平时点一行 = 挑值；编辑态里挑值走「＋」或来源 / 难度那一行 */
-        row.addEventListener('click',()=>{if(pop.dataset.pressed){delete pop.dataset.pressed;return;}
-          if(c.edit&&!fixed)return;c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});
+        const pin=mk('button','ap-pin');pin.type='button';pin.innerHTML=PIN;pin.setAttribute('aria-pressed',String(c.show===k));
+        pin.setAttribute('aria-label',(c.show===k?'胶囊正在显示':'钉住，胶囊显示')+k);
+        pin.addEventListener('click',e=>{e.stopPropagation();c.show=k;chipText(btn);render(btn);});row.append(pin);
+        /* 单击一行 = 挑值（笔记页没有双击改名，所以不用等） */
+        row.addEventListener('click',()=>openPicker(k));
         pop.append(row);
         if(c.open!==k)return;
         const ed=mk('div','ap-edit');ed.dataset.k=k;
@@ -3261,46 +3236,35 @@
           q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .picker-option input:not(:checked)')?.click();}});}
         pop.append(ed);
       });
-      if(!c.edit)return;
-      /* 编辑态最后一行「＋ 新属性」：输入名字回车；输入这张卡拿掉过的属性名 = 加回来 */
-      const addRow=mk('div','row ap-add-row');addRow.append(mk('span','ttl','＋ 新属性'));
-      addRow.addEventListener('click',e=>{e.stopPropagation();const inp=mk('input','ap-add-input');inp.placeholder='属性名，回车添加';inp.setAttribute('aria-label','新属性名');
-        addRow.replaceChildren(inp);inp.focus();
-        inp.addEventListener('click',ev=>ev.stopPropagation());
-        inp.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.stopPropagation();render(btn);return;}
-          if(ev.key!=='Enter')return;ev.preventDefault();const n=inp.value.trim();
-          if(n){if(!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>{cc.v[n]=[];cc.attrs.push(n);});}
-            else if(!c.attrs.includes(n)){c.attrs.push(n);c.v[n]=c.v[n]||[];}
-            c.open=n;}
-          render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});},{once:true});
-      pop.append(addRow);
+      /* 卡片底部「＋ 属性」：悬停这张卡才出（位置一直留着，不跳）；点开 = 这张卡上还没值的属性 + 新建属性 */
+      const add=mk('button','row ap-add-row'+(c.adding?' is-open':''));add.type='button';add.append(mk('span','ttl','＋ 属性'));
+      add.addEventListener('click',()=>{c.adding=!c.adding;c.open=null;render(btn);pop.querySelector('.ap-add-list input')?.focus();});
+      pop.append(add);
+      if(!c.adding)return;
+      const ed=mk('div','ap-edit ap-add-list');const list=mk('div','picker-options');
+      c.attrs.filter(k=>!c.v[k].length).forEach(k=>{const o=mk('button','picker-option ap-new ap-attr-opt',k);o.type='button';
+        o.addEventListener('click',()=>openPicker(k));list.append(o);});
+      const inp=mk('input','ap-add-input');inp.placeholder='新建属性…';inp.setAttribute('aria-label','新建属性名');
+      inp.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.stopPropagation();c.adding=false;render(btn);return;}
+        if(ev.key!=='Enter')return;ev.preventDefault();const n=inp.value.trim();if(!n)return;
+        if(!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>{cc.v[n]=[];cc.attrs.push(n);});}
+        openPicker(n);});
+      ed.append(list,inp);pop.append(ed);
     }
-    /* 长按 500ms 进编辑态，挪动超过 6px 取消；长按松手后那一下 click 不再当成「挑值」 */
-    function bindPress(btn,pop){
-      let t=null,x=0,y=0;const clear=()=>{clearTimeout(t);t=null;};
-      pop.addEventListener('pointerdown',e=>{const c=cards[btn.dataset.card];if(c.edit||e.button!==0)return;
-        if(!e.target.closest('.row')||e.target.closest('.ap-edit'))return;
-        x=e.clientX;y=e.clientY;clear();t=setTimeout(()=>{t=null;pop.dataset.pressed='1';setEdit(btn,true);},500);});
-      pop.addEventListener('pointermove',e=>{if(t&&Math.hypot(e.clientX-x,e.clientY-y)>6)clear();});
-      ['pointerup','pointercancel','pointerleave'].forEach(ev=>pop.addEventListener(ev,clear));
-    }
-    /* 点这块外面 = 退出编辑态（pointerdown 时判断：那一刻目标还在 DOM 里） */
-    document.addEventListener('pointerdown',e=>{$$('.attr-chip').forEach(b=>{const c=cards[b.dataset.card];if(!c.edit)return;
-      const box=b.closest('.recap').querySelector('.ap-box');if(!box.contains(e.target)&&e.target!==b&&!b.contains(e.target))setEdit(b,false);});},true);
     const regionOf=btn=>btn.closest('.recap').querySelector('.attr-pop');
     const setOpen=(btn,open)=>{const r=regionOf(btn);r.classList.toggle('is-open',open);r.firstElementChild.inert=!open;btn.setAttribute('aria-expanded',String(open));};
     const closeAll=()=>$$('.attr-chip').forEach(b=>setOpen(b,false));
     $$('.attr-chip').forEach(btn=>{
       chipText(btn);
       btn.addEventListener('click',()=>{const open=btn.getAttribute('aria-expanded')!=='true';
-        if(open){cards[btn.dataset.card].open=null;cards[btn.dataset.card].edit=false;render(btn);}
+        if(open){cards[btn.dataset.card].open=null;cards[btn.dataset.card].adding=false;render(btn);}
         setOpen(btn,open);});
     });
-    /* Esc：先收展开的那一行，再退出编辑态，再收整段，焦点回标签 */
+    /* Esc：先收展开的挑值 /「＋ 属性」，再收整段，焦点回标签 */
     document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
       const b=$$('.attr-chip').find(x=>x.getAttribute('aria-expanded')==='true');if(!b)return;
       const c=cards[b.dataset.card];if(c.open){c.open=null;render(b);b.focus();return;}
-      if(c.edit){setEdit(b,false);b.focus();return;}
+      if(c.adding){c.adding=false;render(b);b.focus();return;}
       setOpen(b,false);b.focus();});
     /* 网页上还没写：「写一条」= 给这页建卡，来源 = 这页的链接 */
     $('#web-write')?.addEventListener('click',()=>{$('#web-empty').hidden=true;$('#web-new').hidden=false;$('#web-draft').focus();});
