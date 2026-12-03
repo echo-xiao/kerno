@@ -1241,7 +1241,15 @@
   .attr-row .grip { color:var(--ink-4); opacity:0; cursor:grab; transition:opacity .12s; }
   .attr-row:hover .grip { opacity:1; }
   .attr-add { color:var(--tag-ink); font-size:var(--t-body); }
-  .attr-check { width:15px; height:15px; margin:0; accent-color:var(--accent); flex:none; cursor:pointer; }
+  /* 2026-12-02 用户：勾选框配色和别的「选中态」统一 —— 和间隔阶梯 / 分段控件 / 已选标签一样：
+     选中 = --accent-soft 底 + --ink 勾，未选 = --card 底 + --rule 边。不用原生的饱和绿。
+     选择页（.picker-option input）和编辑属性（.attr-check）同一条规则。 */
+  .picker-option input, .attr-check { appearance:none; -webkit-appearance:none; position:relative; width:16px; height:16px; margin:0; flex:none; cursor:pointer;
+    border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); }
+  .picker-option input:checked, .attr-check:checked { background:var(--accent-soft); border-color:transparent; }
+  .picker-option input:checked::after, .attr-check:checked::after { content:""; position:absolute; left:5px; top:2px; width:4px; height:8px;
+    border:solid var(--ink); border-width:0 1.6px 1.6px 0; transform:rotate(45deg); }
+  .picker-option input:focus-visible, .attr-check:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   .attr-go { flex:1; min-width:0; display:flex; align-items:center; gap:9px; border:0; background:none; padding:0; font:inherit; text-align:left; cursor:pointer; color:inherit; }
   .attr-row.off .ttl { color:var(--ink-3); }
 
@@ -1287,7 +1295,6 @@
   .picker-hint { font-size:var(--t-meta); color:var(--ink-3); margin:14px 0 8px; }
   .picker-options { height:300px; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--ink-4) transparent; }
   .picker-option { display:flex; gap:10px; align-items:center; min-height:45px; padding:10px 7px; border-bottom:1px solid var(--rule); font-size:var(--t-body); cursor:pointer; color:var(--ink); }
-  .picker-option input { width:15px; height:15px; margin:0; accent-color:var(--accent); flex:none; }
   .picker-option span { flex:1; }
   .picker-option small { font-size:var(--t-meta); color:var(--ink-3); }
   .picker-option .po-into { font-size:var(--t-body); padding:0 4px; }
