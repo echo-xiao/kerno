@@ -1244,9 +1244,10 @@
      → 开着的那一行和它的选项合成一块：同一层 --inset 底、--r2，左右离卡边 6px（再加 4px 内距 = 原来的 10px，名字和勾选框都不挪）；标题行不再 accent-soft。
        搜索只在选项多于 6 个时出：无框、透明、--h-ctl 高，放大镜落在勾选框那一列，下面一根 1px --rule；标签的「‹ 上一层」也占这一行。
        选项行 --h-ctl + 上下 4（= 32），勾选框正对行名左边缘；字 --t-body --ink-2，勾上的 --ink；最多露 5 行再滚。 */
-  #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { margin:0 6px; padding-left:4px; padding-right:4px;
-    background:var(--inset); border-radius:var(--r2) var(--r2) 0 0; }
-  .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; margin:0 6px; padding:0 4px; background:var(--inset); border-radius:0 0 var(--r2) var(--r2); font-size:var(--t-body);
+  /* 同日用户：「为啥有一个单独的绿色卡片？感觉不好看？」「直接白色下拉框，但是右边对齐」→ 上面那层 --inset 底去掉：
+     开着的行和选项直接在白卡上，和别的行一样（开着时标题行也不变绿） */
+  #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { background:var(--card); }
+  .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; padding:0 10px; font-size:var(--t-body);
     transition:grid-template-rows .18s var(--ease), opacity .18s var(--ease), padding .18s var(--ease); }
   .sf-pop.is-open { grid-template-rows:1fr; opacity:1; padding-bottom:var(--s1); }
   .sf-inner { min-height:0; overflow:hidden; display:flex; flex-direction:column; }
@@ -1259,6 +1260,17 @@
   .sf-pop .picker-option { min-height:calc(var(--h-ctl) + 8px); padding:4px 0; gap:9px; border-bottom:0; font-size:var(--t-body); color:var(--ink-2); }
   .sf-pop .picker-option:has(input:checked) { color:var(--ink); }
   .sf-pop .sf-none { margin:0; padding:4px 0; }
+  /* 同日用户：「对齐是不是可以合理一点，向右对齐？」—— 标题行的值标签靠右、⌄ 在最右，选项也跟着靠右：
+     每行 = 字 + 勾选框，勾选框那一列右边缘正对 ⌄ 的右边缘，字右对齐、收在勾选框左边（和上面的值标签一条线）；
+     有下一层的标签 › 放在字左边。搜索行同样：放大镜在勾选框那一列，输入右对齐。「‹ 上一层」是导航，留在左边。 */
+  .sf-pop .picker-option, .sf-pop .picker-search { flex-direction:row-reverse; justify-content:flex-start; }
+  .sf-pop .picker-option span { flex:0 1 auto; min-width:0; margin-right:0; text-align:right; }
+  .sf-pop .picker-option .po-name-input { text-align:right; }
+  .sf-pop .picker-search input { text-align:right; }
+  .sf-pop .sf-none { text-align:right; }
+  /* 滚动条挪到左边（容器 rtl、行 ltr），不然它占掉右边一条，勾选框就对不上 ⌄ 了 */
+  .sf-pop .picker-options { direction:rtl; }
+  .sf-pop .picker-options > * { direction:ltr; }
   @media (prefers-reduced-motion: reduce) { .sf-reset.spin svg { animation:none; } .sf-pop { transition:none; } }
   /* 小药丸统一规格：2px 6px / 10px / r1。原来 6px 9px / 12px，是 .interval-preview
      那档的三倍内距，公司·标签·题单三行因此比别的行整整高一截。 */
@@ -2681,7 +2693,7 @@
     $$('.sf-row').forEach(r=>r.setAttribute('aria-expanded','false'));
     if(focus&&was)$('.sf-row[data-dimension="'+was+'"]')?.focus();
   }
-  function sfToggle(name){
+  function sfToggle(name,viaKey){
     if(sfOpen===name){sfClose(true);return;}
     sfClose(false);sfOpen=name;
     const row=$('.sf-row[data-dimension="'+name+'"]');row.setAttribute('aria-expanded','true');
@@ -2726,13 +2738,15 @@
     }
     q.addEventListener('input',fill);fill();
     /* 先以 0fr 插进去，下一帧再给 is-open，靠过渡滑开（和笔记紫卡的 .attr-pop 同一做法） */
-    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');(many?q:list.querySelector('input'))?.focus();
+    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');
+    /* 键盘打开才把焦点挪进去；鼠标打开焦点不动，免得出焦点框 */
+    if(viaKey)(many?q:list.querySelector('input'))?.focus();
   }
   /* 点这一行（名字、值、空白、「不限」）开 / 收；点 × 不算 */
   /* 同日用户：「但是还是要有>吧？」→ 每行最右一个 ›（不带字），开着时转成 ⌄ */
   $$('.sf-row').forEach(r=>{const ch=sfMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);
     r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;sfToggle(r.dataset.dimension);});
-    r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sfToggle(r.dataset.dimension);});});
+    r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sfToggle(r.dataset.dimension,true);});});
   $('#scope-overview').addEventListener('keydown',e=>{if(e.key==='Escape'&&sfOpen){e.preventDefault();e.stopPropagation();sfClose(true);}});
   /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
      只在同一张卡里换位置；按在按钮 / 输入框 / 下拉框上不算拖。顺序存 journey.json。 */
