@@ -31,7 +31,7 @@ import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
-import { searchFor } from "./catalog.js";
+import { searchFor, ensureCatalog, needsDifficultyCatalog } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
 import { cnCatalogTick, cnLookup, shouldTickCn } from "./cnCatalog.js";
@@ -1075,6 +1075,13 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       }
     } catch (err) {
       console.log("[kerno] leetcode.cn 题目清单失败:", String(err));
+    }
+    // 有卡缺难度、本机又没有 leetcode.com 那份清单（以前只在搜索时拉）：在这里拉。
+    // 整份 1 个请求；ensureCatalog 自带 7 天复用 / 24 小时失败停 / 单飞
+    try {
+      if (await needsDifficultyCatalog(d)) await ensureCatalog(d, now);
+    } catch (err) {
+      console.log("[kerno] 难度清单失败:", String(err));
     }
   }
 

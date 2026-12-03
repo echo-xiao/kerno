@@ -66,6 +66,12 @@ export async function ensureCatalog(
   return inflight;
 }
 
+/** 有 LeetCode 卡缺难度、本机还没有清单 → 该拉一次（只看本机，零请求） */
+export async function needsDifficultyCatalog(db: KernoDb): Promise<boolean> {
+  if (await getKv<StoredCatalog>(db, CATALOG_KEY)) return false;
+  return (await db.getAll("library")).some((e) => e.difficulty == null && e.problemId != null);
+}
+
 /** 已经存在本机的那份（不触发拉取）。新题的标题 / 难度回退用 */
 export async function storedCatalog(db: KernoDb): Promise<CatalogItem[]> {
   return (await getKv<StoredCatalog>(db, CATALOG_KEY))?.items ?? [];

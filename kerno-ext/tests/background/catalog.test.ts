@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CATALOG_KEY, ensureCatalog, searchFor, _resetCatalogInflight } from "../../src/background/catalog.js";
+import { CATALOG_KEY, ensureCatalog, needsDifficultyCatalog, searchFor, _resetCatalogInflight } from "../../src/background/catalog.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { CatalogItem } from "../../src/platforms/leetcode/lcCatalog.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
@@ -101,5 +101,21 @@ describe("LeetCode 关着（offline）", () => {
     const f = vi.fn(async () => ({ items: [], solvedCount: null }));
     expect(await ensureCatalog(db, () => NOW, f, true)).toBeNull();
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe("needsDifficultyCatalog（心跳里补难度用：只看本机，零请求）", () => {
+  it("有卡缺难度、本机没清单 → 要拉", async () => {
+    await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), difficulty: null }]);
+    expect(await needsDifficultyCatalog(db)).toBe(true);
+  });
+  it("清单已在本机 → 不拉（刷新交给 ensureCatalog 的 7 天规则）", async () => {
+    await putLibrary(db, [{ ...lib(1004, "max-consecutive-ones-iii", "1004. 最大连续1的个数 III"), difficulty: null }]);
+    await setKv(db, CATALOG_KEY, { fetchedAt: NOW, items });
+    expect(await needsDifficultyCatalog(db)).toBe(false);
+  });
+  it("没有缺难度的卡 → 不拉", async () => {
+    await putLibrary(db, [lib(1, "two-sum", "1. 两数之和")]);
+    expect(await needsDifficultyCatalog(db)).toBe(false);
   });
 });
