@@ -3360,10 +3360,11 @@
             const x=mk('button','ap-x','×');x.type='button';x.setAttribute('aria-label','去掉 '+v);
             x.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.append(x);}
           tags.append(t);});
-        row.append(tags);
-        /* ＋ 在值那一条外面、固定在它右边（「不换行，只横向滚动，没有的就渐变消失」：值多了滚，＋ 不跟着滚走） */
+        /* ＋：先挪到值条外面固定在右边；同日用户：「放左边，然后搜索框可以往右边再扩张一下」→ 回到值条里、紧跟最后一个值（间距同值标签之间），
+           没值时就在值那一列开头；照旧悬停 / 聚焦才露出、位置一直占着。右边空出来的地方给搜索框。 */
         if(!fixed||!c.v[k].length){const pl=mk('button','ap-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+k+'加值');
-          pl.addEventListener('click',e=>{e.stopPropagation();openPicker(k);});row.append(pl);}
+          pl.addEventListener('click',e=>{e.stopPropagation();openPicker(k);});tags.append(pl);}
+        row.append(tags);
         const pin=mk('button','ap-pin');pin.type='button';pin.innerHTML=PIN;pin.setAttribute('aria-pressed',String(c.show===k));
         pin.setAttribute('aria-label',(c.show===k?'胶囊正在显示':'钉住，胶囊显示')+k);
         pin.addEventListener('click',e=>{e.stopPropagation();c.show=k;chipText(btn);render(btn);});row.append(pin);
@@ -3398,7 +3399,7 @@
         if(q){q.addEventListener('input',fill);
           q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .picker-option input:not(:checked)')?.click();}});}
         pop.append(ed);more();
-        /* 同日「这个搜索框也要调整宽度」：搜索框和值那一列一样宽 —— 左边就是值那一列（.ap-edit 的缩进），右边缘对着值标签条的右边缘（＋ / 图钉那一列不占） */
+        /* 同日「这个搜索框也要调整宽度」：搜索框和值那一列一样宽 —— 左边就是值那一列（.ap-edit 的缩进），右边缘对着值标签条的右边缘（＋ 挪进值条后，就是图钉那一列左边再隔一个间距） */
         const lab=ed.querySelector('.picker-search');
         if(lab)lab.style.marginRight=Math.max(0,row.getBoundingClientRect().right-tags.getBoundingClientRect().right)+'px';
       });
