@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { LC_JOBS } from "../../../src/platforms/leetcode/jobs.js";
+import { leetcode } from "../../../src/platforms/leetcode/index.js";
+import { COMPANY_BATCH } from "../../../src/platforms/leetcode/tags.js";
+import { PAGES_PER_TICK } from "../../../src/platforms/leetcode/history.js";
+import { LC_PAGE_SIZE } from "../../../src/platforms/leetcode/lcClient.js";
+import { jobAllowed } from "../../../src/background/runSources.js";
+import type { AdapterJob, JobFacts } from "../../../src/platforms/types.js";
+
+/**
+ * LeetCode 四个 job 的闸（原 background/tickRules.ts + tickBody 里的内联条件，照抄；
+ * spec 2026-12-03-kerno-adapters-pipeline §6）。经 jobAllowed 判 = alarmOnly + allowed，和调度器一样。
+ */
+const byName = (n: string): AdapterJob => LC_JOBS.find((j) => j.name === n)!;
+const ok: JobFacts = { reason: "alarm", capture: true, legacy: false, enabled: true, loginState: "ok", earlier: {} };
+const can = (n: string, over: Partial<JobFacts> = {}) => jobAllowed(byName(n), { ...ok, ...over });
+
+describe("LeetCode 的 job 声明", () => {
+  it("顺序：capture → tags → catalog → history；适配器挂的就是这一份", () => {
+    expect(LC_JOBS.map((j) => j.name)).toEqual(["capture", "tags", "catalog", "history"]);
+    expect(leetcode.jobs).toBe(LC_JOBS);
+  });
+
+  it("预算 = 今天的天然上限：标签一批、清单 1 个、回溯每页 1 + 最多一页的详情；采集由 maxPages 管", () => {
+    expect(byName("capture").maxRequests).toBeNull();
+    expect(byName("tags").maxRequests).toBe(COMPANY_BATCH);
+    expect(byName("tags").maxRequests).toBe(20);
+    expect(byName("catalog").maxRequests).toBe(1);
+    expect(byName("history").maxRequests).toBe(PAGES_PER_TICK * (1 + LC_PAGE_SIZE));
+    expect(byName("history").maxRequests).toBe(105);
+  });
+
+  it("只有 capture 不是 alarmOnly", () => {
+    expect(LC_JOBS.map((j) => [j.name, j.alarmOnly])).toEqual([
+      ["capture", false], ["tags", true], ["catalog", true], ["history", true],
+    ]);
+  });
+});
+
+describe("capture：非 startup、过了间隔闸、非 legacy、开关开", () => {
+  it("alarm / panel / online / 交题 / retry / connect 都采；startup 不采", () => {
+    for (const reason of ["alarm", "panel", "online", "lcSubmissionObserved", "retry", "connect"]) {
+      expect([reason, can("capture", { reason })]).toEqual([reason, true]);
+    }
+    expect(can("capture", { reason: "startup" })).toBe(false);
+  });
+  it("没过闸 / 旧格式 / 开关关着 → 不采；登出照样跑（它自己问登录态）", () => {
+    expect(can("capture", { capture: false })).toBe(false);
+    expect(can("capture", { legacy: true })).toBe(false);
+    expect(can("capture", { enabled: false })).toBe(false);
+    expect(can("capture", { loginState: "signedOut" })).toBe(true);
+    expect(can("capture", { loginState: null })).toBe(true);
+  });
+});
+
+describe("tags：alarm、过了闸、非 legacy、开、没登出", () => {
+  it("只在 alarm", () => {
+    expect(can("tags")).toBe(true);
+    for (const reason of ["panel", "online", "startup", "lcSubmissionObserved", "retry", "connect"]) {
+      expect([reason, can("tags", { reason })]).toEqual([reason, false]);
+    }
+  });
+  it("没过闸 / 旧格式 / 开关关着 / 登出 → 不问；登录态未知（null）、故障照问", () => {
+    expect(can("tags", { capture: false })).toBe(false);
+    expect(can("tags", { legacy: true })).toBe(false);
+    expect(can("tags", { enabled: false })).toBe(false);
+    expect(can("tags", { loginState: "signedOut" })).toBe(false);
+    expect(can("tags", { loginState: null })).toBe(true);
+    expect(can("tags", { loginState: "failure" })).toBe(true);
+  });
+});
+
+// 今天的闸不看 legacy、不看登录态（tickBody：alarm && capture && lcOn）——照录，场景 4 锁着
+describe("catalog：alarm、过了闸、开（不看 legacy、不看登录态）", () => {
+  it("只在 alarm", () => {
+    expect(can("catalog")).toBe(true);
+    for (const reason of ["panel", "online", "startup", "lcSubmissionObserved", "retry", "connect"]) {
+      expect([reason, can("catalog", { reason })]).toEqual([reason, false]);
+    }
+  });
+  it("没过闸 / 开关关着 → 不拉；旧格式、登出照拉", () => {
+    expect(can("catalog", { capture: false })).toBe(false);
+    expect(can("catalog", { enabled: false })).toBe(false);
+    expect(can("catalog", { legacy: true })).toBe(true);
+    expect(can("catalog", { loginState: "signedOut" })).toBe(true);
+  });
+});
+
+describe("history：alarm、过了闸、非 legacy、开、这一轮标签 0 请求、登录 ok", () => {
+  // 原 tags.test.ts 的「这一轮问过 LeetCode 标签就不做回溯；只在定时心跳里做」，同样几条
+  it("这一轮问过 LeetCode 标签就不做回溯；只在定时心跳里做", () => {
+    expect(can("history")).toBe(true);
+    expect(can("history", { earlier: { tags: { requests: 1 } } })).toBe(false);
+    expect(can("history", { earlier: { tags: { requests: 40 } } })).toBe(false);
+    expect(can("history", { reason: "panel" })).toBe(false);
+    expect(can("history", { capture: false })).toBe(false);
+    expect(can("history", { loginState: "signedOut" })).toBe(false);
+  });
+  it("标签没跑 / 跑了 0 请求 → 照翻；旧格式、开关关、登录态不是 ok → 不翻", () => {
+    expect(can("history", { earlier: { tags: { requests: 0 } } })).toBe(true);
+    expect(can("history", { earlier: { capture: { requests: 9 } } })).toBe(true);
+    expect(can("history", { legacy: true })).toBe(false);
+    expect(can("history", { enabled: false })).toBe(false);
+    expect(can("history", { loginState: null })).toBe(false);
+    expect(can("history", { loginState: "failure" })).toBe(false);
+  });
+  it("别的触发都不翻", () => {
+    for (const reason of ["online", "startup", "lcSubmissionObserved", "retry", "connect"]) {
+      expect([reason, can("history", { reason })]).toEqual([reason, false]);
+    }
+  });
+});

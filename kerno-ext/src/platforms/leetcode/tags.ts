@@ -1,6 +1,6 @@
 // src/platforms/leetcode/tags.ts
 import { LC_KEY } from "./keys.js";
-import type { SourceHost } from "../host.js";
+import { BudgetExceeded, type SourceHost } from "../host.js";
 import { lcEntries, type LcLibraryEntry, type LibraryEntry } from "../../domain/libraryEntry.js";
 import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../../domain/attrNames.js";
 import type { CardId, CompanyUpdate, UnixSeconds } from "../../domain/types.js";
@@ -91,6 +91,8 @@ export async function backfillLcTags(
   const filled: LibraryEntry[] = [];
   const newlyDone: CardId[] = [];
   let failed = 0;
+  // 超了请求预算：不算「这题没问到」（那会记 24 小时后再问），停下来，问到的照样落盘，再抛给调度器
+  let over: BudgetExceeded | null = null;
   for (const [i, e] of batch.entries()) {
     // 请求之间停 LC_TAGS_GAP_MS（经 host.sleep；测试给个不停的 host）
     if (i > 0) await host.sleep(LC_TAGS_GAP_MS);
@@ -118,6 +120,10 @@ export async function backfillLcTags(
       });
       newlyDone.push(e.cardId);
     } catch (err) {
+      if (err instanceof BudgetExceeded) {
+        over = err;
+        break;
+      }
       failed += 1;
       const n = (failCount[e.lc.problemId] ?? 0) + 1;
       failCount[e.lc.problemId] = n;
@@ -141,6 +147,8 @@ export async function backfillLcTags(
   // done 在 outbox 落库之后才记：中途被杀的话下一轮重问，不会丢一批
   await markLcTagsDone(host, newlyDone);
   for (const id of newlyDone) done.add(id);
+
+  if (over) throw over;
 
   const remaining = lcEntries(all).filter((e) => !done.has(e.cardId)).length;
   return { asked: batch.length, failed, remaining };

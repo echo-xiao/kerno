@@ -5,7 +5,7 @@ import {
   type BackfillState, type BackfillTarget,
 } from "./backfill.js";
 import type { LcClient } from "./lcClient.js";
-import type { SourceHost } from "../host.js";
+import { BudgetExceeded, type SourceHost } from "../host.js";
 import { lcCardIdOf } from "./cardId.js";
 import type { Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
 import type { IntakeCompletion } from "../../domain/intake.js";
@@ -156,6 +156,7 @@ export async function backfillRun(
   }
   const known = await host.submissions.knownIds();
   const out: BackfillTickResult[] = [];
+  let over: BudgetExceeded | null = null;
   const completions: IntakeCompletion[] = [];
   let runOldest: UnixSeconds | null = null;
   let reachedEnd = false;
@@ -171,7 +172,9 @@ export async function backfillRun(
       page = await fetchPage(host, deps, s, offset, known);
     } catch (err) {
       const error = String(err instanceof Error ? err.message : err);
-      console.log("[kerno] 回溯这一页没取到，暂停:", error);
+      // 超了请求预算：和一页没取到一样处理（这一页不算、按退避暂停），日志由调度器记一行，这里再抛给它
+      if (err instanceof BudgetExceeded) over = err;
+      else console.log("[kerno] 回溯这一页没取到，暂停:", error);
       s = afterFailure(s, error, host.now());
       out.push({ kind: "failed", error });
       break;
@@ -220,6 +223,7 @@ export async function backfillRun(
     }
   }
   await host.kv.put(LC_KEY.historyBackfill, s);
+  if (over) throw over;
   return out;
 }
 

@@ -1,10 +1,10 @@
 // src/platforms/leetcode/index.ts
 import type { PlatformAdapter, SourceRef } from "../types.js";
 import { lcCardIdFor } from "./cardId.js";
-import { makeLcClient, type LcClient } from "./lcClient.js";
+import { LC_JOBS } from "./jobs.js";
 
-/** LeetCode 适配器。client() 每次给一个新客户端（和原来各处 makeLcClient() 一样）。 */
-export const leetcode: PlatformAdapter & { client(): LcClient } = {
+/** LeetCode 适配器。心跳里的四件活见 jobs.ts（spec 2026-12-03-kerno-adapters-pipeline §6） */
+export const leetcode: PlatformAdapter = {
   platform: "leetcode",
   displayName: "LeetCode",
 
@@ -27,5 +27,8 @@ export const leetcode: PlatformAdapter & { client(): LcClient } = {
     return leetcode.match(tab.url);
   },
 
-  client: () => makeLcClient(),
+  // 刚交过题：人在等它被记下来，不受 60 秒间隔限制（retry / connect 是通用的，在 tickGate 里）
+  urgentReasons: ["lcSubmissionObserved"],
+
+  jobs: LC_JOBS,
 };

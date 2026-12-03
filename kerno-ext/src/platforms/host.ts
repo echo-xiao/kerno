@@ -42,4 +42,25 @@ export interface SourceHost {
   intake(batch: IntakeBatch): Promise<IntakeResult>;
   /** LeetCode 自用的 submissions store */
   submissions: { knownIds(): Promise<Set<string>> };
+  /**
+   * 来源发网络请求走这里（LeetCode 的 GraphQL 和题目清单都是）。心跳的调度器（background/runSources.ts）
+   * 给每个 job 的 host 换上一层按 `maxRequests` 计数的 fetch：超了就在发出去**之前**抛 BudgetExceeded
+   * （spec §3：预算只兜底，正常路径碰不到）
+   */
+  fetch: typeof fetch;
+}
+
+/**
+ * job 的请求超了声明的 `maxRequests`（spec §3）。抛在第 N+1 个请求发出去之前；调度器记一行日志、
+ * 停掉本来源这一轮剩下的 job，**不重试**。job 里吞错的地方（标签一题问失败、回溯一页没取到）要让它穿过去，
+ * 不能把它当成「这题 / 这页没问到」记下来、过一阵再问。
+ */
+export class BudgetExceeded extends Error {
+  constructor(
+    readonly job: string,
+    readonly max: number,
+  ) {
+    super(`${job} 超了请求预算（一轮最多 ${max} 个）`);
+    this.name = "BudgetExceeded";
+  }
 }

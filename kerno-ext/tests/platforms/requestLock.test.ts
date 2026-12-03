@@ -197,7 +197,7 @@ describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
 // 整轮 tick（spec 2026-12-03 adapters-pipeline §9）：真的 background/index.ts，
 // 从触发（alarm / 面板 / 内容脚本）一路到 flush。请求在 fetch 这一层记（tickHarness），
 // 所以子项目 2 把 tickBody 换成「来源 job」之后，这些快照必须**原样**通过 ——
-// 只有「请求更少」的变化允许改快照（Task 6 的 429 那一条），而且要在报告里逐条说明。
+// 只有「请求更少」的变化允许改快照（Task 6 的 429 那一条：8a / 8b），而且要在报告里逐条说明。
 
 /** 一张 LeetCode 卡：meta.json 进假仓库，library 条目由同一份 JSON 解出来（和题库同步一样） */
 function lcCard(problemId: number, slug: string, opts: { difficulty?: boolean } = {}) {
@@ -373,18 +373,18 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
     expect(t.log).toMatchSnapshot();
   });
 
-  // 今天的行为：采集抛错 → 整个 tick 抛出，核心（ensureRound / ensureTodayPlan）和 flush 都不跑。
-  // **Task 6 会故意改它**（spec §6「唯一的行为变化」）：只停 LeetCode，核心 + flush 照跑。
-  // 那时这两份快照会多出 flush 的 GitHub 请求（本来下一轮也要推，不算多）、LeetCode 请求不会多 ——
-  // 只有这两条允许改快照，报告里逐条说明。
-  it("8a. 采集时 submissionList 回 429（交题触发）：现在整轮抛出、不推【Task 6 会改】", async () => {
+  // 采集抛错（spec §6「唯一的行为变化」，Task 6）：只停 LeetCode —— 它这一轮剩下的活（标签、清单、回溯）都不跑，
+  // 核心（ensureRound / ensureTodayPlan）和 flush 照跑。Task 6 之前整轮抛出、连推都不推：
+  // 快照因此只多出 flush 那几条 GitHub 请求（本来下一轮也要推），LeetCode 请求一条不多，停在 list(0)。
+  it("8a. 采集时 submissionList 回 429（交题触发）：只停 LeetCode，核心和 flush 照跑", async () => {
     const t = await world({ failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null) });
     const r = await t.fire("lcSubmissionObserved");
-    expect(r).toEqual({ error: "Error: LC HTTP 429" });
+    expect(r).not.toHaveProperty("error");
     expect(t.log).toMatchSnapshot();
+    expect(t.log.filter((l) => l.startsWith("lc."))).toEqual(["lc.userStatus()", "lc.submissionList(0)"]);
   });
 
-  it("8b. 采集时 submissionList 回 429（alarm，标签 / 回溯都有活）：现在整轮抛出，同轮不再打 LeetCode【Task 6 会改】", async () => {
+  it("8b. 采集时 submissionList 回 429（alarm，标签 / 回溯 / 清单都有活）：同轮不再打 LeetCode，核心和 flush 照跑", async () => {
     const t = await world({
       backfillRunning: true,
       tagsPending: true,
@@ -392,8 +392,9 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
       failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null),
     });
     const r = await t.fire("alarm");
-    expect(r).toEqual({ error: "Error: LC HTTP 429" });
+    expect(r).not.toHaveProperty("error");
     expect(t.log).toMatchSnapshot();
+    expect(t.log.filter((l) => l.startsWith("lc."))).toEqual(["lc.userStatus()", "lc.submissionList(0)"]);
   });
 
   // 浏览器启动：tickBody 对 startup 不采集；标签 / 回溯 / 清单只在 alarm —— 零 LeetCode 请求

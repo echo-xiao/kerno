@@ -56,6 +56,8 @@ export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}):
       return intake(d, prefix, { now, newId, writerId: opts.writerId, classify: opts.classify }, batch);
     },
     submissions: { knownIds: () => knownSubmissionIds(d) },
+    // 每次调用时才取全局 fetch（不是建 host 时）：和原来 makeLcClient() / fetchCatalog() 的默认参数一样
+    fetch: (input, init) => fetch(input, init),
   };
 }
 

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { backfillState as stateOf, backfillTick as tickOf, setBackfillTarget as retargetOf } from "../../../src/platforms/leetcode/history.js";
 import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
 import { lcHost } from "../../../src/background/sourceHost.js";
+import { BudgetExceeded } from "../../../src/platforms/host.js";
 import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb } from "../../../src/store/db.js";
 import type { CapturedOp, Coverage, SubmissionRecord } from "../../../src/domain/types.js";
@@ -191,6 +192,23 @@ describe("backfillRun：收件失败也按退避暂停（不然下一次心跳�
     const d2 = deps([[sub("a1", NOW - 200)]]);
     expect(await run(d2.host, d2, 2)).toEqual([{ kind: "skipped", reason: "paused" }]);
     expect(d2.lc.submissionList).not.toHaveBeenCalled();
+  });
+});
+
+describe("backfillRun：超了请求预算", () => {
+  it("和一页没取到一样：这一页不算、前面的照样入库、按退避暂停；再抛给调度器（不重试）", async () => {
+    const { backfillRun: run } = await import("../../../src/platforms/leetcode/history.js");
+    await setBackfillTarget(db, "all", NOW);
+    let i = 0;
+    const d = deps([]);
+    d.lc.submissionList = vi.fn(async () => {
+      if (i++ === 0) return [sub("b1", NOW - 200, "Wrong Answer")];
+      throw new BudgetExceeded("leetcode.history", 1);
+    });
+    await expect(run(d.host, d, 3)).rejects.toBeInstanceOf(BudgetExceeded);
+    expect(d.lc.submissionList).toHaveBeenCalledTimes(2);
+    expect(await db.getAll("outbox")).toHaveLength(1);
+    expect(await backfillState(db)).toMatchObject({ offset: 1, archived: 1, status: "paused", pausedUntil: NOW + 3600 });
   });
 });
 

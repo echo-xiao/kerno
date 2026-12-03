@@ -9,8 +9,8 @@ import {
 } from "../../../src/platforms/leetcode/tags.js";
 import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
 import { lcHost } from "../../../src/background/sourceHost.js";
+import { BudgetExceeded } from "../../../src/platforms/host.js";
 import type { QuestionTags } from "../../../src/platforms/leetcode/lcClient.js";
-import { historyBackfillAllowed } from "../../../src/background/tickRules.js";
 import { allLibrary, getKv, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../../src/store/db.js";
 import type { CompanyUpdate } from "../../../src/domain/types.js";
 import { cardIdFor } from "../../../src/domain/paths.js";
@@ -215,14 +215,21 @@ describe("请求预算", () => {
     expect(d.questionTags).not.toHaveBeenCalled();
   });
 
-  it("这一轮问过 LeetCode 标签就不做回溯；只在定时心跳里做", () => {
-    const ok = { reason: "alarm", capture: true, legacy: false, lcOn: true, lcTagsAsked: 0, loginState: "ok" };
-    expect(historyBackfillAllowed(ok)).toBe(true);
-    expect(historyBackfillAllowed({ ...ok, lcTagsAsked: 1 })).toBe(false);
-    expect(historyBackfillAllowed({ ...ok, lcTagsAsked: 40 })).toBe(false);
-    expect(historyBackfillAllowed({ ...ok, reason: "panel" })).toBe(false);
-    expect(historyBackfillAllowed({ ...ok, capture: false })).toBe(false);
-    expect(historyBackfillAllowed({ ...ok, loginState: "signedOut" })).toBe(false);
+  // 「这一轮问过 LeetCode 标签就不做回溯」那条闸搬去了 tests/platforms/leetcode/jobs.test.ts（history job 的 allowed）
+
+  it("超了请求预算（BudgetExceeded）：不当成「没问到」记失败；停下，问到的照样落盘，再抛给调度器", async () => {
+    await putLibrary(db, [entry(1, ["G"]), entry(2, ["G"]), entry(3, ["G"])]);
+    let n = 0;
+    const questionTags = vi.fn(async (slug: string) => {
+      if (++n === 3) throw new BudgetExceeded("leetcode.tags", 2);
+      return tagsOf(slug);
+    });
+    await expect(backfillLcTags(deps({ questionTags }))).rejects.toBeInstanceOf(BudgetExceeded);
+    expect(questionTags).toHaveBeenCalledTimes(3);
+    expect(await getKv(db, LC_KV.companyFailedAt)).toBeNull();
+    expect(await getKv(db, LC_KV.topicsFailCount)).toBeNull();
+    expect([...(await lcTagsDone(db))].sort()).toEqual([cardIdFor(1, "p1"), cardIdFor(2, "p2")]);
+    expect(await db.getAll("outbox")).toHaveLength(1);
   });
 
   it("同一次心跳里两个请求之间停 1.5 秒（第一个之前不停）", async () => {

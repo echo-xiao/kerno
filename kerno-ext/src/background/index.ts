@@ -26,12 +26,9 @@ import { flush, legacyBlocked, resumeIfHeadMoved } from "../sync/outbox.js";
 import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
-import { ensureCatalog, needsDifficultyCatalog } from "../platforms/leetcode/catalog.js";
 import { searchFor } from "./search.js";
 import { lcHost } from "./sourceHost.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
-import { COMPANY_BATCH, backfillLcTags } from "../platforms/leetcode/tags.js";
-import { backfillRun } from "../platforms/leetcode/history.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -69,9 +66,10 @@ import { openPanelOnIconClick } from "./panelBehavior.js";
 import { installFeedbackMenu, onFeedbackMenuClick } from "./feedbackMenu.js";
 import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
+import { runSources } from "./runSources.js";
+import { ADAPTERS } from "../platforms/registry.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
-import { runCapture } from "../platforms/leetcode/capture.js";
 import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
@@ -80,7 +78,6 @@ import type { PracticeMode } from "../practice/planToday.js";
 import { setLang, t } from "../i18n/index.js";
 import { currentLang } from "./lang.js";
 import { dropCnLeftovers } from "./cnLeftovers.js";
-import { historyBackfillAllowed, lcTagsBackfillAllowed } from "./tickRules.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
@@ -920,16 +917,24 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   return { changed: r.read > 0 || l.read > 0 || seeded.seeded > 0 || notes.edits > 0 };
 }
 
-/** 采集的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */
+/** 来源的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */
 const MIN_CAPTURE_GAP = 60;
-const tickGate = makeTickGate(now, MIN_CAPTURE_GAP);
+// 有 job 的来源各占一道间隔闸（现在只有 LeetCode）；urgentReasons 由适配器声明
+const tickGate = makeTickGate(
+  now,
+  ADAPTERS.filter((a) => (a.jobs?.length ?? 0) > 0).map((a) => ({
+    platform: a.platform,
+    minGap: MIN_CAPTURE_GAP,
+    urgentReasons: a.urgentReasons ?? [],
+  })),
+);
 
-/** 所有触发源都走这里：同一时刻只跑一轮，采集受最小间隔限制（见 tickGate）。 */
+/** 所有触发源都走这里：同一时刻只跑一轮，每个来源的活受它的最小间隔限制（见 tickGate）。 */
 function tick(reason: string): Promise<void> {
   return tickGate.run(reason, (capture) => tickBody(reason, capture));
 }
 
-async function tickBody(reason: string, capture: boolean): Promise<void> {
+async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<void> {
   const d = await db();
   setLang(await currentLang(d));
   if (!(await getTokens(d))) return; // 没授权就什么都不做
@@ -1002,109 +1007,42 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     console.log("[kerno] 筛选清理失败:", String(err));
   }
 
-  if (reason !== "startup" && !capture) {
-    console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
-  }
-  if (reason !== "startup" && capture && !legacy && lcOn) {
-    const r = await runCapture(
-      lcHost(d, {
-        now,
-        newId: (p) => `${p}-${crypto.randomUUID()}`,
-        writerId: await getWriterId(d),
-        // 读哪份 meta：采集按 LeetCode 那一条规则（spec 2026-12-03 §5）算好 cardId 传进来 ——
-        // slug 改过名的题读题库里的老文件夹。这里不再自己算，免得两处算出不同的文件夹
-        readMeta: async (cardId) => {
-          const head = await git.getHead();
-          const path = cardMetaPath(cardId);
-          const got = await git.readPaths(head, [path]);
-          const raw = got[path];
-          return decodeMeta(raw);
-        },
-        classify: {
-          policy,
-          captureEpochStartedAt: epoch,
-          // 轮次方式下当前 active 的轮：本轮没做的题一 AC 就算
-          round: policy.method === "round" ? await activeRound(d) : null,
-        },
-      }),
+  // 来源的活（spec 2026-12-03-kerno-adapters-pipeline §6）：LeetCode 的采集 → 标签回填 → 难度清单 → 回溯，
+  // 条件照抄原来这里的第 9–12 步（platforms/leetcode/jobs.ts）。放在索引同步之后：刚读进来的那批要先算数。
+  // 某个来源抛错只停它自己，下面的核心和 flush 照常。
+  await runSources(
+    [
       {
-        lc: leetcode.client(),
-        firstRun: (await getKv<boolean>(d, LC_KV.firstRunDone)) !== true,
-        lookbackDays: CONFIG.lookbackDays,
-        maxPages: CONFIG.maxPages,
+        adapter: leetcode,
+        enabled: lcOn,
+        capture: capture.has(leetcode.platform),
+        local: lcHost(d),
+        host: async () =>
+          lcHost(d, {
+            now,
+            newId: (p) => `${p}-${crypto.randomUUID()}`,
+            writerId: await getWriterId(d),
+            sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+            // 读哪份 meta：采集按 LeetCode 那一条规则（spec 2026-12-03 §5）算好 cardId 传进来 ——
+            // slug 改过名的题读题库里的老文件夹。这里不再自己算，免得两处算出不同的文件夹
+            readMeta: async (cardId) => {
+              const head = await git.getHead();
+              const path = cardMetaPath(cardId);
+              const got = await git.readPaths(head, [path]);
+              const raw = got[path];
+              return decodeMeta(raw);
+            },
+            classify: {
+              policy,
+              captureEpochStartedAt: epoch,
+              // 轮次方式下当前 active 的轮：本轮没做的题一 AC 就算
+              round: policy.method === "round" ? await activeRound(d) : null,
+            },
+          }),
       },
-    );
-    // 登录态是界面状态的产地之一（§4.3）：未登录 / 故障 / 正常要分开。
-    await setKv(d, LC_KV.loginState, r.kind === "ran" ? "ok" : r.kind);
-    if (r.kind === "ran") {
-      await setKv(d, LC_KV.firstRunDone, true);
-      await setKv(d, LC_KV.lastRunAt, now());
-    }
-  }
-
-  // LeetCode 标签回填：公司 + 题型（topicTags，2026-12-03 起 题型 = 它）+ 难度，一题一个请求。
-  // 一轮 40 道，只在定时心跳里，填完了自己停（每张卡问过就记进 `lc:topicsDone`，不再问）。
-  // 放在索引同步之后：刚读进来的那批要先算数。
-  // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
-  let companiesAsked = 0;
-  const tickFacts = { reason, capture, legacy, lcOn, loginState: await getKv<string>(d, LC_KV.loginState) };
-  if (lcTagsBackfillAllowed(tickFacts)) {
-    try {
-      const r = await backfillLcTags(
-        lcHost(d, {
-          writerId: await getWriterId(d),
-          now,
-          newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
-          sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
-        }),
-        { questionTags: (slug) => leetcode.client().questionTags(slug), limit: COMPANY_BATCH },
-      );
-      companiesAsked = r.asked;
-      if (r.asked > 0) console.log("[kerno] LeetCode 标签 ->", r);
-    } catch (err) {
-      // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
-      console.log("[kerno] LeetCode 标签回填失败:", String(err));
-    }
-  }
-
-  // 有卡缺难度、本机又没有 leetcode.com 那份清单（以前只在搜索时拉）：在这里拉。
-  // 只在定时心跳、采集轮、LeetCode 开着；整份 1 个请求；ensureCatalog 自带 7 天复用 / 24 小时失败停 / 单飞
-  if (reason === "alarm" && capture && lcOn) {
-    try {
-      const host = lcHost(d, { now });
-      if (await needsDifficultyCatalog(host)) await ensureCatalog(host);
-    } catch (err) {
-      console.log("[kerno] 难度清单失败:", String(err));
-    }
-  }
-
-  // 回溯（spec 2026-12-02 history-backfill）：一次最多 PAGES_PER_TICK 页（backfillRun）。
-  // 闸：只在**定时心跳**里（开面板、发消息不补）；受同一道采集间隔闸；
-  // 这一轮公司回填问过 LeetCode 就不补 —— 两件事不叠在一起打；登出了不补。
-  if (
-    historyBackfillAllowed({
-      ...tickFacts,
-      lcTagsAsked: companiesAsked,
-      // 标签回填之后、难度清单之后再读一次登录态（和原来一样是当时的值）
-      loginState: await getKv<string>(d, LC_KV.loginState),
-    })
-  ) {
-    try {
-      const lc = leetcode.client();
-      const r = await backfillRun(
-        lcHost(d, {
-          now,
-          newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
-          writerId: await getWriterId(d),
-          sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
-        }),
-        { lc },
-      );
-      if (r.some((x) => x.kind !== "skipped")) console.log("[kerno] 回溯 ->", r);
-    } catch (err) {
-      console.log("[kerno] 回溯失败:", String(err));
-    }
-  }
+    ],
+    { reason, legacy },
+  );
 
   // 轮次方式：上一轮昨天或更早做完了就开下一轮 —— 得在排今天的计划之前。纯本地。
   await ensureRound(await roundDepsFor(d));

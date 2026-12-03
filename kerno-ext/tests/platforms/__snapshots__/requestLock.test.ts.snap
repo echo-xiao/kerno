@@ -321,19 +321,31 @@ exports[`整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许变
 ]
 `;
 
-exports[`整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许变） > 8a. 采集时 submissionList 回 429（交题触发）：现在整轮抛出、不推【Task 6 会改】 1`] = `
+exports[`整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许变） > 8a. 采集时 submissionList 回 429（交题触发）：只停 LeetCode，核心和 flush 照跑 1`] = `
 [
   "gh.GET /git/ref/heads/main",
   "lc.userStatus()",
   "lc.submissionList(0)",
+  "gh.GET /git/ref/heads/main",
+  "gh.GET /git/commits/c4",
+  "gh.GET /git/trees/t3?recursive=1",
+  "gh.POST /git/trees",
+  "gh.POST /git/commits",
+  "gh.PATCH /git/refs/heads/main",
 ]
 `;
 
-exports[`整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许变） > 8b. 采集时 submissionList 回 429（alarm，标签 / 回溯都有活）：现在整轮抛出，同轮不再打 LeetCode【Task 6 会改】 1`] = `
+exports[`整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许变） > 8b. 采集时 submissionList 回 429（alarm，标签 / 回溯 / 清单都有活）：同轮不再打 LeetCode，核心和 flush 照跑 1`] = `
 [
   "gh.GET /git/ref/heads/main",
   "lc.userStatus()",
   "lc.submissionList(0)",
+  "gh.GET /git/ref/heads/main",
+  "gh.GET /git/commits/c4",
+  "gh.GET /git/trees/t3?recursive=1",
+  "gh.POST /git/trees",
+  "gh.POST /git/commits",
+  "gh.PATCH /git/refs/heads/main",
 ]
 `;
 
