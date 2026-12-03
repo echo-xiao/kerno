@@ -749,14 +749,13 @@ export function repoCard(
   const pick = pickCard(c, local, { ...base, mode: "setup", title: "去 GitHub 建好仓库" });
   return {
     ...pick,
+    // 每步只留短标题，小字都删了（2026-12-02 用户）
     steps: [
-      { text: "建仓库", sub: "名字已填好 · 已经有了点这里选",
-        link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
-      { text: "装上插件", sub: "只选 kerno-data，点 Install", link: { label: "打开 ›", url: installUrl() } },
-      { text: "导入历史笔记", sub: "可选，点一下看 prompt，转好放进仓库",
-        // 右边「格式 prompt」开数据格式那一页（2026-12-02 用户）；点这一步仍滑出 prompt 全文
-        link: { label: "格式 prompt", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
-      { text: "回到这里", sub: "会自己继续", link: null },
+      { text: "建仓库", link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
+      { text: "装上插件", link: { label: "打开 ›", url: installUrl() } },
+      // 右边「格式 prompt」开数据格式那一页；点这一步滑出 prompt 全文
+      { text: "导入历史笔记", link: { label: "格式 prompt", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
+      { text: "回到这里", link: null },
     ],
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
     wait: local.watching && c.watching === true,

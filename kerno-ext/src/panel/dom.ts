@@ -923,7 +923,6 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
       if (more !== undefined && open) {
         const slot = el("li", "step-more slide-in");
         if (more.kind === "repos") {
-          slot.append(el("p", "conn-line step-more-head", "已经有了？选一个"));
           for (const line of c.lines) slot.append(el("p", `conn-line${c.bad ? " bad" : ""}`, line));
           const list = repoPickList(c, send);
           if (list) slot.append(list);

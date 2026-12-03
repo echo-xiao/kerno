@@ -524,7 +524,7 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
     expect(c.steps![0]!.more).toEqual({ kind: "repos" });
     expect(c.steps![2]!.more).toEqual({ kind: "prompt", text: IMPORT_PROMPT });
     expect(c.steps![2]!.link).toEqual({ label: "格式 prompt", url: FORMAT_URL });
-    expect(c.steps![1]!.sub).toBe("只选 kerno-data，点 Install");
+    expect(c.steps!.every((s) => s.sub === undefined)).toBe(true);
     expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, installUrl(), FORMAT_URL, null]);
     // 已有仓库列表 + 「用这个」画在第 1 步滑出来的那块里
     expect(c.repos!.map((r) => r.label)).toEqual(["kerno-data", "pub"]);
