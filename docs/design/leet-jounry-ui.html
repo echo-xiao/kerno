@@ -1314,43 +1314,25 @@
   .attr-pop { display:grid; grid-template-rows:0fr; margin-top:-8px; transition:grid-template-rows .22s ease, margin-top .22s ease; }
   .attr-pop.is-open { grid-template-rows:1fr; margin-top:0; }
   .ap-inner { min-height:0; overflow:hidden; }
-  /* 2026-12-03 属性区的样子，改了三轮，最后一轮为准：
-     ① 用户：「笔记下滑，是否可以延展卡片呢？保证风格统一？」→ 照设置 › 属性卡的行；
-     ② 用户：「但是这个是笔记上的卡片，是否要小一点呢？卡片没有体现出来，都是纯白的」「卡片去掉灰色的线」→ --inset 小卡、不画线；
-     ③ 用户看了 ② 说「感觉不好看啊」，三个方案里选了 C：**只留白底，不要卡片**（像 Notion 的页面属性）。
-     所以现在：直接写在白色笔记卡上，没有底色、描边、分隔线。每行 = 左边定宽的灰色属性名（--t-body · --ink-3，§2.4 只动颜色一样）
-     + 紧跟着左对齐的值（已选标签 .selected-tag；× 悬停 / 聚焦才出（不占位：占着位的话每个标签右边都空一截)）；空 = 「添加」（--ink-4，§2.2 placeholder 那档）。
-     没有行首勾选、没有「选择 ›」：整行就是点击区，点了在这一行下面展开编辑（搜索 + 勾选 + 新建「…」，难度 / 来源单选）。
-     标签显示哪个属性 = 行尾的图钉：悬停 / 聚焦才出，当前钉住的那行常显示、实心。
-     行高照 §6 面板列表行唯一一档 --h-row 40，控件 --h-ctl 24；行左右各让 --s2，名字和标签、正文左边对齐；和正文之间空 --s2。 */
-  .ap-box { display:flex; flex-direction:column; padding-bottom:var(--s2); }
-  .ap-prop { display:flex; align-items:center; gap:var(--s2); min-height:var(--h-row); margin:0 calc(-1 * var(--s2)); padding:0 var(--s2);
-    border-radius:var(--r2); cursor:pointer; }
-  .ap-prop:hover, .ap-prop:focus-visible { background:var(--inset); outline:none; }
-  .ap-k { flex:none; width:4em; font-size:var(--t-body); color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .ap-prop .selected-tags { flex:0 1 auto; }
-  .ap-prop .selected-tags > * { min-height:var(--h-ctl); }
-  .ap-prop .selected-tag button { display:none; }
-  .ap-prop:hover .selected-tag button, .ap-prop:focus-within .selected-tag button { display:inline; }
-  .ap-empty { font-size:var(--t-body); color:var(--ink-4); }
-  .ap-pin { position:relative; flex:none; display:grid; place-items:center; width:var(--h-ctl); height:var(--h-ctl); margin-left:auto; padding:0; border:0; border-radius:var(--r2);
-    background:none; color:var(--ink-3); cursor:pointer; visibility:hidden; }
-  .ap-pin::after { content:""; position:absolute; inset:-2px; } /* 可点区外扩到 28（§6） */
-  .ap-pin svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
-  .ap-prop:hover .ap-pin, .ap-prop:focus-within .ap-pin, .ap-pin[aria-pressed="true"] { visibility:visible; }
-  .ap-pin:hover { color:var(--ink); }
-  .ap-pin[aria-pressed="true"] { color:var(--ink-2); }
-  .ap-pin[aria-pressed="true"] svg { fill:currentColor; }
-  .ap-pin:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-  button.ap-prop.ap-add { border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--ink-3); text-align:left; }
-  .ap-prop.ap-add:hover, .ap-prop.ap-add:focus-visible { background:var(--inset); }
-  /* 展开的编辑：缩进到值那一列（名字列宽 + --s2），搜索和勾选列表用设置选择页的 .picker-search / .picker-option，不画线 */
-  .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:var(--s1) 0 var(--s2) calc(4em + var(--s2)); }
+  /* 2026-12-03 属性区，改了几轮，最后一轮为准：
+     ① 「笔记下滑，是否可以延展卡片呢？保证风格统一？」② 「是否要小一点呢？…都是纯白的」「卡片去掉灰色的线」
+     ③ 「感觉不好看啊」→ 方案 C 白底属性行 ④ 浅绿卡（「更丑了」，撤回）
+     ⑤ 用户把它和设置 › 属性卡并排看：「这两张卡片是否可以保持一致」「笔记是否可以保持浅绿色底，跟bar一样的」「然后这样就可以单独下滑卡片？」
+     所以现在：笔记页的底和设置页一样是 --panel（= 标题栏 --chrome 同一色），上面是两张独立的白卡，间距和设置卡片一样 --s2：
+       · 属性卡 = 设置 › 属性卡原样（.lists / .row / .ttl / .selected-tags / .selected-tag / .text-button.picker-open「选择 ›」/ .scope-unlimited「未填」），
+         不改任何行的尺寸、颜色、对齐；来源单值必填，不带 ×。最后一行「新属性 · 添加 ›」照「属性 · 编辑 ›」那行。
+         点标签，这张卡从 0 高滑出（连同上面的 --s2 间距），把笔记卡往下推；再点 / Esc 收起，间距一起合上。
+       · 笔记卡 = 正文（.note-card），白底，圆角、内距和设置卡同档。
+     行里不再放图钉 / 勾选：标签显示哪个属性，放进展开后的编辑区顶上一行「在胶囊上显示」。
+     展开的编辑 = 设置选择页的 .picker-search / .picker-option，不画线。 */
+  .pbody.notes-ground { background:var(--panel); }
+  .note-card { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); background:var(--card); border-radius:var(--r2); }
+  .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 10px var(--s2); }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
-  .ap-edit .picker-option { min-height:var(--h-row); padding-top:0; padding-bottom:0; border-bottom:0; }
+  .ap-edit .picker-option { border-bottom:0; }
   button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
-  .ap-prop .ap-add-input { flex:1; min-width:0; height:var(--h-ctl); padding:0 var(--s2); border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); }
-  .ap-prop .ap-add-input:focus { outline:none; border-color:var(--accent); }
+  .ap-add-input { flex:1; min-width:0; height:var(--h-ctl); padding:0 var(--s2); border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); }
+  .ap-add-input:focus { outline:none; border-color:var(--accent); }
   @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition:none; } }
   /* 网页上的笔记（2026-12-03 用户：只存链接 + 自己写的，不摘文章）：题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边 */
   .note-title { width:calc(100% + 12px); margin:0 -6px; padding:2px 6px; border:1px solid transparent; border-radius:var(--r1); background:transparent;
@@ -1359,7 +1341,7 @@
   .note-src { margin-top:-6px; font-size:var(--t-meta); color:var(--ink-3); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .note-src:hover { color:var(--tag-ink); }
   .recap-input:empty::before { content:attr(data-ph); color:var(--ink-3); }
-  .note-empty { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding-top:var(--s2); }
+  .note-empty { display:flex; flex-direction:column; align-items:flex-start; gap:2px; }
   .note-empty p { margin:0; font-size:var(--t-body); color:var(--ink-2); }
   .note-empty small { font-size:var(--t-meta); color:var(--ink-3); }
   .row:has(.has-tip) { position:relative; }
@@ -1838,19 +1820,23 @@
         <div class="cap"><b>02</b> 做题中</div>
         <div class="panel">
           <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框」「笔记页改属性就是直接点击属性的时候改属性」—— 原来这里的「属性」单选（只能选、不能改值）挪到卡片左上那个标签的下拉里，菜单只剩 分享 / 编辑 / 跳过 --><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
-          <div class="pbody">
+          <div class="pbody notes-ground">
             <div class="recap">
               <!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框 … 笔记页改属性就是直接点击属性的时候改属性」。
                    同日改口，用户：「点击属性胶囊，是否可以下滑能够修改的东西，不要弹出来的那种形式？」—— 不是浮层：点标签，标签下面就地滑开一段（把正文往下推），再点一次 / Esc 收起；没有阴影、不盖住别的，是卡片的一部分。
                    左上标签是按钮：滑开的这段里每个属性一行（来源 / 难度 / 公司 / 题型 / 清单 + 用户新增的，例：课程）。
                    行首单选 = 标签显示哪个属性（默认来源，取代原 ··· 里的「属性」）；值是带 × 的小框，点值那一格就地展开：搜索 + 勾选 + 新建「…」；最底下「＋ 新属性」。
                    难度、来源单选（来源：LeetCode / 网页（域名）/ 笔记），其余多选。原「只能选、不能改值；改值在 设置 › 属性 › 编辑」作废 —— 笔记页就能改。
-                   用户：「写进这道题的卡」—— LeetCode 题页上写的都进这道题的卡，一题一卡。 -->
+                   用户：「写进这道题的卡」—— LeetCode 题页上写的都进这道题的卡，一题一卡。
+                   再改（同日）：「这两张卡片是否可以保持一致」「笔记是否可以保持浅绿色底，跟bar一样的」「然后这样就可以单独下滑卡片？」——
+                   笔记页底色和设置一样（--panel），属性是一张独立的白卡（行和设置 › 属性卡一模一样：名字 · 右对齐的值 · 选择 ›），
+                   点标签它从标签下面滑出来、把下面的笔记白卡往下推；笔记正文是另一张白卡，不变。标签显示哪个属性 = 展开某行后顶上的「在胶囊上显示」。 -->
               <div class="recap-head">
                 <button type="button" class="chip attr-chip" id="recap-chip" data-card="lc" aria-expanded="false"><span class="ac-text">LeetCode</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
               </div>
-              <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="ap-box"></div></div></div>
+              <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="lists ap-box"></div></div></div>
+              <div class="note-card">
               <div class="recap-body" id="recap-body"><p>关键是「不用真的翻转」——只要窗口里 0 的个数不超过 k 就合法。第一次一直在想怎么「真的翻转」那 k 个 0，<mark>完全没意识到根本不需要翻转</mark>。第二次重做还是先写成了 if，<mark>忘了窗口可能要连续收缩好几格</mark>。</p></div>
                 <div class="recap-editor" id="recap-editor" hidden>
                 <div id="recap-draft" class="recap-input" contenteditable="true" spellcheck="false"
@@ -1868,6 +1854,7 @@
                   <span class="draft-count" id="draft-count">0 字</span>
                   <button class="save-dot" id="recap-save" aria-label="保存题解" title="保存 ⌘Enter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg></button>
                 </div>
+              </div>
               </div>
               <div class="sync-note" id="sync-note" role="status" hidden>
                 <span class="sn-text"></span>
@@ -2009,16 +1996,18 @@
         <div class="cap"><b>02</b> 网页上 <em>· 只存链接 + 自己写的</em></div>
         <div class="panel">
           <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" class="web-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" class="noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
-          <div class="pbody">
+          <div class="pbody notes-ground">
             <div class="recap">
               <div class="recap-head">
                 <button type="button" class="chip attr-chip" data-card="web" aria-expanded="false"><span class="ac-text">zhihu.com</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
               </div>
-              <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="ap-box"></div></div></div>
+              <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="lists ap-box"></div></div></div>
               <!-- 题名默认 = 网页标题，点了就能改；下面那行是存下来的链接（来源），不是摘录 -->
+              <div class="note-card">
               <input class="note-title" type="text" value="如何理解动态规划中的「状态」？" aria-label="题名（默认取网页标题）">
               <a class="note-src" href="https://www.zhihu.com/question/39948290" target="_blank" rel="noopener noreferrer">zhihu.com/question/39948290</a>
               <div class="recap-body web-body"><p>状态 = 「走到这一步时，后面怎么走只取决于哪些信息」。<mark>先写出 dp[i] 的中文含义再写转移</mark>，写不出来说明状态没定义对。</p></div>
+              </div>
             </div>
           </div>
         </div>
@@ -2030,8 +2019,8 @@
         <div class="cap"><b>02</b> 网页上 · 还没写 <em>· 写一条 = 建卡</em></div>
         <div class="panel">
           <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
-          <div class="pbody">
-            <div class="note-empty" id="web-empty">
+          <div class="pbody notes-ground">
+            <div class="note-card note-empty" id="web-empty">
               <p>这页还没有笔记</p>
               <button type="button" class="text-button" id="web-write">写一条</button>
               <small>来源记成这页的链接 · sspai.com/post/56789</small>
@@ -2040,11 +2029,13 @@
               <div class="recap-head">
                 <button type="button" class="chip attr-chip" data-card="webnew" aria-expanded="false"><span class="ac-text">sspai.com</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
               </div>
-              <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="ap-box"></div></div></div>
+              <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="lists ap-box"></div></div></div>
+              <div class="note-card">
               <input class="note-title" type="text" value="间隔重复：从 Anki 到自己的复习系统" aria-label="题名（默认取网页标题）">
               <a class="note-src" href="https://sspai.com/post/56789" target="_blank" rel="noopener noreferrer">sspai.com/post/56789</a>
               <div class="recap-input" id="web-draft" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="写笔记" data-ph="写点自己的…"></div>
               <div class="editor-foot"><button class="save-dot" id="web-save" aria-label="保存"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg></button></div>
+              </div>
             </div>
           </div>
         </div>
@@ -3104,30 +3095,30 @@
     const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
     function chipText(btn){const c=cards[btn.dataset.card];const vs=c.v[c.show];
       const t=vs.length?vs.join(' · '):c.show+' —';const el=btn.querySelector('.ac-text');el.textContent=t;btn.title=c.show+'：'+(vs.join('、')||'未设置');}
-    const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6Z"/><path d="M12 15v6"/></svg>';
-    /* 2026-12-03 用户选 C「只留白底，不要卡片」：一行 = 名字 · 值 · 图钉；整行点了展开编辑（见 CSS 那段注释） */
+    /* 2026-12-03「这两张卡片是否可以保持一致」：行和设置 › 属性卡同一份 DOM（.row / .ttl / .selected-tags / 选择 ›），不加别的 */
     function render(btn){
       const c=cards[btn.dataset.card], pop=btn.closest('.recap').querySelector('.ap-box'), name='ap-'+btn.dataset.card;
-      const prevEd=pop.querySelector('.ap-edit');const keepQ=prevEd&&prevEd.dataset.k===c.open?(prevEd.querySelector('input')?.value||''):'';
+      const prevEd=pop.querySelector('.ap-edit');const keepQ=prevEd&&prevEd.dataset.k===c.open?(prevEd.querySelector('input[type=search]')?.value||''):'';
       pop.replaceChildren();
       ATTRS.forEach(k=>{
-        const row=mk('div','ap-prop');row.tabIndex=0;row.setAttribute('role','button');row.setAttribute('aria-expanded',String(c.open===k));row.setAttribute('aria-label','改'+k);
+        const row=mk('div','row');
         const tags=mk('span','selected-tags');
         c.v[k].forEach(v=>{const t=mk('span','selected-tag');t.append(mk('span',null,v));
-          if(k!=='来源'){const x=mk('button',null,'×');x.type='button';x.setAttribute('aria-label','去掉 '+v);
+          if(k!=='来源'){const x=mk('button',null,'×');x.type='button';x.setAttribute('aria-label','移除'+v);
             x.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.append(x);}
           tags.append(t);});
-        if(!c.v[k].length)tags.append(mk('span','ap-empty','添加'));
-        const pin=mk('button','ap-pin');pin.type='button';pin.innerHTML=PIN;pin.setAttribute('aria-pressed',String(c.show===k));
-        pin.setAttribute('aria-label','标签显示'+k);pin.title=c.show===k?'标签正在显示'+k:'在标签上显示'+k;
-        pin.addEventListener('click',e=>{e.stopPropagation();c.show=k;chipText(btn);render(btn);});
+        if(!c.v[k].length)tags.append(mk('span','scope-unlimited','未填'));
+        const go=mk('button','text-button picker-open',c.open===k?'收起':'选择 ›');go.type='button';go.setAttribute('aria-expanded',String(c.open===k));
         const toggle=()=>{c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();};
+        go.addEventListener('click',e=>{e.stopPropagation();toggle();});
         row.addEventListener('click',toggle);
-        row.addEventListener('keydown',e=>{if(e.target!==row)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
-        row.append(mk('span','ap-k',k),tags,pin);pop.append(row);
+        row.append(mk('span','ttl',k),tags,go);pop.append(row);
         if(c.open!==k)return;
-        /* 展开的编辑区：难度、来源是固定几项，不给搜索 / 新建 */
+        /* 展开的编辑区：顶上「在胶囊上显示」（= 原 ··· 属性单选）；难度、来源是固定几项，不给搜索 / 新建 */
         const ed=mk('div','ap-edit');ed.dataset.k=k;const fixed=k in SINGLE;
+        const pinL=mk('label','picker-option ap-pin-opt');const pinI=mk('input');pinI.type='checkbox';pinI.checked=c.show===k;
+        pinI.addEventListener('change',()=>{c.show=pinI.checked?k:'来源';chipText(btn);render(btn);});
+        pinL.append(pinI,mk('span',null,'在胶囊上显示'));ed.append(pinL);
         let q=null;
         if(!fixed){const lab=mk('label','picker-search');lab.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
           q=mk('input');q.type='search';q.placeholder='搜索或新建'+k;q.setAttribute('aria-label','搜索'+k);q.autocomplete='off';q.value=keepQ;lab.append(q);ed.append(lab);}
@@ -3139,11 +3130,11 @@
             const o=mk('label','picker-option');const i=mk('input');i.type=fixed?'radio':'checkbox';i.name=name+'-'+k;i.checked=c.v[k].includes(v);
             i.addEventListener('change',()=>{
               if(fixed)c.v[k]=[v];else c.v[k]=i.checked?[...c.v[k],v]:c.v[k].filter(y=>y!==v);
-              if(fixed)c.open=null;chipText(btn);render(btn);if(!fixed)pop.querySelector('.ap-edit input')?.focus();});
+              if(fixed)c.open=null;chipText(btn);render(btn);if(!fixed)pop.querySelector('.ap-edit input[type=search]')?.focus();});
             o.append(i,mk('span',null,v));if(hint)o.append(mk('small',null,hint));list.append(o);});
           if(!fixed&&term&&!opts.some(o=>o[0].toLocaleLowerCase()===lt)){
             const n=mk('button','picker-option ap-new','新建「'+term+'」');n.type='button';
-            n.addEventListener('click',()=>{(catalog[k]=catalog[k]||[]).push(term);c.v[k]=[...c.v[k],term];chipText(btn);q.value='';render(btn);pop.querySelector('.ap-edit input')?.focus();});
+            n.addEventListener('click',()=>{(catalog[k]=catalog[k]||[]).push(term);c.v[k]=[...c.v[k],term];chipText(btn);q.value='';render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});
             list.append(n);}
         }
         fill();
@@ -3151,15 +3142,18 @@
           q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .picker-option input:not(:checked)')?.click();}});}
         pop.append(ed);
       });
-      /* ＋ 新属性：起个名字回车就多一行（和设置 › 属性卡同一份，三张卡都多这一行） */
-      const add=mk('button','ap-prop ap-add','＋ 新属性');add.type='button';
-      add.addEventListener('click',()=>{const inp=mk('input','ap-add-input');inp.placeholder='属性名，回车添加';inp.setAttribute('aria-label','新属性名');
-        const wrap=mk('div','ap-prop');wrap.append(inp);add.replaceWith(wrap);inp.focus();
-        inp.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();render(btn);return;}
-          if(e.key!=='Enter')return;e.preventDefault();const n=inp.value.trim();
+      /* 最后一行：照设置「属性 · 编辑 ›」—— 「新属性 · 添加 ›」，点了这一行变输入框，回车多一行（三张卡共用） */
+      const addRow=mk('div','row');const addBtn=mk('button','text-button picker-open','添加 ›');addBtn.type='button';
+      addRow.append(mk('span','ttl','新属性'),addBtn);
+      const startAdd=e=>{e?.stopPropagation();const inp=mk('input','ap-add-input');inp.placeholder='属性名，回车添加';inp.setAttribute('aria-label','新属性名');
+        addRow.replaceChildren(inp);inp.focus();
+        inp.addEventListener('click',ev=>ev.stopPropagation());
+        inp.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.stopPropagation();render(btn);return;}
+          if(ev.key!=='Enter')return;ev.preventDefault();const n=inp.value.trim();
           if(n&&!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>cc.v[n]=[]);c.open=n;}
-          render(btn);pop.querySelector('.ap-edit input')?.focus();});});
-      pop.append(add);
+          render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});};
+      addBtn.addEventListener('click',startAdd);addRow.addEventListener('click',startAdd);
+      pop.append(addRow);
     }
     const regionOf=btn=>btn.closest('.recap').querySelector('.attr-pop');
     const setOpen=(btn,open)=>{const r=regionOf(btn);r.classList.toggle('is-open',open);r.firstElementChild.inert=!open;btn.setAttribute('aria-expanded',String(open));};
