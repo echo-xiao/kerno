@@ -87,6 +87,24 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     }
   });
 
+  it("题型选择页：选项显示英文名，勾选后送出的仍是中文存值", () => {
+    setLang("en");
+    const scope: ScopeView = {
+      ...fullFixture.scope,
+      techniques: ["题型/动态规划"],
+      options: { ...fullFixture.scope.options, techniques: { values: ["题型", "题型/动态规划", "题型/二叉树"], counts: {}, reason: null } },
+    };
+    const msgs: Array<Record<string, unknown>> = [];
+    const el = renderPicker("techniques", scope, (m) => msgs.push(m), () => {});
+    root.append(el);
+    expect(bad(el)).toEqual([]);
+    const labels = [...el.querySelectorAll(".po-label")].map((e) => e.textContent);
+    expect(labels).toEqual(expect.arrayContaining(["Dynamic Programming", "Binary Tree"]));
+    el.querySelector<HTMLInputElement>('input[value="题型/二叉树"]')!.click();
+    el.querySelector<HTMLElement>("#picker-done")!.click();
+    expect(msgs).toEqual([{ v: 1, type: "setScope", dimension: "techniques", values: ["题型/动态规划", "题型/二叉树"] }]);
+  });
+
   describe("编辑属性页", () => {
     const paint = (): void => {
       root.replaceChildren(renderAttrEditor(scopeWith(attrs), (m) => sent.push(m), () => {}, paint, true));
