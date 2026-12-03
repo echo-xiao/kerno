@@ -1337,8 +1337,7 @@
   #attr-list .ae-name .ttl { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
   #attr-list .row .selected-tags { flex:1 1 auto; }
   /* 编辑属性 / 笔记紫卡的值条：单行横滚，右边 --s4 渐隐（插件 .pills 同一个遮罩：贴在容器上，滚动不回主线程；black 是透明通道不是颜色） */
-  /* 2026-12-03 用户（紫卡题型行）：「这个不要渐隐」→ 紫卡的值条不渐隐，照常横向滚（和设置筛选卡一样）；编辑属性页的保留 */
-  #attr-list .selected-tags { mask-image:linear-gradient(to right, black calc(100% - var(--s4)), transparent); }
+  /* 2026-12-03 用户（紫卡题型行）：「这个不要渐隐」，接着：「统一」→ 三处（设置筛选卡 / 编辑属性 / 笔记紫卡）的值条都不渐隐，照常横向滚 */
   #attr-list button.ae-new { color:var(--tag-ink); font-size:var(--t-body); cursor:pointer; }
   #attr-list [role="button"].ttl, #attr-list .ae-text[role="button"] { cursor:text; border-radius:var(--r1); }
   #attr-list [role="button"].ttl:hover, #attr-list .ae-text[role="button"]:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
