@@ -1332,6 +1332,44 @@
   .lists.ap-box { background:none; border-radius:0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); }
   .lists.ap-box .row { padding-left:0; padding-right:0; }
   .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 0 var(--s2); }
+  /* 2026-12-03 用户：「是否所有的 增加 删除 可以用苹果的那种，长按，出现抖动，有+和-的形式，以及显示胶囊，就显示定起来那个？」
+     平时只读：名字 · 值（不带 ×），没有「选择 ›」「新属性」；点一行 = 挑值（搜索 + 勾选 + 新建）。
+     长按一行或一个值（500ms，挪动超过 6px 取消）进编辑态：名字和值抖动；值左上角红色「−」删这个值，行首「−」把这个属性从这张卡拿掉
+     （来源必填，没有 −）；多选的行末尾一个「＋」打开挑值；最后多一行「＋ 新属性」。
+     胶囊显示哪个 =「定起来那个」：编辑态每行右边一个图钉，点了这一行顶到最上面，胶囊就显示它；平时被钉的那行就是第一行，不另显示图钉。
+     顶上「编辑 / 完成」文字按钮：鼠标用户不会想到长按，桌面上得有个看得见的入口。Esc / 完成 / 点这块外面 = 退出。
+     编辑态里点名字 / 值 = 就地改名（输入框），只改这张卡；改成这行已有的值 = 合并成一个。没有单独的「改名」。
+     徽标视觉 16，可点区外扩到 28（§6）；颜色用 --overdue（调色板里唯一的警示色，§2.1），字 --card。减少动态效果时不抖，只出徽标。 */
+  .ap-head { display:flex; justify-content:flex-end; min-height:var(--h-ctl); }
+  .lists.ap-box .ap-head .text-button { height:var(--h-ctl); padding-top:0; padding-bottom:0; display:inline-flex; align-items:center; }
+  .ap-editing .selected-tags { overflow:visible; }
+  .ap-editing .selected-tag { position:relative; }
+  .ap-editing .selected-tag:has(> .ap-badge) { padding-left:12px; }  /* 让出左上角徽标，字不被盖住 */
+  .ap-badge { position:relative; flex:none; display:grid; place-items:center; width:16px; height:16px; padding:0; border:0; border-radius:var(--rp);
+    background:var(--overdue); color:var(--card); font:600 var(--t-meta)/1.4 var(--sans); cursor:pointer; }
+  .ap-badge::after { content:""; position:absolute; inset:-6px; }
+  /* 设置里的 .selected-tag button（× 的样式）权重更高，这里把徽标的样子在同一权重上再写一遍 */
+  .selected-tag > .ap-badge { position:absolute; top:-6px; left:-6px; width:16px; height:16px; padding:0; border-radius:var(--rp);
+    background:var(--overdue); color:var(--card); font:600 var(--t-meta)/1.4 var(--sans); }
+  .ap-badge-space { flex:none; width:16px; }
+  .ap-plus { border:0; padding:0 var(--s2); min-height:var(--h-ctl); border-radius:var(--r1); background:var(--accent-soft); color:var(--ink); font:inherit; font-size:var(--t-meta); cursor:pointer; }
+  .ap-pin { position:relative; flex:none; display:grid; place-items:center; width:var(--h-ctl); height:var(--h-ctl); padding:0; border:0; border-radius:var(--r1);
+    background:none; color:var(--ink-3); cursor:pointer; }
+  .ap-pin::after { content:""; position:absolute; inset:-2px; }
+  .ap-pin svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .ap-pin[aria-pressed="true"] { color:var(--ink); }
+  .ap-pin[aria-pressed="true"] svg { fill:currentColor; }
+  .ap-add-row { color:var(--tag-ink); }
+  /* 编辑态里名字和值就是输入框（用户：「改名就直接在方块里面直接编辑就好了，为啥还要用改名这种方式？」）：
+     点哪个就地变成同样大小的输入框，回车 / 点别处保存，Esc 取消；只改这张卡。 */
+  .ap-editing .ttl, .ap-editing .selected-tag > span { cursor:text; }
+  .ap-inline { width:calc(var(--n, 4) * 1em + 2 * var(--s1)); min-width:3em; max-width:12em; height:var(--h-ctl); padding:0 var(--s1); border:1px solid var(--accent); border-radius:var(--r1);
+    background:var(--card); color:var(--ink); font:inherit; font-size:inherit; outline:none; }
+  .ap-editing .is-renaming { animation:none; }
+  @keyframes ap-jiggle { 0% { transform:rotate(-1.2deg); } 50% { transform:rotate(1.2deg); } 100% { transform:rotate(-1.2deg); } }
+  .ap-editing .ttl, .ap-editing .selected-tag { animation:ap-jiggle .3s ease-in-out infinite; }
+  .ap-editing .row:nth-child(even) .ttl, .ap-editing .selected-tag:nth-child(even) { animation-delay:-.15s; }
+  @media (prefers-reduced-motion: reduce) { .ap-editing .ttl, .ap-editing .selected-tag { animation:none; } }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
   button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
@@ -3091,39 +3129,73 @@
       题型:['滑动窗口','双指针','单调队列','二叉树','动态规划','设计','哈希表','图','回溯','二分查找'],
       清单:['秋招冲刺','NeetCode 250','Blind 75','LeetCode 75'],课程:['CS61B','6.006','算法导论']};
     const cards={
-      lc:{domain:'leetcode.com',show:'来源',v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
-      web:{domain:'zhihu.com',show:'来源',v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
-      webnew:{domain:'sspai.com',show:'来源',v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
+      lc:{domain:'leetcode.com',show:'来源',attrs:[...ATTRS],v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
+      web:{domain:'zhihu.com',show:'来源',attrs:[...ATTRS],v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
+      webnew:{domain:'sspai.com',show:'来源',attrs:[...ATTRS],v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
     /* 来源三选一：LeetCode / 网页（这页的域名）/ 笔记 */
     const optionsOf=(c,k)=>k==='来源'?[['LeetCode',''],[c.domain==='leetcode.com'?'leetcode.com':c.domain,'网页'],['笔记','']]
       :(catalog[k]||[]).map(x=>[x,'']);
     const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
     function chipText(btn){const c=cards[btn.dataset.card];const vs=c.v[c.show];
       const t=vs.length?vs.join(' · '):c.show+' —';const el=btn.querySelector('.ac-text');el.textContent=t;btn.title=c.show+'：'+(vs.join('、')||'未设置');}
-    /* 2026-12-03「这两张卡片是否可以保持一致」：行和设置 › 属性卡同一份 DOM（.row / .ttl / .selected-tags / 选择 ›），不加别的 */
+    /* 2026-12-03「这两张卡片是否可以保持一致」：行和设置 › 属性卡同一份 DOM（.row / .ttl / .selected-tags）。
+       同日：「苹果的那种，长按，出现抖动，有+和-」—— 平时只读，长按 / 「编辑」进编辑态（见 CSS 那段注释）。 */
+    const PIN='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2H7v-2l3-3-1-6Z"/><path d="M12 15v6"/></svg>';
+    /* 就地改：把这个方块换成同样宽的输入框；回车 / 失焦保存，Esc 取消 */
+    function inlineEdit(el,val,save,cancel){
+      const box=el.closest('.selected-tag')||el;box.classList.add('is-renaming');
+      const inp=mk('input','ap-inline');inp.value=val;inp.style.setProperty('--n',Math.max(2,[...val].length));
+      inp.setAttribute('aria-label','改 '+val);el.replaceWith(inp);inp.focus();inp.select();
+      let done=false;const finish=ok=>{if(done)return;done=true;const v=inp.value.trim();ok&&v&&v!==val?save(v):cancel();};
+      inp.addEventListener('input',()=>inp.style.setProperty('--n',Math.max(2,[...inp.value].length)));
+      inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();finish(true);}if(e.key==='Escape'){e.preventDefault();finish(false);}});
+      inp.addEventListener('blur',()=>finish(true));
+      inp.addEventListener('click',e=>e.stopPropagation());inp.addEventListener('pointerdown',e=>e.stopPropagation());
+    }
+    function setEdit(btn,on){const c=cards[btn.dataset.card];c.edit=on;if(!on)c.open=null;render(btn);}
     function render(btn){
       const c=cards[btn.dataset.card], pop=btn.closest('.recap').querySelector('.ap-box'), name='ap-'+btn.dataset.card;
       const prevEd=pop.querySelector('.ap-edit');const keepQ=prevEd&&prevEd.dataset.k===c.open?(prevEd.querySelector('input[type=search]')?.value||''):'';
-      pop.replaceChildren();
-      ATTRS.forEach(k=>{
-        const row=mk('div','row');
+      pop.replaceChildren();pop.classList.toggle('ap-editing',!!c.edit);
+      if(!pop.dataset.bound){bindPress(btn,pop);pop.dataset.bound='1';}
+      const head=mk('div','ap-head');const tg=mk('button','text-button',c.edit?'完成':'编辑');tg.type='button';
+      tg.addEventListener('click',e=>{e.stopPropagation();setEdit(btn,!c.edit);});head.append(tg);pop.append(head);
+      /* 钉住的那个排第一 */
+      const order=[c.show,...c.attrs.filter(k=>k!==c.show)];
+      order.forEach(k=>{
+        const row=mk('div','row');row.dataset.k=k;
+        if(c.edit&&k==='来源')row.append(mk('span','ap-badge-space'));  /* 来源没有 −，留出同宽的位，名字对齐 */
+        if(c.edit&&k!=='来源'){const m=mk('button','ap-badge','−');m.type='button';m.setAttribute('aria-label','从这张卡拿掉'+k);
+          m.addEventListener('click',e=>{e.stopPropagation();c.attrs=c.attrs.filter(x=>x!==k);c.v[k]=[];if(c.show===k)c.show='来源';if(c.open===k)c.open=null;chipText(btn);render(btn);});row.append(m);}
+        const nameEl=mk('span','ttl',k);row.append(nameEl);
+        if(c.edit&&k!=='来源')nameEl.addEventListener('click',e=>{e.stopPropagation();
+          inlineEdit(nameEl,k,n=>{ /* 改这张卡上的属性名；改成这张卡已有的属性 = 值并过去 */
+            const vs=c.v[k];c.v[n]=[...new Set([...(c.v[n]||[]),...vs])];delete c.v[k];
+            c.attrs=c.attrs.includes(n)?c.attrs.filter(x=>x!==k):c.attrs.map(x=>x===k?n:x);
+            if(!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>{if(cc!==c)cc.v[n]=cc.v[n]||[];});}
+            if(c.show===k)c.show=n;if(c.open===k)c.open=null;chipText(btn);render(btn);},()=>render(btn));});
         const tags=mk('span','selected-tags');
-        c.v[k].forEach(v=>{const t=mk('span','selected-tag');t.append(mk('span',null,v));
-          if(k!=='来源'){const x=mk('button',null,'×');x.type='button';x.setAttribute('aria-label','移除'+v);
-            x.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.append(x);}
+        c.v[k].forEach(v=>{const t=mk('span','selected-tag');t.dataset.v=v;const tx=mk('span',null,v);t.append(tx);
+          if(c.edit&&k!=='来源')tx.addEventListener('click',e=>{e.stopPropagation();
+            inlineEdit(tx,v,n=>{ /* 只改这张卡：换掉这个值；改成这行已有的值 = 合并 */
+              c.v[k]=[...new Set(c.v[k].map(y=>y===v?n:y))];if(catalog[k]&&!catalog[k].includes(n))catalog[k].push(n);chipText(btn);render(btn);},()=>render(btn));});
+          if(c.edit&&k!=='来源'){const m=mk('button','ap-badge','−');m.type='button';m.setAttribute('aria-label','去掉 '+v);
+            m.addEventListener('click',e=>{e.stopPropagation();c.v[k]=c.v[k].filter(y=>y!==v);chipText(btn);render(btn);});t.prepend(m);}
           tags.append(t);});
-        if(!c.v[k].length)tags.append(mk('span','scope-unlimited','未填'));
-        const go=mk('button','text-button picker-open',c.open===k?'收起':'选择 ›');go.type='button';go.setAttribute('aria-expanded',String(c.open===k));
-        const toggle=()=>{c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();};
-        go.addEventListener('click',e=>{e.stopPropagation();toggle();});
-        row.addEventListener('click',toggle);
-        row.append(mk('span','ttl',k),tags,go);pop.append(row);
+        const fixed=k in SINGLE;
+        if(c.edit&&(!fixed||!c.v[k].length)){const pl=mk('button','ap-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+k+'加值');
+          pl.addEventListener('click',e=>{e.stopPropagation();c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});tags.append(pl);}
+        else if(!c.v[k].length)tags.append(mk('span','scope-unlimited','未填'));
+        row.append(tags);
+        if(c.edit){const pin=mk('button','ap-pin');pin.type='button';pin.innerHTML=PIN;pin.setAttribute('aria-pressed',String(c.show===k));
+          pin.setAttribute('aria-label',(c.show===k?'胶囊正在显示':'钉住，胶囊显示')+k);
+          pin.addEventListener('click',e=>{e.stopPropagation();c.show=k;chipText(btn);render(btn);});row.append(pin);}
+        /* 平时点一行 = 挑值；编辑态里挑值走「＋」或来源 / 难度那一行 */
+        row.addEventListener('click',()=>{if(pop.dataset.pressed){delete pop.dataset.pressed;return;}
+          if(c.edit&&!fixed)return;c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});
+        pop.append(row);
         if(c.open!==k)return;
-        /* 展开的编辑区：顶上「在胶囊上显示」（= 原 ··· 属性单选）；难度、来源是固定几项，不给搜索 / 新建 */
-        const ed=mk('div','ap-edit');ed.dataset.k=k;const fixed=k in SINGLE;
-        const pinL=mk('label','picker-option ap-pin-opt');const pinI=mk('input');pinI.type='checkbox';pinI.checked=c.show===k;
-        pinI.addEventListener('change',()=>{c.show=pinI.checked?k:'来源';chipText(btn);render(btn);});
-        pinL.append(pinI,mk('span',null,'在胶囊上显示'));ed.append(pinL);
+        const ed=mk('div','ap-edit');ed.dataset.k=k;
         let q=null;
         if(!fixed){const lab=mk('label','picker-search');lab.innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
           q=mk('input');q.type='search';q.placeholder='搜索或新建'+k;q.setAttribute('aria-label','搜索'+k);q.autocomplete='off';q.value=keepQ;lab.append(q);ed.append(lab);}
@@ -3147,32 +3219,46 @@
           q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();list.querySelector('.ap-new, .picker-option input:not(:checked)')?.click();}});}
         pop.append(ed);
       });
-      /* 最后一行：照设置「属性 · 编辑 ›」—— 「新属性 · 添加 ›」，点了这一行变输入框，回车多一行（三张卡共用） */
-      const addRow=mk('div','row');const addBtn=mk('button','text-button picker-open','添加 ›');addBtn.type='button';
-      addRow.append(mk('span','ttl','新属性'),addBtn);
-      const startAdd=e=>{e?.stopPropagation();const inp=mk('input','ap-add-input');inp.placeholder='属性名，回车添加';inp.setAttribute('aria-label','新属性名');
+      if(!c.edit)return;
+      /* 编辑态最后一行「＋ 新属性」：输入名字回车；输入这张卡拿掉过的属性名 = 加回来 */
+      const addRow=mk('div','row ap-add-row');addRow.append(mk('span','ttl','＋ 新属性'));
+      addRow.addEventListener('click',e=>{e.stopPropagation();const inp=mk('input','ap-add-input');inp.placeholder='属性名，回车添加';inp.setAttribute('aria-label','新属性名');
         addRow.replaceChildren(inp);inp.focus();
         inp.addEventListener('click',ev=>ev.stopPropagation());
         inp.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.stopPropagation();render(btn);return;}
           if(ev.key!=='Enter')return;ev.preventDefault();const n=inp.value.trim();
-          if(n&&!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>cc.v[n]=[]);c.open=n;}
-          render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});};
-      addBtn.addEventListener('click',startAdd);addRow.addEventListener('click',startAdd);
+          if(n){if(!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>{cc.v[n]=[];cc.attrs.push(n);});}
+            else if(!c.attrs.includes(n)){c.attrs.push(n);c.v[n]=c.v[n]||[];}
+            c.open=n;}
+          render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();});},{once:true});
       pop.append(addRow);
     }
+    /* 长按 500ms 进编辑态，挪动超过 6px 取消；长按松手后那一下 click 不再当成「挑值」 */
+    function bindPress(btn,pop){
+      let t=null,x=0,y=0;const clear=()=>{clearTimeout(t);t=null;};
+      pop.addEventListener('pointerdown',e=>{const c=cards[btn.dataset.card];if(c.edit||e.button!==0)return;
+        if(!e.target.closest('.row')||e.target.closest('.ap-edit'))return;
+        x=e.clientX;y=e.clientY;clear();t=setTimeout(()=>{t=null;pop.dataset.pressed='1';setEdit(btn,true);},500);});
+      pop.addEventListener('pointermove',e=>{if(t&&Math.hypot(e.clientX-x,e.clientY-y)>6)clear();});
+      ['pointerup','pointercancel','pointerleave'].forEach(ev=>pop.addEventListener(ev,clear));
+    }
+    /* 点这块外面 = 退出编辑态（pointerdown 时判断：那一刻目标还在 DOM 里） */
+    document.addEventListener('pointerdown',e=>{$$('.attr-chip').forEach(b=>{const c=cards[b.dataset.card];if(!c.edit)return;
+      const box=b.closest('.recap').querySelector('.ap-box');if(!box.contains(e.target)&&e.target!==b&&!b.contains(e.target))setEdit(b,false);});},true);
     const regionOf=btn=>btn.closest('.recap').querySelector('.attr-pop');
     const setOpen=(btn,open)=>{const r=regionOf(btn);r.classList.toggle('is-open',open);r.firstElementChild.inert=!open;btn.setAttribute('aria-expanded',String(open));};
     const closeAll=()=>$$('.attr-chip').forEach(b=>setOpen(b,false));
     $$('.attr-chip').forEach(btn=>{
       chipText(btn);
       btn.addEventListener('click',()=>{const open=btn.getAttribute('aria-expanded')!=='true';
-        if(open){cards[btn.dataset.card].open=null;render(btn);}
+        if(open){cards[btn.dataset.card].open=null;cards[btn.dataset.card].edit=false;render(btn);}
         setOpen(btn,open);});
     });
-    /* Esc：先收展开的那一行，再收整段，焦点回标签 */
+    /* Esc：先收展开的那一行，再退出编辑态，再收整段，焦点回标签 */
     document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;
       const b=$$('.attr-chip').find(x=>x.getAttribute('aria-expanded')==='true');if(!b)return;
       const c=cards[b.dataset.card];if(c.open){c.open=null;render(b);b.focus();return;}
+      if(c.edit){setEdit(b,false);b.focus();return;}
       setOpen(b,false);b.focus();});
     /* 网页上还没写：「写一条」= 给这页建卡，来源 = 这页的链接 */
     $('#web-write')?.addEventListener('click',()=>{$('#web-empty').hidden=true;$('#web-new').hidden=false;$('#web-draft').focus();});
