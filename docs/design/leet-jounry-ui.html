@@ -1235,6 +1235,16 @@
   .sf-reset[data-tip]:hover::after, .sf-reset[data-tip]:focus-visible::after { content:attr(data-tip); position:absolute; right:0; top:calc(100% + 2px); padding:2px 6px; border-radius:var(--r2);
     background:var(--card); color:var(--ink-3); font:400 var(--t-meta)/1.4 var(--sans, inherit); white-space:nowrap; z-index:5; box-shadow:0 0 0 1px var(--rule); pointer-events:none; }
   .sf-reset.spin svg { animation:sf-spin .4s var(--ease); }
+  /* 属性卡最后一行「✎ 属性 … ↻」（2026-12-03「改成🖊️属性…跟笔记里面的属性卡一样」）：平时高度 0、透明，
+     悬停属性卡或焦点在卡里时滑出一行（高度 + 透明度一起过渡，同紫卡「＋ 属性」）；滑出后不裁切，↻ 的提示才露得出来 */
+  #box-attrs .row.sf-tools { min-height:0; max-height:0; padding-top:0; padding-bottom:0; overflow:hidden; opacity:0;
+    transition:max-height .16s var(--ease), min-height .16s var(--ease), padding .16s var(--ease), opacity .12s; }
+  #box-attrs:hover .row.sf-tools, #box-attrs:focus-within .row.sf-tools { min-height:var(--h-row); max-height:var(--h-row); padding-top:5px; padding-bottom:5px; opacity:1; overflow:visible; }
+  @media (prefers-reduced-motion: reduce) { #box-attrs .row.sf-tools { transition:none; } }
+  #box-attrs .sf-tools #clear-scope { margin-left:auto; margin-right:-10px; } /* 图心对着上面各行的 › */
+  .sf-edit { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0; border:0; border-radius:var(--r1); background:none; color:var(--ink-3); font:inherit; font-size:var(--t-body); cursor:pointer; }
+  .sf-edit:hover { color:var(--ink); }
+  .sf-edit:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   @keyframes sf-spin { to { transform:rotate(360deg); } }
   #scope-overview .sf-row { cursor:pointer; }
   #scope-overview .sf-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
@@ -2061,7 +2071,10 @@
                 <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
                 <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
                 <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
-                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" data-tip="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
+                <!-- 2026-12-03 用户（指着「属性 ↻ ✎」这一行）：「改成🖊️属性，然后最右边是小符号的refresh logo…同时这一行，是鼠标移动到属性卡才会下拉出来，跟笔记里面的属性卡一样」
+                     → 左边「✎ 属性」一个按钮（--ink-3 图 + 字，点了进编辑属性）；最右小 ↻（只清这张卡的五项）。平时高度 0，悬停属性卡 / 焦点在卡里时滑出，同笔记紫卡的「＋ 属性」。
+                     原来名字上的长提示（卡片固有的信息…）放不下一行，去掉；按钮自己就写着「属性」。 -->
+                <div class="row sf-tools"><button class="sf-edit" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg><span>属性</span></button><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
             </div>
