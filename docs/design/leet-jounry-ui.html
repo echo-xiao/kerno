@@ -1794,7 +1794,6 @@
                  选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。
                  右边「选择 ›」打开平台选择页（2026-12-02 用户）：勾选 = 出题来源；每行右边「改名」只改显示名。 -->
             <!-- 2026-12-02 用户：平台也改成「选择 ›」，和标签 / 题单同一套选择页（多选、可搜） -->
-            <div class="row"><span class="ttl">平台</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
             <div class="row"><span class="ttl">练习内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="new" aria-pressed="false">新</button><button type="button" data-mode="review" aria-pressed="false">旧</button><button type="button" data-mode="learn" aria-pressed="true">新+旧</button></div></div>
           </div>
           <!-- 2026-12-02 用户：属性单独一张卡，新、旧共用（spec §13 待做「属性和标签分开」）。
@@ -1803,6 +1802,8 @@
           <section class="qbox" id="box-attrs">
             <div class="qbox-body">
               <div class="lists">
+                <!-- 2026-12-02 用户：平台也是属性，从最上面那张卡挪进来，排第一。只有一个平台时整行不显示。 -->
+                <div class="row"><span class="ttl">平台</span><span class="selected-tags" id="selected-platform"></span><button class="text-button picker-open" data-dimension="platform" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">公司</span><span class="selected-tags" id="selected-company"></span><button class="text-button picker-open" data-dimension="company" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span><button class="text-button picker-open" data-dimension="difficulty" aria-haspopup="dialog">选择 ›</button></div>
