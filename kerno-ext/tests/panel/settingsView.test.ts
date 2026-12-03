@@ -94,7 +94,8 @@ describe("设置页照着设计稿的形状", () => {
   it("切到复习+新题时新题卡出现，带卡底那句说明", () => {
     const s = { ...base, practiceMode: "learn" as const };
     const v = viewFor(s).settings!;
-    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["题单", "每天新题", "新建题单"]);
+    // 「新建题单」挪进选择题单页的最后一行（2026-12-02）
+    expect(v.fresh!.rows.map((r) => r.title)).toEqual(["题单", "每天新题"]);
     expect(v.fresh!.note).toContain("按题单顺序");
   });
 
@@ -249,10 +250,10 @@ describe("2B-3 的解禁判据", () => {
     const mode = viewFor(s).settings!.mode;
     expect(mode.disabled).toBe(true);
     expect(mode.note).toContain("lists/");
-    for (const t of ["题单", "每天新题"]) {
-      expect(freshRow(s, t).disabled).toBe(true);
-      expect(freshRow(s, t).note).toContain("lists/");
-    }
+    for (const t of ["题单", "每天新题"]) expect(freshRow(s, t).note).toContain("lists/");
+    // 「题单」没有题单也能点进去：选择页底下就是「新建题单」
+    expect(freshRow(s, "题单").disabled).toBe(false);
+    expect(freshRow(s, "每天新题").disabled).toBe(true);
   });
 
   it("有题单时解禁，新题卡那个下拉的 options 是题单标题", () => {
@@ -262,11 +263,7 @@ describe("2B-3 的解禁判据", () => {
       expect(freshRow(s, t).disabled).toBe(false);
     }
     const r = freshRow(s, "题单");
-    // options 现在是 {value,label}：显示标题、送 listId（§8.2 按路径识别）
-    expect(r.kind === "select" && r.options.map((o) => o.label)).toEqual([
-      "不选（今天不排新题）",
-      "秋招冲刺",
-    ]);
+    expect(r.kind === "tags" && r.action).toBe("openPicker:mainList");
   });
 
   it("标签有数据就解禁；公司没数据则禁用并写实测理由", () => {
@@ -346,16 +343,11 @@ describe("下拉行的值必须在选项里", () => {
     },
   };
 
-  it("没选主线题单时 value 是空串，且选项里有「不选」", () => {
-    const r = freshRow(withScope({ ...withLists, mainListId: null }), "题单");
-    expect(r.kind === "select" && r.value).toBe("");
-    expect(r.kind === "select" && r.options.some((o) => o.value === "")).toBe(true);
-  });
-
-  it("选了主线题单时 value 是 listId，显示的是标题", () => {
-    const r = freshRow(withScope({ ...withLists, mainListId: "lists/a.md" }), "题单");
-    expect(r.kind === "select" && r.value).toBe("lists/a.md");
-    expect(r.kind === "select" && r.options.find((o) => o.value === "lists/a.md")?.label).toBe("A");
+  it("题单行：没选 = 空，选了 = 显示标题（选择 › 进选择题单页）", () => {
+    const none = freshRow(withScope({ ...withLists, mainListId: null }), "题单");
+    expect(none.kind === "tags" && none.tags).toEqual([]);
+    const picked = freshRow(withScope({ ...withLists, mainListId: "lists/a.md" }), "题单");
+    expect(picked.kind === "tags" && picked.tags).toEqual(["A"]);
   });
 
   it("时间行送的是天数，显示的是人话", () => {

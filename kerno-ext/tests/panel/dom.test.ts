@@ -298,6 +298,33 @@ describe("picker（§7：点完成才提交）", () => {
     box.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
+  it("选择题单页：单选，点一行就发 setMainList 并关；「不选」发空串；最后一行「新建题单」开 FORMAT.md", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    let closed = 0;
+    const host = document.createElement("div");
+    const withLists = {
+      ...scope,
+      mainListId: "lists/a.md",
+      options: { ...scope.options, lists: { values: [
+        { listId: "lists/a.md", title: "NeetCode 250", size: 250 },
+        { listId: "lists/b.md", title: "秋招冲刺", size: 40 },
+      ], counts: {}, reason: null } },
+    };
+    host.append(renderPicker("mainList", withLists, (m) => sent.push(m), () => { closed += 1; }));
+    const rows = () => [...host.querySelectorAll<HTMLButtonElement>(".main-list-row")];
+    expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "秋招冲刺", "不选", "新建题单"]);
+    expect(rows()[0]!.getAttribute("aria-pressed")).toBe("true");
+    rows()[3]!.click();
+    expect(sent.pop()).toMatchObject({ type: "openUrl", url: expect.stringContaining("FORMAT.md") });
+    rows()[1]!.click();
+    expect(sent).toEqual([{ v: 1, type: "setMainList", value: "lists/b.md" }]);
+    expect(closed).toBe(1);
+    const q = host.querySelector<HTMLInputElement>("#picker-query")!;
+    q.value = "neet";
+    q.dispatchEvent(new Event("input"));
+    expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "新建题单"]);
+  });
+
   it("分层标签一次只展开一层：顶层只列组，「›」进去，「‹」回来，搜索时平铺（spec §13）", () => {
     const sent: unknown[] = [];
     const host = mount("techniques", (m) => sent.push(m));

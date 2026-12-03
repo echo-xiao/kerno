@@ -97,7 +97,7 @@ export async function scopeView(
   const companies = unionOf(library, "companies");
   // 分层标签，带父级：「公司」「公司/Meta」都是可选项（界面一次只展开一层）
   const techniques = [...new Set(library.flatMap((e) => withAncestors(tagsOf(e))))].sort();
-  const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title }));
+  const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title, size: l.items.length }));
 
   const count = (dim: "companies" | "techniques" | "lists", values: readonly string[]) =>
     Object.fromEntries(countsByValue(library, scope, ctx, dim, values, membersOf));

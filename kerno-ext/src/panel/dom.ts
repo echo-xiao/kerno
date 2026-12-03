@@ -9,6 +9,7 @@ import {
   installUrl,
   minutesLeft,
   NEW_REPO_URL,
+  FORMAT_URL,
   REPO_LOCAL_DEFAULT,
   repoCard,
   roundPreviewText,
@@ -450,13 +451,82 @@ function control(r: SettingRow, send: Send): HTMLElement {
   }
 }
 
-export type PickerDimension = "companies" | "techniques" | "lists";
+export type PickerDimension = "companies" | "techniques" | "lists" | "mainList";
 
 const PICKER_NAME: Record<PickerDimension, string> = {
   companies: "公司",
   techniques: "标签",
   lists: "题单",
+  mainList: "题单",
 };
+
+/**
+ * 新题卡的「选择题单」页（2026-12-02 用户）。和复习范围的选择页同一套外观，但是**单选**：
+ * 点一行就发 setMainList 并回设置（主线题单只有一份）。「不选」= 今天不排新题。
+ * 最后一行「新建题单」和题单并列，开 FORMAT.md（格式 + 建题单 prompt 都在那里）。
+ */
+function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void): HTMLElement {
+  const section = el("section", undefined);
+  section.id = "scope-picker";
+  section.setAttribute("role", "dialog");
+  section.setAttribute("aria-modal", "true");
+
+  const head = el("div", "picker-head");
+  const back = el("button", "link", "‹ 设置");
+  back.id = "picker-back";
+  back.addEventListener("click", onClose);
+  head.append(back, el("h3", undefined, "选择题单"));
+
+  const search = el("label", "picker-search");
+  search.innerHTML = MAG_SVG;
+  const query = el("input");
+  query.id = "picker-query";
+  query.type = "search";
+  query.autocomplete = "off";
+  query.placeholder = "搜索题单";
+  query.setAttribute("aria-label", "搜索题单");
+  search.append(query);
+
+  const options = el("div", "picker-options main-list-options");
+  options.id = "picker-options";
+  const empty = el("p", "picker-none", "没有这个题单，可以点「新建题单」。");
+  empty.id = "picker-no-results";
+  empty.hidden = true;
+
+  const choose = (listId: string): void => {
+    for (const b of options.querySelectorAll("button")) b.disabled = true;
+    if ((scope.mainListId ?? "") !== listId) send({ v: 1, type: "setMainList", value: listId });
+    onClose();
+  };
+
+  const row = (label: string, meta: string, pressed: boolean | null, onClick: () => void, cls = "") => {
+    const b = el("button", `row main-list-row${cls}`);
+    b.type = "button";
+    if (pressed !== null) b.setAttribute("aria-pressed", String(pressed));
+    b.append(el("span", "po-label", label), el("small", "po-count", meta));
+    b.addEventListener("click", onClick);
+    return b;
+  };
+
+  const paint = (): void => {
+    const q = query.value.trim().toLocaleLowerCase();
+    options.replaceChildren();
+    const shown = scope.options.lists.values.filter((l) => q === "" || l.title.toLocaleLowerCase().includes(q));
+    for (const l of shown) {
+      options.append(row(l.title, l.size === undefined ? "" : `${l.size} 道`, scope.mainListId === l.listId, () => choose(l.listId)));
+    }
+    if (q === "") options.append(row("不选", "今天不排新题", scope.mainListId === null, () => choose("")));
+    options.append(row("新建题单", "按格式建 ›", null, () => send({ v: 1, type: "openUrl", url: FORMAT_URL }), " main-list-new"));
+    empty.hidden = shown.length > 0 || q === "";
+  };
+  query.addEventListener("input", paint);
+  section.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") onClose();
+  });
+  paint();
+  section.append(head, search, options, empty);
+  return section;
+}
 
 /**
  * 面板内的搜索多选页（§7）。
@@ -477,6 +547,7 @@ export function renderPicker(
   send: Send,
   onClose: () => void,
 ): HTMLElement {
+  if (dimension === "mainList") return renderMainListPicker(scope, send, onClose);
   const group = scope.options[dimension];
   const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
   const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.title);
@@ -1056,7 +1127,7 @@ export function tickCountdowns(root: ParentNode, now: number): void {
  */
 let openPicker: PickerDimension | null = null;
 
-const PICKER_ACTION = /^openPicker:(companies|techniques|lists)$/;
+const PICKER_ACTION = /^openPicker:(companies|techniques|lists|mainList)$/;
 
 /**
  * 面板本地的瞬时状态，收在一处。

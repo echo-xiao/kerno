@@ -1021,3 +1021,8 @@ mark { background: var(--hl); color: inherit; }
 a.link { text-decoration: none; }
 /* 分层标签：组行右边的「›」进下一层（spec §13） */
 .picker-option .po-into { padding: 0 4px; font-size: var(--t-body); }
+/* 选择题单页（2026-12-02）：单选，一行一个按钮 */
+.main-list-options .main-list-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 10px 7px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; border-radius: 0; }
+.main-list-options .main-list-row .po-label { flex: 1; }
+.main-list-options .main-list-row[aria-pressed="true"] .po-label::after { content: " ✓"; color: var(--accent); }
+.main-list-options .main-list-new, .main-list-options .main-list-new .po-count { color: var(--tag-ink); }

@@ -26,6 +26,8 @@ export interface ScopeOptionGroup<T> {
 export interface ScopeListRef {
   listId: string;
   title: string;
+  /** 题单里有几道（选择题单页每行右边那个数）。旧状态里没有 */
+  size?: number;
 }
 
 /** 复习范围的界面视图。后台一次给全（数据流 §5.1）。 */
@@ -211,7 +213,7 @@ export type PanelAction =
 export type MethodAction = "pickMethod";
 /** 设置页最后那行「反馈」：面板本地动作，打开反馈卡（不发给后台） */
 export type FeedbackAction = "openFeedback" | "copyListPrompt";
-export type PickerAction = `openPicker:${"companies" | "techniques" | "lists"}`;
+export type PickerAction = `openPicker:${"companies" | "techniques" | "lists" | "mainList"}`;
 
 /**
  * 题解卡的视图模型。
@@ -1207,21 +1209,13 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   // 新题卡：它的「范围」只有一份题单（题单本身就是一次选择），
   // 「节奏」没有旋钮（顺序由题单定）。短是结论，不是省略。
   const freshRows: SettingRow[] = [
-    { kind: "select", title: "题单", disabled: !hasLists, note: listsReason,
-      // 没选主线 = 空串，不是一句文案：文案不是一个能被选中的值，
-      // 而 <select> 的 value 落不到任何 option 上时会渲染成空白。
-      value: sc.mainListId ?? "",
-      options: [
-        { value: "", label: "不选（今天不排新题）" },
-        ...sc.options.lists.values.map((l) => ({ value: l.listId, label: l.title })),
-      ],
-      action: "setMainList" },
+    // 2026-12-02 用户：下拉框改成「选择 ›」+ 选择题单页（可搜、单选、「不选」、最后一行「新建题单」）。
+    // 没有题单也能点进去：那页底下就是「新建题单」
+    { kind: "tags", title: "题单", disabled: false, note: listsReason,
+      tags: sc.mainListId ? [sc.options.lists.values.find((l) => l.listId === sc.mainListId)?.title ?? sc.mainListId] : [],
+      label: "选择 ›", action: "openPicker:mainList" },
     { kind: "num", title: "每天新题", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: "道", action: "setNewGoal" },
-    // 2026-12-02 用户：新建题单也要 prompt，并说清放哪个目录。点开在下面滑出来（面板本地）
-    // 2026-12-02 用户：不展开，右边「复制」点一下就把题单 prompt 放进剪贴板；小字说转好放哪
-    { kind: "link", title: "新建题单", disabled: false, note: null, label: "复制", action: "copyListPrompt",
-      sub: "复制 prompt 给 AI 排成表格，放进 kerno-data/lists/" },
   ];
 
   // 「语言」仍然没接线，按 2B-4 定的规矩处置：宁可写明原因，也不画一排
