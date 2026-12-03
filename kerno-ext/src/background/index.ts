@@ -14,6 +14,7 @@ import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, metaPath, recapPath } from "../domain/paths.js";
 import { cardIdResolver } from "./cardIds.js";
+import { recordNoteEdits } from "./noteEdits.js";
 import {
   allLibrary,
   commitCapture,
@@ -818,6 +819,14 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
     writerId: await getWriterId(d),
     newId: (prefix: string) => `${prefix}-${crypto.randomUUID()}`,
   });
+  // 笔记 / 网页卡片在别处改过 card.md：算不算完成（spec any-content §3）。用的是上面同一棵树（已缓存），不另发请求
+  const notes = await recordNoteEdits({
+    db: d,
+    tree: await git.treeEntries(head),
+    now,
+    writerId: await getWriterId(d),
+    newId: (prefix: string) => `${prefix}-${crypto.randomUUID()}`,
+  });
   // 两样都读完了才记下这个 HEAD：中途失败就下次重来，
   // 记早了会把一次半成品当成「这个提交已经读过了」。
   await setKv(d, "syncedHead", head);
@@ -828,7 +837,7 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
   console.log("[kerno] library ->", r, "lists ->", l, "head ->", head.slice(0, 7));
   if (r.read > 0) await drainImportQueue(d);
   // 真读了东西 = 有 meta 或题单的 blob SHA 变了；面板要据此决定重不重画
-  return { changed: r.read > 0 || l.read > 0 || seeded.seeded > 0 };
+  return { changed: r.read > 0 || l.read > 0 || seeded.seeded > 0 || notes.edits > 0 };
 }
 
 /** 采集的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */

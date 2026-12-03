@@ -31,9 +31,12 @@ export interface CompletionEvent {
   recordedAt: UnixSeconds;
   /** 卡片身份。旧事件（换键之前）没有，读进来时由 problemId + slug 补上（withCardId） */
   cardId: CardId;
-  problemId: number;
-  slug: string;
-  submissionId: string;
+  /** LeetCode 完成才有这三个（笔记的完成没有题号、没有提交） */
+  problemId?: number;
+  slug?: string;
+  submissionId?: string;
+  /** 来源里的完成凭据，去重用：LeetCode = submissionId，笔记 = 那一版 card.md 的 blob sha */
+  externalId?: string;
   source: "queue" | "free";
   attemptId: string | null;
   originPlanId: string | null;
@@ -90,6 +93,8 @@ export interface ProblemMeta {
   updatedAt?: UnixSeconds | null;
   /** 正文里的 #标签（不含由 techniques / companies 算出来的 题型/… 公司/…） */
   noteTags?: string[];
+  /** 上次计过的那一版 card.md 的 blob sha（spec any-content §3 笔记的完成信号） */
+  cardSha?: string;
   [extra: string]: unknown;
 }
 
@@ -264,6 +269,19 @@ export type OutboxOp =
        */
       kind: "recapImport";
       items: Array<{ cardId: CardId; problemId: number; slug: string; text: string }>;
+    }
+  | {
+      /**
+       * 笔记 / 网页卡片的 card.md 在别处被改了（同步时 tree 里的 sha ≠ meta.cardSha）。
+       * 写回 cardSha / updatedAt，算完成时再带上新的 schedule 和完成事件（spec any-content §3、§6）。
+       * 远端 meta 的 cardSha 已经是这一版 → 另一台电脑先记过了，整条丢掉，不重复计。
+       */
+      kind: "noteEdited";
+      cardId: CardId;
+      cardSha: string;
+      updatedAt: UnixSeconds;
+      schedule: Schedule | null;
+      event: CompletionEvent | null;
     }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload)

@@ -110,6 +110,20 @@ export function encodeMeta(meta: ProblemMeta): Record<string, unknown> {
   const extra: Record<string, unknown> = { ...meta };
   for (const k of RETIRED) delete extra[k];
   const companies = strings(meta.companies);
+  // 笔记 / 网页卡片（spec any-content §5）：没有题号，就没有 leetcode 块，kind / cardId 原样。
+  // 不这样的话，插件写回一次就把一张笔记改成了「题号 undefined 的 LeetCode 题」。
+  if (typeof meta.problemId !== "number") {
+    return {
+      ...extra,
+      schemaVersion: 3,
+      kind: meta.kind ?? "note",
+      title: meta.title,
+      createdAt: meta.createdAt ?? null,
+      updatedAt: meta.updatedAt ?? null,
+      tags: allTags(meta),
+      schedule: meta.schedule,
+    };
+  }
   return {
     ...extra,
     schemaVersion: 3,

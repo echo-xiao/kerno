@@ -153,6 +153,7 @@ export function entryFrom(path: string, sha: string, raw: string): LibraryEntry 
     platform,
     url,
     ...(meta.review === false ? { skip: true as const } : {}),
+    cardSha: typeof meta.cardSha === "string" ? meta.cardSha : null,
     path,
     blobSha: sha,
     slug: typeof meta.slug === "string" ? meta.slug : "",

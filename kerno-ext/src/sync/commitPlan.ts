@@ -70,6 +70,9 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       paths.add(cardMetaPath(cardOf(op)));
       // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
       for (const img of op.images) paths.add(img.path);
+    } else if (op.kind === "noteEdited") {
+      paths.add(cardMetaPath(op.cardId));
+      if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
     } else if (op.kind === "reschedule" || op.kind === "void") {
       paths.add(cardMetaPath(cardOf(op)));
       paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
@@ -312,6 +315,29 @@ export function planCommit(input: CommitInput): {
         op.event.eventId,
         JSON.stringify(op.event),
       );
+      continue;
+    }
+    if (op.kind === "noteEdited") {
+      const key = cardMetaPath(op.cardId);
+      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      // 远端没有这张卡的 meta：不凭一次修改造一张卡。
+      // 远端的 cardSha 已经是这一版：另一台电脑先记过了 —— 整条丢掉，完成也不重复写（spec §3）
+      if (!base || base.cardSha === op.cardSha) continue;
+      metas.set(key, {
+        ...base,
+        cardSha: op.cardSha,
+        updatedAt: maxOrNull(base.updatedAt ?? null, op.updatedAt),
+        ...(op.schedule ? { schedule: op.schedule } : {}),
+      });
+      if (op.event) {
+        appendOnce(
+          reviewsPath(monthKey(op.event.occurredAt, timezone)),
+          "eventId",
+          op.event.eventId,
+          JSON.stringify(op.event),
+        );
+        completed += 1;
+      }
       continue;
     }
     if (op.kind === "connect") {
