@@ -7,7 +7,6 @@ import { buildCoverage, type StopReason } from "./cursor.js";
 import type { LcClient } from "./lcClient.js";
 import { listNewSubmissions, resolveItem } from "./collect.js";
 import type { SourceHost } from "../host.js";
-import { cardIdFor } from "../../domain/paths.js";
 import { DIFFICULTY_ATTR } from "../../domain/attrNames.js";
 import { daysAgo } from "../../domain/dates.js";
 import type { IntakeCompletion } from "../../domain/intake.js";
@@ -157,14 +156,19 @@ function completionOf(
     at: record.submittedAt,
     accepted: record.accepted,
     meta,
-    ...(meta === null && problemId !== null ? { seed: seedMeta(problemId, slug, record, known) } : {}),
+    ...(meta === null && problemId !== null && cardId !== null ? { seed: seedMeta(cardId, problemId, slug, record, known) } : {}),
     ...(problemId !== null ? { eventFields: { problemId, slug, submissionId } } : {}),
     record,
   };
 }
 
-/** 仓库里还没有这道题时的最小 meta。不存代码、不存题面。 */
+/**
+ * 仓库里还没有这道题时的最小 meta。不存代码、不存题面。
+ * cardId 由调用方给（lcCardIdOf 算好的那个，spec 2026-12-03 §5「只有一条规则」）：这里再按题号 + slug 拼一次，
+ * slug 改过名时种子的 cardId 就和 completion 的 cardId 对不上。
+ */
 export function seedMeta(
+  cardId: CardId,
   problemId: number,
   slug: string,
   record: SubmissionRecord,
@@ -172,7 +176,7 @@ export function seedMeta(
 ): CardMeta {
   return {
     schemaVersion: 2,
-    cardId: cardIdFor(problemId, slug),
+    cardId,
     kind: "leetcode",
     lc: { problemId, slug },
     title: known?.title || slug,

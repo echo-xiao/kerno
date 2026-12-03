@@ -740,13 +740,22 @@ describe("「加入今天」的题：没到期也算完成（spec 今天搜索�
 
 describe("seedMeta", () => {
   it("新题的 meta 种子带 cardId、kind，schemaVersion 2", () => {
-    const m = seedMeta(347, "top-k-frequent-elements", {
+    const m = seedMeta("lc-0347-top-k-frequent-elements", 347, "top-k-frequent-elements", {
       submissionId: "1", problemId: 347, slug: "top-k-frequent-elements", lang: "python3",
       status: "Accepted", accepted: true, submittedAt: 100, capturedAt: 101,
     } as never);
     expect(m.cardId).toBe("lc-0347-top-k-frequent-elements");
     expect(m.kind).toBe("leetcode");
     expect(m.schemaVersion).toBe(2);
+  });
+
+  it("cardId 用调用方给的（lcCardIdOf 的那一条规则），不按 slug 重拼", () => {
+    // 题库里这题的文件夹是旧 slug：种子要跟着它，不然 commit 会按新 slug 再种一张卡
+    const m = seedMeta("lc-0347-old-slug", 347, "top-k-frequent-elements", {
+      submissionId: "1", problemId: 347, slug: "top-k-frequent-elements", lang: "python3",
+      status: "Accepted", accepted: true, submittedAt: 100, capturedAt: 101,
+    } as never);
+    expect(m.cardId).toBe("lc-0347-old-slug");
   });
 });
 
@@ -785,8 +794,8 @@ describe("首次采集进度（firstCapture）", () => {
 describe("新卡片的标题 / 难度来自本机的 LeetCode 清单（Python 退休缺口）", () => {
   const rec = { submissionId: "1", problemId: 22, slug: "generate-parentheses", lang: "python3", status: "Accepted", accepted: true, submittedAt: 5, capturedAt: 6 };
   it("清单里有就用；没有退回 slug", () => {
-    expect(seedMeta(22, "generate-parentheses", rec, { title: "括号生成", difficulty: "Medium" })).toMatchObject({ title: "括号生成", attrs: { 难度: ["Medium"] } });
-    const bare = seedMeta(22, "generate-parentheses", rec);
+    expect(seedMeta("lc-0022-generate-parentheses", 22, "generate-parentheses", rec, { title: "括号生成", difficulty: "Medium" })).toMatchObject({ title: "括号生成", attrs: { 难度: ["Medium"] } });
+    const bare = seedMeta("lc-0022-generate-parentheses", 22, "generate-parentheses", rec);
     expect(bare.title).toBe("generate-parentheses");
     // 难度不知道 = 没有「难度」键（core-generic §3：键不存在 = 没填过）
     expect(bare.attrs["难度"]).toBeUndefined();

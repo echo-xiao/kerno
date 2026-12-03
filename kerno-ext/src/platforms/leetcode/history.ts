@@ -120,14 +120,15 @@ async function fetchPage(
     known.add(item.id);
     // 仓库里已有的 meta 优先（commitPlan：existing ?? seed）；种子只在题还没进库时用上。
     const c = accepted && problemId !== null ? catalog.get(slug) : undefined;
+    const cardId = problemId === null ? null : cardOf(problemId, slug);
     completions.push({
-      cardId: problemId === null ? null : cardOf(problemId, slug),
+      cardId,
       externalId: record.submissionId,
       at: ts,
       accepted,
       meta: null,
-      ...(accepted && problemId !== null
-        ? { seed: seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined) }
+      ...(accepted && problemId !== null && cardId !== null
+        ? { seed: seedMeta(cardId, problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined) }
         : {}),
       record,
     });
