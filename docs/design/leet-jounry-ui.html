@@ -1833,7 +1833,7 @@
             <div class="qbox-body">
               <div class="lists">
                 <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
-                <label class="row keep"><span class="ttl">每日上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：道"><em>道</em></span></label>
+                <label class="row keep"><span class="ttl">每日上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：条"><em>条</em></span></label>
                 <div class="row"><span class="ttl">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
                 <div class="row" id="interval-settings"><span class="ttl">间隔阶梯</span><span class="interval-preview" id="interval-ladder" role="group" aria-label="复习间隔阶梯"></span></div>
                 <div class="row" id="round-settings" hidden><span class="ttl">本轮进度</span><span class="pg">18 / 61</span></div>
@@ -1848,7 +1848,7 @@
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
                 <div class="row keep"><span class="ttl">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
-                <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
+                <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新增数量，单位：条"><em>条</em></span></label>
               </div>
               <!-- 按学习计划的顺序往下取，跳过已经有卡片的（说明文字用户要求不显示） -->
             </div>
