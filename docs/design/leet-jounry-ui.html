@@ -1234,11 +1234,15 @@
   #attr-editor:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
   #attr-editor .picker-head { padding-bottom:0; }
   #attr-list { display:flex; flex-direction:column; gap:var(--s3); }
-  .attr-row .grip { flex:none; color:var(--ink-4); font-size:var(--t-meta); letter-spacing:-2px; cursor:grab; user-select:none; }
-  .attr-row .ttl small, .attr-val .ttl small { margin-left:6px; font-size:var(--t-meta); color:var(--ink-3); }
-  .attr-row .ro { font-size:var(--t-meta); color:var(--ink-3); }
-  .attr-row .text-button.into { font-size:var(--t-body); }
-  .attr-row input.attr-name { font:inherit; font-size:var(--t-body); width:7em; padding:0 6px; height:var(--h-ctl); border:1px solid var(--rule); border-radius:var(--r1); }
+  .attr-cap { margin:0 0 calc(-1 * var(--s2)) 10px; font-size:var(--t-meta); color:var(--ink-3); }
+  button.row { width:100%; font:inherit; text-align:left; border:0; }
+  .attr-row .meta, #attr-list .row .meta { font-size:var(--t-meta); color:var(--ink-3); }
+  .attr-row .chev { color:var(--ink-4); width:10px; text-align:center; }
+  .attr-row .grip { color:var(--ink-4); opacity:0; cursor:grab; transition:opacity .12s; }
+  .attr-row:hover .grip { opacity:1; }
+  .attr-add { color:var(--tag-ink); font-size:var(--t-body); }
+  #attr-list input.attr-name { font:inherit; font-size:var(--t-body); width:9em; text-align:right; padding:0 6px; height:var(--h-ctl); border:1px solid transparent; border-radius:var(--r1); background:transparent; color:var(--ink); }
+  #attr-list input.attr-name:hover, #attr-list input.attr-name:focus { border-color:var(--rule); outline:none; }
   .attr-notes { display:flex; flex-direction:column; padding:0 10px 6px 26px; background:var(--card); }
   .attr-notes .note { display:flex; align-items:center; gap:8px; min-height:30px; font-size:var(--t-meta); color:var(--ink-2); border-top:1px solid var(--rule); }
   .attr-notes .note span { flex:1; }
@@ -2477,11 +2481,11 @@
   /* 编辑属性（2026-12-02）：列表 → 点一个可改的属性看它的值 → 值下面的笔记可加可移除 */
   (function(){
     const attrs=[
-      {key:'platform',name:'平台',ro:'由卡片来源决定',on:true},
+      {key:'platform',name:'平台',ro:'卡片来源决定',on:true},
       {key:'company',name:'公司',on:true},
       {key:'technique',name:'题型',on:true},
-      {key:'difficulty',name:'难度',ro:'LeetCode 题自带',on:true},
-      {key:'list',name:'清单',ro:'由 lists/ 决定',on:true},
+      {key:'difficulty',name:'难度',ro:'LeetCode 题目决定',on:true},
+      {key:'list',name:'清单',ro:'lists/ 里的清单文件决定',on:true},
       {key:'source',name:'来源',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
     ];
     let open=null,openValue=null;
@@ -2493,60 +2497,73 @@
       return a.values=map;
     }
     const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+    /* 2026-12-02 用户：原来每行 ⋮⋮ + 计数 + 改名 + 开关 + › 太挤。改成 iOS 设置的写法：
+       列表每行只有「名字 …… 摘要 ›」；显示 / 隐藏靠分组（显示在属性卡 / 不显示），
+       改名、开关、值都收进点进去的那一页。排序：悬停时右边出现 ≡，拖动。 */
+    function summary(a){
+      if(a.ro) return '自动';
+      const vs=Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).map(([v])=>v);
+      if(!vs.length) return '还没有值';
+      return vs.slice(0,2).join('、')+(vs.length>2?' 等':'');
+    }
+    function attrRow(a){
+      const row=el('button','row attr-row');row.type='button';
+      row.appendChild(el('span','ttl',a.name));
+      row.appendChild(el('span','meta',summary(a)));
+      row.appendChild(el('span','grip','≡'));
+      row.appendChild(el('span','chev','›'));
+      row.addEventListener('click',()=>{open=a;openValue=null;render();});
+      return row;
+    }
     function render(){
       const box=$('#attr-list');box.replaceChildren();
       $('#attr-title').textContent=open?open.name:'编辑属性';
       $('#attr-back').textContent=open?'‹ 编辑属性':'‹ 设置';
-      $('#attr-note').textContent=open?'改动攒成一个 commit，离开这页或停手 3 秒后提交。':'拖动 ⋮⋮ 排序。关掉开关只是不在属性卡里显示，笔记里的值不动。';
-      const group=el('div','lists');box.appendChild(group);
+      const note=$('#attr-note');
       if(!open){
-        attrs.forEach(a=>{
-          const row=el('div','row attr-row');
-          row.appendChild(el('span','grip','⋮⋮'));
-          const ttl=el('span','ttl',a.name);
-          if(!a.ro){const n=Object.keys(valuesOf(a)).length;ttl.appendChild(el('small',null,n+' 个值'));}
-          row.appendChild(ttl);
-          if(a.ro){row.appendChild(el('span','ro','只读 · '+a.ro));}
-          else{
-            const rn=el('button','text-button','改名');rn.type='button';
-            rn.addEventListener('click',()=>{
-              const box=el('input','attr-name');box.value=a.name;box.setAttribute('aria-label','属性名称');
-              ttl.replaceWith(box);rn.hidden=true;box.focus();box.select();
-              let done=false;const finish=save=>{if(done)return;done=true;const v=box.value.trim();if(save&&v)a.name=v;render();};
-              box.addEventListener('keydown',k=>{if(k.key==='Enter'){k.preventDefault();finish(true);}if(k.key==='Escape'){k.preventDefault();k.stopPropagation();finish(false);}});
-              box.addEventListener('blur',()=>finish(true));
-            });
-            row.appendChild(rn);
-          }
-          const sw=el('button','kswitch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(a.on));sw.setAttribute('aria-label','在属性卡里显示'+a.name);sw.appendChild(el('i'));
-          sw.addEventListener('click',()=>{a.on=!a.on;sw.setAttribute('aria-checked',String(a.on));const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;});
-          row.appendChild(sw);
-          if(!a.ro){const go=el('button','text-button into','›');go.type='button';go.setAttribute('aria-label','打开'+a.name);go.addEventListener('click',()=>{open=a;openValue=null;render();});row.appendChild(go);}
-          group.appendChild(row);
-        });
-        const add=el('div','row');const ab=el('button','text-button','＋ 新属性');ab.type='button';
-        ab.addEventListener('click',()=>{const n='新属性 '+(attrs.length-3);attrs.push({key:'custom'+attrs.length,name:n,on:true,values:{}});render();});
-        add.appendChild(ab);group.appendChild(add);
-      } else {
-        const vals=valuesOf(open);
-        Object.entries(vals).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>{
-          const row=el('div','row attr-val');
-          const ttl=el('span','ttl',v);ttl.appendChild(el('small',null,notes.length+' 条笔记'));row.appendChild(ttl);
-          const t=el('button','text-button',openValue===v?'收起':'笔记 ›');t.type='button';
-          t.addEventListener('click',()=>{openValue=openValue===v?null:v;render();});
-          row.appendChild(t);group.appendChild(row);
-          if(openValue===v){
-            const list=el('div','attr-notes');
-            notes.forEach((n,i)=>{const r=el('div','note');r.appendChild(el('span',null,n));const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','把这条笔记从 '+v+' 移除');x.addEventListener('click',()=>{notes.splice(i,1);render();});r.appendChild(x);list.appendChild(r);});
-            const add=el('div','note');const ab=el('button','text-button add','＋ 添加笔记（搜索）');ab.type='button';
-            ab.addEventListener('click',()=>{notes.push(titleOf([20,226,104][notes.length%3]));render();});
-            add.appendChild(ab);list.appendChild(add);group.appendChild(list);
-          }
-        });
-        const add=el('div','row');const ab=el('button','text-button','＋ 新值');ab.type='button';
-        ab.addEventListener('click',()=>{vals['新值 '+(Object.keys(vals).length+1)]=[];render();});
-        add.appendChild(ab);group.appendChild(add);
+        note.textContent='拖动 ≡ 调整属性卡里的顺序。';
+        const shown=attrs.filter(a=>a.on),hidden=attrs.filter(a=>!a.on);
+        box.appendChild(el('p','attr-cap','显示在属性卡'));
+        const g1=el('div','lists');shown.forEach(a=>g1.appendChild(attrRow(a)));box.appendChild(g1);
+        if(hidden.length){box.appendChild(el('p','attr-cap','不显示'));const g2=el('div','lists');hidden.forEach(a=>g2.appendChild(attrRow(a)));box.appendChild(g2);}
+        const g3=el('div','lists');const add=el('button','row attr-add','＋ 新属性');add.type='button';
+        add.addEventListener('click',()=>{const n='新属性 '+(attrs.length-4);const a={key:'custom'+attrs.length,name:n,on:true,values:{}};attrs.push(a);open=a;render();});
+        g3.appendChild(add);box.appendChild(g3);
+        return;
       }
+      const a=open;
+      /* 第一组：名字 + 显示 */
+      const g1=el('div','lists');
+      const nameRow=el('label','row');nameRow.appendChild(el('span','ttl','名称'));
+      if(a.ro){nameRow.appendChild(el('span','meta',a.name));}
+      else{const inp=el('input','attr-name');inp.value=a.name;inp.setAttribute('aria-label','属性名称');
+        inp.addEventListener('change',()=>{const v=inp.value.trim();if(v){a.name=v;$('#attr-title').textContent=v;}});nameRow.appendChild(inp);}
+      g1.appendChild(nameRow);
+      const showRow=el('div','row');showRow.appendChild(el('span','ttl','显示在属性卡'));
+      const sw=el('button','kswitch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(a.on));sw.setAttribute('aria-label','显示在属性卡');sw.appendChild(el('i'));
+      sw.addEventListener('click',()=>{a.on=!a.on;sw.setAttribute('aria-checked',String(a.on));const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;});
+      showRow.appendChild(sw);g1.appendChild(showRow);box.appendChild(g1);
+      if(a.ro){note.textContent='值由'+a.ro.replace(/^由/,'')+'，不能手动改。';return;}
+      note.textContent='改动攒成一个 commit，离开这页或停手 3 秒后提交。';
+      /* 第二组：值 → 展开看笔记 */
+      box.appendChild(el('p','attr-cap','值'));
+      const g2=el('div','lists');const vals=valuesOf(a);
+      Object.entries(vals).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>{
+        const row=el('button','row attr-row');row.type='button';row.setAttribute('aria-expanded',String(openValue===v));
+        row.appendChild(el('span','ttl',v));row.appendChild(el('span','meta',notes.length+' 条笔记'));row.appendChild(el('span','chev',openValue===v?'⌄':'›'));
+        row.addEventListener('click',()=>{openValue=openValue===v?null:v;render();});
+        g2.appendChild(row);
+        if(openValue===v){
+          const list=el('div','attr-notes');
+          notes.forEach((n,i)=>{const r=el('div','note');r.appendChild(el('span',null,n));const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','把这条笔记从 '+v+' 移除');x.addEventListener('click',()=>{notes.splice(i,1);render();});r.appendChild(x);list.appendChild(r);});
+          const add=el('div','note');const ab=el('button','text-button add','＋ 添加笔记');ab.type='button';
+          ab.addEventListener('click',()=>{notes.push(titleOf([20,226,104][notes.length%3]));render();});
+          add.appendChild(ab);list.appendChild(add);g2.appendChild(list);
+        }
+      });
+      const addv=el('button','row attr-add','＋ 新值');addv.type='button';
+      addv.addEventListener('click',()=>{vals['新值 '+(Object.keys(vals).length+1)]=[];render();});
+      g2.appendChild(addv);box.appendChild(g2);
     }
     function show(){open=null;openValue=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
     function back(){
