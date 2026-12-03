@@ -5,6 +5,7 @@ import {
   librarySHAs,
   openDb,
   putLibrary,
+  setKv,
   type KernoDb,
   type LibraryEntry,
 } from "../../src/store/db.js";
@@ -65,5 +66,22 @@ describe("library 表", () => {
     const poison = [entry(1), { ...entry(2), schedule: { boom: () => 1 } as never }];
     await expect(putLibrary(db, poison)).rejects.toThrow();
     expect(await libraryCount(db)).toBe(0);
+  });
+});
+
+describe("缺难度用本机 LeetCode 清单补（2026-12-03 真机：难度计数比 LeetCode 少 123 道）", () => {
+  it("缺的补上，有的不动，清单里没有的仍是 null", async () => {
+    const d = await openDb(`lib-diff-${Math.random()}`);
+    await putLibrary(d, [
+      { ...entry(5), difficulty: null },
+      { ...entry(212), difficulty: null },
+      entry(1),
+      { ...entry(9999), difficulty: null },
+    ]);
+    await setKv(d, "lcCatalog", { fetchedAt: 1, items: [
+      { id: 5, difficulty: "Medium" }, { id: 212, difficulty: "Hard" }, { id: 1, difficulty: "Medium" },
+    ] });
+    const got = Object.fromEntries((await allLibrary(d)).map((e) => [e.problemId, e.difficulty]));
+    expect(got).toEqual({ 1: "Easy", 5: "Medium", 212: "Hard", 9999: null });
   });
 });

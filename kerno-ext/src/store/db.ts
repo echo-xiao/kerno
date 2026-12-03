@@ -199,8 +199,34 @@ export async function putLibrary(db: KernoDb, entries: LibraryEntry[]): Promise<
   }
 }
 
+/**
+ * 题库索引。卡片里缺难度的（老数据，2026-12-03 真机 123 张）用本机那份 LeetCode 清单
+ * （kv `lcCatalog`，background/catalog.ts 拉的）补上 —— 难度筛选的计数、今天的行、
+ * 编辑属性页都从这里读，补在这一处就全对上了。只补读出来的这份，不改卡片文件。零请求。
+ */
 export async function allLibrary(db: KernoDb): Promise<LibraryEntry[]> {
-  return db.getAll("library");
+  const all = await db.getAll("library");
+  if (!all.some((e) => e.difficulty == null && e.problemId != null)) return all;
+  const known = await catalogDifficulty(db);
+  if (known.size === 0) return all;
+  return all.map((e) =>
+    e.difficulty == null && e.problemId != null && known.has(e.problemId) ? { ...e, difficulty: known.get(e.problemId)! } : e,
+  );
+}
+
+/** 题号 → 难度。清单一周才变一次，按 fetchedAt 记一份，不每次都反序列化 3500 条 */
+let difficultyMemo: { db: KernoDb; checkedAt: number; fetchedAt: number; map: Map<number, string> } | null = null;
+async function catalogDifficulty(db: KernoDb): Promise<Map<number, string>> {
+  if (difficultyMemo?.db === db && Date.now() - difficultyMemo.checkedAt < 600_000) return difficultyMemo.map;
+  const c = await getKv<{ fetchedAt: number; items: Array<{ id: number; difficulty: string | null }> }>(db, "lcCatalog");
+  if (!c) return new Map();
+  if (difficultyMemo?.db !== db || difficultyMemo.fetchedAt !== c.fetchedAt) {
+    difficultyMemo = {
+      db, checkedAt: Date.now(), fetchedAt: c.fetchedAt,
+      map: new Map(c.items.filter((i) => i.difficulty).map((i) => [i.id, i.difficulty!])),
+    };
+  } else difficultyMemo.checkedAt = Date.now();
+  return difficultyMemo.map;
 }
 
 export async function libraryCount(db: KernoDb): Promise<number> {
