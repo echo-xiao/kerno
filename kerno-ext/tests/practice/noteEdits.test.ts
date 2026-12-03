@@ -100,3 +100,11 @@ describe("noteEdited 写进仓库", () => {
     expect(back.leetcode).toBeUndefined();
   });
 });
+
+describe("自动升级推算过的，借修改写实", () => {
+  it("没算完成的修改：schedule 带上推算结果", () => {
+    const projected = sched({ stage: 2, dueAt: "2026-12-20" });
+    const [e] = detectNoteEdits(input({ library: [note({ schedule: projected, metaSchedule: sched() })] }));
+    expect(e).toMatchObject({ event: null, schedule: { stage: 2, dueAt: "2026-12-20" } });
+  });
+});

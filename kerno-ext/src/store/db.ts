@@ -32,6 +32,11 @@ export interface LibraryEntry {
   platform?: string;
   /** 来源网址（点卡片 = 打开它）。纯笔记没有 */
   url?: string | null;
+  /**
+   * meta.json 里的那一份 schedule（笔记 / 网页卡片用）。`schedule` 可能是本地推算的自动升级
+   * （spec any-content §6），推算总是从这一份开始。没有 = 和 schedule 一样
+   */
+  metaSchedule?: Schedule;
   /** meta.cardSha：上次计过的那一版 card.md（只有笔记 / 网页卡片用） */
   cardSha?: string | null;
   /** meta.review === false：这张一直跳过，不进复习（spec §6「跳过」） */

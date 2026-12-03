@@ -15,6 +15,7 @@ import { activityDay } from "../domain/dates.js";
 import { cardIdFor, metaPath, recapPath } from "../domain/paths.js";
 import { cardIdResolver } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
+import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
   allLibrary,
   commitCapture,
@@ -845,10 +846,18 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
     writerId: await getWriterId(d),
     newId: (prefix: string) => `${prefix}-${crypto.randomUUID()}`,
   });
-  // 笔记 / 网页卡片在别处改过 card.md：算不算完成（spec any-content §3）。用的是上面同一棵树（已缓存），不另发请求
+  // 笔记 / 网页卡片：先按已推的日计划推算自动升级（§6），再看 card.md 改没改（§3）。
+  // 树是上面那一棵（按 commit 缓存），不另发请求；日计划按 sha 增量读，平时一天一份
+  const tree = await git.treeEntries(head);
+  const policyNow = await getKv<Policy>(d, "policy");
+  if (policyNow) {
+    const today = activityDay(now(), policyNow.timezone);
+    const days = await syncPlanDays({ db: d, head, tree, readMetas: libraryDeps.readMetas, today });
+    await projectNoteSchedules(d, { today, tree, days });
+  }
   const notes = await recordNoteEdits({
     db: d,
-    tree: await git.treeEntries(head),
+    tree,
     now,
     writerId: await getWriterId(d),
     newId: (prefix: string) => `${prefix}-${crypto.randomUUID()}`,
@@ -881,6 +890,8 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   const policy = await getKv<Policy>(d, "policy");
   if (!policy) return; // 没连接过
   const epoch = await getKv<UnixSeconds>(d, "captureEpochStartedAt");
+  // 跨了午夜：笔记的自动升级按新的一天再推一次（纯本地，一天一次）
+  await projectOncePerDay(d, now());
 
   // 面板上那道题的题解：**排在 tick 的最前面。**
   //

@@ -105,7 +105,8 @@ export async function recordNoteEdits(deps: NoteEditDeps): Promise<{ edits: numb
   const byId = new Map(library.map((e) => [e.cardId, e]));
   const updated: LibraryEntry[] = edits.flatMap((edit) => {
     const e = byId.get(edit.cardId);
-    return e ? [{ ...e, cardSha: edit.cardSha, updatedAt: edit.updatedAt, ...(edit.schedule ? { schedule: edit.schedule } : {}) }] : [];
+    // 写进 meta 的就是新的基准：metaSchedule 跟着换（不然下一次推算会从旧的那份推回去）
+    return e ? [{ ...e, cardSha: edit.cardSha, updatedAt: edit.updatedAt, ...(edit.schedule ? { schedule: edit.schedule, metaSchedule: edit.schedule } : {}) }] : [];
   });
   await putLibrary(deps.db, updated);
   if (planChanged && plan) await setKv(deps.db, "dailyPlan", plan);

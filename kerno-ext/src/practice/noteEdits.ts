@@ -62,7 +62,9 @@ export function detectNoteEdits(i: NoteEditInput): NoteEdit[] {
       (s.dueAt !== null && lastDay !== null && isOnOrBefore(s.dueAt, lastDay));
     const completes = due && inReview(e, i.reviewPlatforms) && i.advancedOn(e.cardId) !== today;
     if (!completes) {
-      out.push({ ...base, updatedAt: i.now, schedule: null, event: null });
+      // 自动升级推算过的（schedule ≠ meta 里那份）：借这次写 meta 整份写实（spec §6）
+      const projected = e.metaSchedule && JSON.stringify(e.metaSchedule) !== JSON.stringify(s) ? s : null;
+      out.push({ ...base, updatedAt: i.now, schedule: projected, event: null });
       continue;
     }
 
