@@ -9,7 +9,7 @@ import { storedCatalog } from "./catalog.js";
 import { seedMeta } from "./pipeline.js";
 
 /**
- * 回溯历史提交（spec 2026-12-02 history-backfill）。
+ * 回溯提交（spec 2026-12-02 history-backfill）。
  *
  * 闸（记忆 never-risk-rate-limits）：调一次最多翻**一页**；只给 AC 查详情；
  * 相邻两次请求之间等 `gapMs`；任何一次失败 → 这一页不算、按退避暂停。

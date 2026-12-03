@@ -330,7 +330,7 @@ async function recapState(
   };
 }
 
-/** 设置页「回溯历史」那一行的数据：目标、已迁题数、总数、状态（进度写在它下面那行小字里）。纯本地 */
+/** 设置页「回溯」那一行的数据：目标、已迁题数、总数、状态（进度写在它下面那行小字里）。纯本地 */
 async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<NonNullable<PanelState["backfill"]>> {
   const s = await backfillState(d);
   return {

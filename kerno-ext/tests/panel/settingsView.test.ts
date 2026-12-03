@@ -87,7 +87,7 @@ describe("设置页照着设计稿的形状", () => {
       "同步状态",
       "LeetCode",
       "账号",
-      "回溯历史",
+      "回溯",
       "反馈",
     ]);
   });
@@ -477,32 +477,32 @@ describe("轮次复习（轮次 spec 界面）", () => {
   });
 });
 
-describe("回溯历史那一行（2026-12-02 新稿：不另起迁移历史行、没有暂停）", () => {
+describe("回溯那一行（2026-12-02 新稿：不另起迁移历史行、没有暂停）", () => {
   const bf = (over: Partial<NonNullable<PanelState["backfill"]>> = {}): PanelState =>
     ({ ...base, backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 414, status: "running", ...over } });
   it("是 3天 / 30天 / 90天 / 全部 的分段，发 setBackfill；3天 = off", () => {
-    const r = row(bf(), "回溯历史");
+    const r = row(bf(), "回溯");
     expect(r).toMatchObject({ kind: "seg", action: "setBackfill", current: "all" });
     expect((r as { options: Array<{ value: string; label: string }> }).options.map((o) => [o.value, o.label])).toEqual([
       ["off", "3天"], ["30", "30天"], ["90", "90天"], ["all", "全部"],
     ]);
   });
   it("进行中：小字「已迁移 x / 总数 道 · 正在补」", () => {
-    expect(row(bf(), "回溯历史").note).toBe("已迁移 312 / 414 道 · 正在补");
+    expect(row(bf(), "回溯").note).toBe("已迁移 312 / 414 道 · 正在补");
   });
   it("总数还不知道：「已迁移 x 道 · 正在补」", () => {
-    expect(row(bf({ solvedTotal: null }), "回溯历史").note).toBe("已迁移 312 道 · 正在补");
+    expect(row(bf({ solvedTotal: null }), "回溯").note).toBe("已迁移 312 道 · 正在补");
   });
   it("补完：「已迁移 x 道 · 已补完」", () => {
-    expect(row(bf({ status: "done" }), "回溯历史").note).toBe("已迁移 312 道 · 已补完");
+    expect(row(bf({ status: "done" }), "回溯").note).toBe("已迁移 312 道 · 已补完");
   });
   it("选了 3天（停）：「… · 已停」", () => {
-    expect(row(bf({ target: "off", status: "idle" }), "回溯历史")).toMatchObject({
+    expect(row(bf({ target: "off", status: "idle" }), "回溯")).toMatchObject({
       current: "off", note: "已迁移 312 / 414 道 · 已停",
     });
   });
   it("退避等待：保留那句「暂停到 …（原因）」", () => {
-    const r = row(bf({ status: "paused", label: "已补到 2025-03-14 · 暂停到 13:05（LeetCode 说太频繁了）" }), "回溯历史");
+    const r = row(bf({ status: "paused", label: "已补到 2025-03-14 · 暂停到 13:05（LeetCode 说太频繁了）" }), "回溯");
     expect(r.note).toBe("已迁移 312 / 414 道 · 暂停到 13:05（LeetCode 说太频繁了）");
   });
   it("没有「迁移历史」行", () => {
@@ -651,14 +651,14 @@ describe("等待确认 / 连不上：一句话 + 一个主按钮（Task 7）", (
   });
 });
 
-describe("首次采集的进度写在「回溯历史」下面（没有「最近 3 天」大数字屏）", () => {
+describe("首次采集的进度写在「回溯」下面（没有「最近 3 天」大数字屏）", () => {
   const at = (fc: PanelState["firstCapture"]): PanelState =>
     ({ ...base, firstCapture: fc, backfill: { target: "all", label: "", inRepo: 312, solvedTotal: 414, status: "running" } });
   it("最近 3 天还在采：「正在迁移最近 3 天 · done / total 道」", () => {
-    expect(row(at({ total: 5, done: 3, finished: false }), "回溯历史").note).toBe("正在迁移最近 3 天 · 3 / 5 道");
+    expect(row(at({ total: 5, done: 3, finished: false }), "回溯").note).toBe("正在迁移最近 3 天 · 3 / 5 道");
   });
   it("采完了 → 回到「已迁移 x / 总数 道 · 正在补」", () => {
-    expect(row(at({ total: 5, done: 5, finished: true }), "回溯历史").note).toBe("已迁移 312 / 414 道 · 正在补");
+    expect(row(at({ total: 5, done: 5, finished: true }), "回溯").note).toBe("已迁移 312 / 414 道 · 正在补");
   });
   it("设置页里没有 firstCapture 那张卡了", () => {
     expect("firstCapture" in viewFor(at({ total: 5, done: 3, finished: false })).settings!).toBe(false);
@@ -668,10 +668,10 @@ describe("首次采集的进度写在「回溯历史」下面（没有「最近 
 describe("LeetCode 一组（2026-12-02）", () => {
   const lcGroup = (st: PanelState, now: number) =>
     viewFor(st, now).settings!.prefs.find((g) => g.rows[0]!.title === "LeetCode")!.rows;
-  it("开着：开关 + 账号「echo · 3 分钟前同步」+ 回溯历史", () => {
+  it("开着：开关 + 账号「echo · 3 分钟前同步」+ 回溯", () => {
     const now = 10_000;
     const rows = lcGroup({ ...base, leetcode: { on: true, account: "echo", lastRunAt: now - 180 } }, now);
-    expect(rows.map((r) => r.title)).toEqual(["LeetCode", "账号", "回溯历史"]);
+    expect(rows.map((r) => r.title)).toEqual(["LeetCode", "账号", "回溯"]);
     expect(rows[0]).toMatchObject({ kind: "switch", on: true, action: "setLeetcode", note: null });
     expect(rows[1]).toMatchObject({ value: "echo · 3 分钟前同步" });
   });

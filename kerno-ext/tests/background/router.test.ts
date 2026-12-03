@@ -523,7 +523,7 @@ describe("「今天」搜索加题 + 拖拽", () => {
   });
 });
 
-describe("setBackfill（回溯历史 3天 / 30天 / 90天 / 全部）", () => {
+describe("setBackfill（回溯 3天 / 30天 / 90天 / 全部）", () => {
   it("off = 目标关掉（只最近 3 天）；30 / 90 / all 照存；别的值拒绝", async () => {
     const d = deps();
     const { backfillState } = await import("../../src/background/backfill.js");

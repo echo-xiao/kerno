@@ -3,7 +3,7 @@ import type { UnixSeconds } from "../domain/types.js";
 import type { RawSubmission } from "./cursor.js";
 
 /**
- * 回溯历史提交（spec 2026-12-02 history-backfill）的纯规则。
+ * 回溯提交（spec 2026-12-02 history-backfill）的纯规则。
  *
  * 节奏和闸在 background/backfill.ts：一次心跳最多一页、失败退避。
  * 这里只回答「这一页收哪些」「之后状态变成什么」「进度怎么说」。
@@ -100,7 +100,7 @@ export function resumeIfDue(s: BackfillState, now: UnixSeconds): BackfillState {
 
 const n = (x: number): string => x.toLocaleString("en-US");
 
-/** 设置页「回溯历史」下面那句进度。 */
+/** 设置页「回溯」下面那句进度。 */
 export function backfillLabel(s: BackfillState, now: UnixSeconds, tz: string): string {
   const reached = s.oldestSeen === null ? null : activityDay(s.oldestSeen, tz);
   const progress = [reached && `已补到 ${reached}`, s.archived > 0 && `新归档 ${n(s.archived)} 条`].filter(Boolean) as string[];

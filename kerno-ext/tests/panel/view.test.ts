@@ -744,7 +744,7 @@ describe("onboarding：从没连上 → 独立整屏", () => {
     expect(viewFor({ ...base, connection: c }, 1000).onboarding?.repoChoice).toEqual(c);
   });
 
-  it("已连接 + 首次采集中 → 也没有 onboarding（进度在设置页「回溯历史」下面）", () => {
+  it("已连接 + 首次采集中 → 也没有 onboarding（进度在设置页「回溯」下面）", () => {
     expect(viewFor({ ...base, firstCapture: { total: 5, done: 3, finished: false } }, 1000).onboarding ?? null).toBeNull();
   });
 

@@ -18,7 +18,7 @@ export const COMPANY_BATCH = 40;
 /**
  * 问失败的题：题号 → 失败时刻。24 小时内不再问。
  * 不这样的话，一道总问不到的题（会员题、改了 slug 的题）每次心跳都被重问一遍 ——
- * 白打请求，而且回溯历史会因为「这一轮问过 LeetCode 了」被永远挡住（2026-12-02）。
+ * 白打请求，而且回溯会因为「这一轮问过 LeetCode 了」被永远挡住（2026-12-02）。
  */
 export const COMPANY_FAILED_KEY = "companyFailedAt";
 const RETRY_AFTER = 86_400;

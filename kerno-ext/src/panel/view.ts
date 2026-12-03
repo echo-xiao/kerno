@@ -77,7 +77,7 @@ export interface PanelState {
    * 可选是为了老夹具不用改（缺 = 不显示）。
    */
   importOffer?: { show: boolean; queued: number };
-  /** 首轮采集「最近 3 天」的进度（pipeline 写）。设置页「回溯历史」下面那行小字用。null / 缺 = 没有 */
+  /** 首轮采集「最近 3 天」的进度（pipeline 写）。设置页「回溯」下面那行小字用。null / 缺 = 没有 */
   firstCapture?: { total: number; done: number; finished: boolean } | null;
   /**
    * 连上过至少一次（kv 里有 policy —— 只有 connect 成功才写，之后不删）。
@@ -92,7 +92,7 @@ export interface PanelState {
    * 缺 = 开着（老夹具不用改）。account = 采集时认出的 LeetCode 用户名；lastRunAt = 最近一次采集跑完的时刻
    */
   leetcode?: { on: boolean; account: string | null; lastRunAt: number | null };
-  /** 回溯历史（spec 2026-12-02 history-backfill）。缺 = 没开 */
+  /** 回溯（spec 2026-12-02 history-backfill）。缺 = 没开 */
   backfill?: {
     target: "off" | "30" | "90" | "all";
     label: string;
@@ -1275,7 +1275,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
   ];
 
-  // LeetCode 单独一组（2026-12-02 用户定）：开关 + 账号 + 回溯历史。关掉只剩一句说明
+  // LeetCode 单独一组（2026-12-02 用户定）：开关 + 账号 + 回溯。关掉只剩一句说明
   const lc = state.leetcode ?? { on: true, account: null, lastRunAt: null };
   const leetcode: SettingRow[] = [
     { kind: "switch", title: "LeetCode", disabled: false, on: lc.on, action: "setLeetcode",
@@ -1287,9 +1287,9 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       { kind: "text", title: "账号", disabled: false, note: null,
         value: signedOut ? "没登录 LeetCode" : lcAccountLabel(lc.account, lc.lastRunAt, now),
         dot: signedOut || state.capture.kind === "failure" ? "bad" : null },
-      // 回溯历史：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
+      // 回溯：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
       // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
-      { kind: "seg", title: "回溯历史", disabled: !connected,
+      { kind: "seg", title: "回溯", disabled: !connected,
         note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
         current: state.backfill?.target ?? "off", action: "setBackfill",
         options: [
@@ -1326,7 +1326,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
 
 /**
  * 引导整屏（设计稿 first-migration ①）：从没连上过的新用户还没连上。连上后直接到设置页（②），
- * 首次采集的进度写在「回溯历史」下面，不再有「最近 3 天」大数字屏。
+ * 首次采集的进度写在「回溯」下面，不再有「最近 3 天」大数字屏。
  * 这时面板只画 K 顶栏 + 这一张卡，不管当前 tab —— 别的设置都要等它。
  */
 function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] {
@@ -1348,7 +1348,7 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
 }
 
 /**
- * 「回溯历史」下面那行小字（稿子 .backfill-progress）：「已迁移 x / 总数 道 · 正在补」。
+ * 「回溯」下面那行小字（稿子 .backfill-progress）：「已迁移 x / 总数 道 · 正在补」。
  * x = 已在仓库里的题数（library 条数），总数 = 目录里的 num_solved（还没拉到就只写 x 道）。
  * 补完写「已补完」；选了 3天写「已停」；退避等待时带上后台那句「暂停到 …（原因）」——
  * 它是 backfillLabel 的最后一段。

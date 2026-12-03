@@ -46,7 +46,7 @@ export async function ensureCatalog(
     try {
       const { items, solvedCount } = await fetchImpl();
       await setKv(db, CATALOG_KEY, { fetchedAt: now(), items } satisfies StoredCatalog);
-      // 同一个响应里的「已做题数」：设置页「回溯历史」下面「已迁移 x / 总数 道」的总数。不另发请求
+      // 同一个响应里的「已做题数」：设置页「回溯」下面「已迁移 x / 总数 道」的总数。不另发请求
       // 这次没带回来（null）就留着上次那个数，不盖成 null
       if (solvedCount !== null) await setKv(db, SOLVED_COUNT_KEY, solvedCount);
       await setKv(db, CATALOG_FAILED_KEY, null);

@@ -39,7 +39,7 @@ export type Msg =
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; problemId: number; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
-  /** 设置「回溯历史」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
+  /** 设置「回溯」。off = 只最近 3 天（停，进度留着）。纯本地，补的活在心跳里慢慢做 */
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
   /** 设置页 LeetCode 开关。关 = 不发任何 LeetCode 请求（leetcodeSwitch.ts） */
   | { v: 1; type: "setLeetcode"; value: boolean }

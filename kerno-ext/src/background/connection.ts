@@ -209,7 +209,7 @@ async function connectUnshared(
         await setBackfillTarget(db, "all", now());
       }
       // 连上就到设置页（2026-12-02 新稿 first-migration ②）：首次采集和回溯的进度都写在
-      // 「回溯历史」下面那行。写法同 router 的 setTab（带当前题，切走就不算在编辑）
+      // 「回溯」下面那行。写法同 router 的 setTab（带当前题，切走就不算在编辑）
       await setKv(db, "manualTab", { tab: "settings", slug: await currentSlug() });
       await setKv(db, "editing", null);
     } else await recordFailure(db, r.problem as ConnectProblem, r.detail ?? "");

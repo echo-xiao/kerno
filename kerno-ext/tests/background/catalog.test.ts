@@ -25,7 +25,7 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
     expect(await ensureCatalog(db, () => NOW, f)).toHaveLength(2);
     expect(f).toHaveBeenCalledOnce();
     expect(await getKv(db, CATALOG_KEY)).toEqual({ fetchedAt: NOW, items });
-    // 同一个请求带回来的「已做题数」存下，设置页「回溯历史」下面「已迁移 x / 总数 道」用
+    // 同一个请求带回来的「已做题数」存下，设置页「回溯」下面「已迁移 x / 总数 道」用
     expect(await getKv(db, "lcSolvedCount")).toBe(414);
   });
 

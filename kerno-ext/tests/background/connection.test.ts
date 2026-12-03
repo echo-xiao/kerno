@@ -88,7 +88,7 @@ describe("首次连上的回溯默认（onboarding：先迁 3 天，其余后台
     expect((await backfillState(db)).target).toBeNull();
   });
 
-  it("连上 → 面板切到设置页（manualTab，带当前题，同 setTab）：进度看「回溯历史」下面那行", async () => {
+  it("连上 → 面板切到设置页（manualTab，带当前题，同 setTab）：进度看「回溯」下面那行", async () => {
     stubHealthyGithub();
     await setKv(db, "editing", { problemId: 1 });
     expect((await connect(db, now, async () => "two-sum")).ok).toBe(true);

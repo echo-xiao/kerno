@@ -940,7 +940,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     }
   }
 
-  // 回溯历史（spec 2026-12-02 history-backfill）：一次最多一页。
+  // 回溯（spec 2026-12-02 history-backfill）：一次最多一页。
   // 闸：只在**定时心跳**里（开面板、发消息不补）；受同一道采集间隔闸；
   // 这一轮公司回填问过 LeetCode 就不补 —— 两件事不叠在一起打；登出了不补。
   if (

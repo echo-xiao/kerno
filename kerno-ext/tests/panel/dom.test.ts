@@ -2032,7 +2032,7 @@ describe("引导是独立整屏：从没连上时没有顶栏，只有一张卡"
     expect(root.classList.contains("onboarding")).toBe(false);
   });
 
-  it("首次采集中 → 不是整屏：正常界面，设置页「回溯历史」下面写「正在迁移最近 3 天 · 3 / 5 道」", () => {
+  it("首次采集中 → 不是整屏：正常界面，设置页「回溯」下面写「正在迁移最近 3 天 · 3 / 5 道」", () => {
     const root = document.createElement("div");
     renderPanel(root, viewFor(at({ tab: "settings", firstCapture: { total: 5, done: 3, finished: false } }), NOW), () => {});
     expect(root.querySelector(".first-capture")).toBeNull();
@@ -2059,7 +2059,7 @@ describe("连上过的用户授权失效：不出整屏，照旧主界面", () =
   });
 });
 
-describe("回溯历史：分段 + 底下一行进度", () => {
+describe("回溯：分段 + 底下一行进度", () => {
   it("小字在分段下面；点 30天 发 setBackfill 30", () => {
     const root = document.createElement("div");
     const send = vi.fn();
@@ -2070,7 +2070,7 @@ describe("回溯历史：分段 + 底下一行进度", () => {
     );
     expect(root.querySelector(".backfill-progress")!.textContent).toBe("已迁移 312 / 500 道 · 正在补");
     expect(root.querySelector(".meter")).toBeNull();
-    const seg = [...root.querySelectorAll(".row")].find((r) => r.querySelector(".ttl")!.textContent === "回溯历史")!;
+    const seg = [...root.querySelectorAll(".row")].find((r) => r.querySelector(".ttl")!.textContent === "回溯")!;
     [...seg.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "30天")!.click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "setBackfill", value: "30" });
   });
