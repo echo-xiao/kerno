@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   afterFailure, afterPage, backfillLabel, IDLE, pageToTake, retarget, type BackfillState,
-} from "../../src/capture/backfill.js";
-import type { RawSubmission } from "../../src/capture/cursor.js";
+} from "../../../src/platforms/leetcode/backfill.js";
+import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
 
 const DAY = 86_400;
 const NOW = 1_800_000_000;

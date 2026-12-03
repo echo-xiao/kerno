@@ -1,8 +1,8 @@
 import {
   afterFailure, afterPage, IDLE, pageToTake, resumeIfDue, retarget,
   type BackfillState, type BackfillTarget,
-} from "../capture/backfill.js";
-import type { LcClient } from "../capture/lcClient.js";
+} from "../platforms/leetcode/backfill.js";
+import type { LcClient } from "../platforms/leetcode/lcClient.js";
 import { commitCapture, getKv, knownSubmissionIds, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
 import type { CapturedOp, Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../domain/types.js";
 import { storedCatalog } from "./catalog.js";

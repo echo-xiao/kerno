@@ -4,8 +4,8 @@ import {
   buildCoverage,
   startCapture,
   type StopReason,
-} from "../capture/cursor.js";
-import type { LcClient } from "../capture/lcClient.js";
+} from "../platforms/leetcode/cursor.js";
+import type { LcClient } from "../platforms/leetcode/lcClient.js";
 import { activityDay, addDaysLocal, daysAgo } from "../domain/dates.js";
 import { classify } from "../practice/classify.js";
 import { creditCompletion } from "../practice/credit.js";

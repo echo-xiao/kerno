@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKFILL_KEY, backfillState, backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
 import { CATALOG_KEY } from "../../src/background/catalog.js";
-import type { RawSubmission } from "../../src/capture/cursor.js";
+import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 import type { Coverage, SubmissionRecord } from "../../src/domain/types.js";
 

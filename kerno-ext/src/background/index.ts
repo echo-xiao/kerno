@@ -10,7 +10,7 @@ import {
   tabFor,
   type ShownProblem,
 } from "./activeProblem.js";
-import { makeLcClient } from "../capture/lcClient.js";
+import { makeLcClient } from "../platforms/leetcode/lcClient.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath, recapPath } from "../domain/paths.js";
 import {

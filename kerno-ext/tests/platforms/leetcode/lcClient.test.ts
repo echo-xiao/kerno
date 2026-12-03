@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { LC_PAGE_SIZE, makeLcClient } from "../../src/capture/lcClient.js";
+import { LC_PAGE_SIZE, makeLcClient } from "../../../src/platforms/leetcode/lcClient.js";
 
 function fetchReturning(body: unknown, init: { status?: number } = {}) {
   // 参数显式写出来，否则 mock 的类型是零参数，取 calls[0][1] 不成立

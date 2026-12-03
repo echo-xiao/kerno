@@ -1,4 +1,4 @@
-import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "../capture/lcCatalog.js";
+import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "../platforms/leetcode/lcCatalog.js";
 import { searchProblems } from "../practice/searchProblems.js";
 import type { DailyPlan } from "../practice/planToday.js";
 import type { StoredList } from "./library.js";

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKFILL_KEY, backfillState } from "../../src/background/backfill.js";
 import { connect } from "../../src/background/connection.js";
-import { IDLE } from "../../src/capture/backfill.js";
+import { IDLE } from "../../src/platforms/leetcode/backfill.js";
 import { LAST_PREFLIGHT_KEY } from "../../src/background/repos.js";
 import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
 

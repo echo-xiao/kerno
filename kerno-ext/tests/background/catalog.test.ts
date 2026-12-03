@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CATALOG_KEY, ensureCatalog, searchFor, _resetCatalogInflight } from "../../src/background/catalog.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
-import type { CatalogItem } from "../../src/capture/lcCatalog.js";
+import type { CatalogItem } from "../../src/platforms/leetcode/lcCatalog.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
 
 let db: KernoDb;

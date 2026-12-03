@@ -9,8 +9,8 @@ import { backfillTick, setBackfillTarget } from "../../src/background/backfill.j
 import { backfillCompanies } from "../../src/background/companies.js";
 import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
-import type { LcClient } from "../../src/capture/lcClient.js";
-import type { RawSubmission } from "../../src/capture/cursor.js";
+import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
+import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 import type { ProblemMeta } from "../../src/domain/types.js";
 
 const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);

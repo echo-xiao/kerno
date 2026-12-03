@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { advance, buildCoverage, startCapture, type RawSubmission } from "../../src/capture/cursor.js";
+import { advance, buildCoverage, startCapture, type RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
 
 function sub(id: string, ts: number): RawSubmission {
   return { id, titleSlug: `p-${id}`, lang: "python3", statusDisplay: "Accepted", timestamp: String(ts) };

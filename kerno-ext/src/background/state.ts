@@ -2,7 +2,7 @@ import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import { CONFIG } from "../config.js";
 import { backfillState } from "./backfill.js";
 import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
-import { backfillLabel } from "../capture/backfill.js";
+import { backfillLabel } from "../platforms/leetcode/backfill.js";
 import { normalizeManual, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { getDraft } from "./draft.js";
 import { recentNotice } from "./notice.js";

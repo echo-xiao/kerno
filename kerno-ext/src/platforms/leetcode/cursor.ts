@@ -1,4 +1,4 @@
-import type { Coverage, UnixSeconds } from "../domain/types.js";
+import type { Coverage, UnixSeconds } from "../../domain/types.js";
 
 export interface RawSubmission {
   id: string;

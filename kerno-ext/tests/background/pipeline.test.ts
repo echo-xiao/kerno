@@ -4,10 +4,10 @@ import { getKv, knownSubmissionIds, openDb, putLibrary, setKv, type KernoDb, typ
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { Round } from "../../src/practice/round.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
-import type { LcClient } from "../../src/capture/lcClient.js";
+import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
 import type { CapturedOp, PlanPayload, ProblemMeta } from "../../src/domain/types.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
-import type { RawSubmission } from "../../src/capture/cursor.js";
+import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 
 const POLICY = {
   schemaVersion: 1 as const,

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchCatalog, parseCatalog, CATALOG_URL } from "../../src/capture/lcCatalog.js";
+import { fetchCatalog, parseCatalog, CATALOG_URL } from "../../../src/platforms/leetcode/lcCatalog.js";
 
 const pair = (id: number, slug: string, title: string, level: number, paid = false) => ({
   stat: { frontend_question_id: id, question__title_slug: slug, question__title: title, question_id: id + 1000 },

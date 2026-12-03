@@ -1,5 +1,5 @@
-import { activityDay, localTime } from "../domain/dates.js";
-import type { UnixSeconds } from "../domain/types.js";
+import { activityDay, localTime } from "../../domain/dates.js";
+import type { UnixSeconds } from "../../domain/types.js";
 import type { RawSubmission } from "./cursor.js";
 
 /**
