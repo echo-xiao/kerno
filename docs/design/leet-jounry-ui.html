@@ -1274,30 +1274,48 @@
   #attr-list .row.attr-row { cursor:default; gap:var(--s2); }
   #attr-list .row.attr-row:hover { background:var(--card); }
   #attr-list .row.attr-row.dragging { opacity:.5; }
-  #attr-list .ae-name { flex:none; width:5.5em; display:flex; align-items:center; gap:2px; min-width:0; }
-  #attr-list .ae-name .ttl { flex:0 1 auto; overflow:hidden; text-overflow:ellipsis; }
-  #attr-list .row .selected-tags { flex:1 1 auto; }
-  /* 编辑属性 / 笔记紫卡的值条：单行横滚，右边 --s4 渐隐（插件 .pills 同一个遮罩：贴在容器上，滚动不回主线程；black 是透明通道不是颜色） */
-  /* 2026-12-03 用户（紫卡题型行）：「这个不要渐隐」，接着：「统一」→ 三处（设置筛选卡 / 编辑属性 / 笔记紫卡）的值条都不渐隐，照常横向滚 */
   #attr-list button.ae-new { color:var(--tag-ink); font-size:var(--t-body); cursor:pointer; }
   #attr-list [role="button"].ttl, #attr-list .ae-text[role="button"] { cursor:text; border-radius:var(--r1); }
   #attr-list [role="button"].ttl:hover, #attr-list .ae-text[role="button"]:hover { text-decoration:underline; text-decoration-color:var(--ink-4); text-underline-offset:3px; }
+  /* 2026-12-03 用户（拿微信「My Tags」截图）：「是否可以下拉然后所有的内容都塞满呢？」→ 收起的行只有 勾 · 名字 · 「N 个值」· › · 悬停 ≡；
+     点开往下滑出一片换行铺满的标签云（不再横滚）。见脚本里那段注释。 */
+  #attr-list .row.attr-row { cursor:pointer; }
+  #attr-list .row.attr-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  #attr-list .ae-count { margin-left:auto; font-size:var(--t-meta); color:var(--ink-3); font-variant-numeric:tabular-nums; }
+  #attr-list .attr-row[aria-expanded="true"] .sf-chev { transform:rotate(90deg); }
+  #attr-list .sf-chev { transition:transform .15s var(--ease); }
+  #attr-list :is(.ae-del, .ae-grip) { position:relative; flex:none; border:0; background:none; padding:0 2px; color:var(--ink-3); font-size:var(--t-body); cursor:pointer;
+    opacity:0; pointer-events:none; transition:opacity .12s; }
+  #attr-list .ae-grip { cursor:grab; }
+  #attr-list :is(.ae-del, .ae-grip)::after { content:""; position:absolute; inset:-5px -6px; }
+  #attr-list .row:hover :is(.ae-del, .ae-grip), #attr-list .row:focus-within :is(.ae-del, .ae-grip) { opacity:1; pointer-events:auto; }
+  #attr-list :is(.ae-del, .ae-grip):hover { color:var(--ink); }
+  /* 滑开：和原来设置里的下拉同一种（grid 0fr → 1fr），一次只开一行 */
+  #attr-list .ae-pop { display:grid; grid-template-rows:0fr; transition:grid-template-rows .2s var(--ease); }
+  #attr-list .ae-pop.is-open { grid-template-rows:1fr; }
+  #attr-list .ae-inner { min-height:0; overflow:hidden; }
+  /* 标签云：换行铺满卡宽，上下左右都隔 --s2，四周 --s3 */
+  #attr-list .ae-cloud { display:flex; flex-wrap:wrap; gap:var(--s2); padding:var(--s3); }
+  #attr-list .ae-tag { position:relative; display:inline-flex; align-items:center; gap:var(--s1); height:28px; padding:0 10px; border:0; border-radius:var(--r2);
+    background:var(--inset); color:var(--ink-2); font:inherit; font-size:var(--t-body); white-space:nowrap; }
   #attr-list .ae-n { font-size:var(--t-meta); color:var(--ink-3); font-variant-numeric:tabular-nums; }
-  #attr-list .selected-tag > button { position:relative; cursor:pointer; }
-  #attr-list .selected-tag > button:hover { color:var(--ink); }
-  #attr-list :is(.ae-x, .ae-del, .ae-plus, .ae-grip)::after { content:""; position:absolute; inset:-5px -3px; }
-  #attr-list :is(.ae-plus, .ae-grip, .ae-del) { opacity:0; pointer-events:none; transition:opacity .12s; }
-  #attr-list .row:hover :is(.ae-plus, .ae-grip, .ae-del), #attr-list .row:focus-within :is(.ae-plus, .ae-grip, .ae-del) { opacity:1; pointer-events:auto; }
-  @media (prefers-reduced-motion: reduce) { #attr-list :is(.ae-plus, .ae-grip, .ae-del) { transition:none; } }
-  #attr-list .ae-del { position:relative; flex:none; border:0; background:none; padding:0 2px; color:var(--ink-3); font-size:var(--t-body); cursor:pointer; }
-  #attr-list .ae-del:hover { color:var(--ink); }
-  #attr-list .ae-plus { position:relative; flex:none; border:0; padding:2px 6px; border-radius:var(--r1); background:var(--accent-soft); color:var(--tag-ink); font:inherit; font-size:var(--t-meta); cursor:pointer; }
-  #attr-list .ae-grip { position:relative; flex:none; margin-left:auto; border:0; background:none; padding:0 2px; color:var(--ink-3); font-size:var(--t-body); cursor:grab; }
+  /* 悬停 / 聚焦标签：右边出 ×，盖住卡数（28 的可点区贴着右边） */
+  #attr-list .ae-x { position:absolute; right:0; top:0; width:28px; height:28px; display:grid; place-items:center; padding:0; border:0; border-radius:var(--r2);
+    background:none; color:var(--ink-3); cursor:pointer; opacity:0; pointer-events:none; }
+  #attr-list .ae-x:hover { color:var(--ink); }
+  #attr-list .ae-tag:hover .ae-x, #attr-list .ae-tag:focus-within .ae-x { opacity:1; pointer-events:auto; }
+  #attr-list .ae-tag:has(.ae-x):hover .ae-n, #attr-list .ae-tag:has(.ae-x):focus-within .ae-n { visibility:hidden; }
+  /* 加值：虚线、透明底的「＋」标签 */
+  #attr-list .ae-add { background:none; border:1px dashed var(--ink-4); color:var(--ink-3); cursor:pointer; }
+  #attr-list .ae-add:hover { color:var(--ink); border-color:var(--ink-3); }
+  #attr-list .ae-cloud > .ae-inline { height:28px; border-radius:var(--r2); font-size:var(--t-body); }
+  @media (prefers-reduced-motion: reduce) { #attr-list :is(.ae-pop, .sf-chev, .ae-del, .ae-grip) { transition:none; } }
   #attr-list .ae-inline { width:calc(var(--n, 4) * 1em + 2 * var(--s1)); min-width:3em; max-width:10em; height:var(--h-ctl); padding:0 var(--s1);
     border:1px solid var(--accent); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:inherit; outline:none; }
-  #attr-list .selected-tag .ae-inline { height:auto; padding:0 2px; margin:-1px 0; }
+  #attr-list .ae-tag .ae-inline { height:auto; padding:0 2px; margin:-1px 0; }
+  #attr-list .ae-tag:has(.ae-inline) .ae-x { display:none; }
   /* 「会改 N 张卡 · 取消 / 确定」：就在这一行下面，缩进到值那一列 */
-  #attr-list .ae-confirm { display:flex; align-items:center; gap:var(--s3); padding:0 10px var(--s2) calc(10px + 16px + var(--s2)); font-size:var(--t-meta); color:var(--ink-2); }
+  #attr-list .ae-confirm { display:flex; align-items:center; gap:var(--s3); padding:0 var(--s3) var(--s3); font-size:var(--t-meta); color:var(--ink-2); }
   #attr-list .ae-confirm span { flex:1; min-width:0; text-wrap:pretty; }
   #attr-list .ae-confirm .ae-ok { color:var(--overdue); }
   #scope-overview .lists > .row[draggable="true"] { cursor:grab; }
@@ -2124,11 +2142,12 @@
           <!-- 2026-12-02 用户：编辑属性。设置 → 属性卡「编辑 ›」进来，同一面板换页。
                2026-12-03 用户：「笔记里面只能够选择，但是设置里面可以直接修改」「那就都改吧，然后设置也跟这边」
                → 一页、没有详情页：每行 = 勾选（显示）· 名字 · 值标签（左对齐，字后小字 = 卡数，× 在右）· 悬停 ＋ / ≡。
+               同日用户：「是否可以下拉然后所有的内容都塞满呢？」（微信「My Tags」截图）→ 收起只剩 勾 · 名字 · 「N 个值」· ›，点开滑出换行铺满的标签云。
                点名字或值的字直接改；改成已有的值 = 合并；对所有卡生效的改动先问「会改 N 张卡」。见脚本里那段注释。 -->
           <section id="attr-editor" role="dialog" aria-modal="true" aria-labelledby="attr-title" hidden>
             <div class="picker-head"><button class="text-button" id="attr-back" type="button">‹ 设置</button><h3 id="attr-title">编辑属性</h3></div>
             <div id="attr-list"></div>
-            <p class="aside" id="attr-note">点名字或值直接改，× 删除，拖 ≡ 排序；改到别的卡之前会先问一句。不勾只是不显示，值不动。</p>
+            <p class="aside" id="attr-note">点一行看全部值；点字直接改，× 删除，拖 ≡ 排序；改到别的卡之前会先问一句。不勾只是不显示，值不动。</p>
           </section>
           <!-- 2026-12-02 讨论稿：选择题单。设置 → 新题卡「题单 · 选择 ›」进来，同一个面板里换页（和复习范围的选择页一样）。
                可搜索、单选：点一行就选中并回设置。「不选」= 今天不排新题。
@@ -2884,6 +2903,8 @@
       if(a.values) return a.values;
       const map={};
       records.forEach(r=>{const vs=a.key==='company'?r.company:a.key==='technique'?[r.technique]:a.key==='difficulty'?[r.difficulty]:a.key==='list'?r.list:a.key==='platform'?['LeetCode']:[];vs.forEach(v=>(map[v]=map[v]||[]).push(titleOf(r.id)));});
+      /* 设置挑值页里建的候选（0 张卡）也算这个属性的值 */
+      if(!a.fixed&&pickerCatalog[a.key])pickerCatalog[a.key].forEach(v=>{map[v]=map[v]||[];});
       return a.values=map;
     }
     const cardsOf=a=>new Set(Object.values(valuesOf(a)).flat()).size;
@@ -2924,14 +2945,22 @@
       if(p.kind==='attr-delete'){attrs.splice(attrs.indexOf(a),1);emit({remove:a.name});}
       render();
     }
+    /* 2026-12-03 用户嫌这页挤（一行一条横滚的值条），拿微信「My Tags」截图问：「是否可以下拉然后所有的内容都塞满呢？」
+       → 收起时每行只有：勾选（显示）· 属性名 · 灰字「N 个值」· ›（悬停最右出 ≡ 拖动排序），不放值。
+       点一行往下滑开（一次只开一行，› 转成 ⌄），露出这个属性的全部值：换行铺满卡宽的一片标签云（不再横滚），
+       标签 --inset 灰底、--r2、28 高、字 --ink-2，名字后小字 --ink-3 = 卡数（「Google 4」）；最后一个是虚线的「＋」，点了就地变输入框加值。
+       在云里改：点标签的字 = 就地改名（改成已有的 = 合并）；悬停标签右边出 ×（盖住卡数）= 删。开着的行点属性名 = 改属性名，旁边悬停小 × = 删属性。
+       所有对全部卡生效的改动照旧在云下面问「… · 会改 N 张卡 · 取消 / 确定」。来源 / 清单只看：不能改、没有 ×、没有 ＋。 */
+    let openKey=null,justOpened=null;
     function tag(a,v,notes){
-      const chip=el('span','selected-tag');
+      const chip=el('span','ae-tag');
       const tx=el('span','ae-text',v);chip.append(tx,el('small','ae-n',String(notes.length)));
       if(a.fixed)return chip;
       tx.tabIndex=0;tx.setAttribute('role','button');tx.setAttribute('aria-label','改名 '+v);
       const start=()=>{editing={a,v};inline(tx,v,'改 '+v,next=>ask({a,v,next,kind:next in valuesOf(a)?'merge':'rename',n:notes.length}));};
       tx.addEventListener('click',start);tx.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();start();}});
-      const x=el('button','ae-x','×');x.type='button';x.setAttribute('aria-label','从所有卡删除 '+v);
+      const x=el('button','ae-x');x.type='button';x.setAttribute('aria-label','从所有卡删除 '+v);
+      x.innerHTML='<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5"/></svg>';
       x.addEventListener('click',()=>ask({a,v,kind:'delete',n:notes.length}));chip.append(x);
       return chip;
     }
@@ -2946,37 +2975,49 @@
     }
     let dragging=null;
     function attrRow(a,group){
-      const row=el('div','row attr-row'+(a.on?'':' off'));row.dataset.key=a.key;
+      const open=openKey===a.key;
+      const row=el('div','row attr-row'+(a.on?'':' off'));row.dataset.key=a.key;row.tabIndex=0;row.setAttribute('role','button');
+      row.setAttribute('aria-expanded',String(open));row.setAttribute('aria-label',a.name+'的值');
       const chk=el('input','attr-check');chk.type='checkbox';chk.checked=a.on;chk.setAttribute('aria-label','在属性卡里显示'+a.name);
       chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();emit();});
-      /* 名字一列定宽：名字（可点了改）+ 悬停才出的小 ×（删属性） */
-      const nameCol=el('span','ae-name');const ttl=el('span','ttl',a.name);nameCol.append(ttl);
-      if(!a.fixed){
+      const ttl=el('span','ttl',a.name);const head=[chk,ttl];
+      /* 开着的行：属性名可点了改，旁边悬停小 × 删属性 */
+      if(open&&!a.fixed){
         ttl.tabIndex=0;ttl.setAttribute('role','button');ttl.setAttribute('aria-label','改属性名 '+a.name);
         const start=()=>{editing={a,v:null};inline(ttl,a.name,'改属性名 '+a.name,next=>ask({a,next,kind:'attr-rename',n:cardsOf(a)}));};
-        ttl.addEventListener('click',start);ttl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();start();}});
+        ttl.addEventListener('click',start);ttl.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();start();}});
         const del=el('button','ae-del','×');del.type='button';del.setAttribute('aria-label','删除属性 '+a.name);
-        del.addEventListener('click',()=>ask({a,kind:'attr-delete',n:cardsOf(a)}));nameCol.append(del);
+        del.addEventListener('click',()=>ask({a,kind:'attr-delete',n:cardsOf(a)}));head.push(del);
       }
-      const tags=el('span','selected-tags');
-      Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>tags.append(tag(a,v,notes)));
-      /* ＋ 新值：0 张卡，先进候选（journey.json），笔记页挑值时就能勾 */
-      let pl=null;
-      if(!a.fixed){
-        pl=el('button','ae-plus','＋');pl.type='button';pl.setAttribute('aria-label','给'+a.name+'加值');
-        pl.addEventListener('click',()=>{const t=el('span');tags.append(t);editing={a,v:''};
-          inline(t,'','新'+a.name,next=>{if(!(next in valuesOf(a)))valuesOf(a)[next]=[];render();});});
-      }
+      const meta=el('span','ae-count',Object.keys(valuesOf(a)).length+' 个值');
+      const chev=el('span','sf-chev','›');chev.setAttribute('aria-hidden','true');
       const grip=el('button','ae-grip','≡');grip.type='button';grip.setAttribute('aria-label','拖动排序 '+a.name);
       grip.addEventListener('pointerdown',()=>{row.draggable=true;});
+      const toggle=()=>{pending=null;openKey=open?null:a.key;justOpened=openKey;render();$('#attr-list .attr-row[data-key="'+a.key+'"]')?.focus({preventScroll:true});};
+      row.addEventListener('click',e=>{if(e.target.closest('input,button,[role="button"].ttl'))return;toggle();});
+      row.addEventListener('keydown',e=>{if(e.target!==row||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();toggle();});
       row.addEventListener('dragstart',e=>{dragging=row;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');});
       row.addEventListener('dragend',()=>{row.classList.remove('dragging');row.draggable=false;dragging=null;
         const order=[...group.querySelectorAll('.attr-row')].map(r=>r.dataset.key);
         attrs.sort((x,y)=>order.indexOf(x.key)-order.indexOf(y.key));syncCardOrder();render();emit();});
       row.addEventListener('dragover',e=>{if(!dragging||dragging===row)return;e.preventDefault();
-        const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;group.insertBefore(dragging,after?row.nextSibling:row);});
-      row.append(chk,nameCol,tags);if(pl)row.append(pl);row.append(grip);
+        const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;
+        const ref=after?(row.nextSibling?.classList?.contains('ae-pop')?row.nextSibling.nextSibling:row.nextSibling):row;group.insertBefore(dragging,ref);});
+      row.append(...head,meta,chev,grip);
       return row;
+    }
+    /* 滑开的那一片：标签云 + 虚线 ＋ + 确认行 */
+    function cloud(a){
+      const pop=el('div','ae-pop');const inner=el('div','ae-inner');const c=el('div','ae-cloud');
+      Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).forEach(([v,notes])=>c.append(tag(a,v,notes)));
+      if(!a.fixed){
+        const pl=el('button','ae-tag ae-add','＋');pl.type='button';pl.setAttribute('aria-label','给'+a.name+'加值');
+        pl.addEventListener('click',()=>{const t=el('span');pl.replaceWith(t);editing={a,v:''};
+          inline(t,'','新'+a.name,next=>{if(!(next in valuesOf(a)))valuesOf(a)[next]=[];render();});});
+        c.append(pl);
+      }
+      inner.append(c);if(pending&&pending.a===a)inner.append(confirmLine(pending));
+      pop.append(inner);return pop;
     }
     function render(){
       const box=$('#attr-list');box.replaceChildren();
@@ -2985,16 +3026,20 @@
         /* 值删光 = 这个属性没了（属性来自 meta.json）；刚用「＋ 新属性」建的还没值，先留着 */
         if(!Object.keys(valuesOf(a)).length&&!a.fresh)return;
         g.append(attrRow(a,g));
-        if(pending&&pending.a===a)g.append(confirmLine(pending));
+        if(openKey===a.key){const pop=cloud(a);g.append(pop);
+          if(justOpened!==a.key)pop.classList.add('is-open');}
       });
       box.append(g);
+      /* 刚点开的那片：先进文档、强制排一次版，再加 is-open，才有滑开的过渡 */
+      const fresh=justOpened&&g.querySelector('.ae-pop:not(.is-open)');if(fresh){void fresh.offsetHeight;fresh.classList.add('is-open');}
+      justOpened=null;
       /* 「＋ 新属性」（同日用户：「新属性两边都可以建立」）：点了变输入框，回车 = 加到末尾、显示，笔记卡的「＋ 属性」列表里也有了 */
       const g2=el('div','lists');const add=el('button','row ae-new','＋ 新属性');add.type='button';
       add.addEventListener('click',()=>{if(add.querySelector('input'))return;const t=el('span');add.replaceChildren(t);
         inline(t,'','新属性名',n=>{if(!attrs.some(x=>x.name===n)){attrs.push({key:'custom-'+n,name:n,on:true,custom:true,fresh:true,values:{}});emit();}render();});});
       g2.append(add);box.append(g2);
     }
-    function show(){editing=null;pending=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
+    function show(){editing=null;pending=null;openKey=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
     function back(){pending=null;$('#attr-editor').hidden=true;$('#scope-overview').hidden=false;$('#attr-open').focus();}
     $('#attr-open').addEventListener('click',show);
     $('#attr-back').addEventListener('click',back);
