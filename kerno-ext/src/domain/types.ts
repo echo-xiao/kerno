@@ -229,6 +229,8 @@ export interface CompanyUpdate {
   techniques?: string[];
   /** LeetCode 给的难度。非 null 就以它为准（缺了补上、不一样以 LeetCode 为准） */
   difficulty?: string | null;
+  /** LeetCode 的英文题名。非空就写进 meta.title（题名一律用 leetcode.com 的英文名） */
+  title?: string | null;
 }
 
 export type OutboxOp =

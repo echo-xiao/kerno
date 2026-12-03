@@ -146,6 +146,7 @@ describe("questionTags（2B-3 #27 探针实测 + 2026-12-03 题型 = topicTags�
           companyTags: [{ name: "Google" }, { name: "Amazon" }],
           topicTags: [{ name: "Array" }, { name: "Hash Table" }],
           difficulty: "Easy",
+          title: "Two Sum",
         },
       },
     });
@@ -153,10 +154,11 @@ describe("questionTags（2B-3 #27 探针实测 + 2026-12-03 题型 = topicTags�
       companies: ["Google", "Amazon"],
       topics: ["Array", "Hash Table"],
       difficulty: "Easy",
+      title: "Two Sum",
     });
     expect(f).toHaveBeenCalledTimes(1);
     const body = String((f.mock.calls[0]![1] as RequestInit).body);
-    expect(body).toContain("companyTags { name } topicTags { name } difficulty");
+    expect(body).toContain("title companyTags { name } topicTags { name } difficulty");
     // companyTagStats 也拿得到（带 timesEncountered），但它的值是一段 JSON 字符串，
     // 还要再解一层。这一片只存名字，所以不问它。
     expect(body).not.toContain("companyTagStats");
@@ -164,12 +166,12 @@ describe("questionTags（2B-3 #27 探针实测 + 2026-12-03 题型 = topicTags�
 
   it("空数组原样返回 —— 「这题没有标签」是一个结论，不是缺数据", async () => {
     const { lc } = client({ data: { question: { companyTags: [], topicTags: [], difficulty: "Hard" } } });
-    expect(await lc.questionTags("two-sum")).toEqual({ companies: [], topics: [], difficulty: "Hard" });
+    expect(await lc.questionTags("two-sum")).toEqual({ companies: [], topics: [], difficulty: "Hard", title: null });
   });
 
   it("不认识的难度当 null（不把怪值写进 meta）", async () => {
     const { lc } = client({ data: { question: { companyTags: null, topicTags: null, difficulty: "??" } } });
-    expect(await lc.questionTags("two-sum")).toEqual({ companies: [], topics: [], difficulty: null });
+    expect(await lc.questionTags("two-sum")).toEqual({ companies: [], topics: [], difficulty: null, title: null });
   });
 
   it("question 为 null（题不存在）时抛错，不返回空数组冒充「没有标签」", async () => {

@@ -423,6 +423,7 @@ export function planCommit(input: CommitInput): {
         companies,
         ...(u.techniques !== undefined ? { techniques: [...u.techniques] } : {}),
         ...(u.difficulty ? { difficulty: u.difficulty } : {}),
+        ...(u.title ? { title: u.title } : {}),
       });
       companyCount += 1;
       if (u.techniques !== undefined) withTopics = true;

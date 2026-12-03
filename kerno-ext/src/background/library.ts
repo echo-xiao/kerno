@@ -223,7 +223,14 @@ export function titleFromCard(md: string, slug: string): string {
 }
 
 /** 只放了 card.md 的 LeetCode 卡片补出来的 meta（spec §13）：建立 = 更新 = 插件看到它那一刻 */
-export function seedMetaFromCard(problemId: number, slug: string, md: string, at: UnixSeconds): ProblemMeta {
+export function seedMetaFromCard(
+  problemId: number,
+  slug: string,
+  md: string,
+  at: UnixSeconds,
+  /** 本机 leetcode.com 清单里查到的（题名一律用 leetcode.com 的英文名，2026-12-03）；查不到就用 slug，等补标签时 LeetCode 给 */
+  known?: { title: string; difficulty: string | null },
+): ProblemMeta {
   return {
     schemaVersion: 3,
     domain: "leetcode",
@@ -231,8 +238,8 @@ export function seedMetaFromCard(problemId: number, slug: string, md: string, at
     kind: "leetcode",
     problemId,
     slug,
-    title: titleFromCard(md, slug),
-    difficulty: null,
+    title: known?.title || slug,
+    difficulty: known?.difficulty ?? null,
     techniques: null,
     companies: null,
     firstAcceptedAt: null,
@@ -270,9 +277,12 @@ export async function seedOrphanCards(
   const batch = orphans.slice(0, SEED_LIMIT);
   const texts = await deps.readMetas(commitSha, batch.map((o) => o.cardPath));
   const at = deps.now();
+  // 本机 leetcode.com 清单（零请求）：题名用英文名、顺手带难度
+  const catalog = (await getKv<{ items?: Array<{ id: number; title: string; difficulty: string | null }> }>(deps.db, "lcCatalog"))?.items ?? [];
+  const byId = new Map(catalog.map((i) => [i.id, i]));
   const cards = batch
     .filter((o) => typeof texts[o.cardPath] === "string")
-    .map((o) => ({ problemId: o.problemId, slug: o.slug, dir: o.dir, meta: seedMetaFromCard(o.problemId, o.slug, texts[o.cardPath]!, at) }));
+    .map((o) => ({ problemId: o.problemId, slug: o.slug, dir: o.dir, meta: seedMetaFromCard(o.problemId, o.slug, texts[o.cardPath]!, at, byId.get(o.problemId)) }));
   if (cards.length === 0) return { seeded: 0, left: orphans.length };
 
   const entries = cards

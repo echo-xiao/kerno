@@ -10,7 +10,7 @@ import {
   type StoredList,
 } from "../../src/background/library.js";
 import { cardIdFor } from "../../src/domain/paths.js";
-import { allLibrary, getKv, libraryCount, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { allLibrary, getKv, libraryCount, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 
 const META = (problemId: number, dueAt: string | null) =>
   JSON.stringify({
@@ -379,11 +379,21 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     expect(await seedOrphanCards(d)).toEqual({ seeded: 1, left: 0 });
     expect(read).toHaveBeenCalledWith("sha1", ["cards/lc-0022-generate-parentheses/card.md"]);
     const lib = await allLibrary(db);
-    expect(lib.map((e) => [e.problemId, e.title, e.noteTags])).toEqual([[22, "括号生成", ["组合", "回溯"]]]);
+    // 题名不取 card.md 的标题（2026-12-03：一律用 leetcode.com 英文名）；本机没清单 → 先用 slug，补标签时 LeetCode 给
+    expect(lib.map((e) => [e.problemId, e.title, e.noteTags])).toEqual([[22, "generate-parentheses", ["组合", "回溯"]]]);
     const out = await dueOutbox(db, 2_000_000_000 as never);
     expect(out[0]!.ops[0]).toMatchObject({ kind: "seedCards", cards: [{ problemId: 22, slug: "generate-parentheses" }] });
     expect(await seedOrphanCards(d)).toEqual({ seeded: 0, left: 0 });
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("本机有 leetcode.com 清单 → 题名用英文名、难度一起带上（零请求）", async () => {
+    const { seedOrphanCards } = await import("../../src/background/library.js");
+    await setKv(db, "lcCatalog", { fetchedAt: 1, items: [{ id: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", paidOnly: false }] });
+    const read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])));
+    await seedOrphanCards(seedDeps(["cards/lc-0022-generate-parentheses/card.md"], read));
+    const [e] = await allLibrary(db);
+    expect([e!.title, e!.difficulty]).toEqual(["Generate Parentheses", "Medium"]);
   });
 
   it("一次最多 10 份", async () => {

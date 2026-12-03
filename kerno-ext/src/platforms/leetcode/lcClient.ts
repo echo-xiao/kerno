@@ -34,6 +34,8 @@ export interface QuestionTags {
   topics: string[];
   /** "Easy" | "Medium" | "Hard"；LeetCode 没给就是 null */
   difficulty: string | null;
+  /** LeetCode 的英文题名（2026-12-03 用户定：题名一律用 leetcode.com 的英文名）；没给就是 null */
+  title?: string | null;
 }
 
 const Q_USER_STATUS = `query { userStatus { isSignedIn username userId } }`;
@@ -58,7 +60,7 @@ const Q_DETAIL = `query submissionDetails($id: Int!) {
 // topicTags / difficulty 搭同一个请求（2026-12-03 用户定：题型直接用 LeetCode 的标签），
 // 不多花一个请求。
 const Q_TAGS = `query q($s: String!) {
-  question(titleSlug: $s) { companyTags { name } topicTags { name } difficulty }
+  question(titleSlug: $s) { title companyTags { name } topicTags { name } difficulty }
 }`;
 
 export function makeLcClient(fetchImpl: typeof fetch = fetch): LcClient {
@@ -132,6 +134,7 @@ export function makeLcClient(fetchImpl: typeof fetch = fetch): LcClient {
           companyTags: { name: string }[] | null;
           topicTags: { name: string }[] | null;
           difficulty: string | null;
+          title?: string | null;
         } | null;
       }>(Q_TAGS, { s: slug });
       // question 为 null 是「这个 slug 查不到」，不是「这题没有公司标签」。
@@ -143,6 +146,7 @@ export function makeLcClient(fetchImpl: typeof fetch = fetch): LcClient {
         companies: (q.companyTags ?? []).map((c) => c.name),
         topics: (q.topicTags ?? []).map((t) => t.name),
         difficulty: d === "Easy" || d === "Medium" || d === "Hard" ? d : null,
+        title: typeof q.title === "string" && q.title.trim() ? q.title.trim() : null,
       };
     },
   };

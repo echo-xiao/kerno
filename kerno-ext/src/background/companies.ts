@@ -115,12 +115,14 @@ export async function backfillLcTags(
         companies: tags.companies,
         techniques: tags.topics,
         difficulty: tags.difficulty,
+        title: tags.title,
       });
       filled.push({
         ...e,
         companies: tags.companies.length > 0 || !e.companies ? tags.companies : e.companies,
         techniques: tags.topics,
         difficulty: tags.difficulty ?? e.difficulty,
+        title: tags.title ?? e.title,
       });
       newlyDone.push(e.cardId);
     } catch (err) {

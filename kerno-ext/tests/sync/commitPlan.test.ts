@@ -607,6 +607,11 @@ describe("LeetCode 标签（2026-12-03：题型 = topicTags，难度以 LeetCode
     expect(metaAt(plan([tags({ difficulty: null })], at({ ...base, difficulty: "Hard" })).files).difficulty).toBe("Hard");
   });
 
+  it("题名：LeetCode 给了英文题名就写进 title；没给不动", () => {
+    expect(metaAt(plan([tags({ title: "Two Sum" })], at({ ...base, title: "two-sum" })).files).title).toBe("Two Sum");
+    expect(metaAt(plan([tags()], at({ ...base, title: "Two Sum" })).files).title).toBe("Two Sum");
+  });
+
   it("没有 techniques 键的旧队列条目不碰题型", () => {
     const old: OutboxOp = { kind: "companies", updates: [{ cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", companies: ["Google"] }] };
     expect(metaAt(plan([old], at(base)).files).techniques).toEqual(["数组双指针"]);

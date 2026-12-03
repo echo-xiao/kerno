@@ -99,6 +99,7 @@ export async function resolveItem(item: RawSubmission, ctx: ResolveCtx): Promise
         companies: tags.companies,
         techniques: tags.topics,
         difficulty: tags.difficulty,
+        title: tags.title,
       });
     } catch (err) {
       console.log("[kerno] 公司标签没问到:", slug, String(err));
