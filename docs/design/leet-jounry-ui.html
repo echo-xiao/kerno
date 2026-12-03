@@ -1310,17 +1310,19 @@
   .list-options button.list-new { color:var(--tag-ink); }
   #scope-picker-options { max-height:none; }
   /* 同日用户：「打勾统一改到左边吧，然后方块里面放☑️」→ 挑值页每行最左一个 16px 方框（和编辑属性的勾选框同一条规则），名字后面不再跟 ✓；
-     有下一层的标签行和「新建「…」」没有方框，留同宽的空位让名字对齐。学习计划页是单选，保留名字后的 ✓。 */
-  #scope-picker-options button[aria-pressed] span::after { content:none; }
+     有下一层的标签行和「新建「…」」没有方框，留同宽的空位让名字对齐。 */
   .sp-box { display:inline-block; box-sizing:border-box; }
   .sp-box.is-blank { visibility:hidden; }
+  /* 全选只勾了一部分：方框同勾上的底，里面一道横 */
+  [aria-pressed="mixed"] > .sp-box { background:var(--accent-soft); border-color:transparent; }
+  [aria-pressed="mixed"] > .sp-box::after { content:""; position:absolute; left:4px; right:4px; top:calc(50% - 0.8px); border-top:1.6px solid var(--ink); }
   .list-options { display:flex; flex-direction:column; max-height:260px; overflow-y:auto; }
   .list-options button { display:flex; align-items:center; gap:10px; min-height:45px; padding:10px 7px; border:0; border-bottom:1px solid var(--rule); background:none; color:var(--ink); font:inherit; font-size:var(--t-body); text-align:left; cursor:pointer; }
   .list-options button span, .list-options .list-new span { flex:1; }
   .list-options .list-new { display:flex; align-items:center; gap:10px; min-height:45px; padding:10px 7px; border-bottom:1px solid var(--rule); color:var(--tag-ink); font-size:var(--t-body); text-decoration:none; }
   .list-options .list-new small { font-size:var(--t-meta); color:var(--tag-ink); }
   .list-options button small { font-size:var(--t-meta); color:var(--ink-3); }
-  .list-options button[aria-pressed="true"] span::after { content:" ✓"; color:var(--accent); }
+  /* 选中原来是名字后的绿色 ✓；2026-12-03 起所有挑值页（含学习计划）都换成左边的 .sp-box 方框 */
   #list-picker .new-list { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); border-radius:var(--r3); background:var(--card); }
   #list-picker .new-list-head { display:flex; align-items:center; justify-content:space-between; }
   #list-picker .new-list-head b { font-size:var(--t-body); }
@@ -2670,7 +2672,7 @@
      （同一套 .picker-head / .picker-search / .list-options：大圆角搜索框、行之间一根线、选中的名字后面绿色 ✓、右边灰字 = 用到它的卡数）。
      多选：点一行切换左边方框里的勾（同日改：原来是名字后的 ✓），立刻生效；「‹ 设置」/ Esc 回去，不要「完成」。
      搜索框写「搜索或新建公司」；打的字没有完全对上的，列表第一行是蓝字「新建「…」」：点了建这个值（0 张卡的候选）并勾上。来源 / 清单是固定的，只「搜索来源」，不新建。
-     标签分层：不搜时只列当前这一层，有下一层的行右边 ›，点了进去（第一行「全部「面试」」= 选这一整组），返回键显示上一层；一搜就平铺。
+     标签分层：不搜时只列当前这一层，有下一层的行右边 ›，点了进去（全选那一行 = 选这一整组），返回键显示上一层；一搜就平铺。
      来源：点名字的字就地改名（只改显示名，journey.json 的 platformNames），点行别处才是切换。 */
   const spMk=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
   const FIXED_DIMS=['platform','list'];
@@ -2686,12 +2688,15 @@
     $('#scope-picker-title').textContent=browsing&&spPrefix?spPrefix:'选择'+dimensionNames[name];
     const box=$('#scope-picker-options');box.replaceChildren();
     const sel=scopeSelections[name];
+    /* 标签：选了上一层（如「面试」）= 它下面的全都算选上 */
+    const on=v=>sel.has(v)||(name==='tag'&&[...sel].some(x=>v.startsWith(x+'/')));
     const row=(value,label,drill)=>{
-      const b=spMk('button');b.type='button';b.setAttribute('aria-pressed',String(!drill&&sel.has(value)));
+      const b=spMk('button');b.type='button';b.setAttribute('aria-pressed',String(!drill&&on(value)));
       const t=spMk('span',null,label);const m=spMk('small',null,drill?countOf(name,value)+' 张 ›':countOf(name,value)+' 张');
       const box_=spMk('i',drill?'sp-box is-blank':'sp-box');box_.setAttribute('aria-hidden','true');b.append(box_,t,m);
       b.addEventListener('click',e=>{if(drill){spPrefix=value;spRender();if(e.detail===0)box.firstElementChild?.focus();return;}
-        if(sel.has(value))sel.delete(value);else sel.add(value);updateScope();b.setAttribute('aria-pressed',String(sel.has(value)));});
+        if(name==='tag'&&!sel.has(value)&&on(value)){const g=[...sel].find(x=>value.startsWith(x+'/'));sel.delete(g);cat.filter(x=>parentOf(x)===g&&x!==value).forEach(x=>sel.add(x));}
+        else if(sel.has(value))sel.delete(value);else sel.add(value);updateScope();spRender();});
       if(name==='platform'){t.title='点了改名';t.classList.add('po-name');
         t.addEventListener('click',e=>{e.stopPropagation();
           const inp=spMk('input','po-name-input');inp.value=value;inp.setAttribute('aria-label','来源名称');t.replaceWith(inp);inp.focus();inp.select();
@@ -2709,9 +2714,25 @@
       n.addEventListener('click',()=>{const v=spPrefix&&name==='tag'&&!q.includes('/')?spPrefix+'/'+q:q;cat.push(v);sel.add(v);updateScope();$('#scope-picker-query').value='';spRender();});
       box.append(n);
     }
-    if(browsing&&spPrefix)row(spPrefix,'全部「'+spPrefix.split('/').pop()+'」',false);
     const opts=cat.filter(v=>v.toLocaleLowerCase().includes(lq)&&(!browsing||parentOf(v)===spPrefix));
-    opts.forEach(v=>row(v,browsing&&spPrefix?v.slice(spPrefix.length+1):v,browsing&&cat.some(x=>x.startsWith(v+'/'))));
+    const isDrill=v=>browsing&&cat.some(x=>x.startsWith(v+'/'));
+    /* 全选（同日用户：「然后每个选择，增加一个选项，是否全选」）：在新建行下面、选项上面，同一个左方框；
+       看得见的可勾选项全勾 = 勾，勾了一部分 = 方框里一道横（mixed），一个没勾 = 空；点了全勾 / 全清；搜着时只管搜出来的，叫「全选搜索结果」。
+       标签的子层：原来的「全部「面试」」和全选是一回事，合成这一行 —— 勾上就是选「面试」这一整组（下面的子项都显示勾上）。 */
+    const pick=opts.filter(v=>!isDrill(v));
+    if(opts.length&&(pick.length||(browsing&&spPrefix))){
+      const group=browsing&&spPrefix;
+      const all=group?on(spPrefix):pick.every(on), some=group?[...sel].some(x=>x.startsWith(spPrefix+'/')):pick.some(on);
+      const a=spMk('button','sp-all');a.type='button';a.setAttribute('aria-pressed',all?'true':some?'mixed':'false');
+      const ab=spMk('i','sp-box');ab.setAttribute('aria-hidden','true');
+      a.append(ab,spMk('span',null,q?'全选搜索结果':'全选'),spMk('small',null,(group?opts.length:pick.length)+' 项'));
+      a.addEventListener('click',()=>{
+        if(group){[...sel].filter(x=>x===spPrefix||x.startsWith(spPrefix+'/')).forEach(x=>sel.delete(x));if(!all)sel.add(spPrefix);}
+        else pick.forEach(v=>all?sel.delete(v):sel.add(v));
+        updateScope();spRender();});
+      box.append(a);
+    }
+    opts.forEach(v=>row(v,browsing&&spPrefix?v.slice(spPrefix.length+1):v,isDrill(v)));
     $('#scope-picker-none').hidden=box.children.length>0;
   }
   function spOpen(name){
@@ -2758,11 +2779,14 @@
       const shown=lists.filter(([n])=>!q||n.toLowerCase().includes(q));
       [...shown,...(q?[]:[['不选','今天不排新题']])].forEach(([n,meta])=>{
         const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(n===current||(n==='不选'&&current===null)));
-        const t=document.createElement('span');t.textContent=n;const m=document.createElement('small');m.textContent=meta;b.append(t,m);
+        /* 2026-12-03 用户：「学习计划这里，选择也同步改一下」→ 和别的挑值页一样，左边方框打勾（.sp-box），名字后不再跟 ✓。
+           但这里仍是单选（它决定今天的新题从哪来）：勾一个别的就不勾，所以没有「全选」行；「不选」= 什么都不排，没选清单时它勾着。 */
+        const bx=document.createElement('i');bx.className='sp-box';bx.setAttribute('aria-hidden','true');
+        const t=document.createElement('span');t.textContent=n;const m=document.createElement('small');m.textContent=meta;b.append(bx,t,m);
         b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});box.appendChild(b);
       });
       const add=document.createElement('a');add.className='list-new';add.href='https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md';add.target='_blank';add.rel='noopener noreferrer';
-      const at=document.createElement('span');at.textContent='新建清单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
+      const ab=document.createElement('i');ab.className='sp-box is-blank';ab.setAttribute('aria-hidden','true');add.appendChild(ab);const at=document.createElement('span');at.textContent='新建清单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
       $('#list-picker-none').hidden=shown.length>0||!q;
     }
     function open(){$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
