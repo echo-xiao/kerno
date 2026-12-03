@@ -26,7 +26,14 @@ import type {
 export interface LibraryEntry {
   /** 键。= path 里 `cards/<cardId>/meta.json` 那一段 */
   cardId: CardId;
-  problemId: number;
+  /** LeetCode 题号；不是 LeetCode 的卡片（笔记 / 网页）是 null */
+  problemId: number | null;
+  /** = meta.source.platform（spec any-content §5 表）："leetcode" | "deepml" | "web" | "note"。旧索引条目没有：按 problemId 推 */
+  platform?: string;
+  /** 来源网址（点卡片 = 打开它）。纯笔记没有 */
+  url?: string | null;
+  /** meta.review === false：这张一直跳过，不进复习（spec §6「跳过」） */
+  skip?: true;
   path: string;
   /** 缓存键：和仓库 tree 里的 blob SHA 一致就不用重读 */
   blobSha: string;
@@ -42,6 +49,12 @@ export interface LibraryEntry {
   noteTags?: string[];
   createdAt?: UnixSeconds | null;
   updatedAt?: UnixSeconds | null;
+}
+
+/** 有题号的那些（LeetCode 卡片）。公司、题解导入、「本题」页只认它们 */
+export type LcLibraryEntry = LibraryEntry & { problemId: number };
+export function lcEntries(library: readonly LibraryEntry[]): LcLibraryEntry[] {
+  return library.filter((e): e is LcLibraryEntry => e.problemId !== null);
 }
 
 export type OpStatus = "pending" | "sending" | "retryWait" | "authRequired" | "conflict" | "synced";

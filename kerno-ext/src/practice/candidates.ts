@@ -35,6 +35,23 @@ export interface ScopeContext {
   listMembers: ReadonlySet<CardId> | null;
   today: CivilDate;
   timezone: string;
+  /**
+   * 哪些来源进复习（设置 › 属性 › 来源 勾选，存 journey.json；spec any-content §6）。
+   * 缺省 = 只有 LeetCode（笔记 / 网页默认不勾）。
+   */
+  reviewPlatforms?: readonly string[];
+}
+
+export const DEFAULT_REVIEW_PLATFORMS: readonly string[] = ["leetcode"];
+
+/** 卡片的来源。旧索引条目没有 platform：有题号就是 LeetCode，没有算笔记 */
+export function platformOf(e: Pick<LibraryEntry, "platform" | "problemId">): string {
+  return e.platform ?? (e.problemId !== null ? "leetcode" : "note");
+}
+
+/** 进不进复习：来源勾上了，且这张没被「跳过」（spec §6） */
+export function inReview(e: Pick<LibraryEntry, "platform" | "problemId" | "skip">, platforms?: readonly string[]): boolean {
+  return e.skip !== true && (platforms ?? DEFAULT_REVIEW_PLATFORMS).includes(platformOf(e));
 }
 
 function overlaps(selected: readonly string[], owned: readonly string[] | null | undefined): boolean {
@@ -57,6 +74,7 @@ function overlaps(selected: readonly string[], owned: readonly string[] | null |
  * 不改变范围外题目的到期日期。
  */
 export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContext): boolean {
+  if (!inReview(entry, ctx.reviewPlatforms)) return false;
   if (!overlaps(scope.companies, entry.companies)) return false;
   // 「标签」一维 = 分层标签（spec §13）：正文标签 ∪ 题型/… ∪ 公司/…，选父级 = 选整组
   if (scope.techniques.length > 0 && !tagMatches(scope.techniques, tagsOf(entry))) return false;

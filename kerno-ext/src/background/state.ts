@@ -17,13 +17,13 @@ import { getTokens } from "./connection.js";
 import { getRepo } from "./repo.js";
 import { AUTH_LOST_KEY, getPendingAuth, type AuthLost } from "./auth.js";
 import { LAST_PREFLIGHT_KEY, repoListing, repoSuggestion, repoWatching, type LastPreflight } from "./repos.js";
-import { currentScope, listMembersFor, scopeView } from "./scope.js";
+import { currentScope, listMembersFor, reviewPlatformsOf, scopeView } from "./scope.js";
 import { activeRound, ROUND_KEY } from "./round.js";
 import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
 import { cardIdFor, problemDir } from "../domain/paths.js";
-import { allLibrary, getKv, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
@@ -117,7 +117,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 题库读一次：分享清单的标题、轮次进度、开轮预览都用这一份
   const library = await allLibrary(d);
   const titles = new Map(
-    library.map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
+    lcEntries(library).map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
   );
   const daily = dailyList({
     records: allRecords,
@@ -141,7 +141,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       }
     : null;
   const roundSize = startRound({
-    library, scope: scopeNow, listMembers: await listMembersFor(d, scopeNow),
+    library, scope: scopeNow, listMembers: await listMembersFor(d, scopeNow), reviewPlatforms: await reviewPlatformsOf(d),
     number: 0, today, timezone: tz, policyVersion: "", createdAt: 0,
   }).order.length;
 

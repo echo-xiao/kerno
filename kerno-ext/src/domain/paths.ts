@@ -57,8 +57,10 @@ export function cardRecapPath(cardId: string): string {
  * 换键之前排进 outbox 的 op 只有题号 + slug。升级（store/migrateV4）会补上 cardId，
  * 这里再兜一次：读的地方永远拿得到卡片。
  */
-export function cardOf(x: { cardId?: string; problemId: number; slug: string }): string {
-  return typeof x.cardId === "string" && x.cardId !== "" ? x.cardId : cardIdFor(x.problemId, x.slug);
+export function cardOf(x: { cardId?: string; problemId?: number; slug?: string }): string {
+  if (typeof x.cardId === "string" && x.cardId !== "") return x.cardId;
+  // 只有换键之前排进 outbox、又没被升级补上的才会走到这里 —— 它们都是 LeetCode op
+  return cardIdFor(x.problemId as number, x.slug as string);
 }
 
 /** `lc-0022-…` → 22。不是 LeetCode 卡片 → null */

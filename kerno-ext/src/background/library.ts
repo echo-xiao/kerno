@@ -19,7 +19,7 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
-import type { CardId, CivilDate, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { CardId, CivilDate, ProblemMeta, Schedule, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
@@ -112,23 +112,56 @@ const LIBRARY_CHUNK = BATCH;
 
 const CARD_DIR = /^cards\/([^/]+)\/meta\.json$/;
 
+/** 卡片还没排过期时的投影（笔记 / 网页卡片的 meta 可能压根没写 schedule） */
+const UNSCHEDULED: Schedule = {
+  method: null,
+  state: "waitingForFirstReview",
+  stage: null,
+  dueAt: null,
+  lastCompletedAt: null,
+  timezone: null,
+  policyVersion: null,
+  projectionVersion: 1,
+};
+
+/** meta.source = { url, platform }（spec any-content §5）。旧 meta 没有：LeetCode 按 slug 拼，其余算笔记 */
+function sourceOf(meta: ProblemMeta, isLc: boolean): { platform: string; url: string | null } {
+  const s = meta.source;
+  const given = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
+  const platform = typeof given.platform === "string" && given.platform ? given.platform : isLc ? "leetcode" : "note";
+  const url =
+    typeof given.url === "string" && given.url
+      ? given.url
+      : isLc && typeof meta.slug === "string"
+        ? `https://leetcode.com/problems/${meta.slug}/`
+        : null;
+  return { platform, url };
+}
+
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
   // v1 / v2 / v3 都读成扁平的（spec §13）
   const meta = decodeMeta(raw);
-  if (!meta || typeof meta.problemId !== "number") return null;
+  if (!meta) return null;
+  const isLc = typeof meta.problemId === "number";
+  // 身份 = 文件夹名（spec any-content §4）。不是 cards/<x>/meta.json 的路径就退回 meta 里写的
+  const cardId = CARD_DIR.exec(path)?.[1] ?? meta.cardId ?? (isLc ? cardIdFor(meta.problemId, meta.slug) : null);
+  if (!cardId) return null;
+  const { platform, url } = sourceOf(meta, isLc);
   return {
-    // 身份 = 文件夹名（spec any-content §4）。不是 cards/<x>/meta.json 的路径就退回 meta 里写的
-    cardId: CARD_DIR.exec(path)?.[1] ?? meta.cardId ?? cardIdFor(meta.problemId, meta.slug),
-    problemId: meta.problemId,
+    cardId,
+    problemId: isLc ? meta.problemId : null,
+    platform,
+    url,
+    ...(meta.review === false ? { skip: true as const } : {}),
     path,
     blobSha: sha,
-    slug: meta.slug,
-    title: meta.title,
-    difficulty: meta.difficulty,
-    techniques: meta.techniques,
+    slug: typeof meta.slug === "string" ? meta.slug : "",
+    title: typeof meta.title === "string" && meta.title ? meta.title : cardId,
+    difficulty: typeof meta.difficulty === "string" ? meta.difficulty : null,
+    techniques: Array.isArray(meta.techniques) ? meta.techniques : null,
     companies: companiesOf(meta.companies),
-    lastAcceptedAt: meta.lastAcceptedAt,
-    schedule: meta.schedule,
+    lastAcceptedAt: typeof meta.lastAcceptedAt === "number" ? meta.lastAcceptedAt : null,
+    schedule: meta.schedule && typeof meta.schedule === "object" ? meta.schedule : UNSCHEDULED,
     noteTags: meta.noteTags ?? [],
     createdAt: meta.createdAt ?? null,
     updatedAt: meta.updatedAt ?? null,
@@ -279,6 +312,8 @@ export interface PlanDeps {
   /** 范围与题单由调用方取好传进来：这个函数负责排计划，不负责决定范围 */
   scope: Scope;
   listMembers: ReadonlySet<CardId> | null;
+  /** 进复习的来源（journey.json）；缺省只有 LeetCode */
+  reviewPlatforms?: readonly string[];
   mainList: readonly CardId[];
   mainListId: string | null;
   /** 轮次方式下当前 active 的那一轮；缺省 = 阶梯方式 */
@@ -310,6 +345,7 @@ export async function ensureTodayPlan(deps: PlanDeps): Promise<DailyPlan | null>
     mainList: deps.mainList,
     scope: deps.scope,
     listMembers: deps.listMembers,
+    reviewPlatforms: deps.reviewPlatforms,
     mainListId: deps.mainListId,
     today: deps.today,
     timezone: deps.timezone,

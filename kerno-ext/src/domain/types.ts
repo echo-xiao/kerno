@@ -152,7 +152,8 @@ export interface ScheduleRebased {
   reason: "manual";
   /** 旧事件没有（换键之前），读的时候不依赖它 */
   cardId?: CardId;
-  problemId: number;
+  /** LeetCode 卡片才有 */
+  problemId?: number;
   fromDueAt: CivilDate | null;
   toDueAt: CivilDate;
   /** 阶段不变，但要记下当时是第几阶段 —— 重放要用 */
@@ -225,8 +226,9 @@ export type OutboxOp =
   | {
       kind: "reschedule";
       cardId: CardId;
-      problemId: number;
-      slug: string;
+      /** LeetCode 卡片才有（旧队列里只有这两个，没有 cardId） */
+      problemId?: number;
+      slug?: string;
       schedule: Schedule;
       event: ScheduleRebased;
     }

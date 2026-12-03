@@ -307,9 +307,44 @@ describe("entryFrom", () => {
     expect(e).toMatchObject({ problemId: 22, slug: "generate-parentheses", techniques: ["回溯"], companies: null, noteTags: ["组合"], updatedAt: 500, lastAcceptedAt: 300 });
   });
 
-  it("没有数字题号的卡片（自建题 / 笔记）本轮不进题库索引", () => {
-    const raw = JSON.stringify({ cardId: "n-20261201-1501-堆模板", kind: "note" });
-    expect(entryFrom("cards/n-20261201-1501-堆模板/meta.json", "s", raw)).toBeNull();
+  it("没有题号的卡片（笔记）也进题库索引：来源 note、没有题号、没排过期（阶段 5 第 3 步）", () => {
+    const raw = JSON.stringify({ cardId: "n-20261201-1501-堆模板", kind: "note", title: "堆模板" });
+    const e = entryFrom("cards/n-20261201-1501-堆模板/meta.json", "s", raw);
+    expect(e).toMatchObject({
+      cardId: "n-20261201-1501-堆模板",
+      problemId: null,
+      platform: "note",
+      url: null,
+      title: "堆模板",
+      slug: "",
+      schedule: { state: "waitingForFirstReview", dueAt: null },
+    });
+    expect(e!.skip).toBeUndefined();
+  });
+
+  it("网页卡片：来源和网址取 meta.source；review: false = 跳过", () => {
+    const raw = JSON.stringify({
+      cardId: "n-20261202-0900-attention",
+      kind: "note",
+      title: "Attention",
+      source: { platform: "web", url: "https://arxiv.org/abs/1706.03762" },
+      review: false,
+    });
+    expect(entryFrom("cards/n-20261202-0900-attention/meta.json", "s", raw)).toMatchObject({
+      platform: "web",
+      url: "https://arxiv.org/abs/1706.03762",
+      skip: true,
+    });
+  });
+
+  it("LeetCode 卡片：来源 leetcode，网址按 slug 拼；标题缺了退回 cardId", () => {
+    const raw = JSON.stringify({ schemaVersion: 3, cardId: "lc-0022-generate-parentheses", leetcode: { problemId: 22, slug: "generate-parentheses" } });
+    expect(entryFrom("cards/lc-0022-generate-parentheses/meta.json", "s", raw)).toMatchObject({
+      problemId: 22,
+      platform: "leetcode",
+      url: "https://leetcode.com/problems/generate-parentheses/",
+      title: "lc-0022-generate-parentheses",
+    });
   });
 });
 

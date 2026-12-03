@@ -28,6 +28,16 @@ export async function currentScope(d: KernoDb): Promise<Scope> {
   return { ...s, techniques: upgradeScopeTags(s.techniques, s.companies), companies: [], v: 3 };
 }
 
+/**
+ * 进复习的来源（设置 › 属性 › 来源，存 journey.json 的 reviewPlatforms；spec any-content §6）。
+ * 没写过 → 缺省（只有 LeetCode）。
+ */
+export async function reviewPlatformsOf(d: KernoDb): Promise<readonly string[] | undefined> {
+  const j = await getKv<{ reviewPlatforms?: unknown }>(d, "journey");
+  const v = j?.reviewPlatforms;
+  return Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : undefined;
+}
+
 export async function storedLists(d: KernoDb): Promise<StoredList[]> {
   return (await getKv<StoredList[]>(d, "lists")) ?? [];
 }
@@ -101,7 +111,12 @@ export async function scopeView(
   const lists = await storedLists(d);
   const scope = await currentScope(d);
   const cardIdOf = await cardIdResolver(d);
-  const ctx: ScopeContext = { listMembers: await listMembersFor(d, scope, cardIdOf), today, timezone };
+  const ctx: ScopeContext = {
+    listMembers: await listMembersFor(d, scope, cardIdOf),
+    today,
+    timezone,
+    reviewPlatforms: await reviewPlatformsOf(d),
+  };
 
   const membersOf = (listId: string): ReadonlySet<CardId> | null => {
     const l = lists.find((x) => x.listId === listId);

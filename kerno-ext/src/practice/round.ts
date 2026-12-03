@@ -33,6 +33,8 @@ export interface StartRoundInput {
   library: readonly LibraryEntry[];
   scope: Scope;
   listMembers: ReadonlySet<CardId> | null;
+  /** 进复习的来源（journey.json）；缺省只有 LeetCode */
+  reviewPlatforms?: readonly string[];
   number: number;
   /** 缺省 = number（旧调用） */
   seq?: number;
@@ -83,8 +85,8 @@ export function startRound(i: StartRoundInput): Round {
   };
 }
 
-function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone">): CardId[] {
-  const ctx = { listMembers: i.listMembers, today: i.today, timezone: i.timezone };
+function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone" | "reviewPlatforms">): CardId[] {
+  const ctx = { listMembers: i.listMembers, today: i.today, timezone: i.timezone, reviewPlatforms: i.reviewPlatforms };
   return i.library
     .filter((e) => matchesScope(e, i.scope, ctx))
     .sort(
@@ -103,7 +105,7 @@ function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" |
  */
 export function reshapeRound(
   round: Round,
-  i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone">,
+  i: Pick<StartRoundInput, "library" | "scope" | "listMembers" | "today" | "timezone" | "reviewPlatforms">,
 ): Round | null {
   const order = orderFor(i);
   const sameOrder = order.length === round.order.length && order.every((id, k) => id === round.order[k]);

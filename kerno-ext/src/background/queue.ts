@@ -72,6 +72,8 @@ export interface RebuildDeps {
   /** 范围与题单由调用方取好传进来（同 PlanDeps） */
   scope: Scope;
   listMembers: ReadonlySet<CardId> | null;
+  /** 进复习的来源（journey.json）；缺省只有 LeetCode */
+  reviewPlatforms?: readonly string[];
   mainList: readonly CardId[];
   mainListId: string | null;
   /** 轮次方式下当前 active 的那一轮；缺省 = 阶梯方式（planDepsFor 填） */
@@ -101,6 +103,7 @@ export async function rebuildToday(deps: RebuildDeps): Promise<DailyPlan | null>
     mainList: deps.mainList,
     scope: deps.scope,
     listMembers: deps.listMembers,
+    reviewPlatforms: deps.reviewPlatforms,
     mainListId: deps.mainListId,
     today: deps.today,
     timezone: deps.timezone,

@@ -8,6 +8,8 @@ export interface QueueItem {
   /** LeetCode 题号，只为显示（「22.」）；不是 LeetCode 的卡片是 null */
   problemId: number | null;
   slug: string;
+  /** 点这一行打开哪里（meta.source.url）。缺省按 slug 拼 LeetCode 题目页 */
+  url?: string | null;
   title: string;
   difficulty: string | null;
   kind: "review" | "new";
@@ -135,6 +137,7 @@ export function queueView(input: QueueInput): QueueState {
       cardId,
       problemId: entry.problemId,
       slug: entry.slug,
+      url: entry.url ?? null,
       title: entry.title,
       difficulty: entry.difficulty,
       kind,

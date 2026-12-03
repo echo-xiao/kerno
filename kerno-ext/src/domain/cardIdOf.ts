@@ -12,11 +12,11 @@ import type { CardId } from "./types.js";
 export type CardIdOf = (problemId: number, slug?: string) => CardId | null;
 
 export function makeCardIdOf(
-  library: ReadonlyArray<{ problemId: number; cardId: CardId }>,
+  library: ReadonlyArray<{ problemId: number | null; cardId: CardId }>,
   catalog: ReadonlyArray<{ id: number; slug: string }>,
   slugMap: Record<string, number>,
 ): CardIdOf {
-  const fromLibrary = new Map(library.map((e) => [e.problemId, e.cardId]));
+  const fromLibrary = new Map(library.flatMap((e) => (e.problemId === null ? [] : [[e.problemId, e.cardId] as const])));
   const fromCatalog = new Map(catalog.map((c) => [c.id, c.slug]));
   const fromSlugMap = new Map(Object.entries(slugMap).map(([slug, id]) => [id, slug]));
   return (problemId, slug) => {

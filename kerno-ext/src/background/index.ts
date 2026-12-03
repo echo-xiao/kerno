@@ -18,6 +18,7 @@ import {
   allLibrary,
   commitCapture,
   getKv,
+  lcEntries,
   libraryCount,
   openDb,
   putLibrary,
@@ -43,6 +44,7 @@ import {
   applySettingChange,
   currentScope,
   listMembersFor,
+  reviewPlatformsOf,
   mainListIdOf,
   mainListItems,
 } from "./scope.js";
@@ -502,7 +504,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   // 一次导入 = 一条 outbox = 一个 commit；已有 card.md 的题在 planCommit 里按远端树判，
   // 所以这里不发任何 GitHub 请求（推送走原来的 flush）。
   importRecaps: async (files) => {
-    const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
+    const known = new Map(lcEntries(await allLibrary(d)).map((e) => [e.problemId, e.slug]));
     const { items, pending, skipped } = buildImport(files, known);
     if (items.length > 0) await queueRecapImport(d, items);
     // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
@@ -560,10 +562,9 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
           {
             kind: "reschedule",
             cardId,
-            problemId: entry.problemId,
-            slug: entry.slug,
+            ...(entry.problemId !== null ? { problemId: entry.problemId, slug: entry.slug } : {}),
             schedule,
-            event: { ...event, cardId, problemId: entry.problemId },
+            event: { ...event, cardId, ...(entry.problemId !== null ? { problemId: entry.problemId } : {}) },
           },
         ],
         status: "pending",
@@ -776,7 +777,7 @@ const IMPORT_OFFER_KEY = "importOffer";
 async function drainImportQueue(d: KernoDb): Promise<void> {
   const pending = (await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [];
   if (pending.length === 0) return;
-  const known = new Map((await allLibrary(d)).map((e) => [e.problemId, e.slug]));
+  const known = new Map(lcEntries(await allLibrary(d)).map((e) => [e.problemId, e.slug]));
   const { items, rest } = drainPending(pending, known);
   if (items.length === 0) return;
   await setKv(d, PENDING_KEY, rest);
@@ -1044,7 +1045,7 @@ async function currentProblem(
   if (!slug) return null;
   const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
   // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
-  const got = resolveProblem(slug, await allLibrary(d), slugMap, tab?.title?.split(" - ")[0]);
+  const got = resolveProblem(slug, lcEntries(await allLibrary(d)), slugMap, tab?.title?.split(" - ")[0]);
   // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）
   await setKv(d, "lastProblem", got);
   return got;
@@ -1093,6 +1094,7 @@ async function roundDepsFor(d: KernoDb): Promise<RoundDeps> {
     policyVersion: p.policyVersion,
     scope: p.scope,
     listMembers: p.listMembers,
+    reviewPlatforms: p.reviewPlatforms,
     now,
     writerId: p.writerId,
     newId: p.newId,
@@ -1115,6 +1117,7 @@ async function planDepsFor(d: KernoDb): Promise<RebuildDeps> {
     mode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
     scope,
     listMembers: await listMembersFor(d, scope),
+    reviewPlatforms: await reviewPlatformsOf(d),
     mainList: await mainListItems(d),
     mainListId: await mainListIdOf(d),
     // 轮次方式下当天的复习项从这一轮取；阶梯方式不读它

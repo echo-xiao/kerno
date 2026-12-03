@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ANY_SCOPE,
   dueFirst,
+  inReview,
+  platformOf,
   matchesScope,
   reviewCandidates,
   waitingPool,
@@ -228,5 +230,27 @@ describe("缺字段和「字段是 null」都算「这道题没有」", () => {
     expect(matchesScope(withoutCompanies(), scope({ techniques: ["题型/二叉树"] }), ctx())).toBe(
       true,
     );
+  });
+});
+
+describe("来源进不进复习（阶段 5 第 3 步，spec any-content §6）", () => {
+  const sched = { method: "interval" as const, state: "scheduled" as const, stage: 1, dueAt: "2026-12-01", lastCompletedAt: 1, timezone: "UTC", policyVersion: "p", projectionVersion: 1 };
+  const base = { path: "x", blobSha: "s", slug: "", title: "t", difficulty: null, techniques: null, companies: null, lastAcceptedAt: null, schedule: sched };
+  const lc = { ...base, cardId: "lc-0001-two-sum", problemId: 1, slug: "two-sum" };
+  const note = { ...base, cardId: "n-1", problemId: null, platform: "note" };
+  const web = { ...base, cardId: "n-2", problemId: null, platform: "web" };
+  const skipped = { ...lc, cardId: "lc-0002-x", problemId: 2, skip: true as const };
+  const ctx = { listMembers: null, today: "2026-12-02", timezone: "UTC" };
+
+  it("缺省只有 LeetCode；旧条目没写 platform 按题号推", () => {
+    expect(platformOf(lc)).toBe("leetcode");
+    expect(platformOf({ problemId: null })).toBe("note");
+    expect(reviewCandidates([lc, note, web], "2026-12-02", ANY_SCOPE, ctx).map((e) => e.cardId)).toEqual(["lc-0001-two-sum"]);
+  });
+
+  it("勾上笔记就进；「跳过」的一直不进", () => {
+    const got = reviewCandidates([lc, note, web, skipped], "2026-12-02", ANY_SCOPE, { ...ctx, reviewPlatforms: ["leetcode", "note"] });
+    expect(got.map((e) => e.cardId)).toEqual(["lc-0001-two-sum", "n-1"]);
+    expect(inReview(skipped, ["leetcode"])).toBe(false);
   });
 });

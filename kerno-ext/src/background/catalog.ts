@@ -2,7 +2,7 @@ import { fetchCatalog, type CatalogItem, type ParsedCatalog } from "../platforms
 import { searchProblems } from "../practice/searchProblems.js";
 import type { DailyPlan } from "../practice/planToday.js";
 import type { StoredList } from "./library.js";
-import { allLibrary, getKv, setKv, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, lcEntries, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
 import { cardIdFor } from "../domain/paths.js";
 
@@ -100,7 +100,7 @@ export async function searchFor(
   const items: CatalogItem[] =
     catalog ??
     [
-      ...library.map((e) => ({
+      ...lcEntries(library).map((e) => ({
         id: e.problemId, slug: e.slug, title: e.title,
         difficulty: e.difficulty as CatalogItem["difficulty"], paidOnly: false,
       })),

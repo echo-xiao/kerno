@@ -1005,7 +1005,7 @@ function queueRows(items: readonly QueueItem[], date: string): RowView[] {
           : flag === "!"
             ? `${i.overdueDays} 天`
             : null,
-      href: PROBLEM_URL(i.slug),
+      href: i.url ?? PROBLEM_URL(i.slug),
       // 斑马纹按最终顺序连续打，跨组不重新计数。
       alt: idx % 2 === 1,
       opened: i.done ? null : { cardId: i.cardId, date },

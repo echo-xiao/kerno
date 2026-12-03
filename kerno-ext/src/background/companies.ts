@@ -44,8 +44,9 @@ export interface BackfillDeps {
  */
 export function pendingCompanies(entries: readonly LibraryEntry[], limit: number): LibraryEntry[] {
   return entries
-    .filter((e) => e.companies == null)
-    .sort((a, b) => a.problemId - b.problemId)
+    // 公司标签是 LeetCode 的：笔记 / 网页卡片没有题号，不问
+    .filter((e) => e.companies == null && e.problemId !== null)
+    .sort((a, b) => a.problemId! - b.problemId!)
     .slice(0, limit);
 }
 
@@ -61,7 +62,7 @@ export async function backfillCompanies(
   const all = await allLibrary(deps.db);
   const failedAt = (await getKv<Record<number, UnixSeconds>>(deps.db, COMPANY_FAILED_KEY)) ?? {};
   const resting = (e: LibraryEntry): boolean => {
-    const at = failedAt[e.problemId];
+    const at = e.problemId === null ? undefined : failedAt[e.problemId];
     return at !== undefined && deps.now() - at < RETRY_AFTER;
   };
   const batch = pendingCompanies(all.filter((e) => !resting(e)), deps.limit);
@@ -73,17 +74,17 @@ export async function backfillCompanies(
   for (const e of batch) {
     try {
       const companies = await deps.companyTags(e.slug);
-      updates.push({ cardId: e.cardId, problemId: e.problemId, slug: e.slug, companies });
+      updates.push({ cardId: e.cardId, problemId: e.problemId!, slug: e.slug, companies });
       filled.push({ ...e, companies });
     } catch (err) {
       failed += 1;
-      failedAt[e.problemId] = deps.now();
+      failedAt[e.problemId!] = deps.now();
       console.log("[kerno] 公司标签没问到（24 小时内不再问）:", e.slug, String(err));
     }
   }
   if (failed > 0) await setKv(deps.db, COMPANY_FAILED_KEY, failedAt);
 
-  const pendingAfter = all.filter((e) => e.companies == null).length - updates.length;
+  const pendingAfter = all.filter((e) => e.companies == null && e.problemId !== null).length - updates.length;
 
   if (updates.length === 0) return { asked: batch.length, failed, remaining: pendingAfter };
 

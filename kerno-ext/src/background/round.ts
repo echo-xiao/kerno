@@ -13,6 +13,8 @@ export interface RoundDeps {
   policyVersion: string;
   scope: Scope;
   listMembers: ReadonlySet<CardId> | null;
+  /** 进复习的来源（journey.json）；缺省只有 LeetCode */
+  reviewPlatforms?: readonly string[];
   now: () => UnixSeconds;
   writerId: string;
   newId: (prefix: string) => string;
@@ -41,7 +43,7 @@ async function save(deps: WriteDeps, rounds: Round[]): Promise<void> {
 async function open(deps: RoundDeps, last: Round | null): Promise<Round> {
   const { number, seq } = nextRoundNumbers(last);
   return startRound({
-    library: await allLibrary(deps.db), scope: deps.scope, listMembers: deps.listMembers,
+    library: await allLibrary(deps.db), scope: deps.scope, listMembers: deps.listMembers, reviewPlatforms: deps.reviewPlatforms,
     number, seq, today: deps.today, timezone: deps.timezone,
     policyVersion: deps.policyVersion, createdAt: deps.now(),
   });
@@ -63,7 +65,7 @@ export async function ensureRound(deps: RoundDeps): Promise<Round | null> {
     }
     // 范围改了：单子立刻按新范围重排，做过的照样算
     const reshaped = reshapeRound(last, {
-      library: await allLibrary(deps.db), scope: deps.scope, listMembers: deps.listMembers,
+      library: await allLibrary(deps.db), scope: deps.scope, listMembers: deps.listMembers, reviewPlatforms: deps.reviewPlatforms,
       today: deps.today, timezone: deps.timezone,
     });
     if (reshaped) {

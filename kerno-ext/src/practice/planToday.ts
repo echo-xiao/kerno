@@ -72,6 +72,8 @@ export interface PlanInput {
   scope: Scope;
   /** 选中题单的成员并集。null = 没选题单 = 不限（见 ScopeContext） */
   listMembers: ReadonlySet<CardId> | null;
+  /** 进复习的来源（journey.json）；缺省只有 LeetCode */
+  reviewPlatforms?: readonly string[];
   /** 主线题单的文件路径，只为写进快照。没有就是 null */
   mainListId: string | null;
   today: CivilDate;
@@ -94,7 +96,7 @@ export function reviewSource(input: PlanInput): LibraryEntry[] {
     const byId = new Map(input.library.map((e) => [e.cardId, e]));
     return roundPending(input.round, new Set(byId.keys())).map((id) => byId.get(id)!);
   }
-  const ctx = { listMembers: input.listMembers, today: input.today, timezone: input.timezone };
+  const ctx = { listMembers: input.listMembers, today: input.today, timezone: input.timezone, reviewPlatforms: input.reviewPlatforms };
   return reviewCandidates(input.library, input.today, input.scope, ctx);
 }
 
