@@ -1229,6 +1229,11 @@
   .sf-reset { flex:none; display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; border-radius:var(--r1); background:none; color:var(--ink-3); cursor:pointer; }
   .sf-reset:hover:not(:disabled) { color:var(--ink); }
   .sf-reset:disabled { opacity:.3; cursor:not-allowed; }
+  /* ↻ / ✎ 的提示：原来用 title（系统提示框跟着鼠标走，用户截图里飘到了公司那一行上面）→ 换成自己画的，
+     只在悬停 / 键盘聚焦这个按钮时出，贴在按钮正下方右对齐；样式同 .has-tip */
+  .sf-reset { position:relative; }
+  .sf-reset[data-tip]:hover::after, .sf-reset[data-tip]:focus-visible::after { content:attr(data-tip); position:absolute; right:0; top:calc(100% + 2px); padding:2px 6px; border-radius:var(--r2);
+    background:var(--card); color:var(--ink-3); font:400 var(--t-meta)/1.4 var(--sans, inherit); white-space:nowrap; z-index:5; box-shadow:0 0 0 1px var(--rule); pointer-events:none; }
   .sf-reset.spin svg { animation:sf-spin .4s var(--ease); }
   @keyframes sf-spin { to { transform:rotate(360deg); } }
   /* 下滑挑值（2026-12-03）：滑开在这一行下面，和行同宽；选择页那套样式（筛选框 + 勾选行），不画线，超过 4 行就滚 */
@@ -1287,8 +1292,9 @@
      同日用户（指着紫卡的搜索框）：「不要灰色边」→ 两处都不要灰边：这里白卡上用 --inset 填色的无边框（还是看得出是个框），聚焦只把放大镜加深。 */
   .sf-pop .picker-search { margin-bottom:var(--s1); padding:0 6px; border:1px solid transparent; border-radius:var(--r1); background:var(--inset); }
   .sf-pop .picker-search:focus-within { color:var(--ink-2); }
-  /* 同日用户：「太长了」→ 搜索框短一点、靠右：10em（--t-meta 下约 110px，「搜索公司」放得下），右边缘照旧对着值标签条，左边空着 */
-  .sf-pop .picker-search { align-self:flex-end; width:10em; font-size:var(--t-meta); }
+  /* 同日用户：「太长了」→ 先缩成 10em 靠右；又指着上面的值标签条：「要这么长吧」→ 搜索框和值那一列一样宽：
+     左边从名字那一列后面开始（两个字的名字 + 行间距 9），右边缘照旧对着值标签条 / 勾选框 */
+  .sf-pop .picker-search { align-self:stretch; width:auto; margin-left:calc(2 * var(--t-body) + 9px); font-size:var(--t-meta); }
   .sf-pop .picker-search input, .sf-pop .picker-search input:focus, .sf-pop .picker-search input:focus-visible { outline:none; }
   /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
      底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
@@ -2071,7 +2077,7 @@
                 <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-expanded="false" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
                 <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-expanded="false" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
                 <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-expanded="false" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
-                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空筛选" title="清空筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" title="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
+                <div class="row"><span class="ttl has-tip" tabindex="0" data-tip="卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空筛选" data-tip="清空筛选"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" data-tip="编辑属性"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
             </div>
