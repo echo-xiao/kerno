@@ -2481,11 +2481,11 @@
   /* 编辑属性（2026-12-02）：列表 → 点一个可改的属性看它的值 → 值下面的笔记可加可移除 */
   (function(){
     const attrs=[
-      {key:'platform',name:'平台',ro:'卡片来源决定',on:true},
+      {key:'platform',name:'平台',fixed:true,on:true},
       {key:'company',name:'公司',on:true},
       {key:'technique',name:'题型',on:true},
-      {key:'difficulty',name:'难度',ro:'LeetCode 题目决定',on:true},
-      {key:'list',name:'清单',ro:'lists/ 里的清单文件决定',on:true},
+      {key:'difficulty',name:'难度',on:true},
+      {key:'list',name:'清单',fixed:true,on:true},
       {key:'source',name:'来源',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
     ];
     let open=null,openValue=null;
@@ -2493,7 +2493,7 @@
     function valuesOf(a){
       if(a.values) return a.values;
       const map={};
-      records.forEach(r=>{const vs=a.key==='company'?r.company:a.key==='technique'?[r.technique]:[];vs.forEach(v=>(map[v]=map[v]||[]).push(titleOf(r.id)));});
+      records.forEach(r=>{const vs=a.key==='company'?r.company:a.key==='technique'?[r.technique]:a.key==='difficulty'?[r.difficulty]:a.key==='list'?r.list:a.key==='platform'?['LeetCode']:[];vs.forEach(v=>(map[v]=map[v]||[]).push(titleOf(r.id)));});
       return a.values=map;
     }
     const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
@@ -2501,7 +2501,6 @@
        列表每行只有「名字 …… 摘要 ›」；显示 / 隐藏靠分组（显示在属性卡 / 不显示），
        改名、开关、值都收进点进去的那一页。排序：悬停时右边出现 ≡，拖动。 */
     function summary(a){
-      if(a.ro) return '自动';
       const vs=Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).map(([v])=>v);
       if(!vs.length) return '还没有值';
       return vs.slice(0,2).join('、')+(vs.length>2?' 等':'');
@@ -2535,7 +2534,7 @@
       /* 第一组：名字 + 显示 */
       const g1=el('div','lists');
       const nameRow=el('label','row');nameRow.appendChild(el('span','ttl','名称'));
-      if(a.ro){nameRow.appendChild(el('span','meta',a.name));}
+      if(a.fixed){nameRow.appendChild(el('span','meta',a.name));}
       else{const inp=el('input','attr-name');inp.value=a.name;inp.setAttribute('aria-label','属性名称');
         inp.addEventListener('change',()=>{const v=inp.value.trim();if(v){a.name=v;$('#attr-title').textContent=v;}});nameRow.appendChild(inp);}
       g1.appendChild(nameRow);
@@ -2543,8 +2542,9 @@
       const sw=el('button','kswitch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(a.on));sw.setAttribute('aria-label','显示在属性卡');sw.appendChild(el('i'));
       sw.addEventListener('click',()=>{a.on=!a.on;sw.setAttribute('aria-checked',String(a.on));const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;});
       showRow.appendChild(sw);g1.appendChild(showRow);box.appendChild(g1);
-      if(a.ro){note.textContent='值由'+a.ro.replace(/^由/,'')+'，不能手动改。';return;}
-      note.textContent='改动攒成一个 commit，离开这页或停手 3 秒后提交。';
+      /* 2026-12-02 用户：不写「只读 / 由谁决定」的说明。没有这个字段的笔记就是没有值。
+         平台、清单的值来自卡片来源和 lists/，这里只列不改（没有 × / ＋），不另作解释。 */
+      note.textContent=a.fixed?'':'改动攒成一个 commit，离开这页或停手 3 秒后提交。';
       /* 第二组：值 → 展开看笔记 */
       box.appendChild(el('p','attr-cap','值'));
       const g2=el('div','lists');const vals=valuesOf(a);
@@ -2555,15 +2555,15 @@
         g2.appendChild(row);
         if(openValue===v){
           const list=el('div','attr-notes');
-          notes.forEach((n,i)=>{const r=el('div','note');r.appendChild(el('span',null,n));const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','把这条笔记从 '+v+' 移除');x.addEventListener('click',()=>{notes.splice(i,1);render();});r.appendChild(x);list.appendChild(r);});
+          notes.forEach((n,i)=>{const r=el('div','note');r.appendChild(el('span',null,n));if(a.fixed){list.appendChild(r);return;}const x=el('button',null,'×');x.type='button';x.setAttribute('aria-label','把这条笔记从 '+v+' 移除');x.addEventListener('click',()=>{notes.splice(i,1);render();});r.appendChild(x);list.appendChild(r);});
           const add=el('div','note');const ab=el('button','text-button add','＋ 添加笔记');ab.type='button';
           ab.addEventListener('click',()=>{notes.push(titleOf([20,226,104][notes.length%3]));render();});
-          add.appendChild(ab);list.appendChild(add);g2.appendChild(list);
+          add.appendChild(ab);if(!a.fixed)list.appendChild(add);g2.appendChild(list);
         }
       });
       const addv=el('button','row attr-add','＋ 新值');addv.type='button';
       addv.addEventListener('click',()=>{vals['新值 '+(Object.keys(vals).length+1)]=[];render();});
-      g2.appendChild(addv);box.appendChild(g2);
+      if(!a.fixed)g2.appendChild(addv);box.appendChild(g2);
     }
     function show(){open=null;openValue=null;$('#scope-overview').hidden=true;$('#attr-editor').hidden=false;render();$('#attr-back').focus();}
     function back(){
