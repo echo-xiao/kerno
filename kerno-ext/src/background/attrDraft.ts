@@ -10,7 +10,7 @@
 import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, difficultyValueOk, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, difficultyEditOk, difficultyValueOk, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 import { t } from "../i18n/index.js";
 
@@ -236,6 +236,7 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
         // 难度单值：只能加一个、只能是三个存储值之一；加了就换掉这张卡原来的
         if (add.length > 1 || !add.every(difficultyValueOk)) return { ok: false, reason: t("bg.attrDifficultyValue") };
         const card = library.find((e) => e.cardId === c.cardId);
+        if (card && !difficultyEditOk(card.lc !== undefined, add)) return { ok: false, reason: t("bg.attrDifficultyNoClear") };
         if (add.length === 1 && card) remove = [...new Set([...remove, ...valuesOf(card, DIFFICULTY_ATTR).filter((v) => v !== add[0])])];
       }
       await applyAttrEdits(d, [{ cardId: c.cardId, group: c.group, add, remove }], now);
@@ -243,6 +244,8 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
     }
     case "removeValue": {
       if (isReadonlyAttr(c.group)) return { ok: false, reason: t("bg.attrNoEditValue") };
+      // 难度只能一张张换（difficultyEditOk）：一键去掉某个难度会一下改几百张 LeetCode 卡
+      if (c.group === DIFFICULTY_ATTR) return { ok: false, reason: t("bg.attrDifficultyNoClear") };
       await removeAttrValue(d, c.group, c.value, now);
       // 筛选里选着这个值的话，留着它就是一个筛不出任何东西的条件
       const scope = await currentScope(d);

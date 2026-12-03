@@ -46,6 +46,8 @@ describe("列表", () => {
     expect([...rowOf("公司").querySelectorAll(".selected-tag > span")].map((x) => x.textContent)).toEqual(["Google", "Meta"]);
     expect(rowOf("来源").querySelector(".selected-tag button")).toBeNull();
     expect(rowOf("公司").querySelector(".selected-tag button")).not.toBeNull();
+    // 难度只能换不能清：没有「从所有卡去掉」
+    expect(rowOf("难度").querySelector(".selected-tag button")).toBeNull();
   });
 
   it("勾掉 → layout 带上新的隐藏列表", () => {

@@ -314,6 +314,7 @@ export const zh = {
   "bg.unknownProblem": "{id} 这道题本机还不认识（题目清单没拉到）",
   "bg.attrNoEditValue": "这个属性不能改值",
   "bg.attrDifficultyValue": "难度只能是 Easy / Medium / Hard 之一",
+  "bg.attrDifficultyNoClear": "难度只能换成另一个值，不能清空",
   "bg.attrNoRename": "这个属性不能改名",
   "bg.noteUnsupported": "这条笔记里有处理不了的写法，先在 GitHub 上改一下",
   "bg.remoteChanged": "远端这份已经变了 —— 你改的是打开编辑器时那一版，保存会覆盖它（旧的那版在 git 历史里）。",

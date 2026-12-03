@@ -160,7 +160,8 @@ export function renderAttrEditor(
       for (const [v] of valuesSorted(a, key)) {
         const chip = el("span", "selected-tag");
         chip.append(el("span", undefined, valueLabel(key, v)));
-        if (!readonly(key)) {
+        // 难度只能换不能清（practice/attrs.difficultyEditOk）：没有「从所有卡去掉」
+        if (!readonly(key) && key !== DIFFICULTY_ATTR) {
           const x = el("button", undefined, "×");
           x.type = "button";
           x.disabled = !canEdit;

@@ -10,6 +10,7 @@ import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../
 
 // 名字只定义在 domain/attrNames.ts（core-generic §3）；这里转出去，老的 import 不用改
 export { COMPANY_ATTR, TECHNIQUE_ATTR };
+export { difficultyEditOk } from "../domain/attrNames.js";
 export const DEFAULT_SCOPE_ROWS: readonly string[] = ["@platform", COMPANY_ATTR, TECHNIQUE_ATTR, DIFFICULTY_ATTR, "@lists"];
 
 /** 旧版难度行的占位名（journey.json 的 scopeRows / scopeHidden 里可能还有） */

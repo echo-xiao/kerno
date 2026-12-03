@@ -9,3 +9,10 @@ export const TECHNIQUE_ATTR = "题型";
 
 /** 难度的存储值只有这三个（§3：笔记页挑「中等」也存 "Medium"，界面再本地化） */
 export const DIFFICULTIES = ["Easy", "Medium", "Hard"] as const;
+
+/**
+ * LeetCode 卡的难度只能换、不能清：只减不加会把 leetcode.difficulty 写成 null，
+ * 而本机 allLibrary 又从 lcCatalog 补回来，界面看不出仓库已经变了。
+ * 笔记 / 网页卡的难度是自己的数据，能清。background/attrDraft 和 sync/commitPlan 共用这一条（放 domain，sync 不引 practice）。
+ */
+export const difficultyEditOk = (isLc: boolean, add: readonly string[]): boolean => !isLc || add.length > 0;

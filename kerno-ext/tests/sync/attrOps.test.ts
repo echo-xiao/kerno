@@ -39,7 +39,9 @@ describe("attrEdit：在远端那份上加减", () => {
     // 远端已被另一台改成 Medium：加一个值就是换掉，不留两个
     const remoteMedium = lc.replace('"Easy"', '"Medium"');
     expect(written(run([edit("难度", ["Hard"], ["Easy"])], { [P]: remoteMedium })).leetcode.difficulty).toBe("Hard");
-    expect(written(run([edit("难度", [], ["Easy"])], { [P]: lc })).leetcode.difficulty).toBeNull();
+    // 只减不加（排着的旧 op）：LeetCode 卡不写 null，整张不进 commit
+    expect(run([edit("难度", [], ["Easy"])], { [P]: lc }).files).toEqual([]);
+    expect(written(run([edit("难度", [], ["Hard"])], { [P]: meta({ 难度: ["Hard"], 课程: ["书"] }) })).groups).toEqual({ 课程: ["书"] });
     const note = written(run([edit("难度", ["Medium"], ["Hard"])], { [P]: meta({ 难度: ["Hard"], 课程: ["书"] }) }));
     expect(note.groups).toEqual({ 难度: ["Medium"], 课程: ["书"] });
     expect(note).not.toHaveProperty("leetcode");

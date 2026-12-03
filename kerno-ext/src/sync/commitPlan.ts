@@ -1,6 +1,6 @@
 import { monthKey } from "../domain/dates.js";
 import { cardMetaFromStored, decodeMeta, decodeMetaAt, encodeMeta } from "../domain/metaCodec.js";
-import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR, TECHNIQUE_ATTR, difficultyEditOk } from "../domain/attrNames.js";
 import { parseCardTags } from "../content/cardTags.js";
 import {
   coveragePath,
@@ -363,6 +363,8 @@ export function planCommit(input: CommitInput): {
           // 难度单值、只认三个存储值：加了就是换掉远端那个（远端可能已被另一台改过）；坏值整条不写
           const add = e.add.filter((v) => (DIFFICULTIES as readonly string[]).includes(v));
           if (add.length !== e.add.length) continue;
+          // LeetCode 卡只减不加（排着的旧 op）：不写 null（difficultyEditOk）
+          if (!difficultyEditOk(base.lc !== undefined, add)) continue;
           metas.set(key, withAttrValues(base, e.group, (vs) => (add.length > 0 ? [add[add.length - 1]!] : vs.filter((v) => !e.remove.includes(v)))));
           continue;
         }

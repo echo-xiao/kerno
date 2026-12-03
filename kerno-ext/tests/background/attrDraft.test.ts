@@ -145,8 +145,25 @@ describe("改名 / 隐藏", () => {
     expect((await byId("n-1")).attrs).toEqual({ 难度: ["Medium"] });
     expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: [], remove: ["Medium"] }, NOW)).toMatchObject({ ok: true });
     expect((await byId("n-1")).attrs).toEqual({});
-    expect(await applyAttrChange(db, { op: "removeValue", group: "难度", value: "Hard" }, NOW)).toMatchObject({ ok: true });
-    expect((await byId("n-2")).attrs).toEqual({});
+  });
+
+  it("难度只能换不能清：removeValue 一律拒（不然一下改几百张卡）；LeetCode 卡单张也不能只减不加；笔记能清", async () => {
+    const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+    const lc = (i: number, d: string): LibraryEntry => ({
+      ...card(i, { 难度: [d] }), cardId: `lc-${i}`, kind: "leetcode", path: `cards/lc-${i}/meta.json`,
+      lc: { problemId: i, slug: `p-${i}` },
+    } as LibraryEntry);
+    await putLibrary(db, [lc(1, "Medium"), lc(2, "Medium"), card(3, { 难度: ["Medium"] })]);
+    const noClear = { ok: false, reason: "难度只能换成另一个值，不能清空" };
+    expect(await applyAttrChange(db, { op: "removeValue", group: "难度", value: "Medium" }, NOW)).toEqual(noClear);
+    expect(await applyAttrChange(db, { op: "edit", cardId: "lc-1", group: "难度", add: [], remove: ["Medium"] }, NOW)).toEqual(noClear);
+    expect((await byId("lc-1")).attrs).toEqual({ 难度: ["Medium"] });
+    expect((await byId("n-3")).attrs).toEqual({ 难度: ["Medium"] });
+    expect(await getKv(db, "attrDraft")).toBeNull();
+    expect(await applyAttrChange(db, { op: "edit", cardId: "lc-1", group: "难度", add: ["Hard"], remove: ["Medium"] }, NOW)).toMatchObject({ ok: true });
+    expect((await byId("lc-1")).attrs).toEqual({ 难度: ["Hard"] });
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-3", group: "难度", add: [], remove: ["Medium"] }, NOW)).toMatchObject({ ok: true });
+    expect((await byId("n-3")).attrs).toEqual({});
   });
 });
 

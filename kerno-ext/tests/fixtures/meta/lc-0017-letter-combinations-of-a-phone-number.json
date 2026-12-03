@@ -1,0 +1,57 @@
+{
+ "cardId": "lc-0017-letter-combinations-of-a-phone-number",
+ "createdAt": 1767131863,
+ "groups": {
+  "公司": [
+   "Google",
+   "Amazon",
+   "Microsoft",
+   "LinkedIn",
+   "Meta",
+   "Bloomberg",
+   "Infosys",
+   "tcs",
+   "Uber",
+   "Apple",
+   "Epic Systems",
+   "Oracle",
+   "Accenture",
+   "Snap",
+   "Goldman Sachs",
+   "Visa",
+   "Tesla",
+   "ServiceNow",
+   "DE Shaw",
+   "IBM",
+   "Zopsmart",
+   "Dropbox"
+  ],
+  "题型": [
+   "Hash Table",
+   "String",
+   "Backtracking"
+  ]
+ },
+ "kind": "leetcode",
+ "leetcode": {
+  "difficulty": "Medium",
+  "firstAcceptedAt": 1767131863,
+  "lastAcceptedAt": 1792274561,
+  "problemId": 17,
+  "slug": "letter-combinations-of-a-phone-number"
+ },
+ "schedule": {
+  "dueAt": null,
+  "lastCompletedAt": null,
+  "method": null,
+  "projectionVersion": 1,
+  "stage": null,
+  "state": "waitingForFirstReview"
+ },
+ "schemaVersion": 4,
+ "tags": [
+  "组合"
+ ],
+ "title": "Letter Combinations of a Phone Number",
+ "updatedAt": 1792274561
+}

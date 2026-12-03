@@ -185,3 +185,17 @@ describe("CardMeta 往返（core-generic §3.1：仓库格式不变）", () => {
     expect(decodeMetaAt(note, "n-abc")!.cardId).toBe("n-abc");
   });
 });
+
+describe("真仓库 meta 往返（tests/fixtures/meta，原样拷自 kerno-data）", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const { jsonFile } = await import("../../src/sync/commitPlan.js");
+  const dir = new URL("../fixtures/meta/", import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".json"));
+  it("有夹具", () => expect(files.length).toBeGreaterThanOrEqual(3));
+  for (const f of files) {
+    it(`${f}：decodeMetaAt → encodeMeta → jsonFile 逐字节一致`, () => {
+      const raw = readFileSync(new URL(f, dir), "utf8");
+      expect(jsonFile(encodeMeta(decodeMetaAt(raw, f.replace(/\.json$/, ""))!))).toBe(raw);
+    });
+  }
+});
