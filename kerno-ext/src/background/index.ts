@@ -10,7 +10,7 @@ import {
   tabFor,
   type ShownProblem,
 } from "./activeProblem.js";
-import { makeLcClient } from "../platforms/leetcode/lcClient.js";
+import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
 import { metaPath, recapPath } from "../domain/paths.js";
 import {
@@ -889,7 +889,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   if (reason !== "startup" && capture && !legacy && lcOn) {
     const r = await runCapture({
       db: d,
-      lc: makeLcClient(),
+      lc: leetcode.client(),
       now,
       newId: (p) => `${p}-${crypto.randomUUID()}`,
       policy,
@@ -926,7 +926,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     try {
       const r = await backfillCompanies({
         db: d,
-        companyTags: (slug) => makeLcClient().companyTags(slug),
+        companyTags: (slug) => leetcode.client().companyTags(slug),
         writerId: await getWriterId(d),
         now,
         newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
@@ -954,7 +954,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     try {
       const r = await backfillTick({
         db: d,
-        lc: makeLcClient(),
+        lc: leetcode.client(),
         now,
         newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
         writerId: await getWriterId(d),

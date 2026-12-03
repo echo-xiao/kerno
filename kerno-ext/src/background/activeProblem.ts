@@ -1,21 +1,13 @@
 import type { Tab } from "../panel/view.js";
+import { matchUrl } from "../platforms/registry.js";
 
 /**
  * 当前标签页是不是一道 LeetCode 题目页。
  * 只认 leetcode.com 的 /problems/<slug>；提交列表、题单页都不算。
  */
 export function slugFromUrl(url: string | undefined): string | null {
-  if (!url) return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.hostname !== "leetcode.com") return null;
-  const parts = parsed.pathname.split("/").filter(Boolean);
-  if (parts[0] !== "problems" || !parts[1]) return null;
-  return parts[1];
+  const ref = matchUrl(url);
+  return ref?.platform === "leetcode" ? ref.externalId : null;
 }
 
 /**
