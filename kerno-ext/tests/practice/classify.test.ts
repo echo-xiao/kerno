@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import migrated from "../fixtures/meta-migrated-0001.json" with { type: "json" };
 import { classify, type ClassifyInput } from "../../src/practice/classify.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
-import type { ProblemMeta, Schedule, SubmissionRecord } from "../../src/domain/types.js";
+import type { CardMeta, Schedule, SubmissionRecord } from "../../src/domain/types.js";
 
 const POLICY = {
   schemaVersion: 1 as const,
@@ -40,9 +40,9 @@ function input(over: Partial<ClassifyInput> = {}): ClassifyInput {
   };
 }
 
-function scheduled(over: Partial<Schedule> = {}): ProblemMeta {
+function scheduled(over: Partial<Schedule> = {}): CardMeta {
   return {
-    ...(migrated as unknown as ProblemMeta),
+    ...(migrated as unknown as CardMeta),
     schedule: {
       method: "interval",
       state: "scheduled",
@@ -109,7 +109,7 @@ describe("仓库里还没有这道题", () => {
 
 describe("迁移进来的 414 道题（waitingForFirstReview）", () => {
   it("第一次有效复习 → ReviewCompleted，阶段 1，3 天后", () => {
-    const r = classify(input({ meta: migrated as unknown as ProblemMeta }));
+    const r = classify(input({ meta: migrated as unknown as CardMeta }));
     expect(r.kind).toBe("completion");
     if (r.kind !== "completion") return;
     expect(r.event.type).toBe("ReviewCompleted");
@@ -120,8 +120,8 @@ describe("迁移进来的 414 道题（waitingForFirstReview）", () => {
   });
 
   it("这是第一天唯一会走的完成路径 —— 它们的 schedule.method 本来是 null", () => {
-    expect((migrated as unknown as ProblemMeta).schedule.state).toBe("waitingForFirstReview");
-    expect((migrated as unknown as ProblemMeta).schedule.method).toBeNull();
+    expect((migrated as unknown as CardMeta).schedule.state).toBe("waitingForFirstReview");
+    expect((migrated as unknown as CardMeta).schedule.method).toBeNull();
   });
 });
 
@@ -207,9 +207,9 @@ describe("跨午夜归属（§7.2 那个例子）", () => {
 });
 
 describe("轮次方式（§6 表格：本轮未完成的题自动抵扣）", () => {
-  const notDue = (): ProblemMeta => ({
-    ...(migrated as unknown as ProblemMeta),
-    schedule: { ...(migrated as unknown as ProblemMeta).schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
+  const notDue = (): CardMeta => ({
+    ...(migrated as unknown as CardMeta),
+    schedule: { ...(migrated as unknown as CardMeta).schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
   });
 
   it("没到期但在本轮没做 → 完成，阶段照常推进", () => {

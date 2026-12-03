@@ -6,8 +6,10 @@
  */
 import type { LibraryEntry } from "../store/db.js";
 
-export const COMPANY_ATTR = "公司";
-export const TECHNIQUE_ATTR = "题型";
+import { COMPANY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+
+// 名字只定义在 domain/attrNames.ts（core-generic §3）；这里转出去，老的 import 不用改
+export { COMPANY_ATTR, TECHNIQUE_ATTR };
 export const DEFAULT_SCOPE_ROWS: readonly string[] = ["@platform", COMPANY_ATTR, TECHNIQUE_ATTR, "@difficulty", "@lists"];
 
 export interface AttrLayout {

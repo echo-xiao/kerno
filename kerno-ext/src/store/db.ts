@@ -117,7 +117,7 @@ export function openDb(name = "kerno"): Promise<KernoDb> {
       }
       if (oldVersion < 3) {
         // LibraryEntry.companies 是**纯新增字段**：老记录读出来是 undefined，
-        // 按 null 处理（entryFrom 的 companiesOf 已经这么收口），而 null 的
+        // 按 null 处理（entryFrom 已经这么收口：不是字符串数组就没有这个属性），而 null 的
         // 语义正是「没问过」—— 所以不需要迁移数据，也**不重建 library store**：
         // 重建会连带抹掉还没同步的 outbox 和事件。
       }

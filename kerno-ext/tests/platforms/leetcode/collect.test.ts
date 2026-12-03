@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { listNewSubmissions, resolveItem, type ResolveCtx } from "../../../src/platforms/leetcode/collect.js";
 import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
-import type { CompanyUpdate, ProblemMeta } from "../../../src/domain/types.js";
+import type { CompanyUpdate, CardMeta } from "../../../src/domain/types.js";
 
 const sub = (id: string, slug: string, status: string, ts: number): RawSubmission => ({
   id,
@@ -94,7 +94,7 @@ describe("resolveItem", () => {
 
     const withCompanies = ctx({
       slugMap: { p42: 42 },
-      readMeta: async () => ({ companies: ["Meta"] }) as unknown as ProblemMeta,
+      readMeta: async () => ({ attrs: { 公司: ["Meta"] } }) as unknown as CardMeta,
     });
     await resolveItem(sub("3", "p42", "Accepted", 12), withCompanies);
     expect(withCompanies.lc.questionTags).not.toHaveBeenCalled();

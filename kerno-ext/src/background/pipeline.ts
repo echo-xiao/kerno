@@ -1,6 +1,7 @@
 import { storedCatalog } from "./catalog.js";
 import { markLcTagsDone } from "./companies.js";
 import { cardIdFor } from "../domain/paths.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
 import type { LcClient } from "../platforms/leetcode/lcClient.js";
 import { listNewSubmissions, resolveItem } from "../platforms/leetcode/collect.js";
@@ -28,7 +29,7 @@ import type {
   Coverage,
   OutboxOp,
   Policy,
-  ProblemMeta,
+  CardMeta,
   SubmissionRecord,
   UnixSeconds,
 } from "../domain/types.js";
@@ -56,7 +57,7 @@ export interface PipelineDeps {
   policy: Policy;
   writerId: string;
   captureEpochStartedAt: UnixSeconds | null;
-  readMeta: (problemId: number, slug: string) => Promise<ProblemMeta | null>;
+  readMeta: (problemId: number, slug: string) => Promise<CardMeta | null>;
   firstRun: boolean;
   lookbackDays: number;
   maxPages: number;
@@ -369,23 +370,20 @@ export function seedMeta(
   slug: string,
   record: SubmissionRecord,
   known?: { title: string; difficulty: string | null },
-): ProblemMeta {
+): CardMeta {
   return {
     schemaVersion: 2,
-    domain: "leetcode",
     cardId: cardIdFor(problemId, slug),
     kind: "leetcode",
-    problemId,
-    slug,
+    lc: { problemId, slug },
     title: known?.title || slug,
-    difficulty: known?.difficulty ?? null,
-    techniques: null,
-    companies: null,
-    firstAcceptedAt: record.submittedAt,
-    lastAcceptedAt: record.submittedAt,
+    // 题型 / 公司键不放 = 还没填（core-generic §3 attrs）；难度查得到才放
+    attrs: known?.difficulty ? { [DIFFICULTY_ATTR]: [known.difficulty] } : {},
+    firstCompletedAt: record.submittedAt,
+    lastCompletedAt: record.submittedAt,
     createdAt: record.submittedAt,
     updatedAt: record.submittedAt,
-    noteTags: [],
+    tags: [],
     schedule: {
       method: null,
       state: "waitingForFirstReview",

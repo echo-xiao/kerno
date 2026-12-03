@@ -67,36 +67,45 @@ export interface SolutionEntry {
   submissionId: string | null;
 }
 
-/** 索引签名在：迁移写进去的 migratedFrom 等未知字段必须透传，不能被改写丢掉。 */
-export interface ProblemMeta {
-  schemaVersion: number;
-  /** 卡片身份（spec 2026-12-02 §3）。旧 meta 没有，读的时候不依赖它 */
-  cardId?: string;
-  kind?: "leetcode" | "custom" | "note";
-  domain: "leetcode";
+/** LeetCode 卡才有：和 LeetCode 对话要用的身份（spec core-generic §3） */
+export interface LcIdentity {
   problemId: number;
   slug: string;
+}
+
+/**
+ * 插件内存里的一张卡（meta.json v4 解码后；spec 2026-12-03-kerno-core-generic §3）。
+ * 文件格式不变，换形只在 metaCodec 里做（§3.1）。
+ *
+ * 索引签名在：迁移写进去的 migratedFrom 等未知字段必须透传，不能被改写丢掉。
+ */
+export interface CardMeta {
+  schemaVersion: number;
+  cardId: CardId;
+  /** "leetcode" | "web" | "note" | 旧的 "custom" … = 来源平台键（any-content §5） */
+  kind: string;
   title: string;
-  difficulty: string | null;
-  techniques: string[] | null;
-  companies: unknown;
-  firstAcceptedAt: UnixSeconds | null;
-  lastAcceptedAt: UnixSeconds | null;
+  /** 网页 / 别的平台卡的出处；LeetCode 卡可以没有（链接由 lc.slug 算） */
+  source?: { url: string; platform: string };
+  /**
+   * 属性：键 = 属性名（attrNames.ts 的内建名或用户建的），值 = 这张卡在它下面的值。
+   * 键不存在 = 没填过（LeetCode 只在这时补）；[] = 填过、清空了。
+   */
+  attrs: Record<string, string[]>;
+  /** 正文里的 #标签（不含由属性算出来的 题型/… 公司/…） */
+  tags: string[];
   schedule: Schedule;
-  /** 不存题面之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
-  promptOrigin?: null | "leetcode-statement" | "migrated-draft" | "user";
-  /** 不存代码之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
-  solutions?: SolutionEntry[];
-  /** 建立时间（spec §13）。旧 meta 没有：读的时候取 firstAcceptedAt */
-  createdAt?: UnixSeconds | null;
-  /** 最后修改：AC 或保存 card.md，取较晚的。旧 meta 取 lastAcceptedAt */
-  updatedAt?: UnixSeconds | null;
-  /** 正文里的 #标签（不含由 techniques / companies 算出来的 题型/… 公司/…） */
-  noteTags?: string[];
+  /** 建立时间（spec §13）。旧 meta 没有：读的时候取首次 AC */
+  createdAt: UnixSeconds | null;
+  /** 最后修改：AC 或保存 card.md，取较晚的。旧 meta 取最后 AC */
+  updatedAt: UnixSeconds | null;
+  /** 第一次 / 最近一次「完成」（LeetCode = AC；笔记 = 保存） */
+  firstCompletedAt: UnixSeconds | null;
+  lastCompletedAt: UnixSeconds | null;
   /** 上次计过的那一版 card.md 的 blob sha（spec any-content §3 笔记的完成信号） */
   cardSha?: string;
-  /** 题型 / 公司以外、用户建的属性（meta v4 `groups` 的其余键；spec any-content §7） */
-  groups?: Record<string, string[]>;
+  review?: boolean;
+  lc?: LcIdentity;
   [extra: string]: unknown;
 }
 
@@ -144,7 +153,7 @@ export interface CapturedOp {
   schedule: Schedule | null;
   code: { lang: string; content: string } | null;
   /** 仓库里还没有这道题时，新建 meta.json 用的种子 */
-  metaSeed: ProblemMeta | null;
+  metaSeed: CardMeta | null;
 }
 
 /**
@@ -238,7 +247,7 @@ export type OutboxOp =
   | { kind: "coverage"; coverage: Coverage }
   | { kind: "companies"; updates: readonly CompanyUpdate[] }
   /** 只放了 card.md 的 lc- 文件夹：插件补的 meta（spec §13）。远端已有 meta 就不写 */
-  | { kind: "seedCards"; cards: ReadonlyArray<{ cardId: CardId; problemId: number; slug: string; meta: ProblemMeta }> }
+  | { kind: "seedCards"; cards: ReadonlyArray<{ cardId: CardId; problemId: number; slug: string; meta: CardMeta }> }
   | {
       kind: "reschedule";
       cardId: CardId;

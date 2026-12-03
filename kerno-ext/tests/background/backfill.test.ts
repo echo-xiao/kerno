@@ -70,7 +70,7 @@ describe("backfillTick", () => {
     await setBackfillTarget(db, "all", NOW);
     await backfillTick(deps([[sub("x1", NOW - 200)]]));
     const op = (await db.getAll("outbox"))[0]!.ops[0]!;
-    expect(op.kind === "captured" && op.metaSeed).toMatchObject({ title: "Two Sum", difficulty: "Easy", problemId: 1 });
+    expect(op.kind === "captured" && op.metaSeed).toMatchObject({ title: "Two Sum", attrs: { 难度: ["Easy"] }, lc: { problemId: 1 } });
   });
 
   it("空页 = 补完；全部目标补完时 coverage 不再 incomplete", async () => {

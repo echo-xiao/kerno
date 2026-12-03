@@ -123,7 +123,7 @@ async function fetchPage(
     let metaSeed = null;
     if (accepted && problemId !== null) {
       const c = catalog.get(slug);
-      metaSeed = { ...seedMeta(problemId, slug, record), ...(c ? { title: c.title, difficulty: c.difficulty } : {}) };
+      metaSeed = seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined);
     }
     ops.push({ kind: "captured", record, event: null, schedule: null, code, metaSeed });
   }

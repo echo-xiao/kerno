@@ -11,7 +11,7 @@ import type {
   CapturedOp,
   CompletionEvent,
   OutboxOp,
-  ProblemMeta,
+  CardMeta,
   Schedule,
   SubmissionRecord,
 } from "../../src/domain/types.js";
@@ -153,16 +153,16 @@ describe("meta.json 合并", () => {
   it("写入 schedule、推进 lastAcceptedAt；不再追加代码，其余字段一字不动", () => {
     const { files } = plan([captured()], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
     const meta = decodeMeta(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content)!;
-    const before = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+    const before = decodeMeta(MIGRATED_RAW)!;
 
     expect(meta.schedule).toEqual(schedule);
-    expect(meta.lastAcceptedAt).toBe(TS);
-    expect(meta.firstAcceptedAt).toBe(before.firstAcceptedAt);
+    expect(meta.lastCompletedAt).toBe(TS);
+    expect(meta.firstCompletedAt).toBe(before.firstCompletedAt);
     // 不存代码（2026-12-02）：不追加 solutions、不写解法文件；写 v3 时旧字段去掉（spec §13）
     expect(meta.solutions).toBeUndefined();
     expect(meta.updatedAt).toBe(TS);
     expect(files.some((f) => /solution_/.test(f.path))).toBe(false);
-    expect(meta.techniques).toEqual(before.techniques);
+    expect(meta.attrs["题型"]).toEqual(before.attrs["题型"]);
     expect(meta.title).toBe(before.title);
   });
 
@@ -171,34 +171,37 @@ describe("meta.json 合并", () => {
       "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW,
     });
     const meta = decodeMeta(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content)!;
-    expect(meta.lastAcceptedAt).toBe((JSON.parse(MIGRATED_RAW) as ProblemMeta).lastAcceptedAt);
-    expect(meta.firstAcceptedAt).toBe(1);
+    expect(meta.lastCompletedAt).toBe(decodeMeta(MIGRATED_RAW)!.lastCompletedAt);
+    expect(meta.firstCompletedAt).toBe(1);
   });
 
+  const seedSchedule: Schedule = {
+    method: null,
+    state: "waitingForFirstReview",
+    stage: null,
+    dueAt: null,
+    lastCompletedAt: null,
+    timezone: null,
+    policyVersion: null,
+    projectionVersion: 1,
+  };
+
   it("仓库里没有这道题时用 metaSeed 新建", () => {
-    const seed: ProblemMeta = {
+    const seed: CardMeta = {
       schemaVersion: 1,
-      domain: "leetcode",
-      problemId: 3684,
-      slug: "maximize-sum",
+      cardId: cardIdFor(3684, "maximize-sum"),
+      kind: "leetcode",
+      lc: { problemId: 3684, slug: "maximize-sum" },
       title: "Maximize Sum",
-      difficulty: "Medium",
-      techniques: null,
-      companies: null,
-      firstAcceptedAt: null,
-      lastAcceptedAt: null,
+      attrs: { 难度: ["Medium"] },
+      tags: [],
+      createdAt: null,
+      updatedAt: null,
+      firstCompletedAt: null,
+      lastCompletedAt: null,
       promptOrigin: null,
       solutions: [],
-      schedule: {
-        method: null,
-        state: "waitingForFirstReview",
-        stage: null,
-        dueAt: null,
-        lastCompletedAt: null,
-        timezone: null,
-        policyVersion: null,
-        projectionVersion: 1,
-      },
+      schedule: seedSchedule,
     };
     const op = captured({
       record: record({ problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
@@ -208,9 +211,30 @@ describe("meta.json 合并", () => {
     });
     const { files } = plan([op]);
     const meta = decodeMeta(files.find((f) => f.path === "cards/lc-3684-maximize-sum/meta.json")!.content)!;
-    expect(meta.firstAcceptedAt).toBe(TS);
+    expect(meta.firstCompletedAt).toBe(TS);
     expect(meta.schedule.stage).toBe(0);
+    expect(meta.attrs["难度"]).toEqual(["Medium"]);
     expect(files.some((f) => /solution_/.test(f.path))).toBe(false);
+  });
+
+  it("升级前排进 outbox 的旧扁平种子（ProblemMeta 形状）照样能建（core-generic §6 读的时候补）", () => {
+    const legacy = {
+      schemaVersion: 2, domain: "leetcode", cardId: cardIdFor(3684, "maximize-sum"), kind: "leetcode",
+      problemId: 3684, slug: "maximize-sum", title: "Maximize Sum", difficulty: "Medium",
+      techniques: null, companies: null, firstAcceptedAt: TS, lastAcceptedAt: TS, createdAt: TS, updatedAt: TS,
+      noteTags: [], schedule: seedSchedule,
+    } as unknown as CardMeta;
+    const op = captured({
+      record: record({ problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
+      event: event({ type: "NewProblemSolved", cardId: cardIdFor(3684, "maximize-sum"), problemId: 3684, slug: "maximize-sum", submissionId: "9100" }),
+      schedule: { ...schedule, stage: 0, dueAt: "2026-11-30" },
+      metaSeed: legacy,
+    });
+    const raw = plan([op]).files.find((f) => f.path === "cards/lc-3684-maximize-sum/meta.json")!.content;
+    const written = JSON.parse(raw) as Record<string, unknown>;
+    expect(written.leetcode).toEqual({ problemId: 3684, slug: "maximize-sum", difficulty: "Medium", firstAcceptedAt: TS, lastAcceptedAt: TS });
+    expect(written.groups).toEqual({});
+    expect(written.kind).toBe("leetcode");
   });
 
 });
@@ -363,7 +387,7 @@ describe("内容没变就不写", () => {
   });
 
   it("内容确实变了就照写", () => {
-    const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+    const meta = JSON.parse(MIGRATED_RAW) as Record<string, unknown>;
     const { files } = plan([captured()], {
       "cards/lc-0001-two-sum/meta.json": JSON.stringify(meta),
     });
@@ -496,7 +520,8 @@ describe("每日计划进同一个 commit（§7）", () => {
 });
 
 describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿得到）", () => {
-  const base: ProblemMeta = { ...(JSON.parse(MIGRATED_RAW) as ProblemMeta), companies: null };
+  // 文件里的形状（v1 扁平），不是 CardMeta
+  const base: Record<string, unknown> = { ...(JSON.parse(MIGRATED_RAW) as Record<string, unknown>), companies: null };
   const metaAt = (files: { path: string; content: string }[]) =>
     decodeMeta(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content)!;
 
@@ -512,15 +537,16 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
   it("写进 companies，别的字段一个不动", () => {
     const { files } = plan([companies()], { "cards/lc-0001-two-sum/meta.json": jsonFile(base) });
     const m = metaAt(files);
-    expect(m.companies).toEqual(["Google", "Amazon"]);
-    expect({ ...m, companies: null }).toEqual(norm(base));
+    expect(m.attrs["公司"]).toEqual(["Google", "Amazon"]);
+    const { 公司: _c, ...rest } = m.attrs;
+    expect({ ...m, attrs: rest }).toEqual(norm(base));
   });
 
   it("空数组是「问过了，这题没有公司」—— 和 null 不是一回事，要写下去", () => {
     const { files } = plan([companies({ companies: [] })], {
       "cards/lc-0001-two-sum/meta.json": jsonFile(base),
     });
-    expect(metaAt(files).companies).toEqual([]);
+    expect(metaAt(files).attrs["公司"]).toEqual([]);
   });
 
   it("值没变就不写 —— 重试不该产生一个内容相同的 commit", () => {
@@ -541,7 +567,7 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
       "cards/lc-0001-two-sum/meta.json": jsonFile(base),
     });
     const m = metaAt(files);
-    expect(m.companies).toEqual(["Google", "Amazon"]);
+    expect(m.attrs["公司"]).toEqual(["Google", "Amazon"]);
     expect(m.schedule).toEqual(schedule); // 采集那一半也还在
   });
 
@@ -570,8 +596,9 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
 });
 
 describe("LeetCode 标签（2026-12-03：题型 = topicTags，难度以 LeetCode 为准）", () => {
-  const base: ProblemMeta = {
-    ...(JSON.parse(MIGRATED_RAW) as ProblemMeta),
+  // 文件里的形状（v1 扁平），不是 CardMeta
+  const base: Record<string, unknown> = {
+    ...(JSON.parse(MIGRATED_RAW) as Record<string, unknown>),
     companies: ["Meta"],
     techniques: ["数组双指针"],
     difficulty: null,
@@ -585,26 +612,26 @@ describe("LeetCode 标签（2026-12-03：题型 = topicTags，难度以 LeetCode
       companies: ["Google"], techniques: ["Array", "Hash Table"], difficulty: "Easy", ...over,
     }],
   });
-  const at = (m: ProblemMeta) => ({ "cards/lc-0001-two-sum/meta.json": jsonFile(m) });
+  const at = (m: Record<string, unknown>) => ({ "cards/lc-0001-two-sum/meta.json": jsonFile(m) });
 
   it("题型整个替换成 LeetCode 的（旧中文值不留）", () => {
     const m = metaAt(plan([tags()], at(base)).files);
-    expect(m.techniques).toEqual(["Array", "Hash Table"]);
-    expect(m.companies).toEqual(["Google"]);
+    expect(m.attrs["题型"]).toEqual(["Array", "Hash Table"]);
+    expect(m.attrs["公司"]).toEqual(["Google"]);
   });
 
   it("LeetCode 没有题型 → 写 []（问过了、没有），不留旧值", () => {
-    expect(metaAt(plan([tags({ techniques: [] })], at(base)).files).techniques).toEqual([]);
+    expect(metaAt(plan([tags({ techniques: [] })], at(base)).files).attrs["题型"]).toEqual([]);
   });
 
   it("LeetCode 回 [] 公司时不抹掉已有的公司", () => {
-    expect(metaAt(plan([tags({ companies: [] })], at(base)).files).companies).toEqual(["Meta"]);
+    expect(metaAt(plan([tags({ companies: [] })], at(base)).files).attrs["公司"]).toEqual(["Meta"]);
   });
 
   it("难度：缺了补上；不一样以 LeetCode 为准；LeetCode 给 null 不动", () => {
-    expect(metaAt(plan([tags()], at(base)).files).difficulty).toBe("Easy");
-    expect(metaAt(plan([tags({ difficulty: "Medium" })], at({ ...base, difficulty: "Easy" })).files).difficulty).toBe("Medium");
-    expect(metaAt(plan([tags({ difficulty: null })], at({ ...base, difficulty: "Hard" })).files).difficulty).toBe("Hard");
+    expect(metaAt(plan([tags()], at(base)).files).attrs["难度"]).toEqual(["Easy"]);
+    expect(metaAt(plan([tags({ difficulty: "Medium" })], at({ ...base, difficulty: "Easy" })).files).attrs["难度"]).toEqual(["Medium"]);
+    expect(metaAt(plan([tags({ difficulty: null })], at({ ...base, difficulty: "Hard" })).files).attrs["难度"]).toEqual(["Hard"]);
   });
 
   it("题名：LeetCode 给了英文题名就写进 title；没给不动", () => {
@@ -614,7 +641,7 @@ describe("LeetCode 标签（2026-12-03：题型 = topicTags，难度以 LeetCode
 
   it("没有 techniques 键的旧队列条目不碰题型", () => {
     const old: OutboxOp = { kind: "companies", updates: [{ cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", companies: ["Google"] }] };
-    expect(metaAt(plan([old], at(base)).files).techniques).toEqual(["数组双指针"]);
+    expect(metaAt(plan([old], at(base)).files).attrs["题型"]).toEqual(["数组双指针"]);
   });
 
   it("commit message 说的是 LeetCode 标签", () => {
@@ -708,7 +735,7 @@ describe("日计划只能前进（§7：revision 是「现在的样子」）", (
 });
 
 describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）", () => {
-  const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+  const meta = JSON.parse(MIGRATED_RAW) as Record<string, unknown>;
   const newSchedule: Schedule = { ...schedule, dueAt: "2026-12-15" };
   const rebased = {
     eventId: "evt-r1",
@@ -772,9 +799,9 @@ describe("单题改期：投影和它的事件进同一个 commit（§5.3 a）",
 });
 
 describe("撤销一次完成：重算后的投影和撤销事件进同一个 commit（§5.3 b）", () => {
-  const meta = JSON.parse(MIGRATED_RAW) as ProblemMeta;
+  const meta = JSON.parse(MIGRATED_RAW) as Record<string, unknown>;
   const completed = { ...meta, schedule };
-  const waiting: Schedule = { ...meta.schedule, timezone: null, policyVersion: null } as Schedule;
+  const waiting: Schedule = { ...(meta.schedule as Schedule), timezone: null, policyVersion: null };
   const voided = {
     eventId: "evt-v1",
     type: "CompletionVoided" as const,

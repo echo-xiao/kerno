@@ -19,8 +19,9 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
-import type { CardId, CivilDate, ProblemMeta, Schedule, UnixSeconds } from "../domain/types.js";
-import { decodeMeta } from "../domain/metaCodec.js";
+import type { CardId, CivilDate, CardMeta, Schedule, UnixSeconds } from "../domain/types.js";
+import { decodeMeta, decodeMetaAt } from "../domain/metaCodec.js";
+import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
 export interface LibraryDeps {
@@ -90,20 +91,6 @@ export async function syncLists(deps: LibraryDeps): Promise<{ read: number; kept
   return { read, kept };
 }
 
-/**
- * `ProblemMeta.companies` 的类型是 `unknown` —— 迁移写进去的是 `null`，
- * 而采集将来写进去的是字符串数组。两种都要能读，脏的要安静地变成「不知道」。
- *
- * 一道题的脏字段不该让整个索引读不出来（§8.2 隔离错误的同一精神），
- * 所以这里**不抛异常**：不是字符串数组就是 null。
- */
-function companiesOf(value: unknown): string[] | null {
-  if (!Array.isArray(value)) return null;
-  const strings = value.filter((v): v is string => typeof v === "string");
-  // 混了非字符串就整条当没有：半份公司列表会筛出一个解释不了的结果
-  return strings.length === value.length ? strings : null;
-}
-
 /** 第一次读题库的进度 { done, total }（state.ts 读；读完清掉） */
 export const LIBRARY_PROGRESS_KEY = "libraryProgress";
 
@@ -125,48 +112,59 @@ const UNSCHEDULED: Schedule = {
 };
 
 /** meta.source = { url, platform }（spec any-content §5）。旧 meta 没有：LeetCode 按 slug 拼，其余算笔记 */
-function sourceOf(meta: ProblemMeta, isLc: boolean): { platform: string; url: string | null } {
+function sourceOf(meta: CardMeta): { platform: string; url: string | null } {
   const s = meta.source;
   const given = s && typeof s === "object" ? (s as Record<string, unknown>) : {};
-  const platform = typeof given.platform === "string" && given.platform ? given.platform : isLc ? "leetcode" : "note";
+  const platform = typeof given.platform === "string" && given.platform ? given.platform : meta.lc ? "leetcode" : "note";
   const url =
     typeof given.url === "string" && given.url
       ? given.url
-      : isLc && typeof meta.slug === "string"
-        ? `https://leetcode.com/problems/${meta.slug}/`
+      : meta.lc && typeof meta.lc.slug === "string"
+        ? `https://leetcode.com/problems/${meta.lc.slug}/`
         : null;
   return { platform, url };
 }
 
+/**
+ * LibraryEntry 还是旧的分字段形状（换形是 core-generic §4，下一步）：这里把 CardMeta 映射回去，
+ * 结果和改造前逐字段一样 —— 难度只有 LeetCode 卡进 `difficulty`（以前笔记的 `groups.难度`
+ * 留在 groups 里），`lastAcceptedAt` 也只有 LeetCode 卡有。
+ */
+function userGroups(meta: CardMeta): Record<string, string[]> {
+  const { [TECHNIQUE_ATTR]: _t, [COMPANY_ATTR]: _c, ...rest } = meta.attrs;
+  if (meta.lc) delete rest[DIFFICULTY_ATTR];
+  return rest;
+}
+
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
-  // v1 / v2 / v3 都读成扁平的（spec §13）
-  const meta = decodeMeta(raw);
+  // v1–v4 都读成 CardMeta（core-generic §3.1）。身份 = 文件夹名（spec any-content §4）；
+  // 不是 cards/<x>/meta.json 的路径就退回 meta 里写的 / 题号算的
+  const dirId = CARD_DIR.exec(path)?.[1];
+  const meta = dirId ? decodeMetaAt(raw, dirId) : decodeMeta(raw);
   if (!meta) return null;
-  const isLc = typeof meta.problemId === "number";
-  // 身份 = 文件夹名（spec any-content §4）。不是 cards/<x>/meta.json 的路径就退回 meta 里写的
-  const cardId = CARD_DIR.exec(path)?.[1] ?? meta.cardId ?? (isLc ? cardIdFor(meta.problemId, meta.slug) : null);
-  if (!cardId) return null;
-  const { platform, url } = sourceOf(meta, isLc);
+  const cardId = dirId ?? meta.cardId;
+  const { platform, url } = sourceOf(meta);
+  const groups = userGroups(meta);
   return {
     cardId,
-    problemId: isLc ? meta.problemId : null,
+    problemId: meta.lc ? meta.lc.problemId : null,
     platform,
     url,
     ...(meta.review === false ? { skip: true as const } : {}),
     cardSha: typeof meta.cardSha === "string" ? meta.cardSha : null,
     path,
     blobSha: sha,
-    slug: typeof meta.slug === "string" ? meta.slug : "",
+    slug: meta.lc && typeof meta.lc.slug === "string" ? meta.lc.slug : "",
     title: typeof meta.title === "string" && meta.title ? meta.title : cardId,
-    difficulty: typeof meta.difficulty === "string" ? meta.difficulty : null,
-    techniques: Array.isArray(meta.techniques) ? meta.techniques : null,
-    companies: companiesOf(meta.companies),
-    lastAcceptedAt: typeof meta.lastAcceptedAt === "number" ? meta.lastAcceptedAt : null,
+    difficulty: meta.lc ? (meta.attrs[DIFFICULTY_ATTR]?.[0] ?? null) : null,
+    techniques: meta.attrs[TECHNIQUE_ATTR] ?? null,
+    companies: meta.attrs[COMPANY_ATTR] ?? null,
+    lastAcceptedAt: meta.lc ? meta.lastCompletedAt : null,
     schedule: meta.schedule && typeof meta.schedule === "object" ? meta.schedule : UNSCHEDULED,
-    noteTags: meta.noteTags ?? [],
-    ...(meta.groups && Object.keys(meta.groups).length > 0 ? { groups: meta.groups } : {}),
-    createdAt: meta.createdAt ?? null,
-    updatedAt: meta.updatedAt ?? null,
+    noteTags: meta.tags,
+    ...(Object.keys(groups).length > 0 ? { groups } : {}),
+    createdAt: meta.createdAt,
+    updatedAt: meta.updatedAt,
   };
 }
 
@@ -223,23 +221,20 @@ export function seedMetaFromCard(
   at: UnixSeconds,
   /** 本机 leetcode.com 清单里查到的（题名一律用 leetcode.com 的英文名，2026-12-03）；查不到就用 slug，等补标签时 LeetCode 给 */
   known?: { title: string; difficulty: string | null },
-): ProblemMeta {
+): CardMeta {
   return {
     schemaVersion: 3,
-    domain: "leetcode",
     cardId: cardIdFor(problemId, slug),
     kind: "leetcode",
-    problemId,
-    slug,
+    lc: { problemId, slug },
     title: known?.title || slug,
-    difficulty: known?.difficulty ?? null,
-    techniques: null,
-    companies: null,
-    firstAcceptedAt: null,
-    lastAcceptedAt: null,
+    // 题型 / 公司键不放 = 还没填，补标签时 LeetCode 给（§3 attrs 注释）
+    attrs: known?.difficulty ? { [DIFFICULTY_ATTR]: [known.difficulty] } : {},
+    firstCompletedAt: null,
+    lastCompletedAt: null,
     createdAt: at,
     updatedAt: at,
-    noteTags: parseCardTags(md),
+    tags: parseCardTags(md),
     schedule: {
       method: null,
       state: "waitingForFirstReview",

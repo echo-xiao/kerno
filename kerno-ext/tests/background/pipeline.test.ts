@@ -5,7 +5,7 @@ import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import type { Round } from "../../src/practice/round.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
-import type { CapturedOp, PlanPayload, ProblemMeta } from "../../src/domain/types.js";
+import type { CapturedOp, PlanPayload, CardMeta } from "../../src/domain/types.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 import { cardIdFor } from "../../src/domain/paths.js";
@@ -49,17 +49,19 @@ function fakeLc(pages: RawSubmission[][], over: Partial<LcClient> = {}): LcClien
   };
 }
 
-const migratedMeta = (): ProblemMeta => ({
+const migratedMeta = (): CardMeta => ({
   schemaVersion: 1,
-  domain: "leetcode",
-  problemId: 1,
-  slug: "two-sum",
+  cardId: "lc-0001-two-sum",
+  kind: "leetcode",
+  lc: { problemId: 1, slug: "two-sum" },
   title: "两数之和",
-  difficulty: "Easy",
-  techniques: ["数组双指针"],
-  companies: null,
-  firstAcceptedAt: 1,
-  lastAcceptedAt: 2,
+  // 公司键不在 = 没问过
+  attrs: { 难度: ["Easy"], 题型: ["数组双指针"] },
+  tags: [],
+  createdAt: 1,
+  updatedAt: 2,
+  firstCompletedAt: 1,
+  lastCompletedAt: 2,
   promptOrigin: "leetcode-statement",
   solutions: [],
   schedule: {
@@ -255,7 +257,7 @@ describe("仓库里没有这道题", () => {
     expect(op.code).toBeNull();
     expect("promptOrigin" in op.metaSeed!).toBe(false);
     expect("solutions" in op.metaSeed!).toBe(false);
-    expect(op.metaSeed?.problemId).toBe(3684);
+    expect(op.metaSeed?.lc?.problemId).toBe(3684);
     expect(op.schedule?.stage).toBe(0);
   });
 });
@@ -436,7 +438,7 @@ describe("公司标签：只在没问过的时候问一次（§7 的 companies �
   it("已经问过（数组，哪怕是空的）就不再问 —— 不做全库刷新", async () => {
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("1")]]);
-    await runCapture(deps(lc, { readMeta: async () => ({ ...migratedMeta(), companies: [] }) }));
+    await runCapture(deps(lc, { readMeta: async () => ({ ...migratedMeta(), attrs: { ...migratedMeta().attrs, 公司: [] } }) }));
     expect(lc.questionTags).not.toHaveBeenCalled();
     const [entry] = await db.getAll("outbox");
     expect(companiesOf(entry!)).toBeUndefined();
@@ -628,7 +630,7 @@ describe("轮次：AC 抵扣本轮（§6）", () => {
   });
   const ops = async () => (await db.getAll("outbox"))[0]!.ops;
   // 没到期的题：只有轮次能让它算完成
-  const notDue = (): ProblemMeta => ({
+  const notDue = (): CardMeta => ({
     ...migratedMeta(),
     schedule: { ...migratedMeta().schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
   });
@@ -661,7 +663,7 @@ describe("轮次：AC 抵扣本轮（§6）", () => {
 });
 
 describe("「加入今天」的题：没到期也算完成（spec 今天搜索加题）", () => {
-  const notDue = (): ProblemMeta => ({
+  const notDue = (): CardMeta => ({
     ...migratedMeta(),
     schedule: { ...migratedMeta().schedule, state: "scheduled", stage: 2, dueAt: "2099-01-01" },
   });
@@ -732,7 +734,10 @@ describe("首次采集进度（firstCapture）", () => {
 describe("新卡片的标题 / 难度来自本机的 LeetCode 清单（Python 退休缺口）", () => {
   const rec = { submissionId: "1", problemId: 22, slug: "generate-parentheses", lang: "python3", status: "Accepted", accepted: true, submittedAt: 5, capturedAt: 6 };
   it("清单里有就用；没有退回 slug", () => {
-    expect(seedMeta(22, "generate-parentheses", rec, { title: "括号生成", difficulty: "Medium" })).toMatchObject({ title: "括号生成", difficulty: "Medium" });
-    expect(seedMeta(22, "generate-parentheses", rec)).toMatchObject({ title: "generate-parentheses", difficulty: null });
+    expect(seedMeta(22, "generate-parentheses", rec, { title: "括号生成", difficulty: "Medium" })).toMatchObject({ title: "括号生成", attrs: { 难度: ["Medium"] } });
+    const bare = seedMeta(22, "generate-parentheses", rec);
+    expect(bare.title).toBe("generate-parentheses");
+    // 难度不知道 = 没有「难度」键（core-generic §3：键不存在 = 没填过）
+    expect(bare.attrs["难度"]).toBeUndefined();
   });
 });

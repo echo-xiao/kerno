@@ -1,5 +1,6 @@
 import { monthKey } from "../domain/dates.js";
-import { decodeMeta, encodeMeta } from "../domain/metaCodec.js";
+import { cardMetaFromStored, decodeMeta, decodeMetaAt, encodeMeta } from "../domain/metaCodec.js";
+import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 import { parseCardTags } from "../content/cardTags.js";
 import {
   coveragePath,
@@ -20,7 +21,7 @@ import type {
   CapturedOp,
   CivilDate,
   OutboxOp,
-  ProblemMeta,
+  CardMeta,
   RepoFile,
 } from "../domain/types.js";
 
@@ -117,7 +118,7 @@ export function planCommit(input: CommitInput): {
   const { ops, existing, timezone } = input;
   const appended = new Map<string, string[]>();
   const written = new Map<string, string>();
-  const metas = new Map<string, ProblemMeta>();
+  const metas = new Map<string, CardMeta>();
   /** 二进制文件（图）。和 written 分开，因为它们推上去时要标 base64 */
   const binary = new Map<string, string>();
   const overwritten: string[] = [];
@@ -171,15 +172,15 @@ export function planCommit(input: CommitInput): {
     if (record.problemId === null) return;
 
     const key = metaPath(record.problemId, record.slug);
-    const base = metas.get(key) ?? decodeMeta(existing[key]) ?? op.metaSeed ?? null;
+    const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? (op.metaSeed ? cardMetaFromStored(op.metaSeed) : null);
     if (!base) return; // 没有既有 meta 也没有种子：这条留给待分类，不凭空造一道题
 
     // 不存代码（2026-12-02 用户定）：不再追加 solutions、不写解法文件。
     // 旧字段不在这里删（会让只归档的提交也改 meta）—— kerno-data 已一次性清过
-    const meta: ProblemMeta = { ...base };
+    const meta: CardMeta = { ...base };
     if (record.accepted) {
-      meta.firstAcceptedAt = minOrNull(meta.firstAcceptedAt, record.submittedAt);
-      meta.lastAcceptedAt = maxOrNull(meta.lastAcceptedAt, record.submittedAt);
+      meta.firstCompletedAt = minOrNull(meta.firstCompletedAt, record.submittedAt);
+      meta.lastCompletedAt = maxOrNull(meta.lastCompletedAt, record.submittedAt);
       // 笔记层的两个时间（spec §13）：AC 也算一次修改
       meta.createdAt = minOrNull(meta.createdAt ?? null, record.submittedAt);
       meta.updatedAt = maxOrNull(meta.updatedAt ?? null, record.submittedAt);
@@ -193,8 +194,10 @@ export function planCommit(input: CommitInput): {
       // 补 meta：远端已有（另一台电脑补过、或者用户自己写了）就不碰
       for (const c of op.cards) {
         const key = cardMetaPath(cardOf(c));
-        if (metas.has(key) || decodeMeta(existing[key])) continue;
-        metas.set(key, c.meta);
+        if (metas.has(key) || readMetaAt(existing[key], key)) continue;
+        const seed = cardMetaFromStored(c.meta);
+        if (!seed) continue;
+        metas.set(key, seed);
         seeded += 1;
       }
       continue;
@@ -266,11 +269,11 @@ export function planCommit(input: CommitInput): {
       written.set(path, op.text);
       // 同一个 commit 更新 meta 的正文标签和修改时间（spec §13）。没有 meta 就不造
       const key = cardMetaPath(cardOf(op));
-      const base = metas.get(key) ?? decodeMeta(existing[key]);
+      const base = metas.get(key) ?? readMetaAt(existing[key], key);
       if (base) {
         metas.set(key, {
           ...base,
-          noteTags: parseCardTags(op.text),
+          tags: parseCardTags(op.text),
           updatedAt: op.savedAt != null ? maxOrNull(base.updatedAt ?? null, op.savedAt) : base.updatedAt ?? null,
         });
       }
@@ -294,7 +297,7 @@ export function planCommit(input: CommitInput): {
       // 照 reschedule 那一支：投影和产生它的事件进同一个 commit（§5.3 b）。
       // 原来那条完成事件**一个字不动** —— 撤销是追加的事实，不是删一行（§8）。
       const key = cardMetaPath(cardOf(op));
-      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
       // 远端没有这道题：一次撤销不构成「新建一道题」的理由
       if (base) metas.set(key, { ...base, schedule: op.schedule });
       appendOnce(
@@ -308,7 +311,7 @@ export function planCommit(input: CommitInput): {
     }
     if (op.kind === "reschedule") {
       const key = cardMetaPath(cardOf(op));
-      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
       // 远端没有这道题：一次改期不构成「新建一道题」的理由
       if (base) metas.set(key, { ...base, schedule: op.schedule });
       // 投影和产生它的事件进同一个 commit —— 分两次推，中间崩一次仓库里就会出现
@@ -323,7 +326,7 @@ export function planCommit(input: CommitInput): {
     }
     if (op.kind === "review") {
       const key = cardMetaPath(op.cardId);
-      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
       if (!base) continue; // 远端没有这张卡的 meta：不凭一个开关造一张卡
       const { review: _r, ...rest } = base;
       metas.set(key, op.review ? (rest as typeof base) : { ...rest, review: false });
@@ -332,7 +335,7 @@ export function planCommit(input: CommitInput): {
     if (op.kind === "attrEdit") {
       for (const e of op.edits) {
         const key = cardMetaPath(e.cardId);
-        const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+        const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
         if (!base || e.group.startsWith("@")) continue; // 远端没有这张卡：不凭属性造卡
         metas.set(key, withAttrValues(base, e.group, (vs) => [...vs.filter((v) => !e.remove.includes(v)), ...e.add.filter((v) => !vs.includes(v) && !e.remove.includes(v))]));
       }
@@ -345,12 +348,12 @@ export function planCommit(input: CommitInput): {
       }
       for (const id of op.cardIds) {
         const key = cardMetaPath(id);
-        const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
-        const from = base?.groups?.[op.from];
+        const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
+        const from = base?.attrs[op.from];
         if (!base || !from) continue;
-        const { [op.from]: _old, ...rest } = base.groups ?? {};
+        const { [op.from]: _old, ...rest } = base.attrs;
         const merged = [...new Set([...(rest[op.to] ?? []), ...from])];
-        metas.set(key, { ...base, groups: { ...rest, [op.to]: merged } });
+        metas.set(key, { ...base, attrs: { ...rest, [op.to]: merged } });
       }
       continue;
     }
@@ -363,7 +366,7 @@ export function planCommit(input: CommitInput): {
     }
     if (op.kind === "noteEdited") {
       const key = cardMetaPath(op.cardId);
-      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
       // 远端没有这张卡的 meta：不凭一次修改造一张卡。
       // 远端的 cardSha 已经是这一版：另一台电脑先记过了 —— 整条丢掉，完成也不重复写（spec §3）
       if (!base || base.cardSha === op.cardSha) continue;
@@ -408,17 +411,21 @@ export function planCommit(input: CommitInput): {
     if (op.kind !== "companies") continue;
     for (const u of op.updates) {
       const key = cardMetaPath(cardOf(u));
-      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+      const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
       // 远端没有这道题，这一轮也没有它的种子：公司查询不构成「新建一道题」的理由。
       if (!base) continue;
       // LeetCode 回 [] 时不抹掉已有的公司（回填会重问已经有公司的题）；
       // 没问过（null）的照旧写 []：「问过了，没有」是结论。
-      const companies = u.companies.length > 0 || !base.companies ? [...u.companies] : base.companies;
+      const had = base.attrs[COMPANY_ATTR];
+      const companies = u.companies.length > 0 || !had ? [...u.companies] : had;
       metas.set(key, {
         ...base,
-        companies,
-        ...(u.techniques !== undefined ? { techniques: [...u.techniques] } : {}),
-        ...(u.difficulty ? { difficulty: u.difficulty } : {}),
+        attrs: {
+          ...base.attrs,
+          [COMPANY_ATTR]: companies,
+          ...(u.techniques !== undefined ? { [TECHNIQUE_ATTR]: [...u.techniques] } : {}),
+          ...(u.difficulty ? { [DIFFICULTY_ATTR]: [u.difficulty] } : {}),
+        },
         ...(u.title ? { title: u.title } : {}),
       });
       companyCount += 1;
@@ -431,7 +438,7 @@ export function planCommit(input: CommitInput): {
   // 存量由迁移脚本一次转完，不靠这里顺手改。
   for (const [key, meta] of metas) {
     const body = jsonFile(encodeMeta(meta));
-    const before = decodeMeta(existing[key]);
+    const before = readMetaAt(existing[key], key);
     if (before && jsonFile(encodeMeta(before)) === body) continue;
     written.set(key, body);
   }
@@ -501,20 +508,26 @@ function changeSegments(ops: readonly OutboxOp[]): string[] {
   return [...new Set(out)];
 }
 
-const isBuiltinGroup = (g: string): boolean => g === "公司" || g === "题型";
+const isBuiltinGroup = (g: string): boolean => g === COMPANY_ATTR || g === TECHNIQUE_ATTR;
 
 /**
- * 改一张卡某个属性的值。公司 / 题型在内部形状里是 companies / techniques：
- * 减到空也留 `[]`（键存在 = 用户改过，LeetCode 不再填，spec any-content §7）；
- * 用户建的属性减到空就去掉这个键（meta 里不留空键）。
+ * 仓库里 `path` 那份 meta。cardId 取路径里的文件夹名：没写 cardId 的旧笔记 meta
+ * 也照样读得出来（改造前 decodeMeta 不要 cardId；core-generic §3.1）。
  */
-function withAttrValues(meta: ProblemMeta, group: string, f: (vs: string[]) => string[]): ProblemMeta {
-  const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
-  if (group === "公司") return { ...meta, companies: f(arr(meta.companies)) };
-  if (group === "题型") return { ...meta, techniques: f(arr(meta.techniques)) };
-  const { [group]: cur, ...rest } = meta.groups ?? {};
-  const next = f(arr(cur));
-  return { ...meta, groups: next.length > 0 ? { ...rest, [group]: next } : rest };
+function readMetaAt(raw: string | null | undefined, path: string): CardMeta | null {
+  const id = /^cards\/([^/]+)\/meta\.json$/.exec(path)?.[1];
+  return id ? decodeMetaAt(raw, id) : decodeMeta(raw);
+}
+
+/**
+ * 改一张卡某个属性的值。公司 / 题型减到空也留 `[]`（键存在 = 用户改过，LeetCode 不再填，
+ * spec any-content §7）；用户建的属性减到空就去掉这个键（meta 里不留空键）。
+ */
+function withAttrValues(meta: CardMeta, group: string, f: (vs: string[]) => string[]): CardMeta {
+  const { [group]: cur, ...rest } = meta.attrs;
+  const next = f(cur ?? []);
+  if (isBuiltinGroup(group)) return { ...meta, attrs: { ...meta.attrs, [group]: next } };
+  return { ...meta, attrs: next.length > 0 ? { ...rest, [group]: next } : rest };
 }
 
 function parseJson<T>(raw: string | null | undefined): T | null {

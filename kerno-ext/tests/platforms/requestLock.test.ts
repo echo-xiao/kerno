@@ -11,7 +11,7 @@ import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../.
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
-import type { ProblemMeta } from "../../src/domain/types.js";
+import type { CardMeta } from "../../src/domain/types.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 
 const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
@@ -49,17 +49,19 @@ function recorder(pages: RawSubmission[][]) {
   return { lc, log };
 }
 
-const meta = (problemId: number, slug: string, companies: string[] | null): ProblemMeta => ({
+const meta = (problemId: number, slug: string, companies: string[] | null): CardMeta => ({
   schemaVersion: 1,
-  domain: "leetcode",
-  problemId,
-  slug,
+  cardId: `lc-${String(problemId).padStart(4, "0")}-${slug}`,
+  kind: "leetcode",
+  lc: { problemId, slug },
   title: slug,
-  difficulty: "Easy",
-  techniques: null,
-  companies,
-  firstAcceptedAt: 1,
-  lastAcceptedAt: 2,
+  // companies 为 null = 没问过 → 不放「公司」键
+  attrs: { 难度: ["Easy"], ...(companies ? { 公司: companies } : {}) },
+  tags: [],
+  createdAt: 1,
+  updatedAt: 2,
+  firstCompletedAt: 1,
+  lastCompletedAt: 2,
   promptOrigin: "leetcode-statement",
   solutions: [],
   schedule: {

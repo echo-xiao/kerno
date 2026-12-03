@@ -1,5 +1,6 @@
 // src/platforms/leetcode/collect.ts
-import type { CompanyUpdate, ProblemMeta, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
+import { COMPANY_ATTR } from "../../domain/attrNames.js";
+import type { CompanyUpdate, CardMeta, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
 import { cardIdFor } from "../../domain/paths.js";
 import { advance, startCapture, type CaptureState, type RawSubmission } from "./cursor.js";
 import type { LcClient } from "./lcClient.js";
@@ -39,13 +40,13 @@ export interface ResolveCtx {
   slugMap: Record<string, number>;
   /** 原地补：同一轮同一道题只问一次（key 是题号） */
   companies: Map<number, CompanyUpdate>;
-  readMeta: (problemId: number, slug: string) => Promise<ProblemMeta | null>;
+  readMeta: (problemId: number, slug: string) => Promise<CardMeta | null>;
   now: () => UnixSeconds;
 }
 
 export interface ResolvedItem {
   record: SubmissionRecord;
-  meta: ProblemMeta | null;
+  meta: CardMeta | null;
 }
 
 /**
@@ -88,7 +89,7 @@ export async function resolveItem(item: RawSubmission, ctx: ResolveCtx): Promise
   // null 没问过 / [] 问过了没有 / 数组是真数据）。不做全库刷新 —— 已经是数组的
   // 一律不再问，哪怕它是空的。问失败就留着 null，下次 AC 再碰运气，
   // 但**不能因此丢掉这一条归档**：完成事件比公司标签重要得多。
-  if (accepted && problemId !== null && (meta?.companies ?? null) === null && !ctx.companies.has(problemId)) {
+  if (accepted && problemId !== null && (meta?.attrs[COMPANY_ATTR] ?? null) === null && !ctx.companies.has(problemId)) {
     try {
       // 同一个请求顺带拿题型（LeetCode topicTags）和难度：新卡零额外请求（2026-12-03）
       const tags = await ctx.lc.questionTags(slug);

@@ -6,7 +6,7 @@ import type {
   CompletionEvent,
   CompletionType,
   Policy,
-  ProblemMeta,
+  CardMeta,
   Schedule,
   SubmissionRecord,
   UnixSeconds,
@@ -15,7 +15,7 @@ import type {
 export interface ClassifyInput {
   record: SubmissionRecord;
   /** null 表示仓库里还没有这道题 */
-  meta: ProblemMeta | null;
+  meta: CardMeta | null;
   captureEpochStartedAt: UnixSeconds | null;
   policy: Policy;
   /** 这道题最近一次推进阶段的当地日，来自本地索引 */
