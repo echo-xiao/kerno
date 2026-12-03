@@ -283,7 +283,7 @@ export function slotOptions(attrs?: AttrsView): Array<{ value: string; label: st
 }
 
 /** 内置属性的界面名（只有五个；用户建的属性和用户改过的名字是用户内容，不走这里） */
-function builtinLabel(k: string): string | null {
+export function builtinLabel(k: string): string | null {
   switch (k) {
     case "来源": return t("attr.source");
     case "难度": return t("attr.difficulty");
@@ -298,7 +298,7 @@ function builtinLabel(k: string): string | null {
  * 属性的显示名。公司 / 题型没改过名（names 里还是键本身）时跟界面语言走；
  * 用户改过名就原样显示。其余属性是用户内容，不翻译。
  */
-function attrNameOf(k: string, names?: Record<string, string>): string {
+export function attrNameOf(k: string, names?: Record<string, string>): string {
   const own = names?.[k];
   if (own !== undefined && own !== k) return own;
   if (k === "公司" || k === "题型") return builtinLabel(k)!;

@@ -1,6 +1,7 @@
 import { acceptImportResult, acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
 import { attrEditorError } from "./attrEditor.js";
 import { viewFor, type PanelState } from "./view.js";
+import { t } from "../i18n/index.js";
 import { FEEDBACK_REQUEST, OPEN_FEEDBACK, PANEL_PORT, STATE_CHANGED } from "../domain/messages.js";
 import { makeAuthPoller, makeRepoLister, startRemotePolling } from "./poll.js";
 
@@ -18,7 +19,7 @@ function disconnected(err: unknown): void {
   root.textContent = "";
   const p = document.createElement("p");
   p.className = "note bad";
-  p.textContent = "面板和后台断开了 —— 把侧栏关掉重新打开一次。";
+  p.textContent = t("main.disconnected");
   const why = document.createElement("p");
   why.className = "empty";
   why.textContent = String(err);
@@ -50,7 +51,7 @@ function failed(err: unknown): void {
   const view = viewFor(lastState);
   renderPanel(
     root,
-    { ...view, notes: [...view.notes, { text: `后台出错了：${String(err)}`, bad: true, actions: [] }] },
+    { ...view, notes: [...view.notes, { text: t("main.bgError", { err: String(err) }), bad: true, actions: [] }] },
     send,
   );
 }
@@ -82,7 +83,9 @@ const repoLister = makeRepoLister(() => send({ v: 1, type: "listRepos" }));
 /** 拿到一份新状态：画出来，再让两张表对一下「现在该不该跑」 */
 function show(state: PanelState): void {
   lastState = state;
-  renderPanel(root, viewFor(state), send);
+  const view = viewFor(state);
+  document.documentElement.lang = state.lang === "en" ? "en" : "zh-CN";
+  renderPanel(root, view, send);
   authPoller.sync(state.connection);
   repoLister.sync(state.connection);
 }
@@ -137,7 +140,7 @@ const send: Send = (msg) => {
       }
       // 编辑属性被拒（重名、值里有 / …）：原因显示在编辑页底
       if (msg.type === "attrChange" && res && typeof res === "object" && (res as { ok?: unknown }).ok === false) {
-        attrEditorError(String((res as { reason?: unknown }).reason ?? "没改成"));
+        attrEditorError(String((res as { reason?: unknown }).reason ?? t("main.noChange")));
       }
       if (QUIET.has(String(msg.type))) return;
       return paint();

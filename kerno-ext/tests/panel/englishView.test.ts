@@ -17,12 +17,12 @@ import { setLang } from "../../src/i18n/index.js";
 import type { ConnectionStatus } from "../../src/background/uiState.js";
 import { fullFixture } from "./fixtures.js";
 
-// 用户内容：夹具里的题单名 / 标签 / 题型值（不翻译）。「中文」是语言名，按惯例两种界面都写本族语
-const USER_CONTENT = new Set(["秋招冲刺", "易错", "动态规划", "二叉树", "中文"]);
+// 用户内容：夹具里的题单名 / 标签 / 题型值（不翻译）。整串相等才放行（#标签、「题单 · 进度」是界面拼出来的整串，单列）。「中文」是语言名，按惯例两种界面都写本族语
+const USER_CONTENT = new Set(["秋招冲刺", "易错", "动态规划", "二叉树", "中文", "#易错", "秋招冲刺 · 10/50"]);
 // 身份不是界面文字：rowKey / removes / scope 是存的值（属性键、题型中文值），pickAttr 的 value 是显示位存的名字
 const IDENTITY_KEYS = new Set(["rowKey", "removes", "scope", "repoChoice", "payload"]);
 const cjk = (v: unknown, path = ""): string[] => {
-  if (typeof v === "string") return /[一-鿿]/.test(v) && ![...USER_CONTENT].some((u) => v.includes(u)) ? [`${path}: ${v}`] : [];
+  if (typeof v === "string") return /[一-鿿]/.test(v) && !USER_CONTENT.has(v) ? [`${path}: ${v}`] : [];
   if (Array.isArray(v)) return v.flatMap((x, i) => cjk(x, `${path}[${i}]`));
   if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;

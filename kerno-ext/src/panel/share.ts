@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.js";
 import type { ShareDailyView, ShareRecapView } from "./view.js";
 import { EXPORT_WIDTH, nodeToPng, type ExportTheme } from "./export/png.js";
 import { renderBlocks } from "./markdownDom.js";
@@ -38,7 +39,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
 
 export function dailyCard(v: ShareDailyView): HTMLElement {
   const card = h("article", "share-daily");
-  card.setAttribute("aria-label", "每日做题清单分享卡");
+  card.setAttribute("aria-label", t("share.dailyAria"));
 
   const head = h("div", "daily-card-head");
   const who = h("div");
@@ -57,7 +58,7 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
     const row = h("div", `q${r.accepted ? " ok" : ""}${i % 2 === 1 ? " alt" : ""}`);
     row.dataset.id = r.id;
     const flag = h("span", "flag", r.accepted ? "✓" : "·");
-    flag.setAttribute("aria-label", r.accepted ? "已通过" : "未通过");
+    flag.setAttribute("aria-label", r.accepted ? t("share.passed") : t("share.failed"));
     const main = h("div", "qmain");
     const sub = h("span", "qsub");
     sub.append(h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
@@ -83,7 +84,7 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
 export function recapShareCard(v: ShareRecapView, open: (url: string) => void): HTMLElement {
   const card = h("div", "share-recap");
   card.setAttribute("role", "link");
-  card.setAttribute("aria-label", "单题笔记分享卡，打开题目");
+  card.setAttribute("aria-label", t("share.recapAria"));
   card.tabIndex = 0;
   card.addEventListener("click", () => open(v.url));
   card.addEventListener("keydown", (e) => {
@@ -137,11 +138,11 @@ export function sharePreview(card: HTMLElement, o: { label: string; fileName: st
   stage.append(card);
 
   const actions = h("div", "share-actions");
-  const save = h("button", "primary", "保存图片");
+  const save = h("button", "primary", t("share.save"));
   save.type = "button";
-  const copy = deps.copy ? h("button", undefined, "复制图片") : null;
+  const copy = deps.copy ? h("button", undefined, t("share.copy")) : null;
   if (copy) copy.type = "button";
-  const close = h("button", undefined, "关闭");
+  const close = h("button", undefined, t("share.close"));
   close.type = "button";
   const msg = h("span", "share-msg");
   msg.setAttribute("aria-live", "polite");
@@ -152,7 +153,7 @@ export function sharePreview(card: HTMLElement, o: { label: string; fileName: st
   const busy = (on: boolean, btn: HTMLButtonElement, label: string): void => {
     save.disabled = on;
     if (copy) copy.disabled = on;
-    btn.textContent = on ? "生成中…" : label;
+    btn.textContent = on ? t("share.busy") : label;
   };
   const render = async (): Promise<Blob> => {
     const c = stage.firstElementChild as HTMLElement;
@@ -160,32 +161,32 @@ export function sharePreview(card: HTMLElement, o: { label: string; fileName: st
   };
 
   save.addEventListener("click", async () => {
-    busy(true, save, "保存图片");
+    busy(true, save, t("share.save"));
     msg.textContent = "";
     try {
       deps.download(await render(), overlay.dataset.fileName!);
     } catch (err) {
-      msg.textContent = "没生成出来，再试一次";
+      msg.textContent = t("share.genFail");
       console.log("[kerno] 分享图生成失败：", String(err));
     } finally {
-      busy(false, save, "保存图片");
+      busy(false, save, t("share.save"));
     }
   });
 
   copy?.addEventListener("click", async () => {
-    busy(true, copy, "复制图片");
+    busy(true, copy, t("share.copy"));
     msg.textContent = "";
     try {
       // 把 Promise 直接交出去、不先 await：图渲染期间点击的用户手势（transient activation）
       // 才不会过期，clipboard.write 能在拿到 Blob 之前就登记写入
       await deps.copy!(render());
-      msg.textContent = "已复制";
+      msg.textContent = t("copy.ok");
     } catch (err) {
       // 常见原因：面板没有焦点时剪贴板拒写。不弹窗 —— 说一句，给出能走通的那条路
-      msg.textContent = "没复制成，用保存吧";
+      msg.textContent = t("share.copyFail");
       console.log("[kerno] 复制图片失败：", String(err));
     } finally {
-      busy(false, copy, "复制图片");
+      busy(false, copy, t("share.copy"));
     }
   });
 

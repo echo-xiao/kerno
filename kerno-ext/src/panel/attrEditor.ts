@@ -10,10 +10,12 @@
  * 这一块每次重画都整块重建（不声明 update）：值随后台推回来的状态变。
  * 导航（开着哪个属性 / 哪个值 / 搜索词）放在模块里的 `ui`，重建后照旧。
  */
-import type { AttrsView, ScopeView } from "./view.js";
+import { t } from "../i18n/index.js";
+import { attrNameOf, builtinLabel, type AttrsView, type ScopeView } from "./view.js";
 
 type Send = (msg: Record<string, unknown>) => void;
 
+/** 只读属性的存的名字（身份）；显示名走 builtinLabel */
 const FIXED: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
 const DIFF_LABEL: Record<string, string> = { Easy: "Easy", Medium: "Med.", Hard: "Hard" };
 
@@ -56,9 +58,15 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return node;
 }
 
-const nameOf = (a: AttrsView, key: string): string => FIXED[key] ?? a.names[key] ?? key;
+/** 显示名：内置的跟界面语言（改过名的原样），用户建的属性是用户内容 */
+const nameOf = (a: AttrsView, key: string): string => {
+  const fixed = FIXED[key];
+  return fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(key, a.names);
+};
 const readonly = (key: string): boolean => key.startsWith("@");
-const valueLabel = (key: string, v: string): string => (key === "@difficulty" ? (DIFF_LABEL[v] ?? v) : v);
+/** 值的显示名；题型值在英文界面按 topicNames 显示，发出去的永远是存的值 */
+const valueLabel = (key: string, v: string, topicNames?: Record<string, string>): string =>
+  key === "@difficulty" ? (DIFF_LABEL[v] ?? v) : key === "题型" ? (topicNames?.[v] ?? v) : v;
 /** 值按笔记数从多到少（稿子） */
 const DIFF_ORDER = ["Easy", "Medium", "Hard"];
 const valuesSorted = (a: AttrsView, key: string): Array<[string, string[]]> =>
@@ -68,9 +76,9 @@ const valuesSorted = (a: AttrsView, key: string): Array<[string, string[]]> =>
       : y[1].length - x[1].length || x[0].localeCompare(y[0]));
 
 function valueError(v: string): string | null {
-  const t = v.trim();
-  if (!t) return "值不能为空";
-  if (t.includes("/")) return "值里不能有 /";
+  const s = v.trim();
+  if (!s) return t("ae.errEmpty");
+  if (s.includes("/")) return t("ae.errSlash");
   return null;
 }
 
@@ -106,10 +114,10 @@ export function renderAttrEditor(
   if (ui.open !== null && ui.open !== ui.expecting && !a.order.includes(ui.open)) resetAttrEditor();
 
   const head = el("div", "picker-head");
-  const back = el("button", "link", ui.open ? "‹ 编辑属性" : "‹ 设置");
+  const back = el("button", "link", ui.open ? t("ae.back") : t("picker.back"));
   back.id = "attr-back";
   back.type = "button";
-  const title = el("h3", undefined, ui.open ? nameOf(a, ui.open) : "编辑属性");
+  const title = el("h3", undefined, ui.open ? nameOf(a, ui.open) : t("ae.title"));
   title.id = "attr-title";
   head.append(back, title);
 
@@ -142,7 +150,7 @@ export function renderAttrEditor(
       chk.type = "checkbox";
       chk.checked = shown;
       chk.disabled = !canEdit;
-      chk.setAttribute("aria-label", `在属性卡里显示${nameOf(a, key)}`);
+      chk.setAttribute("aria-label", t("ae.showAria", { name: nameOf(a, key) }));
       chk.addEventListener("change", () => {
         const hidden = chk.checked ? a.hidden.filter((k) => k !== key) : [...a.hidden, key];
         change({ op: "layout", scopeHidden: hidden });
@@ -150,33 +158,33 @@ export function renderAttrEditor(
       const tags = el("span", "selected-tags");
       for (const [v] of valuesSorted(a, key)) {
         const chip = el("span", "selected-tag");
-        chip.append(el("span", undefined, valueLabel(key, v)));
+        chip.append(el("span", undefined, valueLabel(key, v, scope.topicNames)));
         if (!readonly(key)) {
           const x = el("button", undefined, "×");
           x.type = "button";
           x.disabled = !canEdit;
-          x.setAttribute("aria-label", `从所有笔记去掉 ${v}`);
+          x.setAttribute("aria-label", t("ae.removeAll", { v: valueLabel(key, v, scope.topicNames) }));
           x.addEventListener("click", () => change({ op: "removeValue", group: key, value: v }));
           chip.append(x);
         }
         tags.append(chip);
       }
-      if (tags.children.length === 0) tags.append(el("span", "scope-unlimited", "没有值"));
-      const pick = el("button", "link", "选择 ›");
+      if (tags.children.length === 0) tags.append(el("span", "scope-unlimited", t("ae.noValues")));
+      const pick = el("button", "link", t("set.choose"));
       pick.type = "button";
-      pick.setAttribute("aria-label", `打开${nameOf(a, key)}`);
+      pick.setAttribute("aria-label", t("ae.open", { name: nameOf(a, key) }));
       pick.addEventListener("click", () => nav(() => Object.assign(ui, { open: key, openValue: null, adding: false, query: "", pending: [] })));
       row.append(chk, el("span", "ttl", nameOf(a, key)), tags, pick);
       g1.append(row);
     }
     const g2 = el("div", "lists");
-    const add = el("button", "row attr-add", "＋ 新属性");
+    const add = el("button", "row attr-add", t("ae.new"));
     add.type = "button";
     add.disabled = !canEdit;
     add.addEventListener("click", () => {
-      const taken = new Set([...a.order, ...Object.values(FIXED)]);
-      let name = "新属性";
-      for (let i = 2; taken.has(name); i++) name = `新属性 ${i}`;
+      const taken = new Set([...a.order, ...Object.values(FIXED), ...Object.keys(FIXED).map((k) => nameOf(a, k))]);
+      let name = t("ae.newName");
+      for (let i = 2; taken.has(name); i++) name = t("ae.newNameN", { n: i });
       change({ op: "new", name });
       // 进它的详情，名字在那里改
       ui.open = name;
@@ -190,13 +198,13 @@ export function renderAttrEditor(
     const ro = readonly(key);
     const g1 = el("div", "lists");
     const nameRow = el("label", "row");
-    nameRow.append(el("span", "ttl", "名称"));
+    nameRow.append(el("span", "ttl", t("ae.name")));
     if (ro) nameRow.append(el("span", "meta", nameOf(a, key)));
     else {
       const inp = el("input", "attr-name");
       inp.value = nameOf(a, key);
       inp.disabled = !canEdit;
-      inp.setAttribute("aria-label", "属性名称");
+      inp.setAttribute("aria-label", t("ae.nameAria"));
       inp.addEventListener("change", () => {
         const to = inp.value.trim();
         if (!to || to === nameOf(a, key)) return;
@@ -212,7 +220,7 @@ export function renderAttrEditor(
     g1.append(nameRow);
     list.append(g1);
 
-    list.append(el("p", "attr-cap", "值"));
+    list.append(el("p", "attr-cap", t("ae.values")));
     const g2 = el("div", "lists");
     const values = valuesSorted(a, key);
     for (const v of ui.pending) if (!values.some(([x]) => x === v)) values.push([v, []]);
@@ -221,7 +229,7 @@ export function renderAttrEditor(
       const row = el("button", "row attr-row");
       row.type = "button";
       row.setAttribute("aria-expanded", String(open));
-      row.append(el("span", "ttl", valueLabel(key, v)), el("span", "meta", `${cards.length} 条笔记`), el("span", "chev", open ? "⌄" : "›"));
+      row.append(el("span", "ttl", valueLabel(key, v, scope.topicNames)), el("span", "meta", t("ae.noteCount", { n: cards.length })), el("span", "chev", open ? "⌄" : "›"));
       row.addEventListener("click", () => nav(() => Object.assign(ui, { openValue: open ? null : v, adding: false, query: "" })));
       g2.append(row);
       if (!open) continue;
@@ -233,7 +241,7 @@ export function renderAttrEditor(
           const x = el("button", undefined, "×");
           x.type = "button";
           x.disabled = !canEdit;
-          x.setAttribute("aria-label", `把这条笔记从 ${v} 移除`);
+          x.setAttribute("aria-label", t("ae.removeNote", { v: valueLabel(key, v, scope.topicNames) }));
           x.addEventListener("click", () => change({ op: "edit", cardId: id, group: key, add: [], remove: [v] }));
           r.append(x);
         }
@@ -242,13 +250,13 @@ export function renderAttrEditor(
       if (!ro) notes.append(addNotes(a, key, v, new Set(cards), canEdit, change, repaint));
       g2.append(notes);
     }
-    if (values.length === 0) g2.append(el("div", "row", "还没有值"));
+    if (values.length === 0) g2.append(el("div", "row", t("ae.noValuesYet")));
     if (!ro) {
       const addv = el("div", "row attr-add");
       const inp = el("input", "attr-name");
-      inp.placeholder = "＋ 新值";
+      inp.placeholder = t("ae.newValue");
       inp.disabled = !canEdit;
-      inp.setAttribute("aria-label", "新值的名字");
+      inp.setAttribute("aria-label", t("ae.newValueAria"));
       inp.addEventListener("keydown", (e) => {
         if (e.key !== "Enter") return;
         const v = inp.value.trim();
@@ -264,10 +272,10 @@ export function renderAttrEditor(
       g2.append(addv);
     }
     list.append(g2);
-    if (!ro) note.textContent = "改动攒成一个 commit，离开这页或停手 3 秒后提交。";
+    if (!ro) note.textContent = t("ae.commitNote");
   }
 
-  if (!canEdit) note.textContent = "连上仓库之后才能改。";
+  if (!canEdit) note.textContent = t("ae.needRepo");
   if (ui.error) {
     note.textContent = ui.error;
     note.classList.add("bad");
@@ -289,7 +297,7 @@ function addNotes(
   const wrap = el("div", "attr-add-notes");
   if (!ui.adding) {
     const row = el("div", "note");
-    const b = el("button", "link add", "＋ 添加笔记");
+    const b = el("button", "link add", t("ae.addNote"));
     b.type = "button";
     b.disabled = !canEdit;
     b.addEventListener("click", () => {
@@ -303,25 +311,25 @@ function addNotes(
   }
   const search = el("input", "attr-search");
   search.type = "search";
-  search.placeholder = "搜索笔记";
-  search.setAttribute("aria-label", "搜索要加的笔记");
+  search.placeholder = t("ae.searchNotes");
+  search.setAttribute("aria-label", t("ae.searchAria"));
   search.value = ui.query;
   const results = el("div", "attr-results");
   const paint = () => {
     const q = ui.query.trim().toLowerCase();
     results.replaceChildren();
     const hits = Object.entries(a.titles)
-      .filter(([id, t]) => !has.has(id) && (q === "" || t.toLowerCase().includes(q) || id.toLowerCase().includes(q)))
+      .filter(([id, ttl]) => !has.has(id) && (q === "" || ttl.toLowerCase().includes(q) || id.toLowerCase().includes(q)))
       .slice(0, 20);
-    for (const [id, t] of hits) {
-      const r = el("button", "attr-pick", t);
+    for (const [id, ttl] of hits) {
+      const r = el("button", "attr-pick", ttl);
       r.type = "button";
       r.addEventListener("click", () => {
         change({ op: "edit", cardId: id, group: key, add: [value], remove: [] });
       });
       results.append(r);
     }
-    if (hits.length === 0) results.append(el("div", "note", "没有匹配的笔记"));
+    if (hits.length === 0) results.append(el("div", "note", t("ae.noHit")));
   };
   search.addEventListener("input", () => {
     ui.query = search.value;

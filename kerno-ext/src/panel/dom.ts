@@ -1,7 +1,9 @@
 import { countChars, extForMime } from "./editor.js";
+import { t } from "../i18n/index.js";
 import { pickImportFiles } from "../content/importRecaps.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEMPLATE } from "./feedback.js";
 import {
+  attrNameOf,
   difficultyOf,
   importResultText,
   importPrompt,
@@ -53,10 +55,10 @@ import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateShareP
 
 export type Send = (msg: Record<string, unknown>) => void;
 
-const TABS: Array<{ id: Tab; label: string }> = [
-  { id: "today", label: "今天" },
-  { id: "problem", label: "笔记" },
-  { id: "settings", label: "设置" },
+const tabs = (): Array<{ id: Tab; label: string }> => [
+  { id: "today", label: t("tab.today") },
+  { id: "problem", label: t("tab.problem") },
+  { id: "settings", label: t("tab.settings") },
 ];
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -72,16 +74,16 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 function nav(view: PanelView, send: Send): HTMLElement {
   const n = el("nav", "pnav");
-  for (const t of TABS) {
-    const b = el("button", undefined, t.label);
+  for (const tb of tabs()) {
+    const b = el("button", undefined, tb.label);
     // 点 tab 不在本地切 —— 该显示哪个 tab 由后台算（它要看当前标签页）。
-    if (t.id === view.tab) b.setAttribute("aria-current", "true");
+    if (tb.id === view.tab) b.setAttribute("aria-current", "true");
     b.addEventListener("click", () => {
       // 点 tab = 离开反馈 / 搜索
       ui.feedbackOpen = false;
       ui.searchOpen = false;
       ui.search = { q: "", results: null };
-      send({ v: 1, type: "setTab", tab: t.id });
+      send({ v: 1, type: "setTab", tab: tb.id });
     });
     n.append(b);
   }
@@ -136,8 +138,8 @@ function magButton(view: PanelView, send: Send): HTMLElement {
   const b = el("button", "mag");
   b.type = "button";
   b.innerHTML = MAG_SVG;
-  b.setAttribute("aria-label", "搜题，加到今天");
-  b.title = "搜题，加到今天";
+  b.setAttribute("aria-label", t("search.mag"));
+  b.title = t("search.mag");
   b.addEventListener("click", () => {
     ui.searchOpen = true;
     ui.feedbackOpen = false;
@@ -211,8 +213,8 @@ function list(view: PanelView, send: Send): HTMLElement {
       const pid = r.drag;
       const rm = el("button", "rm", "×");
       rm.type = "button";
-      rm.title = "从今天移出";
-      rm.setAttribute("aria-label", `把 ${r.title} 从今天移出`);
+      rm.title = t("today.remove");
+      rm.setAttribute("aria-label", t("today.removeRow", { title: r.title }));
       rm.draggable = false;
       rm.addEventListener("click", (e) => {
         e.preventDefault();
@@ -387,7 +389,7 @@ function control(r: SettingRow, send: Send): HTMLElement {
       const wrap = el("span", "val pills");
       // 2A 这里写死了 "true"：那时它只是把梯子画出来，不表示任何选择。
       for (const st of stepStates(ladderOf(r.current))) {
-        const b = el("button", "pill", `${st.days}天`);
+        const b = el("button", "pill", t("pill.days", { n: st.days }));
         b.setAttribute("aria-pressed", String(st.on));
         // 点下去会得到一条不合法的梯子 → 这一档直接禁掉（稿子第 2241 行）
         b.disabled = r.disabled || st.disabled;
@@ -395,9 +397,9 @@ function control(r: SettingRow, send: Send): HTMLElement {
         // 读屏的人听不出它是选中还是候选。
         b.setAttribute(
           "aria-label",
-          `${st.days}天${st.on ? "，已在阶梯中" : "，不在阶梯中"}${
-            b.disabled ? "，当前不可改" : st.on ? "，点击移除" : "，点击加入"
-          }`,
+          t("pill.days", { n: st.days }) +
+            t(st.on ? "pill.on" : "pill.off") +
+            t(b.disabled ? "pill.locked" : st.on ? "pill.remove" : "pill.add"),
         );
         if (!b.disabled) {
           b.addEventListener("click", () => send({ v: 1, type: `toggleLadder:${st.days}` }));
@@ -413,16 +415,16 @@ function control(r: SettingRow, send: Send): HTMLElement {
       // 放进去的后果真机上见过：容器是横向滚动的，标签一多按钮就跟着滚没了。
       const wrap = el("span", "val tags-cell");
       const tags = el("span", "selected-tags");
-      r.tags.forEach((t, i) => {
+      r.tags.forEach((tag, i) => {
         const chip = el("span", "selected-tag");
-        chip.append(el("span", undefined, t));
+        chip.append(el("span", undefined, tag));
         const msg = r.removes?.[i];
         // 稿子：每个已选值带 ×，点了只去掉这一个
         if (msg) {
           const x = el("button", "chip-x", "×");
           x.type = "button";
           x.disabled = r.disabled;
-          x.setAttribute("aria-label", `移除${t}`);
+          x.setAttribute("aria-label", t("chip.remove", { name: tag }));
           x.addEventListener("click", () => send(msg));
           chip.append(x);
         }
@@ -487,23 +489,23 @@ function control(r: SettingRow, send: Send): HTMLElement {
 /** `attr:<名>` = 用户建的属性那一行（和公司 / 题型同一套分层标签筛选） */
 export type PickerDimension = "companies" | "techniques" | "difficulties" | "tags" | "platforms" | "lists" | "mainList" | "attrEditor" | `attr:${string}`;
 
-const PICKER_NAME: Record<Exclude<PickerDimension, `attr:${string}`>, string> = {
-  companies: "公司",
-  techniques: "题型",
-  tags: "标签",
-  difficulties: "难度",
-  platforms: "来源",
-  attrEditor: "属性",
-  lists: "清单",
-  mainList: "学习计划",
-};
+const pickerNames = (): Record<Exclude<PickerDimension, `attr:${string}`>, string> => ({
+  companies: t("attr.company"),
+  techniques: t("attr.topic"),
+  tags: t("set.tags"),
+  difficulties: t("attr.difficulty"),
+  platforms: t("attr.source"),
+  attrEditor: t("set.attrs"),
+  lists: t("attr.lists"),
+  mainList: t("set.plan"),
+});
 
 /**
  * 属性卡「来源 选择 ›」（spec any-content §9）：勾上 = 进复习。选项按题库里实际有的来源生成。
  * 点「完成」才提交（同别的选择页），Esc / 返回放弃。
  */
 function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void): HTMLElement {
-  const NAME: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+  const NAME: Record<string, string> = { leetcode: "LeetCode", note: t("platform.note"), web: t("platform.web") };
   const p = scope.platforms ?? { selected: ["leetcode"], options: { values: [], counts: {}, reason: null } };
   const draft = new Set(p.selected);
   const section = el("section", undefined);
@@ -511,10 +513,10 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
   section.setAttribute("role", "dialog");
   section.setAttribute("aria-modal", "true");
   const head = el("div", "picker-head");
-  const back = el("button", "link", "‹ 设置");
+  const back = el("button", "link", t("picker.back"));
   back.id = "picker-back";
   back.addEventListener("click", onClose);
-  head.append(back, el("h3", undefined, "选择来源"));
+  head.append(back, el("h3", undefined, t("picker.sourceTitle")));
   const options = el("div", "picker-options");
   for (const v of p.options.values) {
     const label = el("label", "picker-option");
@@ -527,7 +529,7 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
     options.append(label);
   }
   const footer = el("div", "picker-footer");
-  const done = el("button", "cta", "完成");
+  const done = el("button", "cta", t("picker.done"));
   done.addEventListener("click", () => {
     // 顺序照选项顺序，不照勾选顺序（同 renderPicker）；不在题库里的旧选择原样留着
     const keep = p.selected.filter((v) => !p.options.values.includes(v));
@@ -554,10 +556,10 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
   section.setAttribute("aria-modal", "true");
 
   const head = el("div", "picker-head");
-  const back = el("button", "link", "‹ 设置");
+  const back = el("button", "link", t("picker.back"));
   back.id = "picker-back";
   back.addEventListener("click", onClose);
-  head.append(back, el("h3", undefined, "选择学习计划"));
+  head.append(back, el("h3", undefined, t("picker.planTitle")));
 
   const search = el("label", "picker-search");
   search.innerHTML = MAG_SVG;
@@ -565,13 +567,13 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
   query.id = "picker-query";
   query.type = "search";
   query.autocomplete = "off";
-  query.placeholder = "搜索题单";
-  query.setAttribute("aria-label", "搜索题单");
+  query.placeholder = t("picker.searchLists");
+  query.setAttribute("aria-label", t("picker.searchLists"));
   search.append(query);
 
   const options = el("div", "picker-options main-list-options");
   options.id = "picker-options";
-  const empty = el("p", "picker-none", "没有这份清单，可以点「新建清单」。");
+  const empty = el("p", "picker-none", t("picker.noList"));
   empty.id = "picker-no-results";
   empty.hidden = true;
 
@@ -595,10 +597,10 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
     options.replaceChildren();
     const shown = scope.options.lists.values.filter((l) => q === "" || l.title.toLocaleLowerCase().includes(q));
     for (const l of shown) {
-      options.append(row(l.title, l.size === undefined ? "" : `${l.size} 道`, scope.mainListId === l.listId, () => choose(l.listId)));
+      options.append(row(l.title, l.size === undefined ? "" : t("picker.size", { n: l.size }), scope.mainListId === l.listId, () => choose(l.listId)));
     }
-    if (q === "") options.append(row("不选", "今天不排新题", scope.mainListId === null, () => choose("")));
-    options.append(row("新建清单", "按格式建 ›", null, () => send({ v: 1, type: "openUrl", url: FORMAT_URL }), " main-list-new"));
+    if (q === "") options.append(row(t("picker.none"), t("picker.noneSub"), scope.mainListId === null, () => choose("")));
+    options.append(row(t("picker.newList"), t("picker.newListSub"), null, () => send({ v: 1, type: "openUrl", url: FORMAT_URL }), " main-list-new"));
     empty.hidden = shown.length > 0 || q === "";
   };
   query.addEventListener("input", paint);
@@ -670,9 +672,9 @@ export function renderPicker(
   section.setAttribute("aria-modal", "true");
 
   const head = el("div", "picker-head");
-  const back = el("button", "link", "‹ 设置");
+  const back = el("button", "link", t("picker.back"));
   back.id = "picker-back";
-  const title = el("h3", undefined, `选择${pickerName(dimension, scope)}`);
+  const title = el("h3", undefined, t("picker.title", { name: pickerName(dimension, scope) }));
   // 分层标签一次只展开一层（spec §13）：prefix = 现在在哪一组里，"" = 顶层。
   // 在组里时「‹」先回上一层，草稿不丢；在顶层才是放弃草稿、回复习范围
   let prefix = "";
@@ -691,24 +693,24 @@ export function renderPicker(
   query.id = "picker-query";
   query.type = "search";
   query.autocomplete = "off";
-  query.placeholder = `搜索${pickerName(dimension, scope)}`;
-  query.setAttribute("aria-label", `搜索${pickerName(dimension, scope)}`);
+  query.placeholder = t("picker.search", { name: pickerName(dimension, scope) });
+  query.setAttribute("aria-label", t("picker.search", { name: pickerName(dimension, scope) }));
   search.append(query);
 
   const options = el("div", "picker-options");
   options.id = "picker-options";
-  const empty = el("p", "picker-none", "没有匹配项，试试其他关键词。");
+  const empty = el("p", "picker-none", t("picker.noMatch"));
   empty.id = "picker-no-results";
   empty.hidden = true;
 
   const footer = el("div", "picker-footer");
-  const clear = el("button", "link", "清空");
+  const clear = el("button", "link", t("set.clear"));
   clear.id = "picker-clear";
   // 「**当前**匹配」不是「将匹配」：勾选不发消息（§7：点完成才提交），所以面板
   // 算不出草稿的总数 —— 同一维多选是 OR、带重叠，per-option 的计数加不出来。
   // 「选它会多筛出多少」由每个选项自带的计数回答；这一行回答的是「现在筛出多少」。
   // 稿子 11-30 把设置页底部那条汇总去掉了，这个数就没有出口了，放在这儿。
-  const matched = el("span", "picker-matched", `当前匹配 ${scope.matched} 题`);
+  const matched = el("span", "picker-matched", t("picker.matched", { n: scope.matched }));
   const done = el("button", "cta");
   done.id = "picker-done";
   footer.append(clear, matched, done);
@@ -719,7 +721,7 @@ export function renderPicker(
   );
 
   const doneLabel = (): void => {
-    done.textContent = `完成（${draft.size}）`;
+    done.textContent = t("picker.doneN", { n: draft.size });
   };
 
   /**
@@ -738,8 +740,8 @@ export function renderPicker(
     options.replaceChildren();
     // 搜索时不分层，直接列匹配的完整标签；不搜时只列当前这一层
     const browsing = layered && q === "";
-    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? pickerName(dimension, scope) : parentOf(prefix)}` : "‹ 设置";
-    title.textContent = browsing && prefix !== "" ? prefix : `选择${pickerName(dimension, scope)}`;
+    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? pickerName(dimension, scope) : parentOf(prefix)}` : t("picker.back");
+    title.textContent = browsing && prefix !== "" ? prefix : t("picker.title", { name: pickerName(dimension, scope) });
     let shown = 0;
     for (const v of ordered) {
       const label = labelOf(v);
@@ -768,7 +770,7 @@ export function renderPicker(
       if (browsing && hasChildren(disp(value))) {
         const into = el("button", "link po-into", "›");
         into.type = "button";
-        into.setAttribute("aria-label", `打开 ${label}`);
+        into.setAttribute("aria-label", t("picker.open", { name: label }));
         into.addEventListener("click", (e) => {
           e.preventDefault();
           prefix = disp(value);
@@ -834,7 +836,7 @@ function card(rows: readonly SettingRow[], send: Send, dragId?: string): HTMLEle
     }
     // 轮次进度那句说明（读不到几道 / 范围改过了）要**看得见**：悬停才出来的话，
     // 「改了范围为什么今天没变」就没人知道答案在哪。
-    if (r.kind === "text" && r.title === "本轮进度" && r.note) {
+    if (r.kind === "text" && r.title === t("set.roundProgress") && r.note) {
       c.append(el("p", "note policy-preview", r.note));
     }
     // LeetCode 关着：开关下面一句说明（稿子 .lc-off）
@@ -915,12 +917,12 @@ function methodPreview(r: Extract<SettingRow, { kind: "seg" }>, send: Send): HTM
       undefined,
       draft === "round"
         ? roundPreviewText(a.roundSize, a.dailyCap, a.nextNumber)
-        : "切回阶梯：本轮停下，下次日期照旧",
+        : t("policy.toLadder"),
     ),
   );
-  const cancel = el("button", "link", "取消");
+  const cancel = el("button", "link", t("common.cancel"));
   cancel.addEventListener("click", () => send({ v: 1, type: "resetMethod" }));
-  const apply = el("button", "link apply", "应用");
+  const apply = el("button", "link apply", t("policy.apply"));
   apply.addEventListener("click", () => {
     ui.methodDraft = null;
     // 完整快照，不是 diff（§8.1）：梯子、额度、时区原样带上
@@ -952,12 +954,12 @@ function ladderPreview(
   if (sameLadder(draft, r.current)) return null;
 
   const p = el("p", "note policy-preview");
-  p.append(el("span", undefined, "新规则此后生效，已排好的日期不动"));
+  p.append(el("span", undefined, t("policy.newRule")));
 
-  const undo = el("button", "link", "还原");
+  const undo = el("button", "link", t("policy.undo"));
   undo.addEventListener("click", () => send({ v: 1, type: "resetLadder" }));
 
-  const apply = el("button", "link apply", "应用");
+  const apply = el("button", "link apply", t("policy.apply"));
   apply.addEventListener("click", () =>
     send({
       v: 1,
@@ -1033,12 +1035,12 @@ function copyText(b: HTMLButtonElement, label: string, value: string): void {
     setTimeout(() => (b.textContent = label), 1500);
   };
   const clip = navigator.clipboard;
-  if (!clip) return show("没复制上");
+  if (!clip) return show(t("copy.fail"));
   void clip.writeText(value).then(
-    () => show("已复制"),
+    () => show(t("copy.ok")),
     (err: unknown) => {
       console.log("[kerno] 复制 prompt 失败:", String(err));
-      show("没复制上");
+      show(t("copy.fail"));
     },
   );
 }
@@ -1050,13 +1052,13 @@ function copyText(b: HTMLButtonElement, label: string, value: string): void {
 function copyCode(text: string, status: HTMLElement, hint: HTMLElement): void {
   const failed = (err: unknown): void => {
     console.log("[kerno] 复制授权码失败:", String(err));
-    hint.textContent = "没复制上 —— 照着上面那串码手输。";
+    hint.textContent = t("copy.manual");
   };
   const ok = (): void => {
     if (status.dataset.copied === "1") return;
     status.dataset.copied = "1";
     const kids = [...status.childNodes];
-    status.textContent = "已复制";
+    status.textContent = t("copy.ok");
     setTimeout(() => {
       status.replaceChildren(...kids);
       delete status.dataset.copied;
@@ -1130,7 +1132,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     // 点码本身也复制（只复制，不开 GitHub —— 稿子 .auth-code 的 cursor: copy）
     const text = c.code.text;
     const codeEl = el("span", "code auth-code", text);
-    codeEl.title = "点一下复制";
+    codeEl.title = t("copy.code");
     box.append(codeEl);
     const left = el("span", "conn-left", c.code.left);
     left.dataset.expiresAt = String(c.code.expiresAt);
@@ -1215,7 +1217,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     if (c.entering.progress !== null) {
       const meter = el("div", "meter conn-enter-meter");
       meter.setAttribute("role", "progressbar");
-      meter.setAttribute("aria-label", "导入进度");
+      meter.setAttribute("aria-label", t("import.progress"));
       const bar = el("i");
       bar.style.width = `${Math.round(c.entering.progress * 100)}%`;
       meter.append(bar);
@@ -1224,7 +1226,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
   }
 
   if (c.enter) {
-    const go = el("button", "cta conn-enter", "进入");
+    const go = el("button", "cta conn-enter", t("conn.enter"));
     go.type = "button";
     go.addEventListener("click", () => {
       const repos = c.repos ?? [];
@@ -1234,7 +1236,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
         (repos.length === 1 ? repos[0] : undefined);
       if (pick) {
         go.disabled = true; // 回话一来整张卡重画
-        go.textContent = "正在连接…";
+        go.textContent = t("conn.entering");
         send({ v: 1, type: "chooseRepo", owner: pick.owner, repo: pick.repo, branch: pick.branch });
         return;
       }
@@ -1299,7 +1301,7 @@ function connectionButton(a: ConnectionAction, send: Send, hint: HTMLElement): H
         // 否则人在 GitHub 上粘贴出一串别的东西，不知道是哪儿错了。
         const failed = (err: unknown): void => {
           console.log("[kerno] 复制授权码失败:", String(err));
-          hint.textContent = "没复制上 —— 照着上面那串码手输。";
+          hint.textContent = t("copy.manual");
         };
         try {
           const clip = navigator.clipboard;
@@ -1550,7 +1552,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   ta.spellcheck = false;
   ta.setAttribute("role", "textbox");
   ta.setAttribute("aria-multiline", "true");
-  ta.setAttribute("aria-label", "编辑笔记");
+  ta.setAttribute("aria-label", t("ed.edit"));
   ta.append(renderBlocks(parseMarkdown(view.text), view.images, { tags: false }));
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
@@ -1560,10 +1562,10 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   const tools = el("div", "editor-tools");
   tools.setAttribute("role", "toolbar");
   const stateEl = el("span", "draft-state", view.stateText);
-  const countEl = el("span", "draft-count", `${view.count} 字`);
+  const countEl = el("span", "draft-count", t("ed.chars", { n: view.count }));
   const save = el("button", "save-dot");
-  save.setAttribute("aria-label", "保存笔记");
-  save.title = "保存 ⌘Enter";
+  save.setAttribute("aria-label", t("ed.save"));
+  save.title = t("ed.saveTip");
   save.append(icon("saveRecap"));
 
   /** 打字停下 500ms 才落盘：每个字符一次 IndexedDB 写会卡，只在关闭时存又会被
@@ -1573,8 +1575,8 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     // 存着的这一下别让后台的旧 footer 盖回来（见 updateEditorFoot）
     card.dataset.saving = "1";
     // 字数按**看得见的字**算，不是按 markdown 源码 —— `**粗体**` 是 2 不是 6
-    countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
-    stateEl.textContent = "保存中";
+    countEl.textContent = t("ed.chars", { n: countChars(ta.textContent ?? "") });
+    stateEl.textContent = t("ed.saving");
     clearTimeout(timer);
     timer = setTimeout(() => {
       delete card.dataset.saving;
@@ -1584,9 +1586,9 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       const pending = takePendingFoot(card);
       if (pending) {
         stateEl.textContent = pending.stateText;
-        countEl.textContent = `${pending.count} 字`;
+        countEl.textContent = t("ed.chars", { n: pending.count });
       } else {
-        stateEl.textContent = "草稿已保存";
+        stateEl.textContent = t("ed.saved");
       }
       send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
     }, 500);
@@ -1630,7 +1632,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   /* ── 斜杠命令（spec §9.1）：行首打 / 弹菜单 ── */
   const menu = el("div", "slash-menu");
   menu.setAttribute("role", "listbox");
-  menu.setAttribute("aria-label", "插入");
+  menu.setAttribute("aria-label", t("ed.insert"));
   menu.hidden = true;
   let menuItems: Array<{ id: SlashCommand }> = [];
   let active = 0;
@@ -1771,7 +1773,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     for (const f of files) {
       const ext = extForMime(f.type);
       if (!ext) {
-        stateEl.textContent = `认不出这种图片（${f.type || "未知类型"}）`;
+        stateEl.textContent = t("ed.badImage", { type: f.type || t("ed.unknownType") });
         continue;
       }
       const bytes = new Uint8Array(await f.arrayBuffer());
@@ -1799,7 +1801,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       }
     }
     if (images.length > 0) {
-      countEl.textContent = `${countChars(ta.textContent ?? "")} 字`;
+      countEl.textContent = t("ed.chars", { n: countChars(ta.textContent ?? "") });
       send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images });
     }
   };
@@ -1962,7 +1964,7 @@ let attrsMenuOpen = false;
 
 /** 菜单里属性选项前那一行「属性」。它不是 MenuItemView：不发消息，只开合 */
 function paintAttrHeader(b: HTMLButtonElement, signal: AbortSignal): void {
-  b.replaceChildren(icon("pickAttr"), el("span", undefined, "属性"));
+  b.replaceChildren(icon("pickAttr"), el("span", undefined, t("menu.attrs")));
   b.disabled = false;
   b.removeAttribute("title");
   b.className = "attr-head";
@@ -2165,9 +2167,9 @@ function ladderIn(view: PanelView): number[] | null {
 /** 选择页标题里那个名字：公司 / 题型看显示名，用户属性就是它自己 */
 function pickerName(dimension: PickerDimension, scope: ScopeView): string {
   if (dimension.startsWith("attr:")) return dimension.slice(5);
-  const base = PICKER_NAME[dimension as Exclude<PickerDimension, `attr:${string}`>];
+  const base = pickerNames()[dimension as Exclude<PickerDimension, `attr:${string}`>];
   const key = dimension === "companies" ? "公司" : dimension === "techniques" ? "题型" : null;
-  return (key && scope.attrs?.names[key]) || base;
+  return (key && scope.attrs && attrNameOf(key, scope.attrs.names)) || base;
 }
 
 /**
@@ -2361,8 +2363,8 @@ function barSearch(send: Send): HTMLElement {
   box.innerHTML = MAG_SVG;
   const input = el("input");
   input.type = "search";
-  input.placeholder = "搜题号或题名，加到今天";
-  input.setAttribute("aria-label", "搜索 LeetCode 题目，加到今天");
+  input.placeholder = t("search.ph");
+  input.setAttribute("aria-label", t("search.aria"));
   input.value = ui.search.q;
   const set = (q: string): void => {
     ui.search.q = q;
@@ -2385,7 +2387,7 @@ function barSearch(send: Send): HTMLElement {
   input.addEventListener("keydown", (e) => {
     if (e.key === "Escape") close();
   });
-  const cancel = el("button", "cancel", "取消");
+  const cancel = el("button", "cancel", t("common.cancel"));
   cancel.type = "button";
   cancel.addEventListener("click", (e) => {
     e.preventDefault(); // 在 label 里：不让点击转去聚焦输入框
@@ -2407,12 +2409,12 @@ function searchResults(send: Send): HTMLElement {
   const wrap = el("div", "search-results");
   const res = ui.search.results;
   if (!res) {
-    wrap.append(el("p", "empty", "正在搜…"));
+    wrap.append(el("p", "empty", t("search.loading")));
     return wrap;
   }
   if (res.note) wrap.append(el("p", "note", res.note));
   if (res.results.length === 0) {
-    wrap.append(el("p", "empty", "没有找到这道题。"));
+    wrap.append(el("p", "empty", t("search.none")));
     return wrap;
   }
   const list_ = el("div", "qlist");
@@ -2434,15 +2436,15 @@ function searchResults(send: Send): HTMLElement {
       const diff = difficultyOf(r.difficulty);
       sub.append(el("em", `difficulty ${diff.cls}`, diff.label));
     }
-    if (r.paidOnly) sub.append(document.createTextNode(" · 会员"));
+    if (r.paidOnly) sub.append(document.createTextNode(t("search.paid")));
     main.append(sub);
     row.append(main);
     if (r.inToday) {
-      row.append(el("span", "added", "已在今天"));
+      row.append(el("span", "added", t("search.added")));
     } else {
       const add = el("button", "add", "+");
       add.type = "button";
-      add.setAttribute("aria-label", `把 ${r.id}. ${r.title} 加到今天`);
+      add.setAttribute("aria-label", t("search.add", { id: r.id, title: r.title }));
       add.addEventListener("click", () => {
         // 加完回到队列：新加的那行在最前，一眼看得到
         ui.search = { q: "", results: null };
@@ -2463,22 +2465,22 @@ function searchResults(send: Send): HTMLElement {
  */
 function feedbackCard(): HTMLElement {
   const c = el("div", "card feedback");
-  c.append(el("h3", undefined, "反馈"));
+  c.append(el("h3", undefined, t("fb.title")));
   const title = el("input", "fb-title");
-  title.placeholder = "一句话说是什么（可不填）";
-  title.setAttribute("aria-label", "反馈标题");
+  title.placeholder = t("fb.titlePh");
+  title.setAttribute("aria-label", t("fb.titleAria"));
   title.maxLength = 200;
   title.value = ui.feedback.title;
   const text = el("textarea", "fb-body");
-  text.placeholder = "遇到了什么问题，或者想要什么功能";
-  text.setAttribute("aria-label", "反馈内容");
+  text.placeholder = t("fb.textPh");
+  text.setAttribute("aria-label", t("fb.textAria"));
   text.rows = 9;
   text.value = ui.feedback.body;
-  const note = el("p", "note", `点「去 GitHub 发送」会打开 ${FEEDBACK_REPO} 的新建 issue 页，内容已经填好，在那里点 Submit 就发出去了。会以你的 GitHub 账号公开发布；只附带扩展和浏览器版本。`);
+  const note = el("p", "note", t("fb.note", { repo: FEEDBACK_REPO }));
   const actions = el("div", "fb-actions");
-  const go = el("button", "primary", "去 GitHub 发送");
+  const go = el("button", "primary", t("fb.go"));
   go.type = "button";
-  const cancel = el("button", undefined, "取消");
+  const cancel = el("button", undefined, t("common.cancel"));
   cancel.type = "button";
   const sync = (): void => {
     ui.feedback = { title: title.value, body: text.value };
@@ -2556,7 +2558,7 @@ function updateEditorFoot(card: HTMLElement, view: RecapEditorView): void {
   const state = card.querySelector<HTMLElement>(".draft-state");
   if (state) state.textContent = view.stateText;
   const count = card.querySelector<HTMLElement>(".draft-count");
-  if (count) count.textContent = `${view.count} 字`;
+  if (count) count.textContent = t("ed.chars", { n: view.count });
 }
 
 /**
@@ -2606,12 +2608,12 @@ export function renderPanel(root: HTMLElement, view: PanelView, send: Send): voi
   const share = view.onboarding
     ? null
     : ui.shareOpen === "daily" && daily
-      ? { key: "share:daily", card: () => dailyCard(daily), label: "分享今天的练习", fileName: daily.fileName }
+      ? { key: "share:daily", card: () => dailyCard(daily), label: t("share.dailyLabel"), fileName: daily.fileName }
       : ui.shareOpen === "recap" && recap
         ? {
             key: "share:recap",
             card: () => recapShareCard(recap, openProblem),
-            label: "分享这道题的笔记",
+            label: t("share.recapLabel"),
             fileName: recap.fileName,
           }
         : null;
