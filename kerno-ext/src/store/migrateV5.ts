@@ -1,5 +1,6 @@
 import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
-import { UNSCHEDULED, type Schedule } from "../domain/types.js";
+import { makeCardIdOf } from "../domain/cardIdOf.js";
+import { UNSCHEDULED, type CardId, type Schedule } from "../domain/types.js";
 import { ANY_SCOPE, type Scope, type ScopeTime } from "../practice/candidates.js";
 import { upgradeScopeTags } from "../practice/tags.js";
 import type { LibraryEntry } from "./db.js";
@@ -137,9 +138,79 @@ async function upgradeScopeV5(tx: any): Promise<void> {
   }
 }
 
+const OLD_KV_KEY = /^(draft|recap):(\d+)$/;
+
+/**
+ * 草稿 / 题解缓存的 kv 键：`draft:<题号>` / `recap:<题号>` → `draft:<cardId>` / `recap:<cardId>`
+ * （spec core-generic §5）。纯函数。不是题号键的（含已经换好的）原样；换不出来 → null。
+ */
+export function kvKeyV5(key: string, toCardId: (problemId: number) => CardId | null): string | null {
+  const m = OLD_KV_KEY.exec(key);
+  if (!m) return key;
+  const cardId = toCardId(Number(m[2]));
+  return cardId ? `${m[1]}:${cardId}` : null;
+}
+
+/** 值里的 problemId / slug 换成 cardId（草稿 RecapDraft、题解缓存 ProblemContent 同一个做法） */
+function withCardId(value: Record<string, unknown>, cardId: CardId): Record<string, unknown> {
+  const { problemId: _p, slug: _s, ...rest } = value;
+  return { cardId, ...rest };
+}
+
+/**
+ * kv 里按题号存的草稿、题解缓存和 `editing` 换成按 cardId。**跑在 library 换形之后**：
+ * 映射用换好形的 library（`lc.problemId` → cardId），其次题目清单 / slugMap → cardIdFor。
+ * 换不出来的丢掉、各打一行日志（同 v4）；不抛 —— 抛了整个升级回滚。
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function upgradeKvKeysV5(tx: any): Promise<void> {
+  const kv = tx.objectStore("kv");
+  const valueOf = async (key: string): Promise<unknown> => (await kv.get(key))?.value ?? null;
+  const library = ((await tx.objectStore("library").getAll()) as LibraryEntry[]).map((e) => ({
+    cardId: e.cardId,
+    problemId: e.lc?.problemId ?? null,
+  }));
+  const catalog = ((await valueOf("lcCatalog")) as { items?: Array<{ id: number; slug: string }> } | null)?.items ?? [];
+  const slugMap = (await valueOf("slugMap")) as Record<string, number> | null;
+  const idOf = makeCardIdOf(library, Array.isArray(catalog) ? catalog : [], isRecord(slugMap) ? slugMap : {});
+
+  // 先收齐再改：边走游标边写新键，新键会被同一个游标再走到
+  const old: Array<{ key: string; value: unknown }> = [];
+  let cursor = await kv.openCursor();
+  while (cursor) {
+    const row = cursor.value as { key: string; value: unknown };
+    if (OLD_KV_KEY.test(row.key)) old.push(row);
+    cursor = await cursor.continue();
+  }
+  for (const { key, value } of old) {
+    await kv.delete(key);
+    if (!isRecord(value)) continue; // 存的是 null（清过的草稿）：等于没有
+    const slug = typeof value.slug === "string" ? value.slug : undefined;
+    const next = kvKeyV5(key, (problemId) => idOf(problemId, slug));
+    if (next === null) {
+      console.log(`[kerno] v5 升级：${key} 换不出 cardId，丢掉`);
+      continue;
+    }
+    await kv.put({ key: next, value: withCardId(value, next.slice(next.indexOf(":") + 1)) });
+  }
+
+  const editing = await valueOf("editing");
+  if (isRecord(editing) && typeof editing.problemId === "number") {
+    const cardId = idOf(editing.problemId);
+    if (cardId) {
+      await kv.put({ key: "editing", value: { cardId } });
+    } else {
+      console.log(`[kerno] v5 升级：editing 的题号 ${editing.problemId} 换不出 cardId，关掉编辑器`);
+      await kv.delete("editing");
+    }
+  }
+}
+
 /** v5 的全部步骤，在 openDb 的那个 versionchange 事务里：要么全换完，要么都没换 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function upgradeToV5(tx: any): Promise<void> {
   await upgradeLibraryV5(tx);
   await upgradeScopeV5(tx);
+  // 要用换好形的 library，所以排在 upgradeLibraryV5 之后
+  await upgradeKvKeysV5(tx);
 }

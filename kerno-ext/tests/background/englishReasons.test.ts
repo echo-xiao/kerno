@@ -18,7 +18,7 @@ const env: StateEnv = {
   now: () => 1_764_500_000,
   fallbackTimezone: "UTC",
   currentProblem: async () => null,
-  loadRecap: async (problemId, slug) => ({ problemId, slug, recap: null, recapSha: null, readAt: 1 }),
+  loadRecap: async (cardId) => ({ cardId, recap: null, recapSha: null, readAt: 1 }),
 };
 
 const deps = (db: RouterDeps["db"]): RouterDeps =>

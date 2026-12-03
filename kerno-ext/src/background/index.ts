@@ -12,8 +12,9 @@ import {
 } from "./activeProblem.js";
 import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
-import { cardIdFor, metaPath, recapPath } from "../domain/paths.js";
-import { cardIdResolver } from "./cardIds.js";
+import { cardIdFor, cardRecapPath, metaPath } from "../domain/paths.js";
+import { makeCardIdOf } from "../domain/cardIdOf.js";
+import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
@@ -170,7 +171,7 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
   const tab = tabFor(
     { slug: problem?.slug ?? null, lastSlug: last?.slug ?? null },
     normalizeManual(await getKv<unknown>(d, "manualTab")),
-    await getKv<{ problemId: number }>(d, "editing"),
+    await getKv<{ cardId: string }>(d, "editing"),
   );
   const key = shownKey(shownProblem(problem, last), tab);
   if (key === lastPushed) return;
@@ -300,13 +301,13 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
    * 数各维候选值…），每次切标签页都白算一遍，而切标签页是最频繁的动作。
    */
   refreshShownRecap: async () => {
-    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
-    if (!cur) return;
-    const before = (await cachedRecap(d, cur.problemId, cur.slug)).recap;
-    const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+    const cardId = await shownCard(d);
+    if (!cardId) return;
+    const before = (await cachedRecap(d, cardId)).recap;
+    const after = await refreshRecap(contentDeps(d, cardId));
     // 题解变了，或者刚读到了图 —— 两样都要重画才看得见
     if (after.recap !== before || (after.imagesFetched ?? 0) > 0) {
-      console.log(`[kerno] 题解变了，推一声 -> ${cur.problemId}`);
+      console.log(`[kerno] 题解变了，推一声 -> ${cardId}`);
       await notifyPanel(chrome.runtime);
     }
   },
@@ -344,22 +345,22 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
       console.log("[kerno] 题库索引刷新失败:", String(err));
     }
 
-    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+    const cardId = await shownCard(d);
     let recapChanged = false;
-    if (cur) {
-      const before = await cachedRecap(d, cur.problemId, cur.slug);
+    if (cardId) {
+      const before = await cachedRecap(d, cardId);
       // ref 用刚轮到的那个 sha，不用 main（见 readOne 的注释）
-      const after = await refreshRecap(contentDeps(d, cur.problemId, cur.slug), res.sha);
+      const after = await refreshRecap(contentDeps(d, cardId), res.sha);
       recapChanged = after.recap !== before.recap || (after.imagesFetched ?? 0) > 0;
 
       // 你正在编辑这道题，而远端那份已经不是开编辑器时那一版了 —— 说一句。
       // 编辑区和 baseText 都不动（见 remoteChangedWhileEditing）。
-      const draft = await getDraft(d, cur.problemId);
+      const draft = await getDraft(d, cardId);
       if (
         draft &&
         remoteChangedWhileEditing({
-          editing: (await getKv<{ problemId: number }>(d, "editing")) ?? null,
-          problemId: cur.problemId,
+          editing: (await getKv<{ cardId: string }>(d, "editing")) ?? null,
+          cardId,
           baseSha: draft.baseSha,
           freshSha: after.recapSha,
         })
@@ -435,11 +436,11 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
    * **基准（baseText）在这一刻定下来**：它是「我是在哪一版正文之上开始改的」。
    * 保存时拿它和远端比 —— 对不上就说明中间有人改过（见 planCommit）。
    */
-  openEditor: async (problemId: number, slug: string) => {
-    // slug 从面板来，不再从 problemId 反查 —— 那条路上有一道静默的闸
+  openEditor: async (cardId: string) => {
+    // cardId 从面板来，不从当前标签页反查 —— 那条路上有一道静默的闸
     // （allLibrary 里没这道题**且**当前标签页不在题目页就 return），而
     // 「在 GitHub 上改完切回来」恰好同时踩中它。
-    const content = await cachedRecap(d, problemId, slug);
+    const content = await cachedRecap(d, cardId);
     // 面板那边已经把「编辑」禁掉了，这里**再挡一道** —— 消息可能从别处发出来，
     // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
     if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
@@ -450,10 +451,9 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     }
     // 已经有草稿就别覆盖它 —— 那是你上次写到一半的东西。
     // 但 editing 要照样置上：「我点了编辑」这件事发生了。
-    if (!(await getDraft(d, problemId))) {
+    if (!(await getDraft(d, cardId))) {
       await putDraft(d, {
-        problemId,
-        slug,
+        cardId,
         text: content.recap ?? "",
         baseText: content.recap,
         // 开编辑器时那一版的 blob sha。B-3 判「远端这份变了没」用它
@@ -462,13 +462,13 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
         updatedAt: now(),
       });
     }
-    await setKv(d, "editing", { problemId });
+    await setKv(d, "editing", { cardId });
   },
 
-  saveDraft: async (problemId, text, images) => {
-    const draft = await getDraft(d, problemId);
+  saveDraft: async (cardId, text, images) => {
+    const draft = await getDraft(d, cardId);
     if (!draft) {
-      console.log(`[kerno] 存草稿失败：${problemId} 还没有草稿（编辑器没开？）`);
+      console.log(`[kerno] 存草稿失败：${cardId} 还没有草稿（编辑器没开？）`);
       return;
     }
     await putDraft(d, {
@@ -484,12 +484,14 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await cacheImages(d, images);
   },
 
-  saveRecap: async (problemId: number) => {
-    const draft = await getDraft(d, problemId);
+  saveRecap: async (cardId: string) => {
+    const draft = await getDraft(d, cardId);
     if (!draft) {
-      console.log(`[kerno] 保存失败：${problemId} 没有草稿`);
+      console.log(`[kerno] 保存失败：${cardId} 没有草稿`);
       return;
     }
+    // outbox 的 recap op 还带题号 / slug（子项目 1 的 Task 5 再放宽）；路径只按 cardId 算
+    const lc = await lcOfCard(d, cardId);
     await commitCapture(d, {
       records: [],
       events: [],
@@ -500,9 +502,9 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
         ops: [
           {
             kind: "recap",
-            cardId: await cardIdOfDraft(d, problemId, draft.slug),
-            problemId,
-            slug: draft.slug,
+            cardId,
+            problemId: lc.problemId,
+            slug: lc.slug,
             text: draft.text,
             baseText: draft.baseText,
             images: draft.pendingImages,
@@ -525,8 +527,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // 2. editing 清掉 —— 编辑器关上
     // 3. 草稿**先不清**：推成功之前它是唯一一份。清在 flush 成功之后（doFlush）
     // 4. 推送在后台跑，推完推一声，同步状态那一行跟着变
-    const cached = await cachedRecap(d, problemId, draft.slug);
-    await setKv(d, recapKey(problemId), {
+    const cached = await cachedRecap(d, cardId);
+    await setKv(d, recapKey(cardId), {
       ...cached,
       recap: draft.text,
       recapSha: null,
@@ -558,8 +560,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await setKv(d, IMPORT_OFFER_KEY, "done");
   },
 
-  discardDraft: async (problemId: number) => {
-    await clearDraft(d, problemId);
+  discardDraft: async (cardId: string) => {
+    await clearDraft(d, cardId);
   },
 
   setSkip: async (cardId: string, skip: boolean) => {
@@ -672,19 +674,18 @@ const stateOf = (d: KernoDb) =>
     fallbackTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     currentProblem: () => currentProblem(d),
     // **纯本地**：面板每一次重画都会走这里，挂网络就是「切 tab 不丝滑」
-    loadRecap: (problemId, slug) => cachedRecap(d, problemId, slug),
+    loadRecap: (cardId) => cachedRecap(d, cardId),
   });
 
 /**
  * 读题解要的那一套：钉一个 HEAD，contents 接口一个请求拿齐 sha 和内容。
  * 整棵树那条路（treeEntries）留给题库索引 —— 它要的就是整棵树。
  */
-const contentDeps = (d: KernoDb, problemId: number, slug: string) => {
+const contentDeps = (d: KernoDb, cardId: string) => {
   const git = gitFor(d, now);
   return {
     db: d,
-    problemId,
-    slug,
+    cardId,
     head: () => git.getHead(),
     readOne: (ref: string, path: string) => git.readOne(ref, path),
     readBinary: (ref: string, path: string) => git.readBinary(ref, path),
@@ -769,20 +770,19 @@ async function doFlush(d: KernoDb): Promise<void> {
   // 「已经推上去了」删掉 —— 真机上的表现是「点编辑，框框马上跑了」，
   // 而且会拿那条老 op 的文本把缓存退回旧版。
   for (const r of tally.pushedRecaps) {
-    await setKv(d, recapKey(r.problemId), {
-      problemId: r.problemId,
-      slug: r.slug,
+    await setKv(d, recapKey(r.cardId), {
+      cardId: r.cardId,
       recap: r.text,
       recapSha: null,
       readAt: now(),
     });
     // 只清「内容和刚推上去那份一致」的草稿。推完之后新建（或接着写）的草稿
     // 一个字不动（47eb013 修的是扫历史那一半，这是另一半）。
-    const draft = await getDraft(d, r.problemId);
+    const draft = await getDraft(d, r.cardId);
     if (draft && draft.text === r.text) {
-      await clearDraft(d, r.problemId);
+      await clearDraft(d, r.cardId);
       await setKv(d, "editing", null);
-      console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.problemId}`);
+      console.log(`[kerno] 题解已同步，草稿清掉 -> ${r.cardId}`);
     }
   }
   // 开着的 GitHub 页面不会自己刷新 —— 推上去了那一页还是旧的。
@@ -795,7 +795,7 @@ async function doFlush(d: KernoDb): Promise<void> {
         const ids = tabsToReload(
           tabs,
           repo,
-          tally.pushedRecaps.map((r) => recapPath(r.problemId, r.slug)),
+          tally.pushedRecaps.map((r) => cardRecapPath(r.cardId)),
         );
         for (const id of ids) await chrome.tabs.reload(id);
         if (ids.length > 0) console.log(`[kerno] 推完刷新了 ${ids.length} 个 GitHub 标签页`);
@@ -815,9 +815,21 @@ async function doFlush(d: KernoDb): Promise<void> {
  * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
  * 索引和题单会落在两个不同的提交上。
  */
-/** 题解所在卡片：题库里有就用真实文件夹名，没有（还没入库的题）按题号 + slug 算 */
-async function cardIdOfDraft(d: KernoDb, problemId: number, slug: string): Promise<string> {
-  return (await cardIdResolver(d))(problemId, slug) ?? cardIdFor(problemId, slug);
+/**
+ * recap op 还要带的题号 / slug（Task 5 放宽之前）：题库里的 `lc` 优先，
+ * 没入库的 LeetCode 卡从 `lc-<题号>-<slug>` 拆出来。都不是就给 0 / ""（路径只按 cardId 算）。
+ */
+async function lcOfCard(d: KernoDb, cardId: string): Promise<{ problemId: number; slug: string }> {
+  const lc = (await allLibrary(d)).find((e) => e.cardId === cardId)?.lc;
+  if (lc) return lc;
+  const m = /^lc-(\d+)-(.+)$/.exec(cardId);
+  return m ? { problemId: Number(m[1]), slug: m[2]! } : { problemId: 0, slug: "" };
+}
+
+/** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
+async function shownCard(d: KernoDb): Promise<string | null> {
+  const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
+  return cur ? shownCardId(d, cur) : null;
 }
 
 /** 导入：题库里有的这几篇入 outbox（一个 commit），推送走原来的 flush */
@@ -957,8 +969,8 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // **问的是和渲染同一个函数**（shownProblem）—— 只看当前标签页的话，人一开
   // GitHub 就再也不刷，而那恰恰是「在 GitHub 上改完想切回来看看」的场景。
   try {
-    const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
-    if (cur) await refreshRecap(contentDeps(d, cur.problemId, cur.slug));
+    const cardId = await shownCard(d);
+    if (cardId) await refreshRecap(contentDeps(d, cardId));
   } catch (err) {
     console.log("[kerno] 题解刷新失败:", String(err));
   }
@@ -1160,13 +1172,17 @@ async function applySettings(
 /** 当前标签页在哪道题上。拿不到 URL 就当作不在题目页，不猜。 */
 async function currentProblem(
   d: KernoDb,
-): Promise<{ problemId: number; slug: string; title: string } | null> {
+): Promise<{ cardId: string; problemId: number; slug: string; title: string } | null> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const slug = slugFromUrl(tab?.url);
   if (!slug) return null;
   const slugMap = (await getKv<Record<string, number>>(d, "slugMap")) ?? {};
   // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
-  const got = resolveProblem(slug, lcEntries(await allLibrary(d)).map((e) => ({ ...e.lc, title: e.title })), slugMap, tab?.title?.split(" - ")[0]);
+  const lc = lcEntries(await allLibrary(d));
+  const found = resolveProblem(slug, lc.map((e) => ({ ...e.lc, title: e.title })), slugMap, tab?.title?.split(" - ")[0]);
+  // 卡片：题库里有就是真实文件夹名，没有按题号 + slug 算（同 cardIdResolver，用上面已读的题库，不多读）
+  const cardId = makeCardIdOf(lc.map((e) => ({ cardId: e.cardId, problemId: e.lc.problemId })), [], {})(found.problemId, slug) ?? cardIdFor(found.problemId, slug);
+  const got = { cardId, ...found };
   // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）
   await setKv(d, "lastProblem", got);
   return got;

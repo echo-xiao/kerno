@@ -335,45 +335,61 @@ describe("语言", () => {
 describe("saveDraft 不回全量状态", () => {
   it("回的是 { ok: true }，而且根本没调 state()", async () => {
     const d = deps();
-    const res = await handleMessage({ v: 1, type: "saveDraft", problemId: 33, text: "x", images: [] }, d);
+    const res = await handleMessage({ v: 1, type: "saveDraft", cardId: "lc-0033-p33", text: "x", images: [] }, d);
     expect(res).toEqual({ ok: true });
     expect(d.state).not.toHaveBeenCalled();
-    expect(d.saveDraft).toHaveBeenCalledWith(33, "x", []);
+    expect(d.saveDraft).toHaveBeenCalledWith("lc-0033-p33", "x", []);
   });
 });
 
 describe("editing 的四个出入口", () => {
   it("**setTab 到非 problem → editing 清掉，而 tab 真的切过去了**", async () => {
-    await setKv(db, "editing", { problemId: 33 });
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
     await handleMessage({ v: 1, type: "setTab", tab: "settings" }, deps());
     expect(await getKv(db, "editing")).toBeNull();
     expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: null });
   });
 
   it("setTab 到 problem 不清 —— 那正是编辑器所在的那一屏", async () => {
-    await setKv(db, "editing", { problemId: 33 });
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
     await handleMessage({ v: 1, type: "setTab", tab: "problem" }, deps());
-    expect(await getKv(db, "editing")).toEqual({ problemId: 33 });
+    expect(await getKv(db, "editing")).toEqual({ cardId: "lc-0033-p33" });
   });
 
   it("setTab 切走**不动草稿** —— 回来点编辑还是那一份", async () => {
     await putDraft(db, {
-      problemId: 33, slug: "p33", text: "写了一半", baseText: "", baseSha: null,
+      cardId: "lc-0033-p33", text: "写了一半", baseText: "", baseSha: null,
       pendingImages: [], updatedAt: 1,
     });
     await handleMessage({ v: 1, type: "setTab", tab: "settings" }, deps());
-    expect((await getDraft(db, 33))?.text).toBe("写了一半");
+    expect((await getDraft(db, "lc-0033-p33"))?.text).toBe("写了一半");
   });
 
-  it("openEditor 把 slug 一起带过去 —— 面板明明知道自己在哪道题上", async () => {
+  it("openEditor 带 cardId 过去 —— 面板明明知道自己在哪张卡上", async () => {
     const d = deps();
-    await handleMessage({ v: 1, type: "openEditor", problemId: 33, slug: "p33" }, d);
-    expect(d.openEditor).toHaveBeenCalledWith(33, "p33");
+    await handleMessage({ v: 1, type: "openEditor", cardId: "lc-0033-p33" }, d);
+    expect(d.openEditor).toHaveBeenCalledWith("lc-0033-p33");
+  });
+
+  it("cardId 不合法（含 / 、以 . 开头）→ 拒，不碰草稿也不碰 editing", async () => {
+    const d = deps();
+    for (const msg of [
+      { v: 1, type: "openEditor", cardId: "../x" },
+      { v: 1, type: "saveDraft", cardId: "a/b", text: "x", images: [] },
+      { v: 1, type: "saveRecap", cardId: ".hidden" },
+      { v: 1, type: "discardDraft", cardId: 33 },
+    ]) {
+      expect(await handleMessage(msg as never, d)).toMatchObject({ ok: false });
+    }
+    expect(d.openEditor).not.toHaveBeenCalled();
+    expect(d.saveDraft).not.toHaveBeenCalled();
+    expect(d.saveRecap).not.toHaveBeenCalled();
+    expect(d.discardDraft).not.toHaveBeenCalled();
   });
 
   it("discardDraft 也清 editing", async () => {
-    await setKv(db, "editing", { problemId: 33 });
-    await handleMessage({ v: 1, type: "discardDraft", problemId: 33 }, deps());
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
+    await handleMessage({ v: 1, type: "discardDraft", cardId: "lc-0033-p33" }, deps());
     expect(await getKv(db, "editing")).toBeNull();
   });
 });
@@ -454,7 +470,7 @@ describe("授权的四条（spec §一 第 2 条：startAuth 回的码被面板�
   });
 
   it("reauth = 切到设置 + 开始授权，**一条消息做两件事**（不让面板发两条去赌顺序）", async () => {
-    await setKv(db, "editing", { problemId: 3 });
+    await setKv(db, "editing", { cardId: "lc-0003-x" });
     const d = deps({ currentSlug: vi.fn(async () => "two-sum") });
     expect(await handleMessage({ v: 1, type: "reauth" }, d)).toEqual({ state: "ok" });
     expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: "two-sum" });

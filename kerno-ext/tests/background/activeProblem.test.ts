@@ -196,9 +196,9 @@ describe("shownKey：该不该推一声", () => {
 
 describe("tabFor 认 editing", () => {
   it("editing 非空 → 回 problem，哪怕自动切换算出来不是", () => {
-    expect(tabFor({ slug: null, lastSlug: null }, null, { problemId: 33 })).toBe("problem");
+    expect(tabFor({ slug: null, lastSlug: null }, null, { cardId: "lc-0033-p33" })).toBe("problem");
     // 这是真机上那个流程：当前标签页是 GitHub，手动点过「今天」
-    expect(tabFor({ slug: null, lastSlug: "a" }, { tab: "today", slug: null }, { problemId: 33 })).toBe(
+    expect(tabFor({ slug: null, lastSlug: "a" }, { tab: "today", slug: null }, { cardId: "lc-0033-p33" })).toBe(
       "problem",
     );
   });

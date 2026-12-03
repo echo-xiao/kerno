@@ -13,9 +13,8 @@ const env: StateEnv = {
   fallbackTimezone: "America/Los_Angeles",
   currentProblem: async () => null,
   // 不在题目页时它根本不会被调到；给一个「还没写题解」的空壳就够了
-  loadRecap: async (problemId: number, slug: string) => ({
-    problemId,
-    slug,
+  loadRecap: async (cardId: string) => ({
+    cardId,
     recap: null,
     recapSha: null,
     readAt: 1_764_500_000,
@@ -90,7 +89,7 @@ describe("面板状态", () => {
   it("当前题由 env 给 —— state.ts 里不碰 chrome.tabs", async () => {
     const s = await panelState(await fresh(), {
       ...env,
-      currentProblem: async () => ({ problemId: 42, slug: "x", title: "X" }),
+      currentProblem: async () => ({ cardId: "lc-0042-x", problemId: 42, slug: "x", title: "X" }),
     });
     expect(s.currentProblem?.problemId).toBe(42);
     expect(s.tab).toBe("problem");
@@ -162,10 +161,9 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
 
   const envOn33: StateEnv = {
     ...env,
-    currentProblem: async () => ({ problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" }),
-    loadRecap: async (problemId: number, slug: string) => ({
-      problemId,
-      slug,
+    currentProblem: async () => ({ cardId: "lc-0033-p33", problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" }),
+    loadRecap: async (cardId: string) => ({
+      cardId,
       recap: "# 33\n\n正文",
       recapSha: "sha-1",
       readAt: 1_764_500_000,
@@ -215,9 +213,9 @@ describe("本题那一屏的当前档（真机上「点了没反应」就出在�
 describe("editing 决定编辑器开没开", () => {
   const on = (problemId: number): StateEnv => ({
     ...env,
-    currentProblem: async () => ({ problemId, slug: `p${problemId}`, title: "t" }),
+    currentProblem: async () => ({ cardId: cardIdFor(problemId, `p${problemId}`), problemId, slug: `p${problemId}`, title: "t" }),
   });
-  const half = { problemId: 33, slug: "p33", text: "一半", baseText: "", baseSha: null, pendingImages: [], updatedAt: 1 };
+  const half = { cardId: "lc-0033-p33", text: "一半", baseText: "", baseSha: null, pendingImages: [], updatedAt: 1 };
 
   it("有草稿但 editing 是 null → **不开编辑器**（你上次写了一半关掉了）", async () => {
     const db = await fresh();
@@ -229,22 +227,23 @@ describe("editing 决定编辑器开没开", () => {
   it("editing 非空且就是显示着的那道题 → 开", async () => {
     const db = await fresh();
     await putDraft(db, half);
-    await setKv(db, "editing", { problemId: 33 });
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
     const s = await panelState(db, on(33));
-    expect(s.recapEditor?.problemId).toBe(33);
+    expect(s.recapEditor?.cardId).toBe("lc-0033-p33");
+    expect(s.recapEditor?.dir).toBe("cards/lc-0033-p33");
   });
 
   it("**editing 是 A 而面板显示的是 B → 不开**（不许把 A 的编辑器画到 B 上）", async () => {
     const db = await fresh();
     await putDraft(db, half);
-    await setKv(db, "editing", { problemId: 33 });
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
     const s = await panelState(db, on(34));
     expect(s.recapEditor).toBeNull();
   });
 
   it("editing 非空而草稿不存在 → 以草稿为准，当作没在编辑", async () => {
     const db = await fresh();
-    await setKv(db, "editing", { problemId: 33 });
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
     const s = await panelState(db, on(33));
     expect(s.recapEditor).toBeNull();
   });

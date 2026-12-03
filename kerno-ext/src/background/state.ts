@@ -25,7 +25,8 @@ import { activeRound, ROUND_KEY } from "./round.js";
 import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
-import { cardIdFor, problemDir } from "../domain/paths.js";
+import { cardDir, cardIdFor } from "../domain/paths.js";
+import { shownCardId } from "./cardIds.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -52,12 +53,12 @@ export interface StateEnv {
   /** policy 还没有时用哪个时区。生产里是 Intl 解析出来的本机时区 */
   fallbackTimezone: string;
   /** 当前标签页在哪道题上。生产里读 chrome.tabs */
-  currentProblem: () => Promise<{ problemId: number; slug: string; title: string } | null>;
+  currentProblem: () => Promise<{ cardId: string; problemId: number; slug: string; title: string } | null>;
   /**
    * 读这道题的题解，**纯本地、零网络**（见 content.ts 的 cachedRecap）。
    * 带网络的刷新在 tick 里，不在这条路上。
    */
-  loadRecap: (problemId: number, slug: string) => Promise<ProblemContent>;
+  loadRecap: (cardId: string) => Promise<ProblemContent>;
 }
 
 export async function dailyCapOf(d: KernoDb): Promise<number> {
@@ -93,9 +94,10 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
   // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
-  const shown = shownProblem(problem, last);
+  const shownRaw = shownProblem(problem, last);
+  const shown = shownRaw ? { ...shownRaw, cardId: await shownCardId(d, shownRaw) } : null;
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
-  const editing = await getKv<{ problemId: number }>(d, "editing");
+  const editing = await getKv<{ cardId: string }>(d, "editing");
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =
@@ -218,8 +220,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     // 反过来，有草稿而 editing 为空是正常的（你上次写了一半关掉了），
     // 所以这里**以草稿为准**：editorState 读不到草稿就返回 null。
     recapEditor:
-      shown && editing?.problemId === shown.problemId
-        ? await editorState(d, shown.problemId)
+      shown && editing?.cardId === shown.cardId
+        ? await editorState(d, shown.cardId)
         : null,
     notice: await recentNotice(d, env.now()),
   };
@@ -282,14 +284,14 @@ async function connectionOf(
   return { kind: "connected", owner: repo.owner, repo: repo.repo };
 }
 
-async function editorState(d: KernoDb, problemId: number): Promise<PanelState["recapEditor"]> {
-  const draft = await getDraft(d, problemId);
+async function editorState(d: KernoDb, cardId: string): Promise<PanelState["recapEditor"]> {
+  const draft = await getDraft(d, cardId);
   if (!draft) return null;
   return {
-    problemId,
-    dir: problemDir(problemId, draft.slug),
+    cardId,
+    dir: cardDir(cardId),
     // 编辑区里的图也要显示得出来 —— 粘进来的已经在缓存里（saveDraft 那一步）
-    images: await imageMap(d, problemDir(problemId, draft.slug), draft.text),
+    images: await imageMap(d, cardDir(cardId), draft.text),
     text: draft.text,
     // 还没动过 = 刚打开。那句「草稿自动保存」说的是规矩，不是「已经存过了」
     state: draft.text === (draft.baseText ?? "") ? "fresh" : "saved",
@@ -304,12 +306,12 @@ async function editorState(d: KernoDb, problemId: number): Promise<PanelState["r
 async function recapState(
   d: KernoDb,
   env: StateEnv,
-  problem: { problemId: number; slug: string; title: string } | null,
+  problem: { cardId: string; problemId: number; slug: string; title: string } | null,
   intervals: readonly number[],
   today: CivilDate,
 ): Promise<PanelState["recap"]> {
   if (!problem) return null;
-  const content = await env.loadRecap(problem.problemId, problem.slug);
+  const content = await env.loadRecap(problem.cardId);
   const entry = (await allLibrary(d)).find((e) => e.lc?.problemId === problem.problemId) ?? null;
   // 当前档：**先看实际到期日**，它落在梯子上就用它；否则回落到阶段对应的那一档。
   //
@@ -327,7 +329,7 @@ async function recapState(
   const currentDays = left !== null && intervals.includes(left) ? left : byStage;
   return {
     // 题库里有就是真实文件夹名；没有（还没做过的题）按题号 + slug 算 —— 改期只对题库里的生效
-    cardId: entry?.cardId ?? cardIdFor(problem.problemId, problem.slug),
+    cardId: entry?.cardId ?? problem.cardId,
     problemId: problem.problemId,
     slug: problem.slug,
     title: problem.title,
@@ -337,7 +339,7 @@ async function recapState(
     images:
       content.recap === null
         ? {}
-        : await imageMap(d, problemDir(problem.problemId, problem.slug), content.recap),
+        : await imageMap(d, cardDir(entry?.cardId ?? problem.cardId), content.recap),
     source: content.recap,
     empty: content.recap === null ? "notWritten" : null,
     dueAt,

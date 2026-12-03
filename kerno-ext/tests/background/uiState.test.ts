@@ -86,12 +86,12 @@ describe("reasonFor 把状态码翻成人话", () => {
 });
 
 describe("撞上远端改动：照推，说一句，不给按钮（2026-12-01 改口）", () => {
-  const over = (at: number) => ({ problemId: 33, at });
+  const over = (at: number) => ({ cardId: "lc-0033-p33", at });
 
   it("刚覆盖过 → 说「已用你这一版覆盖」，而且压过「已同步」", () => {
     const s = syncStatus([e({ status: "synced" })], 1000, over(1000), 1000);
     expect(s.kind).toBe("overwroteRemote");
-    expect(s.kind === "overwroteRemote" && s.problemId).toBe(33);
+    expect(s.kind === "overwroteRemote" && s.cardId).toBe("lc-0033-p33");
   });
 
   it("过两分钟就不说了 —— 它是一句「刚才发生了什么」，不是一个要处理的状态", () => {

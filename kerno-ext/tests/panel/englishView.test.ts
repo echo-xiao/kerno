@@ -62,7 +62,7 @@ describe("英文界面", () => {
       ),
     ];
     const syncs: PanelState["sync"][] = [
-      { kind: "never" }, { kind: "synced", at: NOW }, { kind: "overwroteRemote", problemId: 1 },
+      { kind: "never" }, { kind: "synced", at: NOW }, { kind: "overwroteRemote", cardId: "lc-0001-two-sum" },
       { kind: "failed", reason: "offline", action: "reauth" }, { kind: "failed", reason: "offline", action: "retry" },
     ];
     const bad: string[] = [];

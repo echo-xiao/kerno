@@ -103,7 +103,7 @@ const connParam = new URLSearchParams(location.search).get("conn");
 const state: PanelState = {
   tab: (new URLSearchParams(location.search).get("tab") as PanelState["tab"]) ?? "today",
   notice: null,
-  currentProblem: { problemId: 1004, slug: "max-consecutive-ones-iii", title: "1004. 最大连续1的个数 III" },
+  currentProblem: { cardId: "lc-1004-max-consecutive-ones-iii", problemId: 1004, slug: "max-consecutive-ones-iii", title: "1004. 最大连续1的个数 III" },
   connection: (connParam && CONNECTIONS[connParam]) || { kind: "connected", owner: "echo-xiao", repo: "kerno-data" },
   sync: { kind: "synced", at: 1795985489 },
   capture: { kind: "ok" },
@@ -175,8 +175,8 @@ const state: PanelState = {
   recapEditor:
     new URLSearchParams(location.search).get("editor") === "1"
       ? { images: {},
-          problemId: 1004,
-          dir: "problems/1004-max-consecutive-ones-iii",
+          cardId: "lc-1004-max-consecutive-ones-iii",
+          dir: "cards/lc-1004-max-consecutive-ones-iii",
           text: RECAP_SRC,
           state: "fresh" as const,
         }

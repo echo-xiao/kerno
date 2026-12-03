@@ -1122,7 +1122,7 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
 
 describe("编辑态（稿子 #recap-editor）", () => {
   const editor = {
-    problemId: 33,
+    cardId: "lc-0033-p33",
     dir: "cards/lc-0033-p33",
     text: "原来的正文",
     count: 5,
@@ -1253,14 +1253,14 @@ describe("编辑态（稿子 #recap-editor）", () => {
     ta(root).dispatchEvent(
       new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
     );
-    expect(sent).toEqual([{ v: 1, type: "saveRecap", problemId: 33 }]);
+    expect(sent).toEqual([{ v: 1, type: "saveRecap", cardId: "lc-0033-p33" }]);
   });
 
   it("点那个绿勾也发 saveRecap", () => {
     const sent: Record<string, unknown>[] = [];
     const root = mount((m) => sent.push(m));
     (root.querySelector(".save-dot") as HTMLButtonElement).click();
-    expect(sent).toEqual([{ v: 1, type: "saveRecap", problemId: 33 }]);
+    expect(sent).toEqual([{ v: 1, type: "saveRecap", cardId: "lc-0033-p33" }]);
   });
 
   it("Esc 把草稿存下来 —— 关掉编辑器**不等于**丢内容（§6.3）", () => {
@@ -1268,7 +1268,7 @@ describe("编辑态（稿子 #recap-editor）", () => {
     const root = mount((m) => sent.push(m), { text: "写了一半" });
     ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(sent).toEqual([
-      { v: 1, type: "saveDraft", problemId: 33, text: "写了一半", images: [] },
+      { v: 1, type: "saveDraft", cardId: "lc-0033-p33", text: "写了一半", images: [] },
     ]);
   });
 
@@ -1292,7 +1292,7 @@ describe("编辑态（稿子 #recap-editor）", () => {
     vi.advanceTimersByTime(500);
     // 连续打字只落一次，而且落的是最后那一版
     expect(sent).toEqual([
-      { v: 1, type: "saveDraft", problemId: 33, text: "一二", images: [] },
+      { v: 1, type: "saveDraft", cardId: "lc-0033-p33", text: "一二", images: [] },
     ]);
     vi.useRealTimers();
   });
@@ -1495,7 +1495,7 @@ describe("keyed 复用：重画不换节点", () => {
     const root = document.createElement("div");
     const editing: PanelView = {
       ...problemView,
-      recapEditor: { images: {}, problemId: 33, dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
+      recapEditor: { images: {}, cardId: "lc-0033-x", dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] },
     };
     renderPanel(root, editing, () => {});
     const ta = root.querySelector(".recap-input")!;
@@ -1505,7 +1505,7 @@ describe("keyed 复用：重画不换节点", () => {
 
   it("编辑态下 footer 能更新，而编辑区节点不变", () => {
     const root = document.createElement("div");
-    const base = { problemId: 33, dir: "cards/lc-0033-x", text: "正文", tools: [] };
+    const base = { cardId: "lc-0033-x", dir: "cards/lc-0033-x", text: "正文", tools: [] };
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } }, () => {});
     const ta = root.querySelector(".recap-input")!;
     renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, count: 7, stateText: "保存中" } }, () => {});
@@ -1517,9 +1517,9 @@ describe("keyed 复用：重画不换节点", () => {
   it("**换一道题 → 编辑区节点被换掉**（复用不许跨题）", () => {
     const root = document.createElement("div");
     const base = { dir: "cards/lc-0033-x", text: "正文", count: 2, stateText: "草稿已保存", tools: [] };
-    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 33 } }, () => {});
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, cardId: "lc-0033-x" } }, () => {});
     const ta = root.querySelector(".recap-input")!;
-    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, problemId: 34 } }, () => {});
+    renderPanel(root, { ...problemView, recapEditor: { images: {}, ...base, cardId: "lc-0034-y" } }, () => {});
     expect(root.querySelector(".recap-input")).not.toBe(ta);
   });
 
@@ -1639,7 +1639,7 @@ describe("keyed 复用：重画不换节点", () => {
       '.recap-actions button[data-action="editRecap"]',
     )!;
     editBtn.click();
-    expect(sent).toContainEqual({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug });
+    expect(sent).toContainEqual({ v: 1, type: "openEditor", cardId: recap.cardId });
   });
 
   it("监听刷新（recap 变了触发的那次 attachMenuListeners）不会把开着的菜单关掉，节点也不换（review finding 1）", () => {
@@ -1659,7 +1659,7 @@ describe("keyed 复用：重画不换节点", () => {
   it("打字防抖那 500ms 里来了一份新 view → footer 先不动，debounce 完事才补上去（不能被吃掉，review finding 2）", () => {
     vi.useFakeTimers();
     const root = document.createElement("div");
-    const base = { problemId: 33, dir: "cards/lc-0033-x", text: "正文", tools: [] };
+    const base = { cardId: "lc-0033-x", dir: "cards/lc-0033-x", text: "正文", tools: [] };
     renderPanel(
       root,
       { ...problemView, recapEditor: { images: {}, ...base, count: 2, stateText: "草稿已保存" } },
@@ -1713,7 +1713,7 @@ describe("ui：节点被重建也得活的那两样", () => {
     // images（2026-12-02）：和 text 同一类 —— 只在 build 时画一次编辑区用，不进 update
     // （人正在打字，不能重画编辑区）。粘进来的图当场用本地 data URL 显示；
     // 原有的图在打开编辑器之前读题解时就已经读进缓存了。
-    expect([...fields].sort()).toEqual(["count", "dir", "images", "problemId", "stateText", "text", "tools"]);
+    expect([...fields].sort()).toEqual(["cardId", "count", "dir", "images", "stateText", "text", "tools"]);
   });
 });
 

@@ -1,5 +1,5 @@
 import { getKv, setKv, type KernoDb } from "../store/db.js";
-import type { UnixSeconds } from "../domain/types.js";
+import type { CardId, UnixSeconds } from "../domain/types.js";
 
 /**
  * 正在编辑、还没保存的题解。
@@ -10,8 +10,7 @@ import type { UnixSeconds } from "../domain/types.js";
  * 草稿**不进 outbox**：它不是要推给 GitHub 的东西，是「你还在写」。
  */
 export interface RecapDraft {
-  problemId: number;
-  slug: string;
+  cardId: CardId;
   /** 正在编辑的源文本 */
   text: string;
   /**
@@ -28,20 +27,20 @@ export interface RecapDraft {
   updatedAt: UnixSeconds;
 }
 
-export const draftKey = (problemId: number): string => `draft:${problemId}`;
+export const draftKey = (cardId: CardId): string => `draft:${cardId}`;
 
 export async function putDraft(db: KernoDb, draft: RecapDraft): Promise<void> {
-  await setKv(db, draftKey(draft.problemId), draft);
+  await setKv(db, draftKey(draft.cardId), draft);
 }
 
-export async function getDraft(db: KernoDb, problemId: number): Promise<RecapDraft | null> {
-  return getKv<RecapDraft>(db, draftKey(problemId));
+export async function getDraft(db: KernoDb, cardId: CardId): Promise<RecapDraft | null> {
+  return getKv<RecapDraft>(db, draftKey(cardId));
 }
 
 /**
  * 清掉草稿。写 `null` 而不是删键 —— `getKv` 对「存了 null」和「没存过」都返回 null，
  * 对调用方是同一件事，而 `setKv` 是现成的。真要删键再加 `delKv`。
  */
-export async function clearDraft(db: KernoDb, problemId: number): Promise<void> {
-  await setKv(db, draftKey(problemId), null);
+export async function clearDraft(db: KernoDb, cardId: CardId): Promise<void> {
+  await setKv(db, draftKey(cardId), null);
 }

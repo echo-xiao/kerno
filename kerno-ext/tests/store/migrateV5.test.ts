@@ -1,7 +1,7 @@
 import { openDB } from "idb";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../../src/store/db.js";
-import { libraryEntryV5, scopeV5 } from "../../src/store/migrateV5.js";
+import { kvKeyV5, libraryEntryV5, scopeV5 } from "../../src/store/migrateV5.js";
 import { UNSCHEDULED } from "../../src/domain/types.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 
@@ -145,6 +145,13 @@ async function v4(name: string): Promise<void> {
   await db.put("library", { cardId: "", problemId: 7, blobSha: "zzz" });
   await db.put("kv", { key: "scope", value: { companies: [], techniques: ["题型/回溯"], lists: ["lists/a.md"], difficulties: ["Hard"], time: { kind: "recentDays", days: 7 }, v: 3 } });
   await db.put("kv", { key: "round", value: { number: 2, scope: { companies: [], techniques: ["题型/回溯"], lists: [], difficulties: [], time: { kind: "all" }, v: 3 } } });
+  // 编辑器 / 草稿 / 题解缓存还是按题号存的（spec core-generic §5）
+  await db.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+  await db.put("kv", { key: "draft:22", value: { problemId: 22, slug: "generate-parentheses", text: "写了一半", baseText: null, baseSha: null, pendingImages: [], updatedAt: 5 } });
+  await db.put("kv", { key: "recap:22", value: { problemId: 22, slug: "generate-parentheses", recap: "# 22", recapSha: "s22", readAt: 6 } });
+  await db.put("kv", { key: "draft:1", value: { problemId: 1, slug: "two-sum", text: "一", baseText: null, baseSha: null, pendingImages: [], updatedAt: 7 } });
+  await db.put("kv", { key: "draft:99999", value: { problemId: 99999, text: "换不出来" } });
+  await db.put("kv", { key: "editing", value: { problemId: 22 } });
   await db.put("outbox", { opId: "op1", writerId: "w", status: "pending", attempts: 0, nextAttemptAt: null, lastError: null, createdAt: 1, seq: 1, ops: [{ kind: "recap", cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", text: "x", baseText: null, images: [] }] });
   await db.put("events", { eventId: "e1", type: "ReviewCompleted", cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", activityDay: "2026-12-01" });
   db.close();
@@ -176,6 +183,30 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     // kv scope 换成 v5；round 里存的那份也换（不然轮次会以为「范围改过了」）
     expect((await db.get("kv", "scope"))!.value).toEqual({ attrs: { 难度: ["Hard"] }, tags: ["题型/回溯"], lists: ["lists/a.md"], time: { kind: "recentDays", days: 7 }, v: 5 });
     expect((await db.get("kv", "round"))!.value).toEqual({ number: 2, scope: { attrs: {}, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 } });
+
+    // 草稿 / 题解缓存换成按 cardId 的键（题库里有的按题库，没有的按 slugMap）；换不出来的丢掉
+    expect((await db.get("kv", "draft:lc-0022-generate-parentheses"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses", text: "写了一半", baseText: null, baseSha: null, pendingImages: [], updatedAt: 5 });
+    expect((await db.get("kv", "recap:lc-0022-generate-parentheses"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses", recap: "# 22", recapSha: "s22", readAt: 6 });
+    expect((await db.get("kv", "draft:lc-0001-two-sum"))!.value).toMatchObject({ cardId: "lc-0001-two-sum", text: "一" });
+    expect(await db.get("kv", "draft:22")).toBeUndefined();
+    expect(await db.get("kv", "recap:22")).toBeUndefined();
+    expect(await db.get("kv", "draft:1")).toBeUndefined();
+    expect(await db.get("kv", "draft:99999")).toBeUndefined();
+    expect((await db.get("kv", "editing"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses" });
+    // 别的 kv 不碰
+    expect((await db.get("kv", "slugMap"))!.value).toEqual({ "two-sum": 1 });
+    db.close();
+  });
+
+  it("editing 的题号换不出来 → 清掉（等于关掉编辑器），升级不抛", async () => {
+    const name = `kerno-v5-${n++}`;
+    const db4 = await openDB(name, 4, { upgrade(db) { db.createObjectStore("kv", { keyPath: "key" }); db.createObjectStore("library", { keyPath: "cardId" }).createIndex("byPath", "path"); for (const s of ["submissions", "events", "advances", "outbox"]) db.createObjectStore(s, { keyPath: s === "submissions" ? "submissionId" : s === "events" ? "eventId" : s === "advances" ? "cardId" : "opId" }); } });
+    await db4.put("kv", { key: "editing", value: { problemId: 4242 } });
+    await db4.put("kv", { key: "recap:7", value: null });
+    db4.close();
+    const db = await openDb(name);
+    expect(await db.get("kv", "editing")).toBeUndefined();
+    expect(await db.get("kv", "recap:7")).toBeUndefined();
     db.close();
   });
 
@@ -195,6 +226,21 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     expect(db.version).toBe(5);
     expect(await db.getAll("library")).toEqual([]);
     db.close();
+  });
+});
+
+describe("kvKeyV5（草稿 / 题解缓存的键，纯函数）", () => {
+  const f = (id: number) => (id === 22 ? "lc-0022-generate-parentheses" : null);
+  it("draft:<题号> / recap:<题号> → 按 cardId", () => {
+    expect(kvKeyV5("draft:22", f)).toBe("draft:lc-0022-generate-parentheses");
+    expect(kvKeyV5("recap:22", f)).toBe("recap:lc-0022-generate-parentheses");
+  });
+  it("已经是新键、或者不是题号键：原样", () => {
+    expect(kvKeyV5("draft:lc-0022-x", f)).toBe("draft:lc-0022-x");
+    expect(kvKeyV5("scope", f)).toBe("scope");
+  });
+  it("换不出来 → null", () => {
+    expect(kvKeyV5("draft:99999", f)).toBeNull();
   });
 });
 

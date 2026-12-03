@@ -17,7 +17,7 @@ export type SyncStatus =
    * 远端那一版还在那儿。它要人做一个决定（看远端的 / 用我的覆盖），
    * 所以单独一种，面板据此给出那两个动作。
    */
-  | { kind: "overwroteRemote"; problemId: number };
+  | { kind: "overwroteRemote"; cardId: string };
 
 /**
  * 连接状态。由后台算（数据流 §4.3：业务不在面板），面板只渲染。
@@ -107,7 +107,7 @@ export function syncStatus(
   // 刚覆盖过远端那一版：说一句，**不给按钮**（2026-12-01 定的）。
   // 两分钟就过期 —— 它是一句「刚才发生了什么」，不是一个要处理的状态。
   if (overwrote && now - overwrote.at <= OVERWROTE_FRESH) {
-    return { kind: "overwroteRemote", problemId: overwrote.problemId };
+    return { kind: "overwroteRemote", cardId: overwrote.cardId };
   }
   // 失败优先：它需要人做决定，而「还有 3 条待同步」只是在描述排队。
   const failed = live.find((e) => e.lastError);

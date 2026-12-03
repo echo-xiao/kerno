@@ -1,4 +1,5 @@
 import { makeCardIdOf, makeListRefResolver, type CardIdOf, type ListRef } from "../domain/cardIdOf.js";
+import { cardIdFor } from "../domain/paths.js";
 import type { CardId } from "../domain/types.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import { storedCatalog } from "./catalog.js";
@@ -17,6 +18,19 @@ export async function cardIdResolver(d: KernoDb): Promise<CardIdOf> {
     await storedCatalog(d),
     (await getKv<Record<string, number>>(d, "slugMap")) ?? {},
   );
+}
+
+/** 一道 LeetCode 题的卡片：题库里有就用真实文件夹名，没有（还没入库的题）按题号 + slug 算。零请求 */
+export async function cardIdOfProblem(d: KernoDb, problemId: number, slug: string): Promise<CardId> {
+  return (await cardIdResolver(d))(problemId, slug) ?? cardIdFor(problemId, slug);
+}
+
+/** 面板显示着的那道题的卡片。2026-12-03 之前存下的 lastProblem 没有 cardId，现算（纯本地） */
+export async function shownCardId(
+  d: KernoDb,
+  shown: { cardId?: CardId; problemId: number; slug: string },
+): Promise<CardId> {
+  return shown.cardId ?? cardIdOfProblem(d, shown.problemId, shown.slug);
 }
 
 export type ListRefOf = (ref: ListRef) => CardId | null;

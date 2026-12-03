@@ -49,12 +49,12 @@ export async function recentNotice(db: KernoDb, now: UnixSeconds): Promise<Notic
  * 事前让人知道，而不是事后告诉他覆盖了。
  */
 export function remoteChangedWhileEditing(input: {
-  editing: { problemId: number } | null;
-  problemId: number;
+  editing: { cardId: string } | null;
+  cardId: string;
   baseSha: string | null;
   freshSha: string | null;
 }): boolean {
-  if (input.editing?.problemId !== input.problemId) return false;
+  if (input.editing?.cardId !== input.cardId) return false;
   return input.baseSha !== input.freshSha;
 }
 

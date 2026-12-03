@@ -39,7 +39,7 @@ export const emptyDaily = (over: Partial<DailyList> = {}): DailyList => ({
 export const fullFixture: PanelState = {
   tab: "today",
   notice: null,
-  currentProblem: { problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses" },
+  currentProblem: { cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses" },
   connection: { kind: "connected", owner: "echo", repo: "kerno-data" },
   sync: { kind: "pending", count: 2 },
   capture: { kind: "ok" },
@@ -104,7 +104,7 @@ export const fullFixture: PanelState = {
     nextupCurrent: 3,
     skip: false,
   },
-  recapEditor: { problemId: 22, dir: "cards/lc-0022", images: {}, text: "易错", state: "saved" },
+  recapEditor: { cardId: "lc-0022-generate-parentheses", dir: "cards/lc-0022", images: {}, text: "易错", state: "saved" },
   todayAc: [{ problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", completed: true, dueAt: "2026-12-05" }],
   daily: emptyDaily({
     account: "echo",

@@ -47,7 +47,7 @@ describe("本题 tab 的行来自今天的提交", () => {
     viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { problemId: 643, slug: "maximum-average-subarray-i", title: "最大平均子数组 I" },
+      currentProblem: { cardId: "lc-0643-maximum-average-subarray-i", problemId: 643, slug: "maximum-average-subarray-i", title: "最大平均子数组 I" },
       ...over,
     });
 
@@ -69,7 +69,7 @@ describe("本题 tab 有题解卡时不再列提交记录（2026-12-02 真机：
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { problemId: 22, slug: "generate-parentheses", title: "22. 括号生成" },
+      currentProblem: { cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "22. 括号生成" },
       todayAc: [ac({ problemId: 22, slug: "generate-parentheses", title: "generate-parentheses", completed: false })],
       recap: {
         cardId: cardIdFor(22, "generate-parentheses"),
@@ -182,6 +182,7 @@ describe("本题", () => {
       ...base,
       tab: "problem",
       currentProblem: {
+        cardId: "lc-0643-maximum-average-subarray-i",
         problemId: 643,
         slug: "maximum-average-subarray-i",
         title: "最大平均子数组 I",
@@ -195,7 +196,7 @@ describe("本题", () => {
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { problemId: 1, slug: "two-sum", title: "两数之和" },
+      currentProblem: { cardId: "lc-0001-two-sum", problemId: 1, slug: "two-sum", title: "两数之和" },
     });
     expect(v.empty).toContain("今天还没有");
   });
@@ -309,7 +310,7 @@ describe("今天 tab 渲染真实队列", () => {
     const v = viewFor({
       ...base,
       tab: "problem",
-      currentProblem: { problemId: 1, slug: "two-sum", title: "两数之和" },
+      currentProblem: { cardId: "lc-0001-two-sum", problemId: 1, slug: "two-sum", title: "两数之和" },
       queue: ready([qi({ problemId: 999 })]),
       todayAc: [ac({ problemId: 1, slug: "two-sum", title: "两数之和" })],
     });
@@ -321,7 +322,7 @@ describe("题解卡（稿子 02 屏）", () => {
   const withRecap = (over: Partial<NonNullable<PanelState["recap"]>> = {}): PanelState => ({
     ...base,
     tab: "problem",
-    currentProblem: { problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
+    currentProblem: { cardId: "lc-0033-p33", problemId: 33, slug: "p33", title: "33. 搜索旋转排序数组" },
     recap: { images: {},
       cardId: cardIdFor(33, "p33"),
       problemId: 33,

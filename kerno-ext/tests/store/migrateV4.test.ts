@@ -79,7 +79,8 @@ describe("IndexedDB v3 → v4（题号 → cardId）", () => {
     });
     expect(await getKv(db, "schedules")).toEqual({ "lc-0022-generate-parentheses": { stage: 1, dueAt: "2026-12-05" } });
     expect(await getKv(db, "openedFrom")).toEqual({ planId: "plan-2026-12-02", date: "2026-12-02", cardId: "lc-0022-generate-parentheses" });
-    expect(await getKv(db, "draft:22")).toEqual({ problemId: 22, text: "还在写" });
+    // 草稿内容原样在；键由 v5 那一步换成按 cardId（migrateV5.test 测）
+    expect(await getKv(db, "draft:lc-0022-generate-parentheses")).toEqual({ cardId: "lc-0022-generate-parentheses", text: "还在写" });
     db.close();
   });
 

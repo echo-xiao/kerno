@@ -10,7 +10,7 @@ import {
 } from "../store/db.js";
 import { planCommit, requiredPaths } from "./commitPlan.js";
 import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
-import { isLegacyLayout } from "../domain/paths.js";
+import { cardOf, isLegacyLayout } from "../domain/paths.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 
 export const MAX_FAST_FORWARD_RETRIES = 3;
@@ -46,8 +46,8 @@ export interface FlushDeps {
 export const OVERWROTE_KEY = "lastOverwrite";
 
 export interface Overwrote {
-  /** 哪道题。界面要用它说「这道题」 */
-  problemId: number;
+  /** 哪张卡。界面要用它说「这道题」 */
+  cardId: string;
   at: number;
 }
 
@@ -115,7 +115,7 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
       if (plan.overwritten.length > 0) {
         const op = entry.ops.find((o) => o.kind === "recap");
         if (op?.kind === "recap") {
-          await setKv(db, OVERWROTE_KEY, { problemId: op.problemId, at: deps.now() });
+          await setKv(db, OVERWROTE_KEY, { cardId: cardOf(op), at: deps.now() });
         }
       }
 
@@ -175,14 +175,14 @@ export async function flush(deps: FlushDeps): Promise<{
    * 你一开编辑器建了草稿，下一次心跳就把它删掉。真机上的表现是
    * 「点编辑，框框马上跑了」。扫历史答不了「这一次推了什么」，只有这里知道。
    */
-  pushedRecaps: Array<{ problemId: number; slug: string; text: string }>;
+  pushedRecaps: Array<{ cardId: string; text: string }>;
 }> {
   const tally = {
     synced: 0,
     retryWait: 0,
     authRequired: 0,
     conflict: 0,
-    pushedRecaps: [] as Array<{ problemId: number; slug: string; text: string }>,
+    pushedRecaps: [] as Array<{ cardId: string; text: string }>,
   };
 
   // **旧的 conflict 条目自己解开。**
@@ -215,7 +215,7 @@ export async function flush(deps: FlushDeps): Promise<{
       tally.synced += 1;
       for (const op of entry.ops) {
         if (op.kind === "recap") {
-          tally.pushedRecaps.push({ problemId: op.problemId, slug: op.slug, text: op.text });
+          tally.pushedRecaps.push({ cardId: cardOf(op), text: op.text });
         }
       }
     } else if (status === "authRequired") tally.authRequired += 1;

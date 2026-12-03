@@ -60,7 +60,7 @@ export function normalizeManual(stored: unknown): ManualTab | null {
 export function tabFor(
   current: { slug: string | null; lastSlug: string | null },
   lastManual: ManualTab | null,
-  editing: { problemId: number } | null,
+  editing: { cardId: string } | null,
 ): Tab {
   // **「我点了编辑」排在最前面。** 它压过自动切换，也压过「不在题目页时的
   // lastManual」—— 那正是真机上坏掉的那个流程：在 GitHub 上改完切回侧栏，
@@ -110,6 +110,8 @@ export function resolveProblem(
 
 /** 面板上「本题」那一屏显示的是哪道题 */
 export interface ShownProblem {
+  /** 2026-12-03 之前存下的 lastProblem 没有它（cardIds.shownCardId 现算） */
+  cardId?: string;
   problemId: number;
   slug: string;
   title: string;

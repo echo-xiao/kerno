@@ -293,7 +293,7 @@ describe("写题解撞上「别人改过了」", () => {
   it("覆盖了要记一笔 —— 面板据此说一句，但**不给按钮**", async () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
     await flushOne(depsWith({ [REVIEW]: "别人改的" }), recapEntry());
-    expect(await getKv<Overwrote>(db, OVERWROTE_KEY)).toMatchObject({ problemId: 1 });
+    expect(await getKv<Overwrote>(db, OVERWROTE_KEY)).toMatchObject({ cardId: "lc-0001-two-sum" });
   });
 
   it("推成功要报出**这一次推了哪几份题解** —— 调用方据此清草稿、写缓存", async () => {
@@ -303,7 +303,7 @@ describe("写题解撞上「别人改过了」", () => {
     // 改成「谁刚推成功就报谁」，不扫历史。
     await commitCapture(db, { records: [], events: [], advances: [], entry: recapEntry() });
     const r = await flush(depsWith({ [REVIEW]: "我打开时的样子" }));
-    expect(r.pushedRecaps).toEqual([{ problemId: 1, slug: "two-sum", text: "我写的" }]);
+    expect(r.pushedRecaps).toEqual([{ cardId: "lc-0001-two-sum", text: "我写的" }]);
   });
 
   it("没推成功就不报 —— 没推上去的草稿是唯一一份，动不得", async () => {

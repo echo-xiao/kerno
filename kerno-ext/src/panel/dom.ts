@@ -1591,7 +1591,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       } else {
         stateEl.textContent = t("ed.saved");
       }
-      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
+      send({ v: 1, type: "saveDraft", cardId: view.cardId, text: md(), images: [] });
     }, 500);
   };
   ta.addEventListener("input", dirty);
@@ -1741,14 +1741,14 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   }
 
   save.addEventListener("click", () =>
-    send({ v: 1, type: "saveRecap", problemId: view.problemId }),
+    send({ v: 1, type: "saveRecap", cardId: view.cardId }),
   );
 
   ta.addEventListener("keydown", (e) => {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key === "Enter") {
       e.preventDefault();
-      send({ v: 1, type: "saveRecap", problemId: view.problemId });
+      send({ v: 1, type: "saveRecap", cardId: view.cardId });
       return;
     }
     if (mod && e.key.toLowerCase() === "b") {
@@ -1764,7 +1764,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     if (e.key === "Escape") {
       // 关掉编辑器，**但不丢草稿**（§6.3：离开不静默丢失未保存内容）
       e.preventDefault();
-      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images: [] });
+      send({ v: 1, type: "saveDraft", cardId: view.cardId, text: md(), images: [] });
     }
   });
 
@@ -1803,7 +1803,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     }
     if (images.length > 0) {
       countEl.textContent = t("ed.chars", { n: countChars(ta.textContent ?? "") });
-      send({ v: 1, type: "saveDraft", problemId: view.problemId, text: md(), images });
+      send({ v: 1, type: "saveDraft", cardId: view.cardId, text: md(), images });
     }
   };
 
@@ -1898,7 +1898,7 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     if (recap.write.note) write.title = recap.write.note;
     if (!recap.write.disabled) {
       write.addEventListener("click", () =>
-        send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
+        send({ v: 1, type: "openEditor", cardId: recap.cardId }),
       );
     }
     empty.append(write);
@@ -2139,7 +2139,7 @@ function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
     },
     toggleSkip:
       recap.skip == null ? undefined : () => send({ v: 1, type: "setSkip", cardId: recap.cardId, skip: !recap.skip }),
-    editRecap: () => send({ v: 1, type: "openEditor", problemId: recap.problemId, slug: recap.slug }),
+    editRecap: () => send({ v: 1, type: "openEditor", cardId: recap.cardId }),
     shareRecap: () => {
       ui.shareOpen = "recap";
       repaintLatest();
@@ -2311,7 +2311,7 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
   const recap = view.recap;
   if (editor) {
     out.push({
-      key: `editor:${editor.problemId}`,
+      key: `editor:${editor.cardId}`,
       build: () => recapEditorCard(editor, send),
       update: (node) => updateEditorFoot(node, editor),
     });

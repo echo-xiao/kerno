@@ -84,7 +84,8 @@ export interface PanelState {
   tab: Tab;
   /** 一句一次性的话（打不开编辑器 / 远端这份变了）。见 background/notice.ts */
   notice: { text: string; bad: boolean } | null;
-  currentProblem: { problemId: number; slug: string; title: string } | null;
+  /** cardId：「本题」页的编辑器消息按它发（后台由题库 / 题号 + slug 算好，零网络） */
+  currentProblem: { cardId: string; problemId: number; slug: string; title: string } | null;
   connection: ConnectionStatus;
   sync: SyncStatus;
   capture: CaptureStatus;
@@ -362,10 +363,9 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
 
 /** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
 export interface RecapState {
-  /** 改期按它（以卡片为键） */
+  /** 改期、编辑器消息都按它（以卡片为键） */
   cardId: string;
   problemId: number;
-  /** 「编辑」要把它带回后台 —— 让后台从 problemId 反查会碰一道静默的闸 */
   slug: string;
   title: string;
   /** 题库里的难度原文；题库没有这道题就是 null。分享卡页脚用 */
@@ -399,7 +399,7 @@ export interface RecapState {
 
 /** 编辑态。它的存在本身就是「编辑器开着」—— 草稿在，编辑器就在。 */
 export interface RecapEditorState {
-  problemId: number;
+  cardId: string;
   /**
    * 这道题在仓库里的目录（`cards/lc-0033-search-in-rotated-sorted-array`）。
    * 粘图时要拼出 `<dir>/assets/<hash>.png` —— **路径由后台算**，面板不自己拼
@@ -423,7 +423,7 @@ export interface RecapEditorState {
 }
 
 export interface RecapEditorView {
-  problemId: number;
+  cardId: string;
   /** 见 RecapEditorState.dir */
   dir: string;
   /**
@@ -1658,7 +1658,7 @@ const tools = (): Array<{ md: ToolMark; label: string; title: string }> => [
 
 export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
   return {
-    problemId: editor.problemId,
+    cardId: editor.cardId,
     dir: editor.dir,
     images: editor.images,
     text: editor.text,

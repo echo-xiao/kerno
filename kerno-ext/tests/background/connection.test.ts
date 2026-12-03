@@ -90,7 +90,7 @@ describe("首次连上的回溯默认（onboarding：先迁 3 天，其余后台
 
   it("连上 → 面板切到设置页（manualTab，带当前题，同 setTab）：进度看「回溯」下面那行", async () => {
     stubHealthyGithub();
-    await setKv(db, "editing", { problemId: 1 });
+    await setKv(db, "editing", { cardId: "lc-0001-two-sum" });
     expect((await connect(db, now, async () => "two-sum")).ok).toBe(true);
     expect(await getKv(db, "manualTab")).toEqual({ tab: "settings", slug: "two-sum" });
     expect(await getKv(db, "editing")).toBeNull();

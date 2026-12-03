@@ -112,14 +112,14 @@ export type Msg =
   | { v: 1; type: "setBackfill"; value: "off" | "30" | "90" | "all" }
   /** 设置页 LeetCode 开关。关 = 不发任何 LeetCode 请求（leetcodeSwitch.ts） */
   | { v: 1; type: "setLeetcode"; value: boolean }
-  | { v: 1; type: "openEditor"; problemId: number; slug: string }
-  | { v: 1; type: "saveDraft"; problemId: number; text: string;
+  | { v: 1; type: "openEditor"; cardId: string }
+  | { v: 1; type: "saveDraft"; cardId: string; text: string;
       images: Array<{ path: string; base64: string }> }
-  | { v: 1; type: "saveRecap"; problemId: number }
+  | { v: 1; type: "saveRecap"; cardId: string }
   /** 设置页「导入题解」：面板读好的文件，后台按题库匹配、一次入队 */
   | { v: 1; type: "importRecaps"; files: Array<{ fileName: string; text: string }> }
   | { v: 1; type: "dismissImportOffer" }
-  | { v: 1; type: "discardDraft"; problemId: number }
+  | { v: 1; type: "discardDraft"; cardId: string }
   | { v: 1; type: "previewPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "applyPolicy"; params: PolicyParamsInput }
   | { v: 1; type: "retry" }
@@ -181,25 +181,25 @@ export interface RouterDeps {
   previewPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前标签页在哪道题上。setTab 要用它给手动选择标上下文 */
   currentSlug: () => Promise<string | null>;
-  /** 打开编辑器：把当前正文和它的基准存成草稿。**slug 从面板来** ——
-      面板明明知道自己在哪道题上，让后台从 problemId 反查就要碰那道
+  /** 打开编辑器：把当前正文和它的基准存成草稿。**cardId 从面板来** ——
+      面板明明知道自己在哪张卡上，让后台从当前标签页反查就要碰那道
       「allLibrary 里没有它就 return」的静默闸。 */
-  openEditor: (problemId: number, slug: string) => Promise<void>;
+  openEditor: (cardId: string) => Promise<void>;
   /** 存草稿（面板已经防过抖了，这里来一条存一条） */
   saveDraft: (
-    problemId: number,
+    cardId: string,
     text: string,
     images: Array<{ path: string; base64: string }>,
   ) => Promise<void>;
   /** 保存：草稿 → outbox → 推 */
-  saveRecap: (problemId: number) => Promise<void>;
+  saveRecap: (cardId: string) => Promise<void>;
   importRecaps: (
     files: Array<{ fileName: string; text: string }>,
   ) => Promise<{ kind: "importResult"; imported: number; queued: number; skipped: number }>;
   /** 引导里「有以前的笔记吗？」点了跳过 */
   dismissImportOffer: () => Promise<void>;
   /** 放弃草稿 */
-  discardDraft: (problemId: number) => Promise<void>;
+  discardDraft: (cardId: string) => Promise<void>;
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (cardId: string, days: number) => Promise<void>;
   setSkip: (cardId: string, skip: boolean) => Promise<void>;
@@ -461,18 +461,22 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     }
     case "openEditor":
-      await deps.openEditor(msg.problemId, msg.slug);
+      // cardId 要拼进 kv 键和 cards/<cardId>/card.md：不合法的不放进来
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
+      await deps.openEditor(msg.cardId);
       return deps.state();
     case "saveDraft":
       // 草稿**不进 outbox** —— 它不是要推给 GitHub 的东西，是「你还在写」。
-      await deps.saveDraft(msg.problemId, msg.text, msg.images);
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
+      await deps.saveDraft(msg.cardId, msg.text, msg.images);
       // **不回全量状态。** 每打半秒字算一遍状态，而算一遍要读 414 条题库、
       // 数一遍各维候选值。「草稿已保存 / N 字」本来就是面板本地改的
       // （dom.ts 的 dirty），不依赖后台回话。
       return { ok: true };
     case "saveRecap":
       // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
-      await deps.saveRecap(msg.problemId);
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
+      await deps.saveRecap(msg.cardId);
       return deps.state();
     case "importRecaps":
       return deps.importRecaps(Array.isArray(msg.files) ? msg.files : []);
@@ -480,8 +484,9 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await deps.dismissImportOffer();
       return deps.state();
     case "discardDraft":
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
       await setKv(d, "editing", null);
-      await deps.discardDraft(msg.problemId);
+      await deps.discardDraft(msg.cardId);
       return deps.state();
     case "pollRemote":
       // **不回状态。** 这条每 5 秒来一次，回全量状态就是每分钟 12 次

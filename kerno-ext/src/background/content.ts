@@ -1,11 +1,10 @@
-import { problemDir, recapPath } from "../domain/paths.js";
+import { cardDir, cardOf, cardRecapPath } from "../domain/paths.js";
 import { fetchMissingImages } from "./images.js";
 import { getKv, setKv, type KernoDb } from "../store/db.js";
-import type { UnixSeconds } from "../domain/types.js";
+import type { CardId, UnixSeconds } from "../domain/types.js";
 
 export interface ProblemContent {
-  problemId: number;
-  slug: string;
+  cardId: CardId;
   /** card.md 的原文；null = 仓库里没有这个文件（414 道里有 78 道还没写） */
   recap: string | null;
   /** 读到这份内容时它的 blob SHA。2C-2 的乐观并发检查靠它 */
@@ -16,8 +15,7 @@ export interface ProblemContent {
 
 export interface ContentDeps {
   db: KernoDb;
-  problemId: number;
-  slug: string;
+  cardId: CardId;
   head: () => Promise<string>;
   readOne: (ref: string, path: string) => Promise<{ sha: string; text: string } | null>;
   /** 读题解里引用的图。不给就不读图（测试、以及不需要图的调用方） */
@@ -25,7 +23,7 @@ export interface ContentDeps {
   now: () => UnixSeconds;
 }
 
-export const recapKey = (problemId: number): string => `recap:${problemId}`;
+export const recapKey = (cardId: CardId): string => `recap:${cardId}`;
 
 /**
  * **纯本地**读这道题的题解。零网络。
@@ -37,13 +35,9 @@ export const recapKey = (problemId: number): string => `recap:${problemId}`;
  *
  * 真正的刷新交给 `refreshRecap`，它跟着心跳跑（那本来就是读网络的地方）。
  */
-export async function cachedRecap(
-  db: KernoDb,
-  problemId: number,
-  slug: string,
-): Promise<ProblemContent> {
-  const cached = await getKv<ProblemContent>(db, recapKey(problemId));
-  return cached ?? { problemId, slug, recap: null, recapSha: null, readAt: 0 };
+export async function cachedRecap(db: KernoDb, cardId: CardId): Promise<ProblemContent> {
+  const cached = await getKv<ProblemContent>(db, recapKey(cardId));
+  return cached ?? { cardId, recap: null, recapSha: null, readAt: 0 };
 }
 
 /**
@@ -64,8 +58,8 @@ export async function refreshRecap(
   deps: ContentDeps,
   ref?: string,
 ): Promise<ProblemContent & { imagesFetched?: number }> {
-  const cached = await getKv<ProblemContent>(deps.db, recapKey(deps.problemId));
-  const path = recapPath(deps.problemId, deps.slug);
+  const cached = await getKv<ProblemContent>(deps.db, recapKey(deps.cardId));
+  const path = cardRecapPath(deps.cardId);
 
   try {
     const at = ref ?? (await deps.head());
@@ -75,13 +69,12 @@ export async function refreshRecap(
     // 空字符串会让面板渲染出一张空白的卡，而不是「还没写」的空态。
     if (!got) {
       const fresh: ProblemContent = {
-        problemId: deps.problemId,
-        slug: deps.slug,
+        cardId: deps.cardId,
         recap: null,
         recapSha: null,
         readAt: deps.now(),
       };
-      await setKv(deps.db, recapKey(deps.problemId), fresh);
+      await setKv(deps.db, recapKey(deps.cardId), fresh);
       return fresh;
     }
 
@@ -94,7 +87,7 @@ export async function refreshRecap(
       ? await fetchMissingImages(
           { db: deps.db, readBinary: deps.readBinary },
           at,
-          problemDir(deps.problemId, deps.slug),
+          cardDir(deps.cardId),
           got.text,
         )
       : 0;
@@ -106,23 +99,21 @@ export async function refreshRecap(
     // 刚保存、还在 outbox 里没推上去：远端读到的必然是旧版，不许覆盖本地这份。
     // 保存不再等推送（2026-12-02），推上去之前这几秒里来一次刷新就会闪回旧内容。
     // 推成功之后 doFlush 会把缓存写成推上去的那份，下一次刷新再按远端对齐。
-    if (cached && (await hasUnpushedRecap(deps.db, deps.problemId))) return { ...cached, ...extra };
+    if (cached && (await hasUnpushedRecap(deps.db, deps.cardId))) return { ...cached, ...extra };
 
     const fresh: ProblemContent = {
-      problemId: deps.problemId,
-      slug: deps.slug,
+      cardId: deps.cardId,
       recap: got.text,
       recapSha: got.sha,
       readAt: deps.now(),
     };
-    await setKv(deps.db, recapKey(deps.problemId), fresh);
+    await setKv(deps.db, recapKey(deps.cardId), fresh);
     return { ...fresh, ...extra };
   } catch {
     // 断网、限流、读失败 —— 一律回退到缓存。没有缓存就给一个空的，面板画空态。
     return (
       cached ?? {
-        problemId: deps.problemId,
-        slug: deps.slug,
+        cardId: deps.cardId,
         recap: null,
         recapSha: null,
         readAt: deps.now(),
@@ -132,10 +123,10 @@ export async function refreshRecap(
 }
 
 
-/** outbox 里还有没推上去的、这道题的题解改动吗 */
-async function hasUnpushedRecap(db: KernoDb, problemId: number): Promise<boolean> {
+/** outbox 里还有没推上去的、这张卡的题解改动吗 */
+async function hasUnpushedRecap(db: KernoDb, cardId: CardId): Promise<boolean> {
   const entries = await db.getAll("outbox");
   return entries.some(
-    (e) => e.status !== "synced" && e.ops.some((op) => op.kind === "recap" && op.problemId === problemId),
+    (e) => e.status !== "synced" && e.ops.some((op) => op.kind === "recap" && cardOf(op) === cardId),
   );
 }
