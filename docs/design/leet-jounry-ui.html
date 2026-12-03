@@ -1229,9 +1229,7 @@
   .selected-tag button { border:0; background:none; color:var(--ink-2); padding:0 1px; font-size:var(--t-body); line-height:1; }
   /* 属性卡 / 学习计划的右半边：灰字摘要 + ›，和编辑属性列表同一写法 */
   .scope-sum { flex:1 1 auto; min-width:0; display:flex; justify-content:flex-end; align-items:center; gap:9px; border:0; background:none; padding:0; font:inherit; cursor:pointer; }
-  .scope-sum .selected-tags, .attr-go .selected-tags { display:flex; gap:6px; flex:0 1 auto; min-width:0; overflow:hidden; justify-content:flex-end; margin-left:auto; }
-  .scope-more { font-size:var(--t-meta); color:var(--ink-3); flex:none; }
-  .attr-go .selected-tag { height:var(--h-ctl); }
+  .lists .row .scope-sum .selected-tags { display:block; flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--t-meta); color:var(--ink-3); min-height:0; }
   .scope-sum .chev { color:var(--ink-4); width:10px; text-align:center; flex:none; }
   .scope-unlimited { color:var(--ink-3); font-size:var(--t-meta); }
   #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
@@ -1853,7 +1851,7 @@
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
-                <div class="row keep"><span class="ttl">学习计划</span><button class="scope-sum" id="main-list-open" type="button" aria-haspopup="dialog"><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><span class="chev" aria-hidden="true">›</span></button></div>
+                <div class="row keep"><span class="ttl">学习计划</span><button class="scope-sum" id="main-list-open" type="button" aria-haspopup="dialog"><span class="selected-tags">NeetCode 250 · 63/250</span><span class="chev" aria-hidden="true">›</span></button></div>
                 <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
               </div>
               <!-- 按学习计划的顺序往下取，跳过已经有卡片的（说明文字用户要求不显示） -->
@@ -2398,10 +2396,8 @@
       /* 2026-12-02 用户：和编辑属性的列表统一 —— 不再画可删的 chip，右边灰字摘要 + ›，整行点开选择页。
          摘要只列前两个，多了写「等 N 个」；没选写「不限」。删某一项在选择页里取消勾选。 */
       const shown=values.map(v=>name==='tag'?'#'+v:v);
-      container.replaceChildren();
-      if(!shown.length){const u=document.createElement('span');u.className='scope-unlimited';u.textContent='不限';container.appendChild(u);}
-      shown.slice(0,2).forEach(v=>{const c=document.createElement('span');c.className='selected-tag';c.textContent=v;container.appendChild(c);});
-      if(shown.length>2){const m=document.createElement('span');m.className='scope-more';m.textContent='+'+(shown.length-2);container.appendChild(m);}
+      container.textContent=!shown.length?'不限':shown.slice(0,2).join('、')+(shown.length>2?' 等 '+shown.length+' 个':'');
+      container.classList.toggle('none',!shown.length);
     });
   }
   function renderPicker() {
@@ -2489,7 +2485,7 @@
     function open(){$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
     function close(){
       const tags=row.querySelector('.selected-tags');tags.innerHTML='';
-      tags.innerHTML='';const c=document.createElement('span');c.className=current?'selected-tag':'scope-unlimited';c.textContent=current?current+' · '+lists.find(([n])=>n===current)[1]:'不排新的';tags.appendChild(c);
+      tags.textContent=current?current+' · '+lists.find(([n])=>n===current)[1]:'不排新的';
       $('#list-picker').hidden=true;$('#scope-overview').hidden=false;$('#main-list-open').focus();
     }
     $('#main-list-open').addEventListener('click',open);
@@ -2520,15 +2516,7 @@
        列表每行只有「名字 …… 摘要 ›」；显示 / 隐藏靠分组（显示在属性卡 / 不显示），
        改名、开关、值都收进点进去的那一页。排序：悬停时右边出现 ≡，拖动。 */
     let dragKey=null;
-    /* 2026-12-02 用户：摘要画成绿框（和已选标签同款 .selected-tag，不带 ×），最多两个，多了跟一个「+N」 */
-    function chipSummary(box,values){
-      box.replaceChildren();
-      if(!values.length){box.appendChild(el('span','scope-unlimited','不限'));return box;}
-      values.slice(0,2).forEach(v=>box.appendChild(el('span','selected-tag',v)));
-      if(values.length>2)box.appendChild(el('span','scope-more','+'+(values.length-2)));
-      return box;
-    }
-    /* 拖完同步属性卡里各行的顺序 */
+    /* 拖完同步属性卡里各行的顺序（属性都排在「标签」前面） */
     function syncCardOrder(){
       const rows=attrs.map(a=>$('#selected-'+a.key)).filter(Boolean).map(x=>x.closest('.row'));
       if(!rows.length)return;const parent=rows[0].parentNode;const anchor=$('#selected-tag').closest('.row');
@@ -2536,7 +2524,8 @@
     }
     function summary(a){
       const vs=Object.entries(valuesOf(a)).sort((x,y)=>y[1].length-x[1].length).map(([v])=>v);
-      return chipSummary(el('span','selected-tags'),vs);
+      if(!vs.length) return '还没有值';
+      return vs.slice(0,2).join('、')+(vs.length>2?' 等':'');
     }
     /* 2026-12-02 用户：显示 / 隐藏不再分两组，改成行首勾选框（和选择页同款）：
        勾上 = 显示在属性卡，不勾 = 不显示（名字变淡）。点勾选框只切换，点其余部分进详情。 */
@@ -2546,7 +2535,7 @@
       const chk=el('input','attr-check');chk.type='checkbox';chk.checked=a.on;chk.setAttribute('aria-label','在属性卡里显示'+a.name);
       chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();});
       const go=el('button','attr-go');go.type='button';
-      go.appendChild(el('span','ttl',a.name));go.appendChild(summary(a));go.appendChild(el('span','chev','›'));
+      go.appendChild(el('span','ttl',a.name));go.appendChild(el('span','meta',summary(a)));go.appendChild(el('span','chev','›'));
       go.addEventListener('click',()=>{open=a;openValue=null;render();});
       row.append(chk,go);
       /* 2026-12-02 用户：直接拖整行排序，不画 ≡ 手柄、不写提示 */
@@ -2555,10 +2544,9 @@
       row.addEventListener('dragend',()=>{dragKey=null;render();});
       row.addEventListener('dragover',e=>{
         if(!dragKey||dragKey===a.key)return;e.preventDefault();
-        const from=attrs.findIndex(x=>x.key===dragKey),to=attrs.findIndex(x=>x.key===a.key);
+        const from=attrs.findIndex(x=>x.key===dragKey);
         const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;
-        const [moved]=attrs.splice(from,1);let i=attrs.findIndex(x=>x.key===a.key)+(after?1:0);
-        if(i===from&&from===to)return;attrs.splice(i,0,moved);
+        const [moved]=attrs.splice(from,1);const i=attrs.findIndex(x=>x.key===a.key)+(after?1:0);attrs.splice(i,0,moved);
         const dragged=row.parentNode.querySelector('[data-key="'+dragKey+'"]');
         row.parentNode.insertBefore(dragged,after?row.nextSibling:row);
         syncCardOrder();
