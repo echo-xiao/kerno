@@ -26,9 +26,23 @@ function record(over: Partial<SubmissionRecord> = {}): SubmissionRecord {
   };
 }
 
-function input(over: Partial<ClassifyInput> = {}): ClassifyInput {
+/** LeetCode 的提交换成通用 completion（同 platforms/leetcode/capture.ts 的做法） */
+function completion(r: SubmissionRecord, cardId = "lc-0001-two-sum"): ClassifyInput["completion"] {
   return {
-    record: record(),
+    cardId,
+    externalId: r.submissionId,
+    at: r.submittedAt,
+    accepted: r.accepted,
+    eventFields: { problemId: r.problemId as number, slug: r.slug, submissionId: r.submissionId },
+  };
+}
+
+type Over = Partial<Omit<ClassifyInput, "completion">> & { record?: SubmissionRecord; cardId?: string };
+
+function input(over: Over = {}): ClassifyInput {
+  const { record: rec = record(), cardId, ...rest } = over;
+  return {
+    completion: completion(rec, cardId),
     meta: null,
     captureEpochStartedAt: EPOCH,
     policy: POLICY,
@@ -36,8 +50,7 @@ function input(over: Partial<ClassifyInput> = {}): ClassifyInput {
     now: EPOCH + 86_500,
     writerId: "w-test",
     newEventId: "evt-test",
-    cardId: "lc-0001-two-sum",
-    ...over,
+    ...rest,
   };
 }
 
@@ -59,10 +72,7 @@ function scheduled(over: Partial<Schedule> = {}): CardMeta {
 }
 
 describe("不产生完成的那几行", () => {
-  it("题号没解析出来 → 待分类，不臆断", () => {
-    const r = classify(input({ record: record({ problemId: null }) }));
-    expect(r).toEqual({ kind: "unclassified", reason: "unresolvedProblemId" });
-  });
+  // 「题号没解析出来 → 待分类」现在在收件那边判（cardId 为 null 进不了 classify），见 tests/background/intake.test.ts
 
   it("非 AC 终态 → 只归档，不产生失败评分", () => {
     const r = classify(input({ record: record({ accepted: false, status: "Wrong Answer" }) }));
@@ -238,5 +248,22 @@ describe("事件的 cardId 由调用方给（spec §5：cardId 只有一条规�
     const r = classify(input({ record: record({ slug: "new" }), cardId: "lc-0001-old" }));
     expect(r.kind).toBe("completion");
     if (r.kind === "completion") expect(r.event.cardId).toBe("lc-0001-old");
+  });
+});
+
+describe("通用 completion（spec 2026-12-03 §5）", () => {
+  it("来源给了 eventFields（LeetCode）→ 事件带 problemId / slug / submissionId，不带 externalId", () => {
+    const r = classify(input());
+    if (r.kind !== "completion") throw new Error("应当是完成");
+    expect(r.event).toMatchObject({ problemId: 1, slug: "two-sum", submissionId: "s1" });
+    expect(r.event).not.toHaveProperty("externalId");
+  });
+
+  it("没给 eventFields 的来源 → 事件记 externalId", () => {
+    const c = { cardId: "note-x", externalId: "blob-1", at: EPOCH + 86_400, accepted: true };
+    const r = classify({ ...input(), completion: c });
+    if (r.kind !== "completion") throw new Error("应当是完成");
+    expect(r.event).toMatchObject({ cardId: "note-x", externalId: "blob-1", occurredAt: EPOCH + 86_400 });
+    expect(r.event).not.toHaveProperty("problemId");
   });
 });

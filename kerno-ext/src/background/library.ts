@@ -23,7 +23,7 @@ import {
 import { UNSCHEDULED, type CardId, type CivilDate, type CardMeta, type UnixSeconds } from "../domain/types.js";
 import { decodeMeta, decodeMetaAt } from "../domain/metaCodec.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
-import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
+import { PREVIOUS_PLAN_KEY } from "./intake.js";
 
 export interface LibraryDeps {
   db: KernoDb;

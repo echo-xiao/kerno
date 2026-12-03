@@ -8,17 +8,30 @@ import type {
   Policy,
   CardMeta,
   Schedule,
-  SubmissionRecord,
   UnixSeconds,
 } from "../domain/types.js";
 
-export interface ClassifyInput {
-  record: SubmissionRecord;
+/**
+ * 一次完成，和来源无关（spec 2026-12-03-kerno-adapters-pipeline §5）。
+ * 「认不出是哪张卡」（LeetCode：题号没解析出来）的不进这里 —— 收件直接记成待分类。
+ */
+export interface Completion {
+  /** 落在哪张卡：来源按自己那一条规则算好（LeetCode 是 cardId.ts 的 lcCardIdOf） */
+  cardId: CardId;
+  /** 来源里的完成凭据（LeetCode = submissionId） */
+  externalId: string;
+  /** 完成时刻：活动日、下次日期都从它算（LeetCode = 列表里的提交时间） */
+  at: UnixSeconds;
+  accepted: boolean;
   /**
-   * 这条提交落在哪张卡 —— 调用方按 LeetCode 适配器那一条规则算好（spec 2026-12-03 §5），
-   * 这里不再自己按题号 + slug 算。题号没解析出来 → null
+   * 来源要原样写进完成事件的字段。LeetCode 给 problemId / slug / submissionId —— 事件格式不变
+   * （activity 日志逐字节一样）。不给的来源，事件里记 `externalId`
    */
-  cardId: CardId | null;
+  eventFields?: Pick<CompletionEvent, "problemId" | "slug" | "submissionId">;
+}
+
+export interface ClassifyInput {
+  completion: Completion;
   /** null 表示仓库里还没有这道题 */
   meta: CardMeta | null;
   captureEpochStartedAt: UnixSeconds | null;
@@ -38,20 +51,19 @@ export interface ClassifyInput {
 export type Classification =
   | { kind: "backfill" }
   | { kind: "activityOnly"; reason: "notAccepted" | "notDue" | "sameDayAlreadyAdvanced" }
-  | { kind: "unclassified"; reason: "unresolvedProblemId" | "brokenProjection" }
+  | { kind: "unclassified"; reason: "brokenProjection" }
   | { kind: "completion"; event: CompletionEvent; schedule: Schedule };
 
 export function classify(input: ClassifyInput): Classification {
-  const { record, meta, captureEpochStartedAt, policy, alreadyAdvancedOn } = input;
+  const { completion: c, meta, captureEpochStartedAt, policy, alreadyAdvancedOn } = input;
 
-  // 判定顺序本身就是规格：题号 → 终态 → 接入时间 → 同日去重 → 题的状态。
-  if (record.problemId === null || input.cardId === null) return { kind: "unclassified", reason: "unresolvedProblemId" };
-  if (!record.accepted) return { kind: "activityOnly", reason: "notAccepted" };
-  if (captureEpochStartedAt === null || record.submittedAt < captureEpochStartedAt) {
+  // 判定顺序本身就是规格：（认不出卡 → 收件那边已经挡掉）终态 → 接入时间 → 同日去重 → 题的状态。
+  if (!c.accepted) return { kind: "activityOnly", reason: "notAccepted" };
+  if (captureEpochStartedAt === null || c.at < captureEpochStartedAt) {
     return { kind: "backfill" };
   }
 
-  const day = activityDay(record.submittedAt, policy.timezone);
+  const day = activityDay(c.at, policy.timezone);
   if (alreadyAdvancedOn !== null && alreadyAdvancedOn === day) {
     return { kind: "activityOnly", reason: "sameDayAlreadyAdvanced" };
   }
@@ -112,15 +124,15 @@ function complete(
   type: CompletionType,
   stage: number,
 ): Classification {
+  const c = i.completion;
+  // 键的顺序就是事件写进 activity 日志的顺序：来源字段紧跟 cardId（和拆分之前逐字节一样）
   const event: CompletionEvent = {
     eventId: i.newEventId,
     type,
-    occurredAt: i.record.submittedAt,
+    occurredAt: c.at,
     recordedAt: i.now,
-    cardId: i.cardId as CardId,
-    problemId: i.record.problemId as number,
-    slug: i.record.slug,
-    submissionId: i.record.submissionId,
+    cardId: c.cardId,
+    ...(c.eventFields ?? { externalId: c.externalId }),
     source: "free",
     attemptId: null,
     originPlanId: null,
@@ -130,6 +142,6 @@ function complete(
     activityDay: activity,
     writerId: i.writerId,
   };
-  const schedule = scheduleAfter(stage, activity, i.record.submittedAt, i.policy);
+  const schedule = scheduleAfter(stage, activity, c.at, i.policy);
   return { kind: "completion", event, schedule };
 }

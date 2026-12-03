@@ -9,7 +9,7 @@ import type { AttrChange, AttrResult } from "./attrDraft.js";
 import { changeRepo, chooseRepo } from "./repos.js";
 import type { PolicyParamsInput } from "../practice/policyChange.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
-import { OPENED_FROM_KEY, type OpenedFrom } from "./pipeline.js";
+import { OPENED_FROM_KEY, type OpenedFrom } from "./intake.js";
 import type { PanelAction, Tab } from "../panel/view.js";
 import { setLang, t } from "../i18n/index.js";
 import { currentLang } from "./lang.js";

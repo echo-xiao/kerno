@@ -232,6 +232,12 @@ export async function commitCapture(
     advances: { cardId: CardId; day: CivilDate }[];
     /** seq 由这里分配，调用方不传 —— 它是「第几个排的队」，不是调用方知道的事 */
     entry: Omit<OutboxEntry, "seq">;
+    /**
+     * 跟着这一条一起落盘的 kv（完整键名）：来源的 slugMap / coverage、核心的 schedules / 计划 / 轮次
+     * （spec 2026-12-03-kerno-adapters-pipeline §5 的 kvAfter）。同一个事务 —— 不会出现「commit 排上了、
+     * 本机的计划还是 pending」那种半截状态
+     */
+    kv?: Record<string, unknown>;
   },
 ): Promise<void> {
   const seq = ((await getKv<number>(db, "outboxSeq")) ?? 0) + 1;
@@ -239,7 +245,7 @@ export async function commitCapture(
   const entry: OutboxEntry = { ...batch.entry, seq };
 
   // 一个事务：完成事件、投影和排队要么一起落盘，要么一条都不落。
-  const tx = db.transaction(["submissions", "events", "advances", "outbox"], "readwrite");
+  const tx = db.transaction(["submissions", "events", "advances", "outbox", "kv"], "readwrite");
   try {
     for (const r of batch.records) await tx.objectStore("submissions").put(r);
     for (const e of batch.events) await tx.objectStore("events").put(e);
@@ -259,6 +265,7 @@ export async function commitCapture(
       }
     }
     await tx.objectStore("outbox").put(entry);
+    for (const [key, value] of Object.entries(batch.kv ?? {})) await tx.objectStore("kv").put({ key, value });
     await tx.done;
   } catch (err) {
     // abort 会让 tx.done 以 AbortError 拒绝。失败点在某次 put 时谁都没有 await 过它，
