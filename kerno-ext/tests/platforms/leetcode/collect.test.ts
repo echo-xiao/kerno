@@ -48,7 +48,7 @@ describe("resolveItem", () => {
   const ctx = (over: Partial<ResolveCtx> = {}): ResolveCtx => ({
     lc: {
       submissionDetail: vi.fn(async (id: string) => ({ problemId: 42, slug: "p42", code: "", lang: "python3" })),
-      companyTags: vi.fn(async () => ["Google"]),
+      questionTags: vi.fn(async () => ({ companies: ["Google"], topics: ["Array"], difficulty: "Medium" })),
     },
     slugMap: {},
     companies: new Map<number, CompanyUpdate>(),
@@ -79,7 +79,10 @@ describe("resolveItem", () => {
     });
     expect(c.slugMap).toEqual({ p42: 42 });
     expect(c.readMeta).toHaveBeenCalledWith(42, "p42");
-    expect(c.companies.get(42)).toEqual({ cardId: "lc-0042-p42", problemId: 42, slug: "p42", companies: ["Google"] });
+    // 同一个请求顺带拿到题型和难度（新卡零额外请求）
+    expect(c.companies.get(42)).toEqual({
+      cardId: "lc-0042-p42", problemId: 42, slug: "p42", companies: ["Google"], techniques: ["Array"], difficulty: "Medium",
+    });
   });
 
   it("见过的题不问详情；同一轮同题不重复问公司；meta 已有公司不问", async () => {
@@ -87,14 +90,14 @@ describe("resolveItem", () => {
     await resolveItem(sub("1", "p42", "Accepted", 10), c);
     await resolveItem(sub("2", "p42", "Accepted", 11), c);
     expect(c.lc.submissionDetail).not.toHaveBeenCalled();
-    expect(c.lc.companyTags).toHaveBeenCalledTimes(1);
+    expect(c.lc.questionTags).toHaveBeenCalledTimes(1);
 
     const withCompanies = ctx({
       slugMap: { p42: 42 },
       readMeta: async () => ({ companies: ["Meta"] }) as unknown as ProblemMeta,
     });
     await resolveItem(sub("3", "p42", "Accepted", 12), withCompanies);
-    expect(withCompanies.lc.companyTags).not.toHaveBeenCalled();
+    expect(withCompanies.lc.questionTags).not.toHaveBeenCalled();
   });
 
   it("非 AC、没见过 → 题号留 null，不读 meta", async () => {
@@ -109,7 +112,7 @@ describe("resolveItem", () => {
     const c = ctx({
       lc: {
         submissionDetail: vi.fn(async () => ({ problemId: 42, slug: "p42", code: "", lang: "python3" })),
-        companyTags: vi.fn(async () => {
+        questionTags: vi.fn(async () => {
           throw new Error("429");
         }),
       },

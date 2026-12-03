@@ -1,7 +1,8 @@
 import { tagsOf, upgradeScopeTags, withAncestors } from "../practice/tags.js";
 import { ANY_SCOPE, DEFAULT_REVIEW_PLATFORMS, platformOf, type Scope, type ScopeContext } from "../practice/candidates.js";
 import { countsByValue, matchedCount } from "../practice/scopeCount.js";
-import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
+import { allLibrary, getKv, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
+import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import type { StoredList } from "./library.js";
 import type { CardId, CivilDate } from "../domain/types.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
@@ -22,6 +23,24 @@ const NO_COMPANY_DATA = (): string => t("bg.noCompanyData");
 const companyProgress = (pending: number): string => t("bg.companyProgress", { n: pending });
 const NO_LISTS = (): string => t("bg.noLists");
 const NO_LIBRARY = (): string => t("bg.noLibrary");
+
+/**
+ * 筛选跟着卡走（2026-12-03 用户定）：勾着的标签 / 属性值已经没有任何卡在用 → 从筛选里去掉。
+ * 不写死任何名字；只在索引完整时做（首轮读到一半不算「没卡在用」）。纯本机，零请求。
+ * 返回有没有改。
+ */
+export async function dropUnusedScopeTags(d: KernoDb): Promise<boolean> {
+  if ((await getKv(d, LIBRARY_PROGRESS_KEY)) !== null) return false;
+  const library = await allLibrary(d);
+  if (library.length === 0) return false;
+  const scope = await currentScope(d);
+  if (scope.techniques.length === 0) return false;
+  const owned = new Set(library.flatMap((e) => withAncestors(tagsOf(e))));
+  const kept = scope.techniques.filter((t) => owned.has(t));
+  if (kept.length === scope.techniques.length) return false;
+  await setKv(d, "scope", { ...scope, techniques: kept, v: 3 });
+  return true;
+}
 
 export async function currentScope(d: KernoDb): Promise<Scope> {
   const s = (await getKv<Scope>(d, "scope")) ?? ANY_SCOPE;

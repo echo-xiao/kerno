@@ -222,6 +222,13 @@ export interface CompanyUpdate {
   problemId: number;
   slug: string;
   companies: string[];
+  /**
+   * LeetCode 的 topicTags（2026-12-03 起 题型 = 这个）。有这个键就**整个替换** 题型；
+   * 没有这个键（旧队列条目）就不碰。
+   */
+  techniques?: string[];
+  /** LeetCode 给的难度。非 null 就以它为准（缺了补上、不一样以 LeetCode 为准） */
+  difficulty?: string | null;
 }
 
 export type OutboxOp =

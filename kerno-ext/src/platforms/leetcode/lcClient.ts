@@ -21,10 +21,19 @@ export interface LcClient {
   submissionList(offset: number): Promise<RawSubmission[]>;
   submissionDetail(submissionId: string): Promise<SubmissionDetail>;
   /**
-   * 这道题的公司标签。空数组 = 问过了、这题没有标签；抛错 = 没问到
+   * 这道题的公司标签 + 题型标签（topicTags，英文名）+ 难度 —— **一个请求**。
+   * 空数组 = 问过了、这题没有标签；抛错 = 没问到
    * （调用方把 `companies` 留成 null，两者在 meta 里不是一回事）。
    */
-  companyTags(slug: string): Promise<string[]>;
+  questionTags(slug: string): Promise<QuestionTags>;
+}
+
+export interface QuestionTags {
+  companies: string[];
+  /** LeetCode 的 topicTags，英文名（"Array"、"Hash Table"…）—— 2026-12-03 起就是 题型 */
+  topics: string[];
+  /** "Easy" | "Medium" | "Hard"；LeetCode 没给就是 null */
+  difficulty: string | null;
 }
 
 const Q_USER_STATUS = `query { userStatus { isSignedIn username userId } }`;
@@ -46,8 +55,10 @@ const Q_DETAIL = `query submissionDetails($id: Int!) {
 
 // 探针实测（acceptance.md 2B-3 #27）：这个字段在 schema 里，非会员也回数据
 // —— two-sum 69 家。只要 name：身份就是名字，slug 和 timesEncountered 这一片不用。
-const Q_COMPANIES = `query q($s: String!) {
-  question(titleSlug: $s) { companyTags { name } }
+// topicTags / difficulty 搭同一个请求（2026-12-03 用户定：题型直接用 LeetCode 的标签），
+// 不多花一个请求。
+const Q_TAGS = `query q($s: String!) {
+  question(titleSlug: $s) { companyTags { name } topicTags { name } difficulty }
 }`;
 
 export function makeLcClient(fetchImpl: typeof fetch = fetch): LcClient {
@@ -115,15 +126,24 @@ export function makeLcClient(fetchImpl: typeof fetch = fetch): LcClient {
       };
     },
 
-    async companyTags(slug: string): Promise<string[]> {
-      const data = await call<{ question: { companyTags: { name: string }[] } | null }>(
-        Q_COMPANIES,
-        { s: slug },
-      );
+    async questionTags(slug: string): Promise<QuestionTags> {
+      const data = await call<{
+        question: {
+          companyTags: { name: string }[] | null;
+          topicTags: { name: string }[] | null;
+          difficulty: string | null;
+        } | null;
+      }>(Q_TAGS, { s: slug });
       // question 为 null 是「这个 slug 查不到」，不是「这题没有公司标签」。
       // 返回空数组会把前者写成后者，而后者会被当成已经问过、不再重试。
       if (!data.question) throw new Error(`LC 查不到这道题：${slug}`);
-      return data.question.companyTags.map((c) => c.name);
+      const q = data.question;
+      const d = q.difficulty;
+      return {
+        companies: (q.companyTags ?? []).map((c) => c.name),
+        topics: (q.topicTags ?? []).map((t) => t.name),
+        difficulty: d === "Easy" || d === "Medium" || d === "Hard" ? d : null,
+      };
     },
   };
 }

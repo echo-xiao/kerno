@@ -34,7 +34,7 @@ export async function listNewSubmissions(
 }
 
 export interface ResolveCtx {
-  lc: Pick<LcClient, "submissionDetail" | "companyTags">;
+  lc: Pick<LcClient, "submissionDetail" | "questionTags">;
   /** 原地补：AC 了、没见过的 slug 问到题号后写进去 */
   slugMap: Record<string, number>;
   /** 原地补：同一轮同一道题只问一次（key 是题号） */
@@ -90,11 +90,15 @@ export async function resolveItem(item: RawSubmission, ctx: ResolveCtx): Promise
   // 但**不能因此丢掉这一条归档**：完成事件比公司标签重要得多。
   if (accepted && problemId !== null && (meta?.companies ?? null) === null && !ctx.companies.has(problemId)) {
     try {
+      // 同一个请求顺带拿题型（LeetCode topicTags）和难度：新卡零额外请求（2026-12-03）
+      const tags = await ctx.lc.questionTags(slug);
       ctx.companies.set(problemId, {
         cardId: cardIdFor(problemId, slug),
         problemId,
         slug,
-        companies: await ctx.lc.companyTags(slug),
+        companies: tags.companies,
+        techniques: tags.topics,
+        difficulty: tags.difficulty,
       });
     } catch (err) {
       console.log("[kerno] 公司标签没问到:", slug, String(err));

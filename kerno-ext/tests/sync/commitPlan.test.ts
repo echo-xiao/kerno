@@ -569,6 +569,54 @@ describe("公司标签进 meta.json（2B-3 #27 的探针结果：这个字段拿
   });
 });
 
+describe("LeetCode 标签（2026-12-03：题型 = topicTags，难度以 LeetCode 为准）", () => {
+  const base: ProblemMeta = {
+    ...(JSON.parse(MIGRATED_RAW) as ProblemMeta),
+    companies: ["Meta"],
+    techniques: ["数组双指针"],
+    difficulty: null,
+  };
+  const metaAt = (files: { path: string; content: string }[]) =>
+    decodeMeta(files.find((f) => f.path === "cards/lc-0001-two-sum/meta.json")!.content)!;
+  const tags = (over: Record<string, unknown> = {}): OutboxOp => ({
+    kind: "companies",
+    updates: [{
+      cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum",
+      companies: ["Google"], techniques: ["Array", "Hash Table"], difficulty: "Easy", ...over,
+    }],
+  });
+  const at = (m: ProblemMeta) => ({ "cards/lc-0001-two-sum/meta.json": jsonFile(m) });
+
+  it("题型整个替换成 LeetCode 的（旧中文值不留）", () => {
+    const m = metaAt(plan([tags()], at(base)).files);
+    expect(m.techniques).toEqual(["Array", "Hash Table"]);
+    expect(m.companies).toEqual(["Google"]);
+  });
+
+  it("LeetCode 没有题型 → 写 []（问过了、没有），不留旧值", () => {
+    expect(metaAt(plan([tags({ techniques: [] })], at(base)).files).techniques).toEqual([]);
+  });
+
+  it("LeetCode 回 [] 公司时不抹掉已有的公司", () => {
+    expect(metaAt(plan([tags({ companies: [] })], at(base)).files).companies).toEqual(["Meta"]);
+  });
+
+  it("难度：缺了补上；不一样以 LeetCode 为准；LeetCode 给 null 不动", () => {
+    expect(metaAt(plan([tags()], at(base)).files).difficulty).toBe("Easy");
+    expect(metaAt(plan([tags({ difficulty: "Medium" })], at({ ...base, difficulty: "Easy" })).files).difficulty).toBe("Medium");
+    expect(metaAt(plan([tags({ difficulty: null })], at({ ...base, difficulty: "Hard" })).files).difficulty).toBe("Hard");
+  });
+
+  it("没有 techniques 键的旧队列条目不碰题型", () => {
+    const old: OutboxOp = { kind: "companies", updates: [{ cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", companies: ["Google"] }] };
+    expect(metaAt(plan([old], at(base)).files).techniques).toEqual(["数组双指针"]);
+  });
+
+  it("commit message 说的是 LeetCode 标签", () => {
+    expect(plan([tags()], at(base)).message).toContain("LeetCode 标签 1 题");
+  });
+});
+
 describe("日计划只能前进（§7：revision 是「现在的样子」）", () => {
   const daily = (revision: number) => ({
     schemaVersion: 1,

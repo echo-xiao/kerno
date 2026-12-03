@@ -45,3 +45,19 @@ describe("用户建的属性也能筛（meta v4 groups）", () => {
     expect(tagMatches(["课程/CS106"], owned)).toBe(false);
   });
 });
+
+describe("过渡期：题型新旧值混在一起（2026-12-03 起题型 = LeetCode 英文 topicTags）", () => {
+  const old = tagsOf({ techniques: ["数组双指针"], companies: null });
+  const fresh = tagsOf({ techniques: ["Array", "Two Pointers"], companies: null });
+  it("英文值按原样进标签，和旧中文值互不干扰", () => {
+    expect(fresh).toEqual(["题型/Array", "题型/Two Pointers"]);
+    expect(tagMatches(["题型/Array"], fresh)).toBe(true);
+    expect(tagMatches(["题型/Array"], old)).toBe(false);
+  });
+  it("新旧值一起选（同组是或）两种卡都命中；选组名「题型」也都命中", () => {
+    expect(tagMatches(["题型/数组双指针", "题型/Array"], old)).toBe(true);
+    expect(tagMatches(["题型/数组双指针", "题型/Array"], fresh)).toBe(true);
+    expect(tagMatches(["题型"], old)).toBe(true);
+    expect(tagMatches(["题型"], fresh)).toBe(true);
+  });
+});

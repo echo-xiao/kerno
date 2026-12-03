@@ -44,7 +44,7 @@ function fakeLc(pages: RawSubmission[][], over: Partial<LcClient> = {}): LcClien
       code: `# ${id}\n`,
       lang: "python3",
     })),
-    companyTags: vi.fn(async (_slug: string) => ["Google", "Amazon"]),
+    questionTags: vi.fn(async (_slug: string) => ({ companies: ["Google", "Amazon"], topics: ["Array", "Hash Table"], difficulty: "Easy" })),
     ...over,
   };
 }
@@ -426,16 +426,18 @@ describe("公司标签：只在没问过的时候问一次（§7 的 companies �
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("1")]]);
     await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
-    expect(lc.companyTags).toHaveBeenCalledWith("two-sum");
+    expect(lc.questionTags).toHaveBeenCalledWith("two-sum");
     const [entry] = await db.getAll("outbox");
-    expect(companiesOf(entry!)).toEqual([{ cardId: TWO_SUM, problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"] }]);
+    expect(companiesOf(entry!)).toEqual([
+      { cardId: TWO_SUM, problemId: 1, slug: "two-sum", companies: ["Google", "Amazon"], techniques: ["Array", "Hash Table"], difficulty: "Easy" },
+    ]);
   });
 
   it("已经问过（数组，哪怕是空的）就不再问 —— 不做全库刷新", async () => {
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("1")]]);
     await runCapture(deps(lc, { readMeta: async () => ({ ...migratedMeta(), companies: [] }) }));
-    expect(lc.companyTags).not.toHaveBeenCalled();
+    expect(lc.questionTags).not.toHaveBeenCalled();
     const [entry] = await db.getAll("outbox");
     expect(companiesOf(entry!)).toBeUndefined();
   });
@@ -444,20 +446,20 @@ describe("公司标签：只在没问过的时候问一次（§7 的 companies �
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("1", { statusDisplay: "Wrong Answer" })]]);
     await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
-    expect(lc.companyTags).not.toHaveBeenCalled();
+    expect(lc.questionTags).not.toHaveBeenCalled();
   });
 
   it("同一轮里同一道题交了两次，也只问一次", async () => {
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("2"), raw("1")]]);
     await runCapture(deps(lc, { readMeta: async () => migratedMeta() }));
-    expect(lc.companyTags).toHaveBeenCalledTimes(1);
+    expect(lc.questionTags).toHaveBeenCalledTimes(1);
   });
 
   it("问失败不影响归档 —— companies 留 null，下次再问", async () => {
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("1")]], {
-      companyTags: vi.fn(async () => {
+      questionTags: vi.fn(async () => {
         throw new Error("LC HTTP 500");
       }),
     });
@@ -472,7 +474,7 @@ describe("公司标签：只在没问过的时候问一次（§7 的 companies �
     await setKv(db, "captureEpochStartedAt", EPOCH);
     const lc = fakeLc([[raw("1")]]);
     await runCapture(deps(lc, { readMeta: async () => null }));
-    expect(lc.companyTags).toHaveBeenCalledWith("two-sum");
+    expect(lc.questionTags).toHaveBeenCalledWith("two-sum");
     const [entry] = await db.getAll("outbox");
     expect(companiesOf(entry!)?.[0]?.companies).toEqual(["Google", "Amazon"]);
   });

@@ -6,7 +6,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { runCapture } from "../../src/background/pipeline.js";
 import { backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
-import { backfillCompanies } from "../../src/background/companies.js";
+import { backfillLcTags } from "../../src/background/companies.js";
 import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
@@ -41,9 +41,9 @@ function recorder(pages: RawSubmission[][]) {
       log.push(`lc.submissionDetail(${id})`);
       return { problemId: Number(id), slug: `p${id}`, code: "", lang: "python3" };
     },
-    companyTags: async (slug) => {
-      log.push(`lc.companyTags(${slug})`);
-      return ["Google"];
+    questionTags: async (slug) => {
+      log.push(`lc.questionTags(${slug})`);
+      return { companies: ["Google"], topics: ["Array"], difficulty: "Easy" };
     },
   };
   return { lc, log };
@@ -177,11 +177,11 @@ describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
   it("补公司：只问 companies 为 null 的，按题号升序", async () => {
     await putLibrary(db, [entry(9, null), entry(3, []), entry(5, null)]);
     const log: string[] = [];
-    await backfillCompanies({
+    await backfillLcTags({
       db,
-      companyTags: async (slug) => {
-        log.push(`lc.companyTags(${slug})`);
-        return ["Google"];
+      questionTags: async (slug) => {
+        log.push(`lc.questionTags(${slug})`);
+        return { companies: ["Google"], topics: ["Array"], difficulty: "Easy" };
       },
       writerId: "w",
       now: () => NOW,

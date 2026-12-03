@@ -10,8 +10,9 @@ exports[`发给 LeetCode 的请求序列（重构期间不许变） > 回溯：�
 
 exports[`发给 LeetCode 的请求序列（重构期间不许变） > 补公司：只问 companies 为 null 的，按题号升序 1`] = `
 [
-  "lc.companyTags(p5)",
-  "lc.companyTags(p9)",
+  "lc.questionTags(p3)",
+  "lc.questionTags(p5)",
+  "lc.questionTags(p9)",
 ]
 `;
 
@@ -22,7 +23,7 @@ exports[`发给 LeetCode 的请求序列（重构期间不许变） > 采集：�
   "lc.submissionList(4)",
   "lc.submissionDetail(101)",
   "git.readMeta(101,p101)",
-  "lc.companyTags(p101)",
+  "lc.questionTags(p101)",
   "git.readMeta(101,p101)",
   "git.readMeta(7,p7)",
 ]
@@ -34,6 +35,6 @@ exports[`发给 LeetCode 的请求序列（重构期间不许变） > 首轮：�
   "lc.submissionList(0)",
   "lc.submissionDetail(201)",
   "git.readMeta(201,p201)",
-  "lc.companyTags(p201)",
+  "lc.questionTags(p201)",
 ]
 `;

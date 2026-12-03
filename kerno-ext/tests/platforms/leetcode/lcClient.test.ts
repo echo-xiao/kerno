@@ -133,34 +133,52 @@ describe("submissionDetail", () => {
   });
 });
 
-describe("companyTags（2B-3 #27 探针实测：字段在、拿得到数据）", () => {
+describe("questionTags（2B-3 #27 探针实测 + 2026-12-03 题型 = topicTags）", () => {
   const client = (body: unknown, status = 200) => {
     const f = fetchReturning(body, { status });
     return { lc: makeLcClient(f as unknown as typeof fetch), f };
   };
 
-  it("只要名字 —— slug 和 timesEncountered 这一片用不上", async () => {
-    const { lc, f } = client({ data: { question: { companyTags: [{ name: "Google" }, { name: "Amazon" }] } } });
-    expect(await lc.companyTags("two-sum")).toEqual(["Google", "Amazon"]);
+  it("一个请求拿公司 + 题型 + 难度；只要名字", async () => {
+    const { lc, f } = client({
+      data: {
+        question: {
+          companyTags: [{ name: "Google" }, { name: "Amazon" }],
+          topicTags: [{ name: "Array" }, { name: "Hash Table" }],
+          difficulty: "Easy",
+        },
+      },
+    });
+    expect(await lc.questionTags("two-sum")).toEqual({
+      companies: ["Google", "Amazon"],
+      topics: ["Array", "Hash Table"],
+      difficulty: "Easy",
+    });
+    expect(f).toHaveBeenCalledTimes(1);
     const body = String((f.mock.calls[0]![1] as RequestInit).body);
-    expect(body).toContain("companyTags");
+    expect(body).toContain("companyTags { name } topicTags { name } difficulty");
     // companyTagStats 也拿得到（带 timesEncountered），但它的值是一段 JSON 字符串，
     // 还要再解一层。这一片只存名字，所以不问它。
     expect(body).not.toContain("companyTagStats");
   });
 
-  it("空数组原样返回 —— 「这题没有公司标签」是一个结论，不是缺数据", async () => {
-    const { lc } = client({ data: { question: { companyTags: [] } } });
-    expect(await lc.companyTags("two-sum")).toEqual([]);
+  it("空数组原样返回 —— 「这题没有标签」是一个结论，不是缺数据", async () => {
+    const { lc } = client({ data: { question: { companyTags: [], topicTags: [], difficulty: "Hard" } } });
+    expect(await lc.questionTags("two-sum")).toEqual({ companies: [], topics: [], difficulty: "Hard" });
+  });
+
+  it("不认识的难度当 null（不把怪值写进 meta）", async () => {
+    const { lc } = client({ data: { question: { companyTags: null, topicTags: null, difficulty: "??" } } });
+    expect(await lc.questionTags("two-sum")).toEqual({ companies: [], topics: [], difficulty: null });
   });
 
   it("question 为 null（题不存在）时抛错，不返回空数组冒充「没有标签」", async () => {
     const { lc } = client({ data: { question: null } });
-    await expect(lc.companyTags("nope")).rejects.toThrow();
+    await expect(lc.questionTags("nope")).rejects.toThrow();
   });
 
   it("接口故障抛错 —— 由调用方决定把 companies 留成 null", async () => {
     const { lc } = client({}, 500);
-    await expect(lc.companyTags("two-sum")).rejects.toThrow(/500/);
+    await expect(lc.questionTags("two-sum")).rejects.toThrow(/500/);
   });
 });

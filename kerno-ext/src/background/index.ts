@@ -33,7 +33,7 @@ import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, sy
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor, ensureCatalog, needsDifficultyCatalog } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
-import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
+import { COMPANY_BATCH, backfillLcTags } from "./companies.js";
 import { backfillTick } from "./backfill.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -45,6 +45,7 @@ import { dailyCapOf, panelState } from "./state.js";
 import {
   applySettingChange,
   currentScope,
+  dropUnusedScopeTags,
   listMembersFor,
   reviewPlatformsOf,
   mainListIdOf,
@@ -82,6 +83,7 @@ import type { PracticeMode } from "../practice/planToday.js";
 import { setLang, t } from "../i18n/index.js";
 import { currentLang } from "./lang.js";
 import { dropCnLeftovers } from "./cnLeftovers.js";
+import { historyBackfillAllowed, lcTagsBackfillAllowed } from "./tickRules.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
@@ -999,6 +1001,12 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       console.log("[kerno] library 同步失败:", String(err));
     }
   }
+  // 筛选跟着卡走：勾着的值没卡在用了就去掉（零请求）
+  try {
+    if (await dropUnusedScopeTags(d)) await applyAndRebuild(d);
+  } catch (err) {
+    console.log("[kerno] 筛选清理失败:", String(err));
+  }
 
   if (reason !== "startup" && !capture) {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
@@ -1034,26 +1042,27 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     }
   }
 
-  // 公司标签回填（§7 的公司维度，探针结果见 docs/acceptance.md 2B-3 #27）。
-  // 一轮 40 道，心跳每响一次补一批，填完了自己停（pendingCompanies 返回空）。
-  // 放在索引同步之后：判据是索引里的 companies，刚读进来的那批要先算数。
+  // LeetCode 标签回填：公司 + 题型（topicTags，2026-12-03 起 题型 = 它）+ 难度，一题一个请求。
+  // 一轮 40 道，只在定时心跳里，填完了自己停（每张卡问过就记进 lcTopicsDone，不再问）。
+  // 放在索引同步之后：刚读进来的那批要先算数。
   // 它也打 LeetCode（一轮最多 40 次），所以和采集受同一道间隔闸。
   let companiesAsked = 0;
-  if (capture && !legacy && lcOn && (await getKv<string>(d, "lastLoginState")) !== "signedOut") {
+  const tickFacts = { reason, capture, legacy, lcOn, loginState: await getKv<string>(d, "lastLoginState") };
+  if (lcTagsBackfillAllowed(tickFacts)) {
     try {
-      const r = await backfillCompanies({
+      const r = await backfillLcTags({
         db: d,
-        companyTags: (slug) => leetcode.client().companyTags(slug),
+        questionTags: (slug) => leetcode.client().questionTags(slug),
         writerId: await getWriterId(d),
         now,
         newId: (prefix) => `${prefix}-${crypto.randomUUID()}`,
         limit: COMPANY_BATCH,
       });
       companiesAsked = r.asked;
-      if (r.asked > 0) console.log("[kerno] companies ->", r);
+      if (r.asked > 0) console.log("[kerno] LeetCode 标签 ->", r);
     } catch (err) {
       // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
-      console.log("[kerno] 公司回填失败:", String(err));
+      console.log("[kerno] LeetCode 标签回填失败:", String(err));
     }
   }
 
@@ -1071,12 +1080,12 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   // 闸：只在**定时心跳**里（开面板、发消息不补）；受同一道采集间隔闸；
   // 这一轮公司回填问过 LeetCode 就不补 —— 两件事不叠在一起打；登出了不补。
   if (
-    reason === "alarm" &&
-    capture &&
-    !legacy &&
-    lcOn &&
-    companiesAsked === 0 &&
-    (await getKv<string>(d, "lastLoginState")) === "ok"
+    historyBackfillAllowed({
+      ...tickFacts,
+      lcTagsAsked: companiesAsked,
+      // 标签回填之后、难度清单之后再读一次登录态（和原来一样是当时的值）
+      loginState: await getKv<string>(d, "lastLoginState"),
+    })
   ) {
     try {
       const r = await backfillTick({

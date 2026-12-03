@@ -407,6 +407,7 @@ export function planCommit(input: CommitInput): {
   // 放在第一遍里的话，「公司 op 排在采集 op 前面」就会读不到 metaSeed，那道新题的
   // 公司会被静默丢掉 —— 一个只在顺序变了之后才出现的 bug。
   let companyCount = 0;
+  let withTopics = false;
   for (const op of ops) {
     if (op.kind !== "companies") continue;
     for (const u of op.updates) {
@@ -414,8 +415,17 @@ export function planCommit(input: CommitInput): {
       const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题，这一轮也没有它的种子：公司查询不构成「新建一道题」的理由。
       if (!base) continue;
-      metas.set(key, { ...base, companies: [...u.companies] });
+      // LeetCode 回 [] 时不抹掉已有的公司（回填会重问已经有公司的题）；
+      // 没问过（null）的照旧写 []：「问过了，没有」是结论。
+      const companies = u.companies.length > 0 || !base.companies ? [...u.companies] : base.companies;
+      metas.set(key, {
+        ...base,
+        companies,
+        ...(u.techniques !== undefined ? { techniques: [...u.techniques] } : {}),
+        ...(u.difficulty ? { difficulty: u.difficulty } : {}),
+      });
       companyCount += 1;
+      if (u.techniques !== undefined) withTopics = true;
     }
   }
 
@@ -448,7 +458,8 @@ export function planCommit(input: CommitInput): {
 
   // 回填那一轮一条提交都没归档、一题都没完成，报成「归档 0 条 · 完成 0 题」
   // 等于在 git log 里留一排看不出干了什么的提交。
-  const companySegment = companyCount > 0 ? ` · 公司标签 ${companyCount} 题` : "";
+  const companySegment =
+    companyCount > 0 ? ` · ${withTopics ? "LeetCode 标签" : "公司标签"} ${companyCount} 题` : "";
   const recapSegment =
     (recapCount > 0 ? ` · 题解 ${recapCount} 题` : "") + (seeded > 0 ? ` · 补 meta ${seeded} 题` : "");
   // 只有撤销的那一笔不报「归档 0 条 · 完成 0 题」—— 在 git log 里它读起来像

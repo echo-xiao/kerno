@@ -1,4 +1,5 @@
 import { storedCatalog } from "./catalog.js";
+import { markLcTagsDone } from "./companies.js";
 import { cardIdFor } from "../domain/paths.js";
 import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
 import type { LcClient } from "../platforms/leetcode/lcClient.js";
@@ -334,6 +335,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   await setKv(deps.db, "slugMap", slugMap);
   await setKv(deps.db, "coverage", coverage);
   await setKv(deps.db, "schedules", schedules);
+  // 这一轮问过标签的卡：题型回填不再问它（同一张卡只问一次）
+  if (companies.size > 0) await markLcTagsDone(deps.db, [...companies.values()].map((u) => u.cardId));
   // 翻过的计划写回本地，否则重启后面板又显示 pending，下一轮还会再抵扣一遍。
   if (planCredited && plan) await setKv(deps.db, "dailyPlan", plan);
   if (prevCredited && prevPlan) await setKv(deps.db, PREVIOUS_PLAN_KEY, prevPlan);

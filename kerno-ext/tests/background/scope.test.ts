@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   currentScope,
+  dropUnusedScopeTags,
   listMembersFor,
   mainListIdOf,
   mainListItems,
   scopeView,
 } from "../../src/background/scope.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
-import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
+import { getKv, openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import type { StoredList } from "../../src/background/library.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 
@@ -225,5 +226,31 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
   it("题库还没读到的时候不说进度 —— 那是另一回事", async () => {
     const v = await scopeView(await fresh(), "2026-12-01", "UTC");
     expect(v.options.companies.reason).toContain("还没有公司数据");
+  });
+});
+
+describe("dropUnusedScopeTags（筛选跟着卡走）", () => {
+  const scopeWith = (techniques: string[]) => ({ ...ANY_SCOPE, techniques, v: 3 as const });
+  it("勾着的值没有卡在用 → 去掉；还有卡在用的、组名本身留着", async () => {
+    const d = await fresh();
+    await putLibrary(d, [entry(1, ["Binary Tree"]), entry(2, ["Array"])]);
+    await setKv(d, "scope", scopeWith(["题型/二叉树", "题型/Binary Tree", "题型"]));
+    expect(await dropUnusedScopeTags(d)).toBe(true);
+    expect((await currentScope(d)).techniques).toEqual(["题型/Binary Tree", "题型"]);
+  });
+  it("都还在用 → 不改", async () => {
+    const d = await fresh();
+    await putLibrary(d, [entry(1, ["Binary Tree"])]);
+    await setKv(d, "scope", scopeWith(["题型/Binary Tree"]));
+    expect(await dropUnusedScopeTags(d)).toBe(false);
+  });
+  it("索引还没读完 / 没有卡 → 不动（不把读到一半当成没卡在用）", async () => {
+    const d = await fresh();
+    await setKv(d, "scope", scopeWith(["题型/二叉树"]));
+    expect(await dropUnusedScopeTags(d)).toBe(false);
+    await putLibrary(d, [entry(1, ["Array"])]);
+    await setKv(d, "libraryProgress", { done: 1 });
+    expect(await dropUnusedScopeTags(d)).toBe(false);
+    expect(((await getKv(d, "scope")) as { techniques: string[] }).techniques).toEqual(["题型/二叉树"]);
   });
 });

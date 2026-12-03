@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   COMPANY_BATCH,
-  backfillCompanies,
-  pendingCompanies,
+  LC_TAGS_DONE_KEY,
+  MAX_FAILURES,
+  backfillLcTags,
+  lcTagsDone,
+  markLcTagsDone,
+  pendingLcTags,
 } from "../../src/background/companies.js";
-import { allLibrary, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { historyBackfillAllowed } from "../../src/background/tickRules.js";
+import { allLibrary, getKv, openDb, putLibrary, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import type { CompanyUpdate } from "../../src/domain/types.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 
@@ -37,9 +42,11 @@ const entry = (problemId: number, companies: string[] | null): LibraryEntry => (
   },
 });
 
-const deps = (over: Partial<Parameters<typeof backfillCompanies>[0]> = {}) => ({
+const tagsOf = (slug: string) => ({ companies: [`C-${slug}`], topics: [`T-${slug}`], difficulty: "Medium" });
+
+const deps = (over: Partial<Parameters<typeof backfillLcTags>[0]> = {}) => ({
   db,
-  companyTags: vi.fn(async (slug: string) => [`C-${slug}`]),
+  questionTags: vi.fn(async (slug: string) => tagsOf(slug)),
   writerId: "w-1",
   now: () => 1000,
   newId: (p: string) => `${p}-1`,
@@ -47,101 +54,152 @@ const deps = (over: Partial<Parameters<typeof backfillCompanies>[0]> = {}) => ({
   ...over,
 });
 
-const updatesIn = async (): Promise<CompanyUpdate[] | undefined> => {
-  const [e] = await db.getAll("outbox");
+const updatesIn = async (i = 0): Promise<CompanyUpdate[] | undefined> => {
+  const e = (await db.getAll("outbox"))[i];
   return (e?.ops as { kind: string; updates?: CompanyUpdate[] }[] | undefined)?.find(
     (o) => o.kind === "companies",
   )?.updates;
 };
 
-describe("pendingCompanies", () => {
-  it("只挑没问过的（null），按题号升序", () => {
-    const picked = pendingCompanies([entry(3, null), entry(1, null), entry(2, ["Google"])], 10);
+describe("pendingLcTags", () => {
+  it("只挑没问过的（不在 done 里），按题号升序 —— 不看 companies / techniques 的值", () => {
+    const done = new Set([cardIdFor(2, "p2")]);
+    const picked = pendingLcTags([entry(3, ["X"]), entry(1, []), entry(2, null)], done, 10);
     expect(picked.map((e) => e.problemId)).toEqual([1, 3]);
   });
 
-  it("空数组是「问过了，这题没有公司」—— 不再问第二遍", () => {
-    expect(pendingCompanies([entry(1, [])], 10)).toEqual([]);
+  it("笔记 / 网页卡片（没有题号）不问", () => {
+    expect(pendingLcTags([{ ...entry(1, null), problemId: null }], new Set(), 10)).toEqual([]);
   });
 
-  // 真机上就是这么卡住的：索引按 blob SHA 增量，2B-3 加 companies 字段之前写进去的
-  // 414 条根本没有这个键。判据写成 === null 时它们一道都挑不出来，回填静悄悄地
-  // 什么都不做 —— 连一行日志都没有。
-  it("旧条目**没有**这个字段，也算「没问过」", () => {
-    const old = { ...entry(1, null) } as Partial<LibraryEntry>;
-    delete old.companies;
-    expect(pendingCompanies([old as LibraryEntry], 10).map((e) => e.problemId)).toEqual([1]);
-  });
-
-  it("一次最多 limit 条 —— 414 道要分批，不是一口气 414 个请求", () => {
-    const all = Array.from({ length: 414 }, (_, i) => entry(i + 1, null));
-    expect(pendingCompanies(all, 40)).toHaveLength(40);
+  it("一次最多 limit 条", () => {
+    const all = Array.from({ length: 605 }, (_, i) => entry(i + 1, ["G"]));
+    expect(pendingLcTags(all, new Set(), 40)).toHaveLength(40);
   });
 });
 
-describe("backfillCompanies", () => {
-  it("问到的写进一条 outbox，一个 companies op", async () => {
-    await putLibrary(db, [entry(1, null), entry(2, null)]);
-    const r = await backfillCompanies(deps());
+describe("backfillLcTags", () => {
+  it("问到的写进一条 outbox：题型 + 公司 + 难度，一个 companies op", async () => {
+    await putLibrary(db, [entry(1, null), entry(2, ["Old"])]);
+    const r = await backfillLcTags(deps());
     expect(r).toEqual({ asked: 2, failed: 0, remaining: 0 });
     expect(await updatesIn()).toEqual([
-      { cardId: "lc-0001-p1", problemId: 1, slug: "p1", companies: ["C-p1"] },
-      { cardId: "lc-0002-p2", problemId: 2, slug: "p2", companies: ["C-p2"] },
+      { cardId: "lc-0001-p1", problemId: 1, slug: "p1", companies: ["C-p1"], techniques: ["T-p1"], difficulty: "Medium" },
+      { cardId: "lc-0002-p2", problemId: 2, slug: "p2", companies: ["C-p2"], techniques: ["T-p2"], difficulty: "Medium" },
     ]);
   });
 
-  it("本地索引当场写回 —— 否则下一轮会把同一批再问一遍", async () => {
-    await putLibrary(db, [entry(1, null)]);
-    await backfillCompanies(deps());
-    expect((await allLibrary(db)).map((e) => e.companies)).toEqual([["C-p1"]]);
+  it("本地索引当场写回；LeetCode 回 [] 公司时本地也不抹掉", async () => {
+    await putLibrary(db, [entry(1, ["Meta"])]);
+    await backfillLcTags(deps({ questionTags: vi.fn(async () => ({ companies: [], topics: ["Array"], difficulty: null })) }));
+    const [e] = await allLibrary(db);
+    expect(e).toMatchObject({ companies: ["Meta"], techniques: ["Array"], difficulty: "Easy" });
   });
 
-  it("某一道问失败：它留着 null 下次再问，其余照常写", async () => {
+  it("LeetCode 没有题型的题也算问过 —— 下一轮不再问", async () => {
+    await putLibrary(db, [entry(1, [])]);
+    const d = deps({ questionTags: vi.fn(async () => ({ companies: [], topics: [], difficulty: "Easy" })) });
+    await backfillLcTags(d);
+    expect(await backfillLcTags(d)).toEqual({ asked: 0, failed: 0, remaining: 0 });
+    expect(d.questionTags).toHaveBeenCalledTimes(1);
+  });
+
+  it("某一道问失败：不进 done，其余照常写", async () => {
     await putLibrary(db, [entry(1, null), entry(2, null)]);
-    const companyTags = vi.fn(async (slug: string) => {
+    const questionTags = vi.fn(async (slug: string) => {
       if (slug === "p1") throw new Error("LC HTTP 500");
-      return ["Google"];
+      return tagsOf(slug);
     });
-    const r = await backfillCompanies(deps({ companyTags }));
+    const r = await backfillLcTags(deps({ questionTags }));
     expect(r).toEqual({ asked: 2, failed: 1, remaining: 1 });
-    expect(await updatesIn()).toEqual([{ cardId: "lc-0002-p2", problemId: 2, slug: "p2", companies: ["Google"] }]);
-    const left = (await allLibrary(db)).find((e) => e.problemId === 1)!;
-    expect(left.companies).toBeNull();
+    expect((await updatesIn())?.map((u) => u.problemId)).toEqual([2]);
+    expect([...(await lcTagsDone(db))]).toEqual(["lc-0002-p2"]);
   });
 
-  it("没有要填的就什么都不做 —— 不推一个空 commit", async () => {
+  it("都问过了就什么都不做 —— 不发请求、不推空 commit", async () => {
     await putLibrary(db, [entry(1, ["Google"])]);
+    await markLcTagsDone(db, ["lc-0001-p1"]);
     const d = deps();
-    const r = await backfillCompanies(d);
-    expect(r).toEqual({ asked: 0, failed: 0, remaining: 0 });
-    expect(d.companyTags).not.toHaveBeenCalled();
+    expect(await backfillLcTags(d)).toEqual({ asked: 0, failed: 0, remaining: 0 });
+    expect(d.questionTags).not.toHaveBeenCalled();
     expect(await db.getAll("outbox")).toEqual([]);
   });
 
-  it("分批：一轮只填 limit 条，remaining 报还剩多少", async () => {
-    await putLibrary(db, Array.from({ length: 100 }, (_, i) => entry(i + 1, null)));
-    const r = await backfillCompanies(deps({ limit: 40 }));
-    expect(r).toEqual({ asked: 40, failed: 0, remaining: 60 });
-    expect(await updatesIn()).toHaveLength(40);
-  });
-
-  it("题库是空的时候不炸 —— 还没读到题库和「都填完了」是两回事，但都不该写", async () => {
-    const r = await backfillCompanies(deps());
-    expect(r).toEqual({ asked: 0, failed: 0, remaining: 0 });
+  it("题库是空的时候不炸、不写", async () => {
+    expect(await backfillLcTags(deps())).toEqual({ asked: 0, failed: 0, remaining: 0 });
     expect(await db.getAll("outbox")).toEqual([]);
   });
 });
 
-describe("问失败的题 24 小时内不再问", () => {
-  it("第二轮不再问它；过了 24 小时再问", async () => {
+describe("问失败的题：24 小时内不再问，满 3 次就放弃", () => {
+  it("第二轮不再问它；过了 24 小时再问；第 3 次失败后记成问过，再也不问", async () => {
     await putLibrary(db, [entry(1, null)]);
     let t = 1000;
-    const companyTags = vi.fn(async (_: string): Promise<string[]> => { throw new Error("LC 查不到"); });
-    const run = () => backfillCompanies({ db, companyTags, writerId: "w", now: () => t, newId: (p) => `${p}-${t}`, limit: 40 });
+    const questionTags = vi.fn(async (_: string): Promise<ReturnType<typeof tagsOf>> => { throw new Error("LC 查不到"); });
+    const run = () => backfillLcTags({ db, questionTags, writerId: "w", now: () => t, newId: (p) => `${p}-${t}`, limit: 40 });
     expect((await run()).asked).toBe(1);
     expect((await run()).asked).toBe(0);
-    t += 86_400;
-    expect((await run()).asked).toBe(1);
-    expect(companyTags).toHaveBeenCalledTimes(2);
+    for (let i = 1; i < MAX_FAILURES; i++) {
+      t += 86_400;
+      expect((await run()).asked).toBe(1);
+    }
+    expect(questionTags).toHaveBeenCalledTimes(MAX_FAILURES);
+    t += 86_400 * 30;
+    expect(await run()).toEqual({ asked: 0, failed: 0, remaining: 0 });
+    expect(questionTags).toHaveBeenCalledTimes(MAX_FAILURES);
+    expect(await getKv(db, LC_TAGS_DONE_KEY)).toEqual(["lc-0001-p1"]);
+    expect(await db.getAll("outbox")).toEqual([]);
+  });
+});
+
+// 记忆 never-risk-rate-limits：请求预算写成测试
+describe("请求预算", () => {
+  it("605 张卡：每次心跳 ≤ 40 个 LeetCode 请求、≤ 1 条 outbox（= 1 个 commit），⌈605/40⌉ = 16 次填完，每张只问一次", async () => {
+    await putLibrary(db, Array.from({ length: 605 }, (_, i) => entry(i + 1, ["G"])));
+    const asked = new Map<string, number>();
+    const questionTags = vi.fn(async (slug: string) => {
+      asked.set(slug, (asked.get(slug) ?? 0) + 1);
+      return tagsOf(slug);
+    });
+    let ticks = 0;
+    let ids = 0;
+    const newId = (p: string) => `${p}-${ids++}`;
+    for (;;) {
+      const before = questionTags.mock.calls.length;
+      const outboxBefore = (await db.getAll("outbox")).length;
+      const r = await backfillLcTags(deps({ questionTags, newId }));
+      const perTick = questionTags.mock.calls.length - before;
+      expect(perTick).toBeLessThanOrEqual(COMPANY_BATCH);
+      expect((await db.getAll("outbox")).length - outboxBefore).toBeLessThanOrEqual(1);
+      if (r.asked === 0) break;
+      ticks += 1;
+      expect(ticks).toBeLessThanOrEqual(16);
+    }
+    expect(ticks).toBe(Math.ceil(605 / 40));
+    expect(questionTags).toHaveBeenCalledTimes(605);
+    expect(asked.size).toBe(605);
+    expect([...asked.values()].every((n) => n === 1)).toBe(true);
+    expect(await db.getAll("outbox")).toHaveLength(16);
+    // 填完之后的心跳：零请求
+    for (let i = 0; i < 5; i++) await backfillLcTags(deps({ questionTags, newId }));
+    expect(questionTags).toHaveBeenCalledTimes(605);
+  });
+
+  it("采集时新建卡问过的，回填不再问（markLcTagsDone）", async () => {
+    await putLibrary(db, [entry(1, null)]);
+    await markLcTagsDone(db, ["lc-0001-p1"]);
+    const d = deps();
+    await backfillLcTags(d);
+    expect(d.questionTags).not.toHaveBeenCalled();
+  });
+
+  it("这一轮问过 LeetCode 标签就不做回溯；只在定时心跳里做", () => {
+    const ok = { reason: "alarm", capture: true, legacy: false, lcOn: true, lcTagsAsked: 0, loginState: "ok" };
+    expect(historyBackfillAllowed(ok)).toBe(true);
+    expect(historyBackfillAllowed({ ...ok, lcTagsAsked: 1 })).toBe(false);
+    expect(historyBackfillAllowed({ ...ok, lcTagsAsked: 40 })).toBe(false);
+    expect(historyBackfillAllowed({ ...ok, reason: "panel" })).toBe(false);
+    expect(historyBackfillAllowed({ ...ok, capture: false })).toBe(false);
+    expect(historyBackfillAllowed({ ...ok, loginState: "signedOut" })).toBe(false);
   });
 });
