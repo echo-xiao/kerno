@@ -83,7 +83,7 @@ Kerno 是「任何内容都能复习」的产品。LeetCode 只是其中一个**
 
 ### 3.3 仓库里的杂物
 
-- `feat/python-retirement` 上删 `lc_review/` 的 commit 没合进来（spec 写着已完成）。
+- Python 退休已经合入（`83545f4`），但本地留着 `lc_review/` 的缓存残留和一个没人跑的 pytest。
 - 5 个本地分支、4 个远端分支、1 个 worktree 已经过期。
 - 少量死代码；跑完的一次性脚本（`migrate-to-cards`、几份测量脚本）。
 
@@ -212,7 +212,7 @@ LeetCode 实现全部；`web` / `note` 只有 `match`、`cardIdFor`、`detectTab
 
 | # | 子项目 | 内容 | 依赖 | spec |
 |---|---|---|---|---|
-| 0 | 清理 | 合入 Python 退休；删过期分支 / worktree；删死代码和跑完的一次性脚本；打开 `noUnusedLocals` | — | `2026-12-03-kerno-cleanup-design.md` |
+| 0 | 清理 | 清 Python 退休的残留；删过期分支 / worktree；删死代码和跑完的一次性脚本；打开 `noUnusedLocals` | — | `2026-12-03-kerno-cleanup-design.md` |
 | 1 | 核心通用化 | `CardMeta`；编辑器 / 草稿 / 消息 / 存储全按 `cardId`；难度、公司、题型变普通属性；IndexedDB / kv 迁移；收掉旧兼容 | 0 | 待写 |
 | 2 | 适配器 + 后台管线 | 接口定全（§5.1）；LeetCode 能力全部挪进 `platforms/leetcode/`；心跳按 §6 改；加 `web` / `note` 适配器 | 1 | 待写 |
 | 3 | 界面通用化 | §8：文案、来源区、分享卡、按需权限 | 1、2 | 待写 |

@@ -4,7 +4,7 @@
 
 ## 1. 目标
 
-动结构之前先把仓库清干净：没合进来的、没人用的、跑完了的都处理掉。做完以后 `feat/any-content` 上：
+动结构之前先把仓库清干净：没人用的、跑完了的、残留的都处理掉。做完以后 `feat/any-content` 上：
 - 只剩在用的代码；`tsc` 打开 `noUnusedLocals` / `noUnusedParameters` 也能过。
 - 过期分支和 worktree 没了。
 - spec 里写的「已完成」和代码对得上。
@@ -13,12 +13,12 @@
 
 ## 2. 清理项
 
-### 2.1 合入 Python 退休
+### 2.1 Python 退休的残留
 
-`feat/python-retirement` 比当前分支多 1 个 commit（`49e4707`）：删 `lc_review/`、`scripts/sync_daily.sh`、launchd plist、pytest，改写 README。`git merge-tree` 试过，无冲突。
+Python 退休其实已经在当前分支上了：`83545f4`（和 `feat/python-retirement` 上的 `49e4707` 内容相同，`git merge-tree` 合出来和 HEAD 一样）。剩下的只是没被跟踪的残留和一个没人跑的测试：
 
-- 合进 `feat/any-content`（merge，不 rebase，保留原 commit）。
-- 合完再看根目录：`tests/test_three_layers.py` 和两个 `__pycache__/` 如果还在，一起删。
+- `lc_review/`：只剩 `__pycache__/` 和 `.DS_Store`（不被 git 跟踪），整个目录删掉。
+- `tests/`：`test_three_layers.py`（被跟踪）是 pytest 测试，pytest 已随 Python 退休删掉，没有调用者了 —— 删；`tests/__pycache__/` 一起删。
 - launchd 任务本机已经没有加载（`launchctl list` 查过），不用另做卸载。
 - `app/`（iOS 和 `content.json`）、`Problems/` 留着（记忆 keep-problems-dir；iOS 改读数据仓库另议）。
 
@@ -29,7 +29,7 @@
 | 分支 | 位置 | 处理 |
 |---|---|---|
 | `feat/platform-adapter`、`feat/cards-onboarding`、`feat/notes-layer` | 本地 | 删 |
-| `feat/python-retirement` | 本地 + `.claude/worktrees/agent-a20f8b80a980e51bc` | 2.1 合完后删 worktree 和分支 |
+| `feat/python-retirement` | 本地 + `.claude/worktrees/agent-a20f8b80a980e51bc` | 内容已在 `83545f4`，删 worktree 和分支 |
 | `worktree-agent-a20f8b80a980e51bc` | 本地 | 删 |
 | `origin/feat/cards-onboarding`、`origin/feat/notes-layer`、`origin/feat/app-content-pipeline`、`origin/rename/kerno` | 远端 | 删远端分支是对外操作，**动手前单独问一次** |
 
@@ -62,7 +62,7 @@
 
 ### 2.6 文档对齐
 
-- `2026-12-02-kerno-any-content-review-design.md` 的进度写「7 已在 `feat/python-retirement` 完成」，合入后改成「已合入 `feat/any-content`」。
+- `2026-12-02-kerno-any-content-review-design.md` 的进度写「7 已在 `feat/python-retirement` 完成」，改成「已合入 `feat/any-content`（`83545f4`）」。
 - 被删的脚本还在旧 plan / spec 里被提到：旧文档是历史记录，**不改**。
 
 ## 3. 验证
