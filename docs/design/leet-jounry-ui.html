@@ -1329,8 +1329,6 @@
   .note-card { display:flex; flex-direction:column; gap:var(--s2); }
   /* 编辑工具栏：「草稿自动保存」「N 字」不折行 */
   .notes-ground .draft-state, .notes-ground .draft-count { white-space:nowrap; }
-  .lists.ap-box { background:none; border-radius:0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); }
-  .lists.ap-box .row { padding-left:0; padding-right:0; }
   .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 0 var(--s2); }
   /* 2026-12-03 用户：「是否所有的 增加 删除 可以用苹果的那种，长按，出现抖动，有+和-的形式，以及显示胶囊，就显示定起来那个？」
      平时只读：名字 · 值（不带 ×），没有「选择 ›」「新属性」；点一行 = 挑值（搜索 + 勾选 + 新建）。
@@ -1375,6 +1373,45 @@
   button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
   .ap-add-input { flex:1; min-width:0; height:var(--h-ctl); padding:0 var(--s2); border:1px solid var(--rule); border-radius:var(--r1); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); }
   .ap-add-input:focus { outline:none; border-color:var(--accent); }
+  /* 2026-12-03 用户：「是否可以紫色卡片呢？11px字体，然后间距用笔记正文的间距，上下间距」
+     「值标签这种形式，怎么做呢？以及点开某一行的就下滑就行了，筛选、删除、增加抖动的那种方式」
+     → 属性块 = 一张和胶囊同色的卡：--tag-bg 底、--r2、上下 --s2 左右 --s3，不再要上下两根灰线。
+       里面全是 --t-meta：属性名 --tag-ink（--ink-3 压 --tag-bg 深色只有 4.07，不够 4.5；--tag-ink 浅 4.50 / 深 6.48），值 --ink。
+       行高跟正文的节奏走：一行 = 正文字号 × 1.75（≈23），不是 §6 的 40 —— **用户明确要的例外（2026-12-03），审查别再报**。
+       值标签 = 白底小方块：--card 底、--r1、高 18、左右 6、--ink 字、无描边（深色里 --card 是深色，不刺眼）。
+       点一行（平时）在这一行下面滑出挑值：白色筛选框（--card，高 22，11px）+ 同节奏的勾选行 + 新建「…」，不画线。
+       删 / 加值仍在长按抖动的编辑态里（−/＋）；徽标视觉缩到 14，可点区仍外扩到 28（§6）。 */
+  .lists.ap-box { background:var(--tag-bg); border-radius:var(--r2); padding:var(--s2) var(--s3); font-size:var(--t-meta); }
+  .lists.ap-box .row { min-height:calc(var(--t-body) * 1.75); padding:0; gap:var(--s2); background:none; border:0; border-radius:0; }
+  .lists.ap-box .row:hover { background:none; }
+  .lists.ap-box .row .ttl { font-size:var(--t-meta); color:var(--tag-ink); }
+  .lists.ap-box .row .selected-tags { gap:var(--s1); }
+  .lists.ap-box .row .selected-tags > * { min-height:18px; }
+  .lists.ap-box .selected-tag { height:18px; padding:0 6px; background:var(--card); color:var(--ink); font-size:var(--t-meta); border-radius:var(--r1); }
+  .lists.ap-box .scope-unlimited { color:var(--ink-2); }
+  .lists.ap-box .ap-head { min-height:0; }
+  .lists.ap-box .ap-head .text-button { height:18px; font-size:var(--t-meta); }
+  .lists.ap-box .ap-badge { width:14px; height:14px; }
+  .lists.ap-box .ap-badge::after { inset:-7px; }
+  .lists.ap-box .selected-tag > .ap-badge { top:-5px; left:-5px; width:14px; height:14px; }
+  .lists.ap-box .ap-badge-space { width:14px; }
+  .lists.ap-box.ap-editing .selected-tag:has(> .ap-badge) { padding-left:10px; }
+  .lists.ap-box .ap-plus { min-height:18px; height:18px; padding:0 6px; background:var(--card); color:var(--tag-ink); }
+  .lists.ap-box .ap-pin { width:18px; height:18px; }
+  .lists.ap-box .ap-pin::after { inset:-5px; }
+  .lists.ap-box .ap-pin svg { width:12px; height:12px; }
+  .lists.ap-box .ap-inline, .lists.ap-box .ap-add-input { height:18px; font-size:var(--t-meta); }
+  .lists.ap-box .ap-add-row .ttl { color:var(--tag-ink); }
+  .lists.ap-box .ap-edit { gap:var(--s1); padding:var(--s1) 0 var(--s2); }
+  .lists.ap-box .ap-edit .picker-search { height:22px; padding:0 var(--s2); gap:var(--s1); border-radius:var(--r1); background:var(--card); }
+  .lists.ap-box .ap-edit .picker-search svg { width:12px; height:12px; }
+  .lists.ap-box .ap-edit .picker-search input { font-size:var(--t-meta); }
+  .lists.ap-box .ap-edit .picker-options { max-height:calc(6 * var(--t-body) * 1.75); }
+  .lists.ap-box .ap-edit .picker-option { min-height:calc(var(--t-body) * 1.75); padding:0; gap:var(--s2); font-size:var(--t-meta); color:var(--ink); }
+  .lists.ap-box .ap-edit .picker-option small { font-size:var(--t-meta); }
+  .lists.ap-box .ap-edit .picker-option input { width:14px; height:14px; background:var(--card); }
+  .lists.ap-box .ap-edit .picker-option input:checked::after { left:4px; top:1.5px; width:3.5px; height:7px; }
+  .lists.ap-box button.picker-option.ap-new { font-size:var(--t-meta); }
   @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition:none; } }
   /* 网页上的笔记（2026-12-03 用户：只存链接 + 自己写的，不摘文章）：题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边 */
   .note-title { width:calc(100% + 12px); margin:0 -6px; padding:2px 6px; border:1px solid transparent; border-radius:var(--r1); background:transparent;
