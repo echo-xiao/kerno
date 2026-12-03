@@ -129,3 +129,25 @@ describe("cnLookup", () => {
     expect(l.topicName("图论", "en")).toBe("图论");
   });
 });
+
+describe("cnLookup 记忆", () => {
+  it("连续两次只读一次 kv；新清单存入后马上反映", async () => {
+    const { cnLookup, _resetCnLookupMemo } = await import("../../src/background/cnCatalog.js");
+    _resetCnLookupMemo();
+    await setKv(db, CN_CATALOG_KEY, { fetchedAt: NOW, items: [item(1)] });
+    let reads = 0;
+    const counted = { get: (...a: unknown[]) => { reads += 1; return (db.get as (...x: unknown[]) => unknown)(...a); } } as unknown as KernoDb;
+    const a = await cnLookup(counted);
+    const b = await cnLookup(counted);
+    expect(a).toBe(b);
+    expect(reads).toBe(1);
+    expect(a.titleOf(1, "zh")).toBe("题1");
+    expect(a.titleOf(2, "zh")).toBeNull();
+    // 拉满一份新清单（1 页）
+    const log: string[] = [];
+    await cnCatalogTick({ ...deps(pages(1), log, NOW + 8 * 86_400) });
+    const c = await cnLookup(counted);
+    expect(c.titleOf(1, "zh")).toBe("题1");
+    expect(c).not.toBe(a);
+  });
+});

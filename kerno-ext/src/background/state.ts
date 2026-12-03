@@ -28,9 +28,9 @@ import { cardIdFor, problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
-import type { LangPref } from "../i18n/index.js";
+import type { Lang, LangPref } from "../i18n/index.js";
 import { currentLang } from "./lang.js";
-import { cnLookup, displayTitle } from "./cnCatalog.js";
+import { cnLookup, displayTitle, type CnLookup } from "./cnCatalog.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { dailyList } from "../practice/dailyList.js";
@@ -207,7 +207,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     queue: await todayQueue({ db: d, today, cap, method }),
     todayAc,
     daily,
-    recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
+    recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today, cn, lang),
     // 「我点了编辑」是一个**显式状态**，不再由「草稿存不存在」反推。
     //
     // 原来那条注释（「两份真相会打架，而且 worker 被杀之后那个开关就没了」）
@@ -309,6 +309,8 @@ async function recapState(
   problem: { problemId: number; slug: string; title: string } | null,
   intervals: readonly number[],
   today: CivilDate,
+  cn: CnLookup,
+  lang: Lang,
 ): Promise<PanelState["recap"]> {
   if (!problem) return null;
   const content = await env.loadRecap(problem.problemId, problem.slug);
@@ -332,7 +334,7 @@ async function recapState(
     cardId: entry?.cardId ?? cardIdFor(problem.problemId, problem.slug),
     problemId: problem.problemId,
     slug: problem.slug,
-    title: displayTitle(await cnLookup(d), problem.problemId, await currentLang(d), problem.title),
+    title: displayTitle(cn, problem.problemId, lang, problem.title),
     // 分享卡页脚用。entry 上面已经读出来了 —— 零新读
     difficulty: entry?.difficulty ?? null,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),

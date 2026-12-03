@@ -77,6 +77,7 @@ async function run(deps: CnDeps): Promise<{ pages: number; done: boolean }> {
         return { pages, done: false };
       }
       await setKv(deps.db, CN_CATALOG_KEY, { fetchedAt: deps.now(), items: progress.items } satisfies Stored);
+      lookupMemo = null; // 新清单马上生效
       await setKv(deps.db, CN_PROGRESS_KEY, null);
       await setKv(deps.db, CN_FAILED_KEY, null);
       return { pages, done: true };
@@ -92,8 +93,24 @@ export interface CnLookup {
   topicName(zh: string, lang: "zh" | "en"): string;
 }
 
+/** 清单一周才变一次：按 db + fetchedAt 记一份建好的查表，10 分钟内连 kv 都不读（同 db.ts catalogDifficulty） */
+let lookupMemo: { db: KernoDb; checkedAt: number; fetchedAt: number | null; lookup: CnLookup } | null = null;
+export function _resetCnLookupMemo(): void { lookupMemo = null; }
+
 export async function cnLookup(db: KernoDb): Promise<CnLookup> {
-  const items = (await getKv<Stored>(db, CN_CATALOG_KEY))?.items ?? [];
+  if (lookupMemo?.db === db && Date.now() - lookupMemo.checkedAt < 600_000) return lookupMemo.lookup;
+  const stored = await getKv<Stored>(db, CN_CATALOG_KEY);
+  const fetchedAt = stored?.fetchedAt ?? null;
+  if (lookupMemo?.db === db && lookupMemo.fetchedAt === fetchedAt) {
+    lookupMemo.checkedAt = Date.now();
+    return lookupMemo.lookup;
+  }
+  const lookup = buildLookup(stored?.items ?? []);
+  lookupMemo = { db, checkedAt: Date.now(), fetchedAt, lookup };
+  return lookup;
+}
+
+function buildLookup(items: CnItem[]): CnLookup {
   const byId = new Map(items.map((i) => [i.id, i]));
   const zhToEn = new Map<string, string>();
   for (const i of items) for (const t of i.tags) zhToEn.set(t.zh, t.en);
@@ -105,7 +122,7 @@ export async function cnLookup(db: KernoDb): Promise<CnLookup> {
 }
 
 /** 测试用 */
-export function _resetCnInflight(): void { inflight = null; }
+export function _resetCnInflight(): void { inflight = null; _resetCnLookupMemo(); }
 
 /** 显示用题名：LeetCode 题按语言从 cn 清单取；取不到用 fallback（卡片 title / 英文清单 title） */
 export function displayTitle(l: CnLookup, problemId: number | null, lang: Lang, fallback: string): string {

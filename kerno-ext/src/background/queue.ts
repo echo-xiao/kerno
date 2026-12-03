@@ -9,7 +9,7 @@ import type { Limits } from "../practice/quota.js";
 import type { Round } from "../practice/round.js";
 import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
 import { currentLang } from "./lang.js";
-import { cnLookup, displayTitle } from "./cnCatalog.js";
+import { cnLookup } from "./cnCatalog.js";
 import type { Lang } from "../i18n/index.js";
 import { listRefResolver } from "./cardIds.js";
 import { cardIdFor, problemIdOfCard } from "../domain/paths.js";
@@ -89,7 +89,7 @@ async function newProblemMeta(db: KernoDb, lang: Lang): Promise<Map<CardId, NewP
   for (const e of lcEntries(await allLibrary(db))) {
     const shown = cn.titleOf(e.problemId, lang);
     if (!shown) continue;
-    out.set(e.cardId, { ...(out.get(e.cardId) ?? {}), display: displayTitle(cn, e.problemId, lang, e.title) });
+    out.set(e.cardId, { ...(out.get(e.cardId) ?? {}), display: shown });
   }
   return out;
 }
