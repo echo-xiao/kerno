@@ -1840,7 +1840,6 @@
           <section id="scope-picker" role="dialog" aria-modal="true" aria-labelledby="picker-title" hidden>
             <div class="picker-head"><button class="text-button" id="picker-back">‹ 复习范围</button><h3 id="picker-title">选择标签</h3></div>
             <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="picker-query" type="search" placeholder="搜索标签" aria-label="搜索标签" autocomplete="off"></label>
-            <p class="picker-hint">已选项置顶 · 支持多选</p>
             <div id="picker-options" class="picker-options"></div>
             <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
             <div class="picker-footer"><button class="text-button" id="picker-clear">清空</button><button class="cta" id="picker-done">完成（0）</button></div>
@@ -2394,7 +2393,7 @@
     $('#picker-done').textContent='完成（'+pickerDraft.size+'）';
   }
   function openPicker(name,trigger) {
-    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);pickerPrefix='';$('.picker-hint').textContent=name==='technique'?'一次一层 · 勾组名 = 选整组 · 支持多选':name==='platform'?'勾选 = 从这些平台出题 · 「改名」只改显示名':'已选项置顶 · 支持多选';
+    pickerDimension=name;pickerTrigger=trigger;pickerDraft=new Set(scopeSelections[name]);pickerPrefix='';
     $('#picker-title').textContent='选择'+dimensionNames[name];$('#picker-query').placeholder='搜索'+dimensionNames[name];$('#picker-query').setAttribute('aria-label','搜索'+dimensionNames[name]);$('#picker-query').value='';
     $('#scope-overview').hidden=true;$('#scope-picker').hidden=false;renderPicker();$('#picker-options').scrollTop=0;$('#picker-query').focus();
   }

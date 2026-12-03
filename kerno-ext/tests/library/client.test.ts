@@ -30,12 +30,12 @@ const client = (f: ReturnType<typeof stub>) =>
   });
 
 describe("readMetas", () => {
-  it("一次问 20 个 —— 414 个文件 21 次请求，不是 414 次", async () => {
-    const f = stub([ok(20), ok(5)]);
-    const paths = Array.from({ length: 25 }, (_, i) => `problems/${i}/meta.json`);
+  it("一次问 100 个 —— 472 个文件 5 次请求，不是 472 次", async () => {
+    const f = stub([ok(100), ok(5)]);
+    const paths = Array.from({ length: 105 }, (_, i) => `problems/${i}/meta.json`);
     await client(f).readMetas("sha", paths);
     expect(f.mock.calls).toHaveLength(2);
-    expect(BATCH).toBe(20);
+    expect(BATCH).toBe(100);
   });
 
   it("按路径把内容对回去", async () => {

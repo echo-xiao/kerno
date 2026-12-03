@@ -12,8 +12,11 @@
 import type { RepoRef } from "../sync/gitClient.js";
 
 export const GRAPHQL = "https://api.github.com/graphql";
-/** 一批 20 个。这个数就是实测用的那个批次大小。 */
-export const BATCH = 20;
+/**
+ * 一批 100 个（2026-12-02 从 20 调上来：首次连上读 472 份要串行 24 个请求、十几秒；
+ * 100 个是 5 个请求）。一份 meta 几 KB，一批几百 KB；请求更少也更不容易撞限流。
+ */
+export const BATCH = 100;
 
 export interface LibraryClient {
   /** path → 文件内容；文件不存在给 null（和「空文件」不是一回事）。 */

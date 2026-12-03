@@ -587,7 +587,6 @@ export function renderPicker(
   query.setAttribute("aria-label", `搜索${PICKER_NAME[dimension]}`);
   search.append(query);
 
-  const hint = el("p", "picker-hint", "已选项置顶 · 支持多选");
   const options = el("div", "picker-options");
   options.id = "picker-options";
   const empty = el("p", "picker-none", "没有匹配项，试试其他关键词。");
@@ -698,10 +697,10 @@ export function renderPicker(
   section.addEventListener("keydown", (e) => {
     if (e.key === "Escape") onClose(); // 草稿作废
   });
-  if (layered) hint.textContent = "点 › 看组里的标签；勾上组名 = 这一组全要";
 
   paint();
-  section.append(head, search, hint, options, empty, footer);
+  // 搜索框下面那行说明删了（2026-12-02 用户）
+  section.append(head, search, options, empty, footer);
   return section;
 }
 
