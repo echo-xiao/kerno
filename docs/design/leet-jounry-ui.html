@@ -1240,14 +1240,25 @@
   .sf-chev { flex:none; display:inline-block; width:8px; text-align:center; font-size:var(--t-meta); color:var(--ink-3); transition:transform .15s var(--ease); }
   .sf-row[aria-expanded="true"] .sf-chev { transform:rotate(90deg); }
   @media (prefers-reduced-motion: reduce) { .sf-chev { transition:none; } }
-  .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; padding:0 10px; font-size:var(--t-body); transition:grid-template-rows .18s var(--ease), opacity .18s var(--ease), padding .18s var(--ease); }
-  .sf-pop.is-open { grid-template-rows:1fr; opacity:1; padding-bottom:var(--s2); }
-  .sf-inner { min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:var(--s1); }
-  .sf-pop .picker-search { padding:6px 10px; border-radius:var(--r2); }
-  .sf-pop .sf-crumb { align-self:flex-start; padding:0; }
-  .sf-pop .picker-options { height:auto; max-height:calc(4 * 36px); }
-  .sf-pop .picker-option { min-height:36px; padding:0 4px; border-bottom:0; }
-  .sf-pop .sf-none { margin:0; }
+  /* 2026-12-03 用户（来源开着）：「这个下拉框不好看，怎么可以好看一点」—— 原来是绿底的标题行 + 带框的大搜索框 + 高高的勾选行，三块各说各的。
+     → 开着的那一行和它的选项合成一块：同一层 --inset 底、--r2，左右离卡边 6px（再加 4px 内距 = 原来的 10px，名字和勾选框都不挪）；标题行不再 accent-soft。
+       搜索只在选项多于 6 个时出：无框、透明、--h-ctl 高，放大镜落在勾选框那一列，下面一根 1px --rule；标签的「‹ 上一层」也占这一行。
+       选项行 --h-ctl + 上下 4（= 32），勾选框正对行名左边缘；字 --t-body --ink-2，勾上的 --ink；最多露 5 行再滚。 */
+  #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { margin:0 6px; padding-left:4px; padding-right:4px;
+    background:var(--inset); border-radius:var(--r2) var(--r2) 0 0; }
+  .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; margin:0 6px; padding:0 4px; background:var(--inset); border-radius:0 0 var(--r2) var(--r2); font-size:var(--t-body);
+    transition:grid-template-rows .18s var(--ease), opacity .18s var(--ease), padding .18s var(--ease); }
+  .sf-pop.is-open { grid-template-rows:1fr; opacity:1; padding-bottom:var(--s1); }
+  .sf-inner { min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+  .sf-pop .picker-search { height:var(--h-ctl); padding:0; gap:9px; border:0; border-bottom:1px solid var(--rule); border-radius:0; background:transparent; }
+  .sf-pop .picker-search[hidden] { display:none; }
+  .sf-pop .picker-search svg { width:16px; }
+  .sf-pop .picker-search input::placeholder { color:var(--ink-4); }
+  .sf-pop .sf-crumb { align-self:stretch; height:var(--h-ctl); padding:0; text-align:left; border-bottom:1px solid var(--rule); }
+  .sf-pop .picker-options { height:auto; max-height:calc(5 * (var(--h-ctl) + 8px)); }
+  .sf-pop .picker-option { min-height:calc(var(--h-ctl) + 8px); padding:4px 0; gap:9px; border-bottom:0; font-size:var(--t-body); color:var(--ink-2); }
+  .sf-pop .picker-option:has(input:checked) { color:var(--ink); }
+  .sf-pop .sf-none { margin:0; padding:4px 0; }
   @media (prefers-reduced-motion: reduce) { .sf-reset.spin svg { animation:none; } .sf-pop { transition:none; } }
   /* 小药丸统一规格：2px 6px / 10px / r1。原来 6px 9px / 12px，是 .interval-preview
      那档的三倍内距，公司·标签·题单三行因此比别的行整整高一截。 */
@@ -2682,6 +2693,8 @@
     search.innerHTML='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg>';
     const q=sfMk('input');q.type='search';q.placeholder='搜索'+dimensionNames[name];q.setAttribute('aria-label','搜索'+dimensionNames[name]);q.autocomplete='off';search.append(q);
     const list=sfMk('div','picker-options');const none=sfMk('p','aside sf-none','没有匹配项');
+    /* 搜索框只在选项多于 6 个时出（来源 3 个就不要） */
+    const many=pickerCatalog[name].length>6;search.hidden=!many;
     inner.append(search,crumb,list,none);
     function fill(){
       const query=q.value.trim().toLocaleLowerCase();const cat=pickerCatalog[name];const browsing=name==='tag'&&!query;
@@ -2713,7 +2726,7 @@
     }
     q.addEventListener('input',fill);fill();
     /* 先以 0fr 插进去，下一帧再给 is-open，靠过渡滑开（和笔记紫卡的 .attr-pop 同一做法） */
-    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');q.focus();
+    row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');(many?q:list.querySelector('input'))?.focus();
   }
   /* 点这一行（名字、值、空白、「不限」）开 / 收；点 × 不算 */
   /* 同日用户：「但是还是要有>吧？」→ 每行最右一个 ›（不带字），开着时转成 ⌄ */
