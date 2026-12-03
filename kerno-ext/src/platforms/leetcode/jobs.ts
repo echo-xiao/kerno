@@ -42,14 +42,22 @@ function swallow(what: string, err: unknown): void {
 }
 
 /**
+ * 采集 job 的请求上限：兜底，正常路径碰不到。采集本身由 maxPages 管（cursor.ts）：
+ * 1 个 userStatus + 至多 LC_MAX_PAGES 页列表，每页至多 LC_PAGE_SIZE 条，每条至多一次详情（AC、slug 没见过）
+ * + 一次标签（AC、这道题没问过）。这就是最坏情况，所以这个数只在代码出 bug（比如一条问了两次）时才咬
+ * （记忆 never-risk-rate-limits：每个 job 都要有闸，spec §3）。
+ */
+export const CAPTURE_MAX_REQUESTS = 1 + LC_MAX_PAGES * (1 + 2 * LC_PAGE_SIZE);
+
+/**
  * 采集：非 startup、过了间隔闸、非 legacy、开关开。
  * 原条件：tickBody `reason !== "startup" && capture && !legacy && lcOn`。
- * 请求上限由 maxPages 管（cursor.ts：最多 LC_MAX_PAGES 页列表 + 每条没见过的 AC 一次详情 + 每道新题一次标签）。
+ * 请求上限见 CAPTURE_MAX_REQUESTS。
  */
 const capture: AdapterJob = {
   name: "capture",
   alarmOnly: false,
-  maxRequests: null,
+  maxRequests: CAPTURE_MAX_REQUESTS,
   allowed: (f) => f.reason !== "startup" && f.capture && !f.legacy && f.enabled,
   async run(host): Promise<JobOutcome> {
     const c = counted(host);

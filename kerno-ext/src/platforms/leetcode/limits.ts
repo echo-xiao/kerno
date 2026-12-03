@@ -14,5 +14,5 @@
  */
 export const LC_LOOKBACK_DAYS = 3;
 
-/** 一次采集最多翻几页列表（cursor.ts 的 startCapture）。采集 job 的请求上限由它管（maxRequests = null） */
+/** 一次采集最多翻几页列表（cursor.ts 的 startCapture）。采集 job 的请求上限 CAPTURE_MAX_REQUESTS（jobs.ts）由它算出来 */
 export const LC_MAX_PAGES = 120;

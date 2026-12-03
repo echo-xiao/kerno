@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { LC_JOBS } from "../../../src/platforms/leetcode/jobs.js";
+import { CAPTURE_MAX_REQUESTS, LC_JOBS } from "../../../src/platforms/leetcode/jobs.js";
+import { LC_LOOKBACK_DAYS, LC_MAX_PAGES } from "../../../src/platforms/leetcode/limits.js";
+import { runCapture } from "./runCaptureDb.js";
+import { openDb } from "../../../src/store/db.js";
+import { defaultPolicyParams } from "../../../src/practice/policy.js";
+import type { LcClient } from "../../../src/platforms/leetcode/lcClient.js";
+import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
 import { leetcode } from "../../../src/platforms/leetcode/index.js";
 import { COMPANY_BATCH } from "../../../src/platforms/leetcode/tags.js";
 import { PAGES_PER_TICK } from "../../../src/platforms/leetcode/history.js";
@@ -22,14 +28,53 @@ describe("LeetCode 的 job 声明", () => {
     expect(leetcode.jobs).toBe(LC_JOBS);
   });
 
-  it("预算 = 今天的天然上限：标签一批、清单 1 个、回溯每页 1 + 最多一页的详情；采集由 maxPages 管", () => {
-    expect(byName("capture").maxRequests).toBeNull();
+  it("预算 = 今天的天然上限：标签一批、清单 1 个、回溯每页 1 + 最多一页的详情；采集是 maxPages 算出来的兜底", () => {
+    expect(byName("capture").maxRequests).toBe(CAPTURE_MAX_REQUESTS);
+    expect(CAPTURE_MAX_REQUESTS).toBe(1 + LC_MAX_PAGES * (1 + 2 * LC_PAGE_SIZE));
     expect(byName("tags").maxRequests).toBe(COMPANY_BATCH);
     expect(byName("tags").maxRequests).toBe(20);
     expect(byName("catalog").maxRequests).toBe(1);
     expect(byName("history").maxRequests).toBe(PAGES_PER_TICK * (1 + LC_PAGE_SIZE));
     expect(byName("history").maxRequests).toBe(105);
   });
+
+  // 兜底不能咬正常路径：真跑一次最坏的首轮 —— 翻满 LC_MAX_PAGES 页、每页满 LC_PAGE_SIZE 条、
+  // 每条都是没见过的题的 AC（各问一次详情 + 一次标签），数 LeetCode 请求
+  it("采集的兜底 ≥ 最坏的首轮（翻满页、每条都是新题的 AC）", async () => {
+    const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
+    const pages: RawSubmission[][] = Array.from({ length: LC_MAX_PAGES + 1 }, (_, p) =>
+      Array.from({ length: LC_PAGE_SIZE }, (_, i) => {
+        const k = p * LC_PAGE_SIZE + i;
+        // 都在回看窗口里：首轮不会因为回看边界提前停
+        return { id: String(100_000 - k), titleSlug: `q-${k}`, lang: "python3", statusDisplay: "Accepted", timestamp: String(NOW - 60 - k) };
+      }),
+    );
+    let requests = 0;
+    let call = 0;
+    const lc: LcClient = {
+      userStatus: async () => (requests++, { kind: "signedIn", username: "echo" }),
+      submissionList: async () => (requests++, pages[call++] ?? []),
+      submissionDetail: async (id) => (requests++, { problemId: 100_000 - Number(id) + 1, slug: `q-${100_000 - Number(id)}`, code: "", lang: "python3" }),
+      questionTags: async () => (requests++, { companies: [], topics: [], difficulty: "Easy" }),
+    };
+    let seq = 0;
+    const r = await runCapture({
+      db: await openDb("kerno-capture-worst"),
+      lc,
+      now: () => NOW,
+      newId: (prefix) => `${prefix}-${++seq}`,
+      policy: { schemaVersion: 1, policyVersion: "pol-worst", createdAt: 1, ...defaultPolicyParams("UTC") },
+      writerId: "w-1",
+      captureEpochStartedAt: NOW - 86_400 * 30,
+      readMeta: async () => null,
+      firstRun: true,
+      lookbackDays: LC_LOOKBACK_DAYS,
+      maxPages: LC_MAX_PAGES,
+    });
+    expect(r).toMatchObject({ kind: "ran", stopReason: "pageLimit", archived: LC_MAX_PAGES * LC_PAGE_SIZE });
+    expect(requests).toBe(1 + LC_MAX_PAGES * (1 + 2 * LC_PAGE_SIZE));
+    expect(CAPTURE_MAX_REQUESTS).toBeGreaterThanOrEqual(requests);
+  }, 120_000);
 
   it("只有 capture 不是 alarmOnly", () => {
     expect(LC_JOBS.map((j) => [j.name, j.alarmOnly])).toEqual([
