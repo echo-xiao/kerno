@@ -1317,23 +1317,21 @@
   /* 2026-12-03 属性区，改了几轮，最后一轮为准：
      ① 「笔记下滑，是否可以延展卡片呢？保证风格统一？」② 「是否要小一点呢？…都是纯白的」「卡片去掉灰色的线」
      ③ 「感觉不好看啊」→ 方案 C 白底属性行 ④ 浅绿卡（「更丑了」，撤回）
-     ⑤ 用户把它和设置 › 属性卡并排看：「这两张卡片是否可以保持一致」「笔记是否可以保持浅绿色底，跟bar一样的」「然后这样就可以单独下滑卡片？」
-     所以现在：笔记页的底和设置页一样是 --panel（= 标题栏 --chrome 同一色），上面是两张独立的白卡，间距和设置卡片一样 --s2：
-       · 属性卡 = 设置 › 属性卡原样（.lists / .row / .ttl / .selected-tags / .selected-tag / .text-button.picker-open「选择 ›」/ .scope-unlimited「未填」），
-         不改任何行的尺寸、颜色、对齐；来源单值必填，不带 ×。最后一行「新属性 · 添加 ›」照「属性 · 编辑 ›」那行。
-         点标签，这张卡从 0 高滑出（连同上面的 --s2 间距），把笔记卡往下推；再点 / Esc 收起，间距一起合上。
-       · 正文（.note-card）不套白卡，直接写在 --panel 浅绿底上（⑥ 用户：「这里也是绿底就好了」→ 选「正文不要白卡」）。
-         只有展开的属性卡是白的；左右内距 10px 和属性卡里的行对齐。
-     行里不再放图钉 / 勾选：标签显示哪个属性，放进展开后的编辑区顶上一行「在胶囊上显示」。
+     ⑤ 「这两张卡片是否可以保持一致」→ 行和设置 › 属性卡一模一样；「笔记是否可以保持浅绿色底，跟bar一样的」→ 绿底（⑥ 「这里也是绿底就好了」正文不要白卡）
+     ⑦ 用户：「算了还是最开始的白底吧」「然后卡片改成上下两根灰色的线看看」。
+     所以现在：笔记页回到原来的白底，正文不套卡、直接写在白底上（和最初一样）。
+       · 属性块的行仍是设置 › 属性卡原样（.lists / .row / .ttl / .selected-tags / .selected-tag / .text-button.picker-open「选择 ›」/ .scope-unlimited「未填」），
+         来源单值必填、不带 ×；最后一行「新属性 · 添加 ›」；标签显示哪个属性 = 展开后顶上一行「在胶囊上显示」。
+       · 不要卡片的底色和圆角：只在第一行上面、最后一行下面各一根 1px --rule，行与行之间不画线；线和正文同宽。
+         行的左右内距归零，属性名和标签、正文左边对齐。
+       · 点标签，这一块（连同两根线）从标签下面滑出、把正文往下推；再点 / Esc 收起。
      展开的编辑 = 设置选择页的 .picker-search / .picker-option，不画线。 */
-  .pbody.notes-ground { background:var(--panel); }
-  .note-card { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s2) 10px; }
-  /* 正文在浅绿底上，但正在写的时候输入区还是白的（和设置页输入框一样是 --card）：左右各让 --s2，字的左边和阅读态对齐不跳。
-     题名输入框聚焦时同样变白。工具栏一行放不下时「草稿自动保存」「N 字」不折行（底色去掉后正文区窄了 20px，原来会折成两行）。 */
-  .notes-ground .recap-input { margin:0 calc(-1 * var(--s2)); padding:var(--s2); background:var(--card); border-radius:var(--r2); }
-  .notes-ground .note-title:focus { background:var(--card); }
+  .note-card { display:flex; flex-direction:column; gap:var(--s2); }
+  /* 编辑工具栏：「草稿自动保存」「N 字」不折行 */
   .notes-ground .draft-state, .notes-ground .draft-count { white-space:nowrap; }
-  .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 10px var(--s2); }
+  .lists.ap-box { background:none; border-radius:0; border-top:1px solid var(--rule); border-bottom:1px solid var(--rule); }
+  .lists.ap-box .row { padding-left:0; padding-right:0; }
+  .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 0 var(--s2); }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
   button.picker-option.ap-new { width:100%; border:0; background:none; font:inherit; font-size:var(--t-body); color:var(--tag-ink); text-align:left; }
@@ -1834,9 +1832,10 @@
                    行首单选 = 标签显示哪个属性（默认来源，取代原 ··· 里的「属性」）；值是带 × 的小框，点值那一格就地展开：搜索 + 勾选 + 新建「…」；最底下「＋ 新属性」。
                    难度、来源单选（来源：LeetCode / 网页（域名）/ 笔记），其余多选。原「只能选、不能改值；改值在 设置 › 属性 › 编辑」作废 —— 笔记页就能改。
                    用户：「写进这道题的卡」—— LeetCode 题页上写的都进这道题的卡，一题一卡。
-                   再改（同日）：「这两张卡片是否可以保持一致」「笔记是否可以保持浅绿色底，跟bar一样的」「然后这样就可以单独下滑卡片？」——
-                   笔记页底色和设置一样（--panel），属性是一张独立的白卡（行和设置 › 属性卡一模一样：名字 · 右对齐的值 · 选择 ›），
-                   点标签它从标签下面滑出来、把下面的笔记白卡往下推；笔记正文是另一张白卡，不变。标签显示哪个属性 = 展开某行后顶上的「在胶囊上显示」。 -->
+                   再改（同日）：「这两张卡片是否可以保持一致」→ 属性行和设置 › 属性卡一模一样（名字 · 右对齐的值 · 选择 ›）；
+                   试过浅绿底 + 白卡，用户：「算了还是最开始的白底吧」「然后卡片改成上下两根灰色的线看看」——
+                   白底、正文不套卡；属性块不要卡片底，只有上下两根 --rule 线，点标签整块（连同两根线）滑出、把正文往下推。
+                   标签显示哪个属性 = 展开某行后顶上的「在胶囊上显示」。 -->
               <div class="recap-head">
                 <button type="button" class="chip attr-chip" id="recap-chip" data-card="lc" aria-expanded="false"><span class="ac-text">LeetCode</span><svg class="ac-caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 4 5 6.5 7.5 4"/></svg></button>
                 <span class="interval-preview" id="nextup-ladder" role="group" aria-label="选择下次复习间隔"></span>
