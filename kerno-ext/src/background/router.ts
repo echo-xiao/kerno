@@ -1,7 +1,7 @@
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { setBackfillTarget } from "./backfill.js";
 import { setLcEnabled } from "./leetcodeSwitch.js";
-import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
+import { ANY_SCOPE, type Scope, type ScopeTarget } from "../practice/candidates.js";
 import { currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
 import type { AttrChange, AttrResult } from "./attrDraft.js";
@@ -56,6 +56,17 @@ function attrChangeOf(c: unknown): AttrChange | null {
   }
 }
 
+/** setScope 改哪一组：属性名非空、≤ 50 字；不认识的整条丢掉 */
+function scopeTargetOf(x: unknown): ScopeTarget | null {
+  if (!x || typeof x !== "object") return null;
+  const o = x as Record<string, unknown>;
+  if (o.kind === "tags" || o.kind === "lists") return { kind: o.kind };
+  if (o.kind === "attr" && typeof o.attr === "string" && o.attr.trim().length > 0 && o.attr.length <= 50) {
+    return { kind: "attr", attr: o.attr };
+  }
+  return null;
+}
+
 function isCardId(x: unknown): x is string {
   return typeof x === "string" && x.length > 0 && x.length <= 200 && !/[/\\]/.test(x) && !x.startsWith(".");
 }
@@ -90,7 +101,8 @@ export type Msg =
   | { v: 1; type: "commitAttrDraft" }
   /** 笔记页 ···「跳过」/「恢复复习」 */
   | { v: 1; type: "setSkip"; cardId: string; skip: boolean }
-  | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists" | "difficulties"; values: string[] }
+  /** 整组替换一组筛选：某个属性的已选值 / 标签 / 清单 */
+  | { v: 1; type: "setScope"; target: ScopeTarget; values: string[] }
   | { v: 1; type: "setScopeTime"; value: string }
   | { v: 1; type: "clearScope" }
   | { v: 1; type: "setNextDue"; cardId: string; days: number }
@@ -235,7 +247,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
   setLang(await currentLang(d));
   /** 改范围的三条路由共用：整组替换，最后重建。 */
   const putScope = async (next: Scope): Promise<unknown> => {
-    await setKv(d, "scope", { ...next, v: 3 });
+    await setKv(d, "scope", { ...next, v: 5 });
     await deps.applyAndRebuild();
     return deps.state();
   };
@@ -420,9 +432,15 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     }
     case "setScope": {
+      const target = scopeTargetOf(msg.target);
+      if (!target || !isStrs(msg.values)) return { ok: false, reason: t("bg.badScope") };
       const scope = await currentScope(d);
       // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
-      return putScope({ ...scope, [msg.dimension]: msg.values });
+      if (target.kind === "tags") return putScope({ ...scope, tags: msg.values });
+      if (target.kind === "lists") return putScope({ ...scope, lists: msg.values });
+      // 空 = 不限 = 不留这个键（和 scopeV5 一致）
+      const { [target.attr]: _old, ...rest } = scope.attrs;
+      return putScope({ ...scope, attrs: msg.values.length > 0 ? { ...rest, [target.attr]: msg.values } : rest });
     }
     case "setScopeTime": {
       const scope = await currentScope(d);

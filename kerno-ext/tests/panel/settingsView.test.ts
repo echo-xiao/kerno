@@ -285,7 +285,7 @@ describe("2B-3 的解禁判据", () => {
     const s = withScope({
       options: {
         ...emptyScope().options,
-        techniques: { values: ["题型", "题型/二叉树"], counts: { 题型: 62, "题型/二叉树": 62 }, reason: null },
+        tags: { values: ["题型", "题型/二叉树"], counts: { 题型: 62, "题型/二叉树": 62 }, reason: null },
       },
     });
     expect(row(s, "题型").disabled).toBe(false);
@@ -297,7 +297,7 @@ describe("2B-3 的解禁判据", () => {
     const s = withScope({
       options: {
         ...emptyScope().options,
-        techniques: { values: ["组合"], counts: { 组合: 3 }, reason: null },
+        tags: { values: ["组合"], counts: { 组合: 3 }, reason: null },
       },
     });
     expect(row(s, "题型").disabled).toBe(true);
@@ -309,7 +309,7 @@ describe("2B-3 的解禁判据", () => {
     const s = withScope({
       options: {
         ...emptyScope().options,
-        techniques: { values: ["公司/Meta", "题型/回溯"], counts: { "公司/Meta": 1, "题型/回溯": 1 }, reason: null },
+        tags: { values: ["公司/Meta", "题型/回溯"], counts: { "公司/Meta": 1, "题型/回溯": 1 }, reason: null },
       },
     });
     const r = row(s, "标签");
@@ -319,7 +319,7 @@ describe("2B-3 的解禁判据", () => {
   });
 
   it("已选的分层标签分到三行（公司 / 题型 / 标签），去掉组名显示", () => {
-    const s = withScope({ techniques: ["公司/Meta", "题型/回溯", "组合"] });
+    const s = withScope({ tags: ["公司/Meta", "题型/回溯", "组合"] });
     const c = row(s, "公司");
     const t = row(s, "题型");
     const g = row(s, "标签");
@@ -332,9 +332,9 @@ describe("2B-3 的解禁判据", () => {
     const s = withScope({
       options: {
         ...emptyScope().options,
-        techniques: { values: ["题型"], counts: { 题型: 1 }, reason: null },
-        companies: { values: [], counts: {}, reason: "正在补公司标签，还剩 3 题" },
+        tags: { values: ["题型"], counts: { 题型: 1 }, reason: null },
       },
+      attrOptions: { 公司: { values: [], counts: {}, reason: "正在补公司标签，还剩 3 题" } },
     });
     expect(row(s, "公司").note).toBe("正在补公司标签，还剩 3 题");
   });
@@ -380,7 +380,7 @@ describe("2B-3 的解禁判据", () => {
 
   it("已选项全部渲染成 tag，不折叠", () => {
     const many = Array.from({ length: 12 }, (_, i) => `标签${i}`);
-    const r = row(withScope({ techniques: many }), "标签");
+    const r = row(withScope({ tags: many }), "标签");
     // 标签带 #（稿子）
     expect(r.kind === "tags" && r.tags).toEqual(many.map((t) => `#${t}`));
   });

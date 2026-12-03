@@ -92,11 +92,11 @@ describe("英文界面", () => {
   });
 
   it("设置页：内置属性名随语言，改过名的原样；题型 chip 显示存的值（用户内容）", () => {
-    const view = viewFor(en({ tab: "settings", scope: { ...fullFixture.scope, techniques: ["题型/动态规划"] } }), NOW).settings!;
+    const view = viewFor(en({ tab: "settings", scope: { ...fullFixture.scope, tags: ["题型/动态规划"] } }), NOW).settings!;
     const topic = view.attrs!.rows.find((r) => r.rowKey === "题型")!;
     expect(topic.title).toBe("Topic");
     expect(topic.kind === "tags" && topic.tags).toEqual(["动态规划"]);
-    expect(topic.kind === "tags" && topic.removes).toEqual([{ v: 1, type: "setScope", dimension: "techniques", values: [] }]);
+    expect(topic.kind === "tags" && topic.removes).toEqual([{ v: 1, type: "setScope", target: { kind: "tags" }, values: [] }]);
     expect(view.attrs!.rows.find((r) => r.rowKey === "公司")!.title).toBe("Company");
 
     const renamed = { ...fullFixture.scope, attrs: { ...fullFixture.scope.attrs!, names: { 公司: "雇主", 题型: "题型" } } };

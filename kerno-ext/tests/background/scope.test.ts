@@ -50,7 +50,7 @@ const list = (listId: string, title: string, ids: number[], errors: StoredList["
 
 describe("范围的本地取数", () => {
   it("kv 里没有 scope 时就是不限", async () => {
-    expect(await currentScope(await fresh())).toEqual({ ...ANY_SCOPE, v: 3 });
+    expect(await currentScope(await fresh())).toEqual(ANY_SCOPE);
   });
 
   it("选中题单的成员取并集（同组 OR）", async () => {
@@ -100,9 +100,9 @@ describe("ScopeView", () => {
     await putLibrary(db, [entry(1, ["二叉树"]), entry(2, ["二叉树", "贪心"])]);
     const v = await scopeView(db, "2026-11-30", "UTC");
     // 分层标签带父级（spec §13）：选「题型」= 整组
-    expect(v.options.techniques.values).toEqual(["题型", "题型/二叉树", "题型/贪心"]);
-    expect(v.options.techniques.counts).toEqual({ 题型: 2, "题型/二叉树": 2, "题型/贪心": 1 });
-    expect(v.options.techniques.reason).toBe(null);
+    expect(v.options.tags.values).toEqual(["题型", "题型/二叉树", "题型/贪心"]);
+    expect(v.options.tags.counts).toEqual({ 题型: 2, "题型/二叉树": 2, "题型/贪心": 1 });
+    expect(v.options.tags.reason).toBe(null);
     expect(v.matched).toBe(2);
   });
 
@@ -110,8 +110,8 @@ describe("ScopeView", () => {
     const db = await fresh();
     await putLibrary(db, [entry(1, ["二叉树"])]);
     const v = await scopeView(db, "2026-11-30", "UTC");
-    expect(v.options.companies.values).toEqual([]);
-    expect(v.options.companies.reason).toContain("公司数据");
+    expect(v.attrOptions["公司"]!.values).toEqual([]);
+    expect(v.attrOptions["公司"]!.reason).toContain("公司数据");
   });
 
   it("没有题单时给出理由", async () => {
@@ -121,8 +121,8 @@ describe("ScopeView", () => {
 
   it("题库还没读到和「这一维没数据」是两种说法", async () => {
     const v = await scopeView(await fresh(), "2026-11-30", "UTC");
-    expect(v.options.techniques.reason).toBe("题库还没读到");
-    expect(v.options.companies.reason).toContain("公司数据");
+    expect(v.options.tags.reason).toBe("题库还没读到");
+    expect(v.attrOptions["公司"]!.reason).toContain("公司数据");
   });
 
   it("已选题单显示标题，但选中值是 listId", async () => {
@@ -145,7 +145,7 @@ describe("ScopeView", () => {
   it("匹配数按当前范围算，不是全库", async () => {
     const db = await fresh();
     await putLibrary(db, [entry(1, ["二叉树"]), entry(2, ["贪心"])]);
-    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["二叉树"] });
+    await setKv(db, "scope", { ...ANY_SCOPE, tags: ["题型/二叉树"] });
     expect((await scopeView(db, "2026-11-30", "UTC")).matched).toBe(1);
   });
 
@@ -174,8 +174,8 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
     const db = await fresh();
     await putLibrary(db, [entry(1, ["二叉树"]), entry(2, ["贪心"])]);
     const v = await scopeView(db, "2026-12-01", "UTC");
-    expect(v.options.companies.reason).toContain("还没有公司数据");
-    expect(v.options.companies.reason).not.toContain("还剩");
+    expect(v.attrOptions["公司"]!.reason).toContain("还没有公司数据");
+    expect(v.attrOptions["公司"]!.reason).not.toContain("还剩");
   });
 
   it("填了一部分 → 说的是还剩几题", async () => {
@@ -186,13 +186,13 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
       entry(3, ["贪心"]),
     ]);
     const v = await scopeView(db, "2026-12-01", "UTC");
-    expect(v.options.companies.reason).toBe("正在补公司标签，还剩 2 题");
+    expect(v.attrOptions["公司"]!.reason).toBe("正在补公司标签，还剩 2 题");
   });
 
   it("问过但这题没有标签（空数组）也算填过了", async () => {
     const db = await fresh();
     await putLibrary(db, [co(entry(1, ["二叉树"]), []), entry(2, ["贪心"])]);
-    expect((await scopeView(db, "2026-12-01", "UTC")).options.companies.reason).toBe(
+    expect((await scopeView(db, "2026-12-01", "UTC")).attrOptions["公司"]!.reason).toBe(
       "正在补公司标签，还剩 1 题",
     );
   });
@@ -204,39 +204,39 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
       co(entry(2, ["贪心"]), []),
     ]);
     const v = await scopeView(db, "2026-12-01", "UTC");
-    expect(v.options.companies.reason).toBeNull();
-    expect(v.options.companies.values).toEqual(["Google"]);
+    expect(v.attrOptions["公司"]!.reason).toBeNull();
+    expect(v.attrOptions["公司"]!.values).toEqual(["Google"]);
   });
 
   it("全问完但一家公司都没有 → 继续说「还没有公司数据」，不解禁一个空列表", async () => {
     const db = await fresh();
     await putLibrary(db, [co(entry(1, ["二叉树"]), [])]);
     const v = await scopeView(db, "2026-12-01", "UTC");
-    expect(v.options.companies.reason).toContain("还没有公司数据");
+    expect(v.attrOptions["公司"]!.reason).toContain("还没有公司数据");
   });
 
   it("attrs 里没有 公司 这个键也算「没问过」", async () => {
     const db = await fresh();
     await putLibrary(db, [co(entry(1, ["二叉树"]), ["Google"]), entry(2, ["贪心"])]);
-    expect((await scopeView(db, "2026-12-01", "UTC")).options.companies.reason).toBe(
+    expect((await scopeView(db, "2026-12-01", "UTC")).attrOptions["公司"]!.reason).toBe(
       "正在补公司标签，还剩 1 题",
     );
   });
 
   it("题库还没读到的时候不说进度 —— 那是另一回事", async () => {
     const v = await scopeView(await fresh(), "2026-12-01", "UTC");
-    expect(v.options.companies.reason).toContain("还没有公司数据");
+    expect(v.attrOptions["公司"]!.reason).toContain("还没有公司数据");
   });
 });
 
 describe("dropUnusedScopeTags（筛选跟着卡走）", () => {
-  const scopeWith = (techniques: string[]) => ({ ...ANY_SCOPE, techniques, v: 3 as const });
+  const scopeWith = (tags: string[]) => ({ ...ANY_SCOPE, tags });
   it("勾着的值没有卡在用 → 去掉；还有卡在用的、组名本身留着", async () => {
     const d = await fresh();
     await putLibrary(d, [entry(1, ["Binary Tree"]), entry(2, ["Array"])]);
     await setKv(d, "scope", scopeWith(["题型/二叉树", "题型/Binary Tree", "题型"]));
     expect(await dropUnusedScopeTags(d)).toBe(true);
-    expect((await currentScope(d)).techniques).toEqual(["题型/Binary Tree", "题型"]);
+    expect((await currentScope(d)).tags).toEqual(["题型/Binary Tree", "题型"]);
   });
   it("都还在用 → 不改", async () => {
     const d = await fresh();
@@ -251,6 +251,41 @@ describe("dropUnusedScopeTags（筛选跟着卡走）", () => {
     await putLibrary(d, [entry(1, ["Array"])]);
     await setKv(d, "libraryProgress", { done: 1 });
     expect(await dropUnusedScopeTags(d)).toBe(false);
-    expect(((await getKv(d, "scope")) as { techniques: string[] }).techniques).toEqual(["题型/二叉树"]);
+    expect(((await getKv(d, "scope")) as { tags: string[] }).tags).toEqual(["题型/二叉树"]);
+  });
+});
+
+describe("Scope v5（属性名筛选）", () => {
+  it("currentScope 读到非 v5 的也换形（v3 → attrs / tags）；坏值回退成不限", async () => {
+    const d = await fresh();
+    await setKv(d, "scope", { companies: [], techniques: ["题型/回溯"], lists: [], difficulties: ["Hard"], time: { kind: "all" }, v: 3 });
+    expect(await currentScope(d)).toEqual({ attrs: { 难度: ["Hard"] }, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 });
+    await setKv(d, "scope", "垃圾");
+    expect(await currentScope(d)).toEqual(ANY_SCOPE);
+  });
+
+  it("难度按属性名出候选和计数：笔记填的 难度 也算", async () => {
+    const d = await fresh();
+    const note: LibraryEntry = { ...entry(9, null), cardId: "n-9", kind: "note", attrs: { 难度: ["Hard"] } };
+    delete (note as { lc?: unknown }).lc;
+    await putLibrary(d, [entry(1, null), note]);
+    await setKv(d, "reviewPlatforms", ["leetcode", "note"]);
+    const v = await scopeView(d, "2026-11-30", "UTC");
+    expect(v.attrOptions["难度"]).toEqual({ values: ["Easy", "Hard"], counts: { Easy: 1, Medium: 0, Hard: 1 }, reason: null });
+    await setKv(d, "scope", { ...ANY_SCOPE, attrs: { 难度: ["Hard"] } });
+    const picked = await scopeView(d, "2026-11-30", "UTC");
+    expect(picked.byAttr).toEqual({ 难度: ["Hard"] });
+    expect(picked.matched).toBe(1);
+  });
+
+  it("属性行：journey 里旧的 @difficulty 读成 难度（顺序和隐藏都换），值来自 attrs.难度", async () => {
+    const d = await fresh();
+    await putLibrary(d, [entry(1, null)]);
+    await setKv(d, "journey", { scopeRows: ["@platform", "@difficulty", "公司", "题型", "@lists"], scopeHidden: ["@difficulty"] });
+    const v = await scopeView(d, "2026-11-30", "UTC");
+    expect(v.attrs!.order.slice(0, 5)).toEqual(["@platform", "难度", "公司", "题型", "@lists"]);
+    expect(v.attrs!.hidden).toEqual(["难度"]);
+    expect(v.attrs!.values["难度"]).toEqual({ Easy: [entry(1, null).cardId] });
+    expect(v.attrs!.values["@difficulty"]).toBeUndefined();
   });
 });

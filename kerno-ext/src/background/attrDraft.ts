@@ -9,7 +9,7 @@
  */
 import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameErrorCode, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 import { t } from "../i18n/index.js";
 
@@ -57,7 +57,7 @@ function withValues(e: LibraryEntry, group: string, next: string[]): LibraryEntr
 
 /** 改本地题库 + 并进草稿。不在本地题库里的卡跳过（不凭属性造卡） */
 export async function applyAttrEdits(d: KernoDb, edits: readonly AttrEdit[], now: UnixSeconds): Promise<number> {
-  const real = edits.filter((e) => !e.group.startsWith("@") && (e.add.length > 0 || e.remove.length > 0));
+  const real = edits.filter((e) => !isReadonlyAttr(e.group) && (e.add.length > 0 || e.remove.length > 0));
   if (real.length === 0) return 0;
   const byId = new Map((await allLibrary(d)).map((e) => [e.cardId, e]));
   const changed = new Map<CardId, LibraryEntry>();
@@ -89,7 +89,13 @@ type Layout = { scopeRows?: string[]; scopeHidden?: string[]; attrNames?: Record
  * 属性排列 / 显示 / 显示名：本机 kv journey 合并 + 草稿 journey 合并。
  * 隐藏了一个属性 → 筛选里它的已选值清掉（不留看不见的筛选条件）。返回筛选变没变（变了要重排今天）。
  */
-export async function applyLayout(d: KernoDb, set: Layout, now: UnixSeconds): Promise<boolean> {
+export async function applyLayout(d: KernoDb, layout: Layout, now: UnixSeconds): Promise<boolean> {
+  // 写回 journey.json 时一律是 v5 行键（旧的 "@difficulty" → "难度"）
+  const set: Layout = {
+    ...layout,
+    ...(layout.scopeRows ? { scopeRows: rowKeysV5(layout.scopeRows) } : {}),
+    ...(layout.scopeHidden ? { scopeHidden: rowKeysV5(layout.scopeHidden) } : {}),
+  };
   const journey = (await getKv<Record<string, unknown>>(d, "journey")) ?? {};
   await setKv(d, "journey", { ...journey, ...set });
   const draft = await attrDraft(d);
@@ -100,15 +106,16 @@ export async function applyLayout(d: KernoDb, set: Layout, now: UnixSeconds): Pr
 
 async function clearHiddenFromScope(d: KernoDb, hidden: readonly string[]): Promise<boolean> {
   const scope = await currentScope(d);
-  const prefixes = hidden.filter((k) => !k.startsWith("@")).map((k) => `${k}/`);
-  const techniques = scope.techniques.filter((t) => !prefixes.some((p) => t.startsWith(p) || t === p.slice(0, -1)));
-  const difficulties = hidden.includes("@difficulty") ? [] : (scope.difficulties ?? []);
+  const keys = hidden.filter((k) => !k.startsWith("@"));
+  const prefixes = keys.map((k) => `${k}/`);
+  const tags = scope.tags.filter((t) => !prefixes.some((p) => t.startsWith(p) || t === p.slice(0, -1)));
+  const attrs = Object.fromEntries(Object.entries(scope.attrs).filter(([k]) => !keys.includes(k)));
   const lists = hidden.includes("@lists") ? [] : scope.lists;
   const changed =
-    techniques.length !== scope.techniques.length ||
-    difficulties.length !== (scope.difficulties ?? []).length ||
+    tags.length !== scope.tags.length ||
+    Object.keys(attrs).length !== Object.keys(scope.attrs).length ||
     lists.length !== scope.lists.length;
-  if (changed) await setKv(d, "scope", { ...scope, techniques, difficulties, lists });
+  if (changed) await setKv(d, "scope", { ...scope, tags, attrs, lists });
   return changed;
 }
 
@@ -137,15 +144,17 @@ export async function applyAttrRename(d: KernoDb, from: string, to: string, now:
   const draft = await attrDraft(d);
   const edits = draft.edits.map((x) => (x.group === from ? { ...x, group: to } : x));
   await setKv(d, ATTR_DRAFT_KEY, { ...draft, edits, renames: [...draft.renames, { from, to, cardIds }], touchedAt: now });
-  const swap = (xs?: string[]) => (xs ? xs.map((x) => (x === from ? to : x)) : undefined);
+  const swap = (xs?: string[]) => (xs ? rowKeysV5(xs).map((x) => (x === from ? to : x)) : undefined);
   await applyLayout(d, {
     ...(journey.scopeRows ? { scopeRows: swap(journey.scopeRows) } : {}),
     ...(journey.scopeHidden ? { scopeHidden: swap(journey.scopeHidden) } : {}),
   }, now);
   const scope = await currentScope(d);
-  const techniques = scope.techniques.map((t) => (t === from ? to : t.startsWith(`${from}/`) ? `${to}/${t.slice(from.length + 1)}` : t));
-  if (techniques.every((t, i) => t === scope.techniques[i])) return false;
-  await setKv(d, "scope", { ...scope, techniques });
+  const tags = scope.tags.map((t) => (t === from ? to : t.startsWith(`${from}/`) ? `${to}/${t.slice(from.length + 1)}` : t));
+  const renamedAttr = from in scope.attrs;
+  if (!renamedAttr && tags.every((t, i) => t === scope.tags[i])) return false;
+  const { [from]: picked, ...attrs } = scope.attrs;
+  await setKv(d, "scope", { ...scope, tags, attrs: picked ? { ...attrs, [to]: [...new Set([...(attrs[to] ?? []), ...picked])] } : attrs });
   return true;
 }
 
@@ -210,31 +219,34 @@ const errText = (c: AttrErrorCode): string => t(`bg.attr${c[0]!.toUpperCase()}${
 
 export type AttrResult = { ok: true; scopeChanged: boolean } | { ok: false; reason: string };
 
-/** 一次改动落到本地 + 草稿。校验名字 / 值；只读属性（@…）不能改值、不能改名 */
+/** 一次改动落到本地 + 草稿。校验名字 / 值；只读属性（@…、难度）不能改值、不能改名 */
 export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSeconds): Promise<AttrResult> {
   const journey = (await getKv<Layout>(d, "journey")) ?? {};
   const library = await allLibrary(d);
   const existing = attrOrder(journey, seenAttrs(library));
   switch (c.op) {
     case "edit": {
-      if (c.group.startsWith("@")) return { ok: false, reason: t("bg.attrNoEditValue") };
+      if (isReadonlyAttr(c.group)) return { ok: false, reason: t("bg.attrNoEditValue") };
       const bad = c.add.map(valueErrorCode).find((x) => x !== null);
       if (bad) return { ok: false, reason: errText(bad) };
       await applyAttrEdits(d, [{ cardId: c.cardId, group: c.group, add: c.add.map((v) => v.trim()), remove: c.remove }], now);
       return { ok: true, scopeChanged: false };
     }
     case "removeValue": {
-      if (c.group.startsWith("@")) return { ok: false, reason: t("bg.attrNoEditValue") };
+      if (isReadonlyAttr(c.group)) return { ok: false, reason: t("bg.attrNoEditValue") };
       await removeAttrValue(d, c.group, c.value, now);
       // 筛选里选着这个值的话，留着它就是一个筛不出任何东西的条件
       const scope = await currentScope(d);
       const tag = `${c.group}/${c.value}`;
-      if (!scope.techniques.includes(tag)) return { ok: true, scopeChanged: false };
-      await setKv(d, "scope", { ...scope, techniques: scope.techniques.filter((t) => t !== tag) });
+      const picked = scope.attrs[c.group] ?? [];
+      if (!scope.tags.includes(tag) && !picked.includes(c.value)) return { ok: true, scopeChanged: false };
+      const { [c.group]: _old, ...attrs } = scope.attrs;
+      const kept = picked.filter((v) => v !== c.value);
+      await setKv(d, "scope", { ...scope, tags: scope.tags.filter((t) => t !== tag), attrs: kept.length > 0 ? { ...attrs, [c.group]: kept } : attrs });
       return { ok: true, scopeChanged: true };
     }
     case "rename": {
-      if (c.from.startsWith("@")) return { ok: false, reason: t("bg.attrNoRename") };
+      if (isReadonlyAttr(c.from)) return { ok: false, reason: t("bg.attrNoRename") };
       const to = c.to.trim();
       if (to === c.from) return { ok: true, scopeChanged: false };
       // 公司 / 题型改显示名：不和 meta 键冲突，只查空和斜杠
@@ -256,7 +268,11 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
         }
       }
       // 拖了又放回原位、勾了又是原样：什么都不记（不然会推一个和远端一样的 journey，白花几个请求）
-      const same = (Object.keys(set) as Array<keyof Layout>).every((k) => JSON.stringify(set[k]) === JSON.stringify(journey[k] ?? (k === "scopeRows" ? existing : undefined)));
+      // 比的是 v5 行键：本地 journey 里还是旧的 "@difficulty" 不算「变了」
+      const was = (k: keyof Layout) =>
+        k === "scopeRows" ? (journey.scopeRows ? rowKeysV5(journey.scopeRows) : existing)
+          : k === "scopeHidden" && journey.scopeHidden ? rowKeysV5(journey.scopeHidden) : journey[k];
+      const same = (Object.keys(set) as Array<keyof Layout>).every((k) => JSON.stringify(k === "scopeRows" || k === "scopeHidden" ? rowKeysV5(set[k] as string[]) : set[k]) === JSON.stringify(was(k)));
       if (same) return { ok: true, scopeChanged: false };
       return { ok: true, scopeChanged: await applyLayout(d, set, now) };
     }

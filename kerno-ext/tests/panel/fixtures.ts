@@ -4,15 +4,17 @@ import type { DailyList } from "../../src/practice/dailyList.js";
 
 /** 没筛任何条件、题库也还没读到的范围视图。各测试按需覆盖字段。 */
 export const emptyScope = (over: Partial<ScopeView> = {}): ScopeView => ({
-  companies: [],
-  techniques: [],
+  byAttr: {},
+  tags: [],
   lists: [],
   time: ANY_SCOPE.time,
   matched: 0,
   options: {
-    companies: { values: [], counts: {}, reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填" },
-    techniques: { values: [], counts: {}, reason: "题库还没读到" },
+    tags: { values: [], counts: {}, reason: "题库还没读到" },
     lists: { values: [], counts: {}, reason: "仓库里 lists/ 还没有题单" },
+  },
+  attrOptions: {
+    公司: { values: [], counts: {}, reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填" },
   },
   mainListId: null,
   listErrors: [],
@@ -53,23 +55,24 @@ export const fullFixture: PanelState = {
   firstCapture: null,
   connectedBefore: true,
   scope: emptyScope({
-    companies: ["Meta"],
-    techniques: ["题型/动态规划", "公司/Meta", "易错"],
+    byAttr: { 公司: ["Meta"], 难度: ["Medium"] },
+    tags: ["题型/动态规划", "公司/Meta", "易错"],
     lists: [{ listId: "list-1", title: "秋招冲刺", size: 50 }],
     time: { kind: "recentDays", days: 30 },
     matched: 12,
     options: {
-      companies: { values: ["Meta"], counts: { Meta: 3 }, reason: null },
-      techniques: { values: ["公司", "公司/Meta", "题型", "题型/动态规划", "题型/二叉树", "易错"], counts: {}, reason: null },
+      tags: { values: ["公司", "公司/Meta", "题型", "题型/动态规划", "题型/二叉树", "易错"], counts: {}, reason: null },
       lists: { values: [{ listId: "list-1", title: "秋招冲刺", size: 50 }], counts: { "list-1": 12 }, reason: null },
     },
     mainListId: "list-1",
     mainListProgress: { done: 10 },
     platforms: { selected: ["leetcode", "note"], options: { values: ["leetcode", "note", "web"], counts: {}, reason: null } },
-    difficulties: ["Medium"],
-    difficultyOptions: { values: ["Easy", "Medium", "Hard"], counts: {}, reason: null },
+    attrOptions: {
+      公司: { values: ["Meta"], counts: { Meta: 3 }, reason: null },
+      难度: { values: ["Easy", "Medium", "Hard"], counts: {}, reason: null },
+    },
     attrs: {
-      order: ["@platform", "公司", "题型", "@difficulty", "@lists"],
+      order: ["@platform", "公司", "题型", "难度", "@lists"],
       hidden: [],
       names: { 公司: "公司", 题型: "题型" },
       values: {},

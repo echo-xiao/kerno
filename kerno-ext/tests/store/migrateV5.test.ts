@@ -1,7 +1,9 @@
 import { openDB } from "idb";
 import { describe, expect, it } from "vitest";
 import { openDb } from "../../src/store/db.js";
-import { libraryEntryV5 } from "../../src/store/migrateV5.js";
+import { libraryEntryV5, scopeV5 } from "../../src/store/migrateV5.js";
+import { UNSCHEDULED } from "../../src/domain/types.js";
+import { ANY_SCOPE } from "../../src/practice/candidates.js";
 
 const schedule = { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 };
 
@@ -137,6 +139,12 @@ async function v4(name: string): Promise<void> {
   });
   await db.put("library", lcOld);
   await db.put("library", noteOld);
+  // 坏行：schedule 是 null、groups 是字符串 —— 照样换形，schedule 回退成 UNSCHEDULED
+  await db.put("library", { ...noteOld, cardId: "n-bad", path: "cards/n-bad/meta.json", schedule: null, metaSchedule: undefined, groups: "课程" });
+  // 换不了的行（cardId 是空串）：删掉，下次同步按 blob SHA 补回来
+  await db.put("library", { cardId: "", problemId: 7, blobSha: "zzz" });
+  await db.put("kv", { key: "scope", value: { companies: [], techniques: ["题型/回溯"], lists: ["lists/a.md"], difficulties: ["Hard"], time: { kind: "recentDays", days: 7 }, v: 3 } });
+  await db.put("kv", { key: "round", value: { number: 2, scope: { companies: [], techniques: ["题型/回溯"], lists: [], difficulties: [], time: { kind: "all" }, v: 3 } } });
   await db.put("outbox", { opId: "op1", writerId: "w", status: "pending", attempts: 0, nextAttemptAt: null, lastError: null, createdAt: 1, seq: 1, ops: [{ kind: "recap", cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", text: "x", baseText: null, images: [] }] });
   await db.put("events", { eventId: "e1", type: "ReviewCompleted", cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", activityDay: "2026-12-01" });
   db.close();
@@ -159,6 +167,26 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
 
     expect(await db.get("outbox", "op1")).toEqual({ opId: "op1", writerId: "w", status: "pending", attempts: 0, nextAttemptAt: null, lastError: null, createdAt: 1, seq: 1, ops: [{ kind: "recap", cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", text: "x", baseText: null, images: [] }] });
     expect(await db.get("events", "e1")).toEqual({ eventId: "e1", type: "ReviewCompleted", cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", activityDay: "2026-12-01" });
+
+    const bad = await db.get("library", "n-bad");
+    expect(bad).toMatchObject({ cardId: "n-bad", attrs: {}, schedule: UNSCHEDULED });
+    expect(await db.get("library", "")).toBeUndefined();
+    expect((await db.getAll("library")).map((e) => e.cardId).sort()).toEqual(["lc-0022-generate-parentheses", "n-bad", "web-abc"]);
+
+    // kv scope 换成 v5；round 里存的那份也换（不然轮次会以为「范围改过了」）
+    expect((await db.get("kv", "scope"))!.value).toEqual({ attrs: { 难度: ["Hard"] }, tags: ["题型/回溯"], lists: ["lists/a.md"], time: { kind: "recentDays", days: 7 }, v: 5 });
+    expect((await db.get("kv", "round"))!.value).toEqual({ number: 2, scope: { attrs: {}, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 } });
+    db.close();
+  });
+
+  it("kv scope 是垃圾：升级不抛，换成不限；没有 round 就不凭空写", async () => {
+    const name = `kerno-v5-${n++}`;
+    const db4 = await openDB(name, 4, { upgrade(db) { db.createObjectStore("kv", { keyPath: "key" }); db.createObjectStore("library", { keyPath: "cardId" }).createIndex("byPath", "path"); for (const s of ["submissions", "events", "advances", "outbox"]) db.createObjectStore(s, { keyPath: s === "submissions" ? "submissionId" : s === "events" ? "eventId" : s === "advances" ? "cardId" : "opId" }); } });
+    await db4.put("kv", { key: "scope", value: "垃圾" });
+    db4.close();
+    const db = await openDb(name);
+    expect((await db.get("kv", "scope"))!.value).toEqual(ANY_SCOPE);
+    expect(await db.get("kv", "round")).toBeUndefined();
     db.close();
   });
 
@@ -167,5 +195,42 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     expect(db.version).toBe(5);
     expect(await db.getAll("library")).toEqual([]);
     db.close();
+  });
+});
+
+describe("scopeV5（kv scope 换形，纯函数）", () => {
+  it("v3：companies → attrs.公司，difficulties → attrs.难度，techniques → tags；空数组的属性不放进 attrs", () => {
+    expect(scopeV5({ companies: ["Meta"], techniques: ["题型/回溯"], lists: ["lists/a.md"], difficulties: ["Easy"], time: { kind: "all" }, v: 3 })).toEqual({
+      attrs: { 公司: ["Meta"], 难度: ["Easy"] },
+      tags: ["题型/回溯"],
+      lists: ["lists/a.md"],
+      time: { kind: "all" },
+      v: 5,
+    });
+    expect(scopeV5({ companies: [], techniques: [], lists: [], difficulties: [], time: { kind: "all" }, v: 3 }).attrs).toEqual({});
+    expect(scopeV5({ companies: [], techniques: [], lists: [], time: { kind: "all" }, v: 3 }).attrs).toEqual({});
+  });
+
+  it("没有 v 的更旧版：先按 currentScope 的老规则换成分层标签", () => {
+    expect(scopeV5({ companies: ["Meta"], techniques: ["回溯"], lists: [], time: { kind: "recentDays", days: 7 } })).toEqual({
+      attrs: {},
+      tags: ["题型/回溯", "公司/Meta"],
+      lists: [],
+      time: { kind: "recentDays", days: 7 },
+      v: 5,
+    });
+  });
+
+  it("已经是 v5：原样（去掉空数组的属性）", () => {
+    const v5 = { attrs: { 课程: ["6.006"], 公司: [] }, tags: ["易错"], lists: [], time: { kind: "all" }, v: 5 };
+    expect(scopeV5(v5)).toEqual({ ...v5, attrs: { 课程: ["6.006"] } });
+  });
+
+  it("垃圾不抛，回退成不限", () => {
+    for (const junk of [null, undefined, 3, "x", [], { v: 3, techniques: "x" }, { attrs: "x", v: 5 }]) {
+      expect(() => scopeV5(junk)).not.toThrow();
+    }
+    expect(scopeV5(null)).toEqual(ANY_SCOPE);
+    expect(scopeV5({ v: 3, techniques: "x", time: { kind: "recentDays", days: -1 } })).toEqual(ANY_SCOPE);
   });
 });

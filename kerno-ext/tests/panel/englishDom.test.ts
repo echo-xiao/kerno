@@ -37,15 +37,15 @@ const bad = (root: Element): string[] => visibleText(root).filter((s) => CJK.tes
 
 const en = (over: Partial<PanelState> = {}): PanelState => ({ ...fullFixture, ...over, lang: "en", language: "en" });
 const attrs: AttrsView = {
-  order: ["@platform", "公司", "题型", "课程", "@difficulty", "@lists"],
-  hidden: ["@difficulty"],
+  order: ["@platform", "公司", "题型", "课程", "难度", "@lists"],
+  hidden: ["难度"],
   names: { 公司: "公司", 题型: "题型", 课程: "课程" },
   values: {
     "@platform": { leetcode: ["lc-1"] },
     公司: { Meta: ["lc-1"] },
     题型: { 动态规划: ["lc-1"], 二叉树: ["lc-2"] },
     课程: { 书: ["n-1"] },
-    "@difficulty": { Hard: ["lc-1"] },
+    "难度": { Hard: ["lc-1"] },
     "@lists": { 秋招冲刺: ["lc-1"] },
   },
   titles: { "lc-1": "1. Two Sum", "lc-2": "2. Add Two Numbers", "n-1": "堆模板" },
@@ -113,8 +113,8 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     setLang("en");
     const scope: ScopeView = {
       ...fullFixture.scope,
-      techniques: ["题型/动态规划"],
-      options: { ...fullFixture.scope.options, techniques: { values: ["题型", "题型/动态规划", "题型/二叉树"], counts: {}, reason: null } },
+      tags: ["题型/动态规划"],
+      options: { ...fullFixture.scope.options, tags: { values: ["题型", "题型/动态规划", "题型/二叉树"], counts: {}, reason: null } },
     };
     const msgs: Array<Record<string, unknown>> = [];
     const el = renderPicker("techniques", scope, (m) => msgs.push(m), () => {});
@@ -124,7 +124,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     expect(labels).toEqual(expect.arrayContaining(["动态规划", "二叉树"]));
     el.querySelector<HTMLInputElement>('input[value="题型/二叉树"]')!.click();
     el.querySelector<HTMLElement>("#picker-done")!.click();
-    expect(msgs).toEqual([{ v: 1, type: "setScope", dimension: "techniques", values: ["题型/动态规划", "题型/二叉树"] }]);
+    expect(msgs).toEqual([{ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/动态规划", "题型/二叉树"] }]);
   });
 
   describe("编辑属性页", () => {

@@ -19,7 +19,7 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
-import type { CardId, CivilDate, CardMeta, Schedule, UnixSeconds } from "../domain/types.js";
+import { UNSCHEDULED, type CardId, type CivilDate, type CardMeta, type UnixSeconds } from "../domain/types.js";
 import { decodeMeta, decodeMetaAt } from "../domain/metaCodec.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
@@ -98,18 +98,6 @@ export const LIBRARY_PROGRESS_KEY = "libraryProgress";
 const LIBRARY_CHUNK = BATCH;
 
 const CARD_DIR = /^cards\/([^/]+)\/meta\.json$/;
-
-/** 卡片还没排过期时的投影（笔记 / 网页卡片的 meta 可能压根没写 schedule） */
-const UNSCHEDULED: Schedule = {
-  method: null,
-  state: "waitingForFirstReview",
-  stage: null,
-  dueAt: null,
-  lastCompletedAt: null,
-  timezone: null,
-  policyVersion: null,
-  projectionVersion: 1,
-};
 
 /** meta.source = { url, platform }（spec any-content §5）。旧 meta 没有：LeetCode 按 slug 拼，其余算笔记 */
 function sourceOf(meta: CardMeta): { platform: string; url: string | null } {

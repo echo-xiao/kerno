@@ -2,31 +2,35 @@ import { activityDay, daysBetween, isOnOrBefore } from "../domain/dates.js";
 import { tagMatches, tagsOf } from "./tags.js";
 import type { CardId, CivilDate } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
-import { difficultyOf } from "./attrs.js";
-import { COMPANY_ATTR } from "../domain/attrNames.js";
 
 /** 时间维度（§7）。判别联合而不是 days: number | null —— 「最近 0 天」不该存在。 */
 export type ScopeTime = { kind: "all" } | { kind: "recentDays"; days: number };
 
-/** 复习范围（§7）。同组 OR，不同组与时间 AND，未选 = 不限。 */
+/**
+ * 复习范围（§7；core-generic §7 的 v5 形状）。同组 OR，不同组与时间 AND，未选 = 不限。
+ *
+ * 难度 / 公司 / 用户建的属性都是普通属性，按属性名筛；没有特殊维度。
+ */
 export interface Scope {
-  companies: string[];
-  techniques: string[];
+  /** 按属性筛：键 = 属性名（"公司"、"难度"、用户建的…），同一属性内取或，不同属性取且 */
+  attrs: Record<string, string[]>;
+  /** 分层标签（原 techniques）：正文标签 ∪ 题型/… ∪ 公司/… ∪ 用户属性/…，选父级 = 选整组 */
+  tags: string[];
   /** listId = 仓库里的文件路径（§8.2「题单按文件路径稳定识别」） */
   lists: string[];
   time: ScopeTime;
-  /** 难度（属性卡「难度」，原值 Easy / Medium / Hard）。没有 = 不限；旧范围里没有这个键 */
-  difficulties?: string[];
-  /** 3 = techniques 已是分层标签（spec §13）。没有 = 旧版，读的时候换算一次 */
-  v?: 3;
+  v: 5;
 }
 
+/** setScope 改哪一组（整组替换） */
+export type ScopeTarget = { kind: "attr"; attr: string } | { kind: "tags" } | { kind: "lists" };
+
 export const ANY_SCOPE: Scope = {
-  companies: [],
-  techniques: [],
+  attrs: {},
+  tags: [],
   lists: [],
   time: { kind: "all" },
-  difficulties: [],
+  v: 5,
 };
 
 export interface ScopeContext {
@@ -75,18 +79,18 @@ function overlaps(selected: readonly string[], owned: readonly string[] | null |
 /**
  * 这道题在不在当前范围内（§7）。
  *
- * 四段取 AND，每段「未选 = 不限」。**只读不写** —— §7：筛选只改变当前计划候选集，
+ * 各段取 AND，每段「未选 = 不限」。**只读不写** —— §7：筛选只改变当前计划候选集，
  * 不改变范围外题目的到期日期。
  */
 export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContext): boolean {
   if (!inReview(entry, ctx.reviewPlatforms)) return false;
-  if (!overlaps(scope.companies, entry.attrs[COMPANY_ATTR])) return false;
+  // 每个属性：卡的 attrs[属性] 要和选中的有交集；卡没有这个属性就不匹配（空值不是通配符）
+  for (const [attr, selected] of Object.entries(scope.attrs)) {
+    if (!overlaps(selected, entry.attrs[attr])) return false;
+  }
   // 「标签」一维 = 分层标签（spec §13）：正文标签 ∪ 题型/… ∪ 公司/…，选父级 = 选整组
-  if (scope.techniques.length > 0 && !tagMatches(scope.techniques, tagsOf(entry))) return false;
+  if (scope.tags.length > 0 && !tagMatches(scope.tags, tagsOf(entry))) return false;
   if (ctx.listMembers !== null && !ctx.listMembers.has(entry.cardId)) return false;
-  // 难度：同组取或；没有难度的卡（笔记）选了难度就不匹配（空值不是通配符）
-  const difficulty = difficultyOf(entry);
-  if (scope.difficulties && scope.difficulties.length > 0 && !(difficulty !== null && scope.difficulties.includes(difficulty))) return false;
   if (scope.time.kind === "recentDays") {
     // 「最近 N 天做过」数的是 AC：笔记的保存不算（和换形前一样，子项目 3 再议）
     const last = entry.lc ? entry.lastCompletedAt : null;

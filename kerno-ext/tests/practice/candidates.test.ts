@@ -139,7 +139,7 @@ describe("reviewCandidates", () => {
       withAttrs(sched(2, "2026-11-21"), { 题型: ["贪心"] }),
       withAttrs(waiting(3, 500), { 题型: ["二叉树"] }),
     ];
-    const got = reviewCandidates(lib, "2026-11-30", scope({ techniques: ["题型/二叉树"] }), ctx());
+    const got = reviewCandidates(lib, "2026-11-30", scope({ tags: ["题型/二叉树"] }), ctx());
     expect(got.map(pid)).toEqual([1, 3]);
   });
 });
@@ -150,31 +150,31 @@ describe("范围筛选（§7）", () => {
   });
 
   it("同组取 OR：选两个标签，带任一个的都匹配", () => {
-    const s = scope({ techniques: ["题型/二叉树", "题型/贪心"] });
+    const s = scope({ tags: ["题型/二叉树", "题型/贪心"] });
     expect(matchesScope(tagged(1, ["二叉树"]), s, ctx())).toBe(true);
     expect(matchesScope(tagged(2, ["贪心", "数组双指针"]), s, ctx())).toBe(true);
     expect(matchesScope(tagged(3, ["滑动窗口"]), s, ctx())).toBe(false);
   });
 
   it("不同组取 AND：标签对了但题单没对，不匹配", () => {
-    const s = scope({ techniques: ["题型/二叉树"], lists: ["lists/a.md"] });
+    const s = scope({ tags: ["题型/二叉树"], lists: ["lists/a.md"] });
     const e = tagged(1, ["二叉树"]);
     expect(matchesScope(e, s, ctx({ listMembers: members(1) }))).toBe(true);
     expect(matchesScope(e, s, ctx({ listMembers: members(999) }))).toBe(false);
   });
 
   it("空值不是通配符：选了标签时 techniques 为 null 的题不匹配", () => {
-    expect(matchesScope(tagged(1, null), scope({ techniques: ["题型/二叉树"] }), ctx())).toBe(false);
+    expect(matchesScope(tagged(1, null), scope({ tags: ["题型/二叉树"] }), ctx())).toBe(false);
   });
 
   it("空值不是通配符：选了公司时 companies 为 null 的题不匹配", () => {
-    expect(matchesScope(base(1), scope({ companies: ["Amazon"] }), ctx())).toBe(false);
+    expect(matchesScope(base(1), scope({ attrs: { 公司: ["Amazon"] } }), ctx())).toBe(false);
   });
 
   it("公司按 OR 匹配", () => {
     const e = withAttrs(base(1), { 公司: ["Amazon", "Google"] });
-    expect(matchesScope(e, scope({ companies: ["Google"] }), ctx())).toBe(true);
-    expect(matchesScope(e, scope({ companies: ["Meta"] }), ctx())).toBe(false);
+    expect(matchesScope(e, scope({ attrs: { 公司: ["Google"] } }), ctx())).toBe(true);
+    expect(matchesScope(e, scope({ attrs: { 公司: ["Meta"] } }), ctx())).toBe(false);
   });
 
   it("时间筛的是最近 N 天内 AC 过（第 3 条产品决定）", () => {
@@ -206,7 +206,7 @@ describe("范围筛选（§7）", () => {
   it("筛选不改范围外题目的调度（§7）", () => {
     const e = { ...base(1), schedule: { ...base(1).schedule, dueAt: "2026-12-01" } };
     const before = JSON.stringify(e.schedule);
-    matchesScope(e, scope({ techniques: ["题型/二叉树"] }), ctx());
+    matchesScope(e, scope({ tags: ["题型/二叉树"] }), ctx());
     expect(JSON.stringify(e.schedule)).toBe(before);
   });
 });
@@ -219,15 +219,15 @@ describe("缺字段和「字段是 null」都算「这道题没有」", () => {
 
   it("选了公司时，缺字段的题不匹配，而且不抛", () => {
     expect(() =>
-      matchesScope(withoutCompanies(), scope({ companies: ["Google"] }), ctx()),
+      matchesScope(withoutCompanies(), scope({ attrs: { 公司: ["Google"] } }), ctx()),
     ).not.toThrow();
-    expect(matchesScope(withoutCompanies(), scope({ companies: ["Google"] }), ctx())).toBe(
+    expect(matchesScope(withoutCompanies(), scope({ attrs: { 公司: ["Google"] } }), ctx())).toBe(
       false,
     );
   });
 
   it("没选公司时，缺字段不影响别的维度", () => {
-    expect(matchesScope(withoutCompanies(), scope({ techniques: ["题型/二叉树"] }), ctx())).toBe(
+    expect(matchesScope(withoutCompanies(), scope({ tags: ["题型/二叉树"] }), ctx())).toBe(
       true,
     );
   });
@@ -261,9 +261,50 @@ describe("难度筛选（属性卡「难度」）", () => {
     const easy = base(1);
     const hard = withAttrs(base(2), { 难度: ["Hard"] });
     const none = { ...base(3), attrs: {} };
-    const pick = (difficulties: string[]) => [easy, hard, none].filter((e) => matchesScope(e, scope({ difficulties }), ctx())).map(pid);
+    const pick = (difficulties: string[]) => [easy, hard, none].filter((e) => matchesScope(e, scope({ attrs: difficulties.length > 0 ? { 难度: difficulties } : {} }), ctx())).map(pid);
     expect(pick([])).toEqual([1, 2, 3]);
     expect(pick(["Hard"])).toEqual([2]);
     expect(pick(["Easy", "Hard"])).toEqual([1, 2]);
+  });
+});
+
+describe("按属性名筛（Scope v5，core-generic §7）", () => {
+  it("ANY_SCOPE 是 v5 形状", () => {
+    expect(ANY_SCOPE).toEqual({ attrs: {}, tags: [], lists: [], time: { kind: "all" }, v: 5 });
+  });
+
+  it("attrs: {公司: [Google]} 匹配 attrs.公司 含 Google 的卡，不匹配没有 公司 键的卡", () => {
+    const s = scope({ attrs: { 公司: ["Google"] } });
+    expect(matchesScope(withAttrs(base(1), { 公司: ["Amazon", "Google"] }), s, ctx())).toBe(true);
+    expect(matchesScope(base(2), s, ctx())).toBe(false);
+    expect(matchesScope(withAttrs(base(3), { 公司: [] }), s, ctx())).toBe(false);
+  });
+
+  it("不同属性取且：{难度: [Hard], 课程: [6.006]} 两个都要满足", () => {
+    const s = scope({ attrs: { 难度: ["Hard"], 课程: ["6.006"] } });
+    expect(matchesScope(withAttrs(base(1), { 难度: ["Hard"], 课程: ["6.006"] }), s, ctx())).toBe(true);
+    expect(matchesScope(withAttrs(base(2), { 难度: ["Hard"] }), s, ctx())).toBe(false);
+    expect(matchesScope(withAttrs(base(3), { 课程: ["6.006"] }), s, ctx())).toBe(false);
+  });
+
+  it("难度对所有卡都按 attrs.难度 筛（笔记填了难度也筛得到）", () => {
+    const note: LibraryEntry = { ...base(1), cardId: "n-1", kind: "note", lc: undefined, attrs: { 难度: ["Hard"] } };
+    delete (note as { lc?: unknown }).lc;
+    const s = scope({ attrs: { 难度: ["Hard"] } });
+    expect(matchesScope(note, s, ctx({ reviewPlatforms: ["note"] }))).toBe(true);
+  });
+
+  it("tags: [题型] 匹配 attrs.题型 非空的卡（父级 = 整组）", () => {
+    const s = scope({ tags: ["题型"] });
+    expect(matchesScope(tagged(1, ["回溯"]), s, ctx())).toBe(true);
+    expect(matchesScope(tagged(2, null), s, ctx())).toBe(false);
+    expect(matchesScope(tagged(3, []), s, ctx())).toBe(false);
+  });
+
+  it("time recentDays 按 lastCompletedAt", () => {
+    const at = Math.floor(Date.parse("2026-11-29T20:00:00Z") / 1000);
+    const s = scope({ time: { kind: "recentDays", days: 3 } });
+    expect(matchesScope({ ...base(1), lastCompletedAt: at }, s, ctx())).toBe(true);
+    expect(matchesScope({ ...base(1), lastCompletedAt: null }, s, ctx())).toBe(false);
   });
 });

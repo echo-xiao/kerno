@@ -59,7 +59,7 @@ describe("英文界面：后台文案不含汉字", () => {
     const s = await panelState(db, env);
     expect(JSON.stringify(s.connection)).not.toMatch(CJK);
     const v = await scopeView(db, "2026-11-30", "UTC");
-    for (const o of [v.options.techniques, v.options.lists, v.difficultyOptions, v.options.companies]) {
+    for (const o of [v.options.tags, v.options.lists, v.attrOptions["难度"], v.attrOptions["公司"]]) {
       expect(o?.reason).toBeTruthy();
       expect(o?.reason).not.toMatch(CJK);
     }

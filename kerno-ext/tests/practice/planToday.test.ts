@@ -169,15 +169,16 @@ describe("范围快照（§8.1）", () => {
     const { version } = planToday(
       input({
         scope: {
-          companies: [],
-          techniques: ["二叉树"],
+          attrs: {},
+          tags: ["二叉树"],
           lists: [],
           time: { kind: "recentDays", days: 7 },
+          v: 5,
         },
         mainListId: "lists/fall.md",
       }),
     );
-    expect(version.settings.scope.techniques).toEqual(["二叉树"]);
+    expect(version.settings.scope.tags).toEqual(["二叉树"]);
     expect(version.settings.scope.time).toEqual({ kind: "recentDays", days: 7 });
     expect(version.settings.mainListId).toBe("lists/fall.md");
   });

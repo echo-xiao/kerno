@@ -103,12 +103,43 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
   it("setScope 整组替换，其余维度原样", async () => {
     await setKv(db, "scope", { ...ANY_SCOPE, lists: ["lists/a.md"] });
     await handleMessage(
-      { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树", "二分搜索"] },
+      { v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树", "二分搜索"] },
       deps(),
     );
     const s = (await getKv<Scope>(db, "scope"))!;
-    expect(s.techniques).toEqual(["二叉树", "二分搜索"]);
+    expect(s.tags).toEqual(["二叉树", "二分搜索"]);
     expect(s.lists).toEqual(["lists/a.md"]); // 没被顺手清掉
+    expect(s.v).toBe(5);
+  });
+
+  it("setScope 按属性名：只换这一个属性，别的属性原样；空 = 去掉这个键", async () => {
+    await setKv(db, "scope", { ...ANY_SCOPE, attrs: { 公司: ["Google"] } });
+    await handleMessage({ v: 1, type: "setScope", target: { kind: "attr", attr: "难度" }, values: ["Hard"] }, deps());
+    expect((await getKv<Scope>(db, "scope"))!.attrs).toEqual({ 公司: ["Google"], 难度: ["Hard"] });
+    await handleMessage({ v: 1, type: "setScope", target: { kind: "attr", attr: "公司" }, values: [] }, deps());
+    expect((await getKv<Scope>(db, "scope"))!.attrs).toEqual({ 难度: ["Hard"] });
+  });
+
+  it("setScope 校验：属性名空 / 超过 50 字 / 不认识的 target / values 不是字符串数组 → 拒绝，不写", async () => {
+    await setKv(db, "scope", ANY_SCOPE);
+    const bad = [
+      { target: { kind: "attr", attr: "" }, values: ["x"] },
+      { target: { kind: "attr", attr: "   " }, values: ["x"] },
+      { target: { kind: "attr", attr: "长".repeat(51) }, values: ["x"] },
+      { target: { kind: "companies" }, values: ["x"] },
+      { dimension: "techniques", values: ["x"] },
+      { target: { kind: "tags" }, values: [1] },
+      { target: { kind: "tags" }, values: "x" },
+    ];
+    for (const b of bad) {
+      const d = deps();
+      const r = await handleMessage({ v: 1, type: "setScope", ...b } as unknown as Msg, d);
+      expect(r).toMatchObject({ ok: false });
+      expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    }
+    expect(await getKv<Scope>(db, "scope")).toEqual(ANY_SCOPE);
+    await handleMessage({ v: 1, type: "setScope", target: { kind: "attr", attr: "长".repeat(50) }, values: ["x"] }, deps());
+    expect(Object.keys((await getKv<Scope>(db, "scope"))!.attrs)).toEqual(["长".repeat(50)]);
   });
 
   it("setScopeTime 的 all 是「不限」，数字是天数", async () => {
@@ -121,7 +152,7 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
   it("clearScope 之后候选集 = 全库（验收 #18）", async () => {
     const library = [entry(1, ["二叉树"]), entry(2, ["贪心"]), entry(3, null)];
     await putLibrary(db, library);
-    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["题型/二叉树"], v: 3 });
+    await setKv(db, "scope", { ...ANY_SCOPE, tags: ["题型/二叉树"] });
 
     const ctx = { today: "2026-12-01" as const, listMembers: null, timezone: "UTC" };
     const narrowed = reviewCandidates(library, ctx.today, (await getKv<Scope>(db, "scope"))!, ctx);
@@ -130,7 +161,7 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
     await handleMessage({ v: 1, type: "clearScope" }, deps());
 
     const scope = (await getKv<Scope>(db, "scope"))!;
-    expect(scope).toEqual({ ...ANY_SCOPE, v: 3 });
+    expect(scope).toEqual(ANY_SCOPE);
     expect(reviewCandidates(library, ctx.today, scope, ctx).map((e) => e.lc?.problemId)).toEqual([1, 2, 3]);
   });
 
@@ -143,7 +174,7 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
 
 describe("轮次方式下改范围：照常保存，下轮生效（用户 2026-12-02 定）", () => {
   const scopeMsgs: Msg[] = [
-    { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树"] },
+    { v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树"] },
     { v: 1, type: "setScopeTime", value: "7" },
     { v: 1, type: "clearScope" },
   ];

@@ -255,14 +255,14 @@ describe("队列行的结构照设计稿", () => {
 // label 写的。
 describe("picker（§7：点完成才提交）", () => {
   const scope: ScopeView = {
-    companies: [],
-    techniques: ["二叉树"],
+    byAttr: {},
+    tags: ["二叉树"],
     lists: [],
     time: { kind: "all" },
     matched: 62,
+    attrOptions: { 公司: { values: [], counts: {}, reason: "仓库里还没有公司数据" } },
     options: {
-      companies: { values: [], counts: {}, reason: "仓库里还没有公司数据" },
-      techniques: {
+      tags: {
         values: ["二叉树", "贪心", "滑动窗口"],
         counts: { 二叉树: 62, 贪心: 57, 滑动窗口: 49 },
         reason: null,
@@ -326,12 +326,28 @@ describe("picker（§7：点完成才提交）", () => {
     expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "新建清单"]);
   });
 
+  it("难度选择页：候选来自 attrOptions.难度，已选来自 byAttr.难度；完成时按属性名整组提交", () => {
+    const sent: unknown[] = [];
+    const diffScope: ScopeView = {
+      ...scope,
+      byAttr: { 难度: ["Hard"], 公司: ["Meta"] },
+      attrOptions: { ...scope.attrOptions, 难度: { values: ["Easy", "Medium", "Hard"], counts: { Easy: 3, Medium: 2, Hard: 1 }, reason: null } },
+    };
+    const host = document.createElement("div");
+    host.append(renderPicker("difficulties", diffScope, (m) => sent.push(m), () => {}));
+    const boxes = [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    expect(boxes.map((b) => [b.value, b.checked])).toEqual([["Hard", true], ["Easy", false], ["Medium", false]]);
+    tick(boxes[1]!);
+    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "attr", attr: "难度" }, values: ["Hard", "Easy"] });
+  });
+
   it("公司 / 题型 / 标签三行各管一份：题型页只列 题型/…（去前缀）；标签页列其余、分层；公司页只列公司；完成时另外两份原样带上（spec any-content §7–§8）", () => {
     const sent: unknown[] = [];
     const tagScope = {
       ...scope,
-      techniques: ["公司/Meta", "题型/回溯"],
-      options: { ...scope.options, techniques: {
+      tags: ["公司/Meta", "题型/回溯"],
+      options: { ...scope.options, tags: {
         values: ["公司", "公司/Meta", "公司/Google", "题型", "题型/回溯", "题型/二叉树", "面试", "面试/字节", "组合"],
         counts: {}, reason: null } },
     };
@@ -347,7 +363,7 @@ describe("picker（§7：点完成才提交）", () => {
     expect(labels()).toEqual(["二叉树"]);
     tick(boxes(host)[0]!);
     host.querySelector<HTMLButtonElement>("#picker-done")!.click();
-    expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta", "题型/回溯", "题型/二叉树"] });
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["公司/Meta", "题型/回溯", "题型/二叉树"] });
 
     host.replaceChildren(renderPicker("tags", tagScope, (m) => sent.push(m), () => {}));
     expect(labels()).toEqual(["面试", "组合"]);
@@ -358,14 +374,14 @@ describe("picker（§7：点完成才提交）", () => {
     expect(labels()).toEqual(["面试", "组合"]);
     tick(boxes(host).find((b) => b.value === "组合")!);
     host.querySelector<HTMLButtonElement>("#picker-done")!.click();
-    expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta", "题型/回溯", "组合"] });
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["公司/Meta", "题型/回溯", "组合"] });
 
     host.replaceChildren(renderPicker("companies", tagScope, (m) => sent.push(m), () => {}));
     expect(labels()).toEqual(["Meta", "Google"]);
     expect(host.querySelector("h3")!.textContent).toBe("选择公司");
     host.querySelector<HTMLButtonElement>("#picker-clear")!.click();
     host.querySelector<HTMLButtonElement>("#picker-done")!.click();
-    expect(sent.pop()).toEqual({ v: 1, type: "setScope", dimension: "techniques", values: ["题型/回溯"] });
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/回溯"] });
   });
 
   it("勾选不发消息 —— 草稿只在面板里", () => {
@@ -381,7 +397,7 @@ describe("picker（§7：点完成才提交）", () => {
     tick(boxes(host)[1]!);
     (host.querySelector("#picker-done") as HTMLButtonElement).click();
     expect(sent).toEqual([
-      { v: 1, type: "setScope", dimension: "techniques", values: ["二叉树", "贪心"] },
+      { v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树", "贪心"] },
     ]);
   });
 
@@ -1513,8 +1529,7 @@ describe("keyed 复用：重画不换节点", () => {
     // 这条测试才测得出区别。
     const scope: ScopeView = emptyScope({
       options: {
-        companies: { values: [], counts: {}, reason: "仓库里还没有公司数据" },
-        techniques: {
+        tags: {
           values: ["二叉树", "贪心"],
           counts: { 二叉树: 10, 贪心: 5 },
           reason: null,

@@ -298,6 +298,7 @@ export const zh = {
   "bg.badLang": "语言不对",
   "bg.badBackfill": "回溯范围不对",
   "bg.badSwitch": "开关值不对",
+  "bg.badScope": "筛选不对",
   "bg.badProblem": "题号不对",
   "bg.badCard": "卡片不对",
   "bg.badOrder": "顺序不对",

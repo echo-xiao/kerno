@@ -120,20 +120,20 @@ const state: PanelState = {
   newGoal: 3,
   // 标签与计数用真库里的数（414 道题、16 个标签），好让比对量到的是真实宽度
   scope: {
-    companies: [],
-    techniques: ["题型/二叉树", "易错"],
+    byAttr: {},
+    tags: ["题型/二叉树", "易错"],
     lists: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
     platforms: { selected: ["leetcode"], options: { values: ["leetcode", "note"], counts: { leetcode: 414, note: 12 }, reason: null } },
     // 编辑属性页的数据（?attrs=1 列表 / 2 公司详情 / 3 展开一个值 / 4 添加笔记）
     attrs: {
-      order: ["@platform", "公司", "题型", "@difficulty", "@lists", "出处"],
+      order: ["@platform", "公司", "题型", "难度", "@lists", "出处"],
       hidden: ["出处"],
       names: { 公司: "公司", 题型: "题型" },
       values: {
         "@platform": { LeetCode: ["lc-1", "lc-2", "lc-3"], 笔记: ["n-1"] },
         公司: { Google: ["lc-1", "lc-2", "lc-3"], Meta: ["lc-1", "lc-3"], Amazon: ["lc-2"] },
         题型: { 回溯: ["lc-1"], 动态规划: ["lc-2", "lc-3"] },
-        "@difficulty": { Easy: ["lc-1"], Medium: ["lc-2"], Hard: ["lc-3"] },
+        难度: { Easy: ["lc-1"], Medium: ["lc-2"], Hard: ["lc-3"] },
         "@lists": { "NeetCode 250": ["lc-1", "lc-2"] },
         出处: { 书: ["n-1"] },
       },
@@ -142,12 +142,7 @@ const state: PanelState = {
     time: { kind: "all" },
     matched: 62,
     options: {
-      companies: {
-        values: [],
-        counts: {},
-        reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
-      },
-      techniques: {
+      tags: {
         values: ["题型", "题型/数组双指针", "题型/二叉树", "题型/贪心", "易错", "面试", "面试/字节"],
         counts: { 数组双指针: 66, 二叉树: 62, 贪心: 57, 滑动窗口: 49, 链表双指针: 31, 栈与队列: 24 },
         reason: null,
@@ -156,6 +151,13 @@ const state: PanelState = {
         values: [{ listId: "lists/fall.md", title: "秋招冲刺" }],
         counts: { "lists/fall.md": 30 },
         reason: null,
+      },
+    },
+    attrOptions: {
+      公司: {
+        values: [],
+        counts: {},
+        reason: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
       },
     },
     mainListId: "lists/fall.md",

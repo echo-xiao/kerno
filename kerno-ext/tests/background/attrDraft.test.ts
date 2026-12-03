@@ -81,12 +81,13 @@ describe("applyAttrEdits / commitAttrDraft", () => {
 describe("改名 / 隐藏", () => {
   it("用户属性：本地键改掉、已选筛选换名、排列换名、草稿先改名后加减", async () => {
     await putLibrary(db, [card(1, { 课程: ["书"] })]);
-    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["课程/书"], v: 3 });
+    await setKv(db, "scope", { ...ANY_SCOPE, tags: ["课程/书"], attrs: { 课程: ["书"] } });
     await setKv(db, "journey", { scopeRows: ["课程", "公司"] });
     await applyAttrEdits(db, [{ cardId: "n-1", group: "课程", add: ["课"], remove: [] }], NOW);
     await applyAttrRename(db, "课程", "出处", NOW);
     expect((await byId("n-1")).attrs).toEqual({ 出处: ["书", "课"] });
-    expect((await getKv<{ techniques: string[] }>(db, "scope"))!.techniques).toEqual(["出处/书"]);
+    expect((await getKv<{ tags: string[] }>(db, "scope"))!.tags).toEqual(["出处/书"]);
+    expect((await getKv<{ attrs: Record<string, string[]> }>(db, "scope"))!.attrs).toEqual({ 出处: ["书"] });
     expect((await getKv<{ scopeRows: string[] }>(db, "journey"))!.scopeRows).toEqual(["出处", "公司"]);
     await commitAttrDraft(db, "w", NOW);
     const ops = (await outbox())[0]!.ops;
@@ -102,11 +103,35 @@ describe("改名 / 隐藏", () => {
   });
 
   it("隐藏属性 → 它的已选筛选清掉（不留看不见的条件），别的留着", async () => {
-    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["课程/书", "易错"], difficulties: ["Hard"], v: 3 });
-    expect(await applyLayout(db, { scopeHidden: ["课程", "@difficulty"] }, NOW)).toBe(true);
-    const s = (await getKv<{ techniques: string[]; difficulties: string[] }>(db, "scope"))!;
-    expect(s.techniques).toEqual(["易错"]);
-    expect(s.difficulties).toEqual([]);
+    await setKv(db, "scope", { ...ANY_SCOPE, tags: ["课程/书", "易错"], attrs: { 难度: ["Hard"], 公司: ["Meta"] } });
+    expect(await applyLayout(db, { scopeHidden: ["课程", "难度"] }, NOW)).toBe(true);
+    const s = (await getKv<{ tags: string[]; attrs: Record<string, string[]> }>(db, "scope"))!;
+    expect(s.tags).toEqual(["易错"]);
+    expect(s.attrs).toEqual({ 公司: ["Meta"] });
+  });
+
+  it("旧的 @difficulty 隐藏也认（换成 难度 写回）", async () => {
+    await setKv(db, "scope", { ...ANY_SCOPE, attrs: { 难度: ["Hard"] } });
+    expect(await applyLayout(db, { scopeHidden: ["@difficulty"] }, NOW)).toBe(true);
+    expect((await getKv<{ attrs: Record<string, string[]> }>(db, "scope"))!.attrs).toEqual({});
+    expect((await getKv<{ scopeHidden: string[] }>(db, "journey"))!.scopeHidden).toEqual(["难度"]);
+  });
+
+  it("removeValue 清掉筛选里选着的这个属性值", async () => {
+    const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+    await putLibrary(db, [card(1, { 课程: ["书", "课"] })]);
+    await setKv(db, "scope", { ...ANY_SCOPE, attrs: { 课程: ["书", "课"] } });
+    expect(await applyAttrChange(db, { op: "removeValue", group: "课程", value: "书" }, NOW)).toEqual({ ok: true, scopeChanged: true });
+    expect((await getKv<{ attrs: Record<string, string[]> }>(db, "scope"))!.attrs).toEqual({ 课程: ["课"] });
+  });
+
+  it("难度只读：不能改值、不能改名", async () => {
+    const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+    await putLibrary(db, [card(1, { 难度: ["Hard"] })]);
+    expect(await applyAttrChange(db, { op: "edit", cardId: "n-1", group: "难度", add: ["Easy"], remove: [] }, NOW)).toMatchObject({ ok: false });
+    expect(await applyAttrChange(db, { op: "removeValue", group: "难度", value: "Hard" }, NOW)).toMatchObject({ ok: false });
+    expect(await applyAttrChange(db, { op: "rename", from: "难度", to: "级别" }, NOW)).toMatchObject({ ok: false });
+    expect((await byId("n-1")).attrs).toEqual({ 难度: ["Hard"] });
   });
 });
 
@@ -114,9 +139,10 @@ describe("拖动排序落到 journey", async () => {
   const { applyAttrChange } = await import("../../src/background/attrDraft.js");
   it("属性卡 → scopeRows（隐藏的留在原位）；旧卡 → cardRows.review", async () => {
     await setKv(db, "journey", { scopeRows: ["@platform", "公司", "题型", "@difficulty", "@lists"], scopeHidden: ["题型"] });
-    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@lists", "@platform", "公司", "@difficulty"] } }, NOW);
+    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@lists", "@platform", "公司", "难度"] } }, NOW);
     const j = (await getKv<{ scopeRows: string[] }>(db, "journey"))!;
-    expect(j.scopeRows).toEqual(["@lists", "@platform", "题型", "公司", "@difficulty"]);
+    // 本地旧的 "@difficulty" 写回时成了 "难度"
+    expect(j.scopeRows).toEqual(["@lists", "@platform", "题型", "公司", "难度"]);
     await applyAttrChange(db, { op: "layout", cardRows: { review: ["cap", "time", "method", "ladder"] } }, NOW);
     expect((await getKv<{ cardRows: Record<string, string[]> }>(db, "journey"))!.cardRows).toEqual({ review: ["cap", "time", "method", "ladder"] });
     expect((await attrDraft(db)).journey).toMatchObject({ scopeRows: j.scopeRows, cardRows: { review: ["cap", "time", "method", "ladder"] } });
@@ -127,8 +153,14 @@ describe("没变就不记", async () => {
   const { applyAttrChange } = await import("../../src/background/attrDraft.js");
   it("拖回原位 / 隐藏列表没变：草稿不动", async () => {
     await setKv(db, "journey", { scopeHidden: ["题型"] });
-    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@platform", "公司", "题型", "@difficulty", "@lists"] } }, NOW);
+    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@platform", "公司", "题型", "难度", "@lists"] } }, NOW);
     await applyAttrChange(db, { op: "layout", scopeHidden: ["题型"] }, NOW);
+    expect(await getKv(db, "attrDraft")).toBeNull();
+  });
+  it("本地 journey 还是旧的 @difficulty、拖回同一顺序：不算变了", async () => {
+    await setKv(db, "journey", { scopeRows: ["@platform", "公司", "题型", "@difficulty", "@lists"], scopeHidden: ["@difficulty"] });
+    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@platform", "公司", "题型", "@lists"] } }, NOW);
+    await applyAttrChange(db, { op: "layout", scopeHidden: ["难度"] }, NOW);
     expect(await getKv(db, "attrDraft")).toBeNull();
   });
 });

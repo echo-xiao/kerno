@@ -5,14 +5,14 @@ import type { AttrsView, ScopeView } from "../../src/panel/view.js";
 import { emptyScope } from "./fixtures.js";
 
 const attrs: AttrsView = {
-  order: ["@platform", "公司", "课程", "@difficulty"],
-  hidden: ["@difficulty"],
+  order: ["@platform", "公司", "课程", "难度"],
+  hidden: ["难度"],
   names: { 公司: "公司" },
   values: {
     "@platform": { LeetCode: ["lc-1", "lc-2"] },
     公司: { Meta: ["lc-1"], Google: ["lc-1", "lc-2"] },
     课程: { 书: ["n-1"] },
-    "@difficulty": { Hard: ["lc-1"] },
+    "难度": { Hard: ["lc-1"] },
   },
   titles: { "lc-1": "1. 两数之和", "lc-2": "2. 两数相加", "n-1": "堆模板" },
 };
@@ -52,7 +52,7 @@ describe("列表", () => {
     const chk = rowOf("公司").querySelector<HTMLInputElement>(".attr-check")!;
     chk.checked = false;
     chk.dispatchEvent(new Event("change"));
-    expect(sent.at(-1)).toEqual({ v: 1, type: "attrChange", change: { op: "layout", scopeHidden: ["@difficulty", "公司"] } });
+    expect(sent.at(-1)).toEqual({ v: 1, type: "attrChange", change: { op: "layout", scopeHidden: ["难度", "公司"] } });
   });
 
   it("值的 × → removeValue", () => {

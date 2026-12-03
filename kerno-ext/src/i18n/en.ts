@@ -298,6 +298,7 @@ export const en: Record<keyof typeof zh, string> = {
   "bg.badLang": "Invalid language",
   "bg.badBackfill": "Invalid backfill range",
   "bg.badSwitch": "Invalid switch value",
+  "bg.badScope": "Invalid filter",
   "bg.badProblem": "Invalid problem number",
   "bg.badCard": "Invalid card",
   "bg.badOrder": "Invalid order",

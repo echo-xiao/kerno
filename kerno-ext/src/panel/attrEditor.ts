@@ -11,12 +11,14 @@
  * 导航（开着哪个属性 / 哪个值 / 搜索词）放在模块里的 `ui`，重建后照旧。
  */
 import { t } from "../i18n/index.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
+import { isReadonlyAttr } from "../practice/attrs.js";
 import { attrNameOf, builtinLabel, type AttrsView, type ScopeView } from "./view.js";
 
 type Send = (msg: Record<string, unknown>) => void;
 
 /** 只读属性的存的名字（身份）；显示名走 builtinLabel */
-const FIXED: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
+const FIXED: Record<string, string> = { "@platform": "来源", [DIFFICULTY_ATTR]: "难度", "@lists": "清单" };
 const DIFF_LABEL: Record<string, string> = { Easy: "Easy", Medium: "Med.", Hard: "Hard" };
 
 interface EditorUi {
@@ -63,14 +65,14 @@ const nameOf = (a: AttrsView, key: string): string => {
   const fixed = FIXED[key];
   return fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(key, a.names);
 };
-const readonly = (key: string): boolean => key.startsWith("@");
+const readonly = isReadonlyAttr;
 /** 值的显示名：难度按界面语言，其余（含题型）是用户内容，原样 */
-const valueLabel = (key: string, v: string): string => (key === "@difficulty" ? (DIFF_LABEL[v] ?? v) : v);
+const valueLabel = (key: string, v: string): string => (key === DIFFICULTY_ATTR ? (DIFF_LABEL[v] ?? v) : v);
 /** 值按笔记数从多到少（稿子） */
 const DIFF_ORDER = ["Easy", "Medium", "Hard"];
 const valuesSorted = (a: AttrsView, key: string): Array<[string, string[]]> =>
   Object.entries(a.values[key] ?? {}).sort((x, y) =>
-    key === "@difficulty"
+    key === DIFFICULTY_ATTR
       ? DIFF_ORDER.indexOf(x[0]) - DIFF_ORDER.indexOf(y[0]) // 难度按 Easy → Hard，不按条数
       : y[1].length - x[1].length || x[0].localeCompare(y[0]));
 

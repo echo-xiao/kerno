@@ -184,7 +184,7 @@ describe("范围快照与换范围（§8.1、§7.1）", () => {
       input({
         events: Array.from({ length: 5 }, (_, i) => doneEvent(i + 1)),
         limits: { reviewLimit: 20, newGoal: 0 },
-        scope: { ...ANY_SCOPE, techniques: ["二叉树"] },
+        scope: { ...ANY_SCOPE, tags: ["二叉树"] },
       }),
     );
 
@@ -192,7 +192,7 @@ describe("范围快照与换范围（§8.1、§7.1）", () => {
     expect(plan.versionRef).toBe(`plans/versions/${PLAN_ID}/2.json`);
     expect(plan.items.filter((i) => i.status === "done")).toHaveLength(5);
     expect(plan.items).toHaveLength(20); // 剩余额度 15、已保留 15 → 一道都不补
-    expect(version.settings.scope.techniques).toEqual(["二叉树"]);
+    expect(version.settings.scope.tags).toEqual(["二叉树"]);
   });
 
   it("保留的未完成项不因为出了新范围而被移出", () => {
@@ -200,7 +200,7 @@ describe("范围快照与换范围（§8.1、§7.1）", () => {
     // 候选集是用来**补**人的，不是用来裁已经排进去的（§7：筛选只改变候选集）。
     const { plan } = rebuild(
       planWith([item(42, "pending")]),
-      input({ library: [lib(42)], scope: { ...ANY_SCOPE, techniques: ["二叉树"] } }),
+      input({ library: [lib(42)], scope: { ...ANY_SCOPE, tags: ["二叉树"] } }),
     );
     expect(plan.items.map((i) => i.cardId)).toContain(cid(42));
   });

@@ -1,14 +1,15 @@
-import { tagsOf, upgradeScopeTags, withAncestors } from "../practice/tags.js";
-import { ANY_SCOPE, DEFAULT_REVIEW_PLATFORMS, platformOf, type Scope, type ScopeContext } from "../practice/candidates.js";
+import { tagsOf, withAncestors } from "../practice/tags.js";
+import { DEFAULT_REVIEW_PLATFORMS, platformOf, type Scope, type ScopeContext, type ScopeTarget } from "../practice/candidates.js";
 import { countsByValue, matchedCount } from "../practice/scopeCount.js";
+import { scopeV5 } from "../store/migrateV5.js";
 import { allLibrary, getKv, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import { LIBRARY_PROGRESS_KEY } from "./library.js";
 import type { StoredList } from "./library.js";
 import type { CardId, CivilDate } from "../domain/types.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
 import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
-import { attrOrder, difficultyOf, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
-import { COMPANY_ATTR } from "../domain/attrNames.js";
+import { attrOrder, displayName, isBuiltinAttr, rowKeysV5, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
+import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { t } from "../i18n/index.js";
 
 /**
@@ -35,19 +36,20 @@ export async function dropUnusedScopeTags(d: KernoDb): Promise<boolean> {
   const library = await allLibrary(d);
   if (library.length === 0) return false;
   const scope = await currentScope(d);
-  if (scope.techniques.length === 0) return false;
+  if (scope.tags.length === 0) return false;
   const owned = new Set(library.flatMap((e) => withAncestors(tagsOf(e))));
-  const kept = scope.techniques.filter((t) => owned.has(t));
-  if (kept.length === scope.techniques.length) return false;
-  await setKv(d, "scope", { ...scope, techniques: kept, v: 3 });
+  const kept = scope.tags.filter((t) => owned.has(t));
+  if (kept.length === scope.tags.length) return false;
+  await setKv(d, "scope", { ...scope, tags: kept });
   return true;
 }
 
+/**
+ * 本机的复习范围（v5）。v5 升级时 kv 已经换过形；理论上读不到别的形状，
+ * 万一读到（或读到坏值）也过一遍 scopeV5，不抛。纯本地
+ */
 export async function currentScope(d: KernoDb): Promise<Scope> {
-  const s = (await getKv<Scope>(d, "scope")) ?? ANY_SCOPE;
-  if (s.v === 3) return s;
-  // 旧版：公司 / 题型两组 → 一组分层标签（spec §13）。只在读时换算，下次改范围时写回 v3
-  return { ...s, techniques: upgradeScopeTags(s.techniques, s.companies), companies: [], v: 3 };
+  return scopeV5(await getKv<unknown>(d, "scope"));
 }
 
 /**
@@ -151,11 +153,13 @@ export async function scopeView(
 
   const companies = unionOf(library, COMPANY_ATTR);
   // 分层标签，带父级：「公司」「公司/Meta」都是可选项（界面一次只展开一层）
-  const techniques = [...new Set(library.flatMap((e) => withAncestors(tagsOf(e))))].sort();
+  const tags = [...new Set(library.flatMap((e) => withAncestors(tagsOf(e))))].sort();
   const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title, size: l.items.length }));
 
-  const count = (dim: "companies" | "techniques" | "lists" | "difficulties", values: readonly string[]) =>
-    Object.fromEntries(countsByValue(library, scope, ctx, dim, values, membersOf));
+  const count = (target: ScopeTarget, values: readonly string[]) =>
+    Object.fromEntries(countsByValue(library, scope, ctx, target, values, membersOf));
+  const attr = (name: string): ScopeTarget => ({ kind: "attr", attr: name });
+  const difficulties = DIFFICULTIES.filter((v) => library.some((e) => e.attrs[DIFFICULTY_ATTR]?.includes(v)));
 
   const titleOf = (listId: string) => lists.find((l) => l.listId === listId)?.title ?? listId;
 
@@ -173,37 +177,39 @@ export async function scopeView(
         : NO_COMPANY_DATA();
 
   return {
-    companies: scope.companies,
-    techniques: scope.techniques,
+    byAttr: scope.attrs,
+    tags: scope.tags,
     lists: scope.lists.map((listId) => ({ listId, title: titleOf(listId) })),
     time: scope.time,
     matched: matchedCount(library, scope, ctx),
     options: {
-      companies: {
-        values: companies,
-        counts: count("companies", companies),
-        reason: companyReason,
-      },
-      techniques: {
-        values: techniques,
-        counts: count("techniques", techniques),
+      tags: {
+        values: tags,
+        counts: count({ kind: "tags" }, tags),
         // 标签 414/414 有值，所以空只可能是题库还没读到 —— 两种说法不能混
-        reason: techniques.length === 0 ? NO_LIBRARY() : null,
+        reason: tags.length === 0 ? NO_LIBRARY() : null,
       },
       lists: {
         values: listRefs,
         counts: count(
-          "lists",
+          { kind: "lists" },
           listRefs.map((l) => l.listId),
         ),
         reason: lists.length === 0 ? NO_LISTS() : null,
       },
     },
-    difficulties: scope.difficulties ?? [],
-    difficultyOptions: {
-      values: DIFFICULTY_ORDER.filter((v) => library.some((e) => difficultyOf(e) === v)),
-      counts: count("difficulties", DIFFICULTY_ORDER),
-      reason: library.some((e) => difficultyOf(e)) ? null : t("bg.noDifficulty"),
+    // 按属性名出候选和计数（公司那一行只用它的 reason：回填进度 / 没数据）
+    attrOptions: {
+      [COMPANY_ATTR]: {
+        values: companies,
+        counts: count(attr(COMPANY_ATTR), companies),
+        reason: companyReason,
+      },
+      [DIFFICULTY_ATTR]: {
+        values: difficulties,
+        counts: count(attr(DIFFICULTY_ATTR), DIFFICULTIES),
+        reason: difficulties.length > 0 ? null : t("bg.noDifficulty"),
+      },
     },
     mainListId: await mainListIdOf(d),
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
@@ -214,8 +220,6 @@ export async function scopeView(
       .map((l) => ({ listId: l.listId, text: errorTextFor(l) })),
   };
 }
-
-const DIFFICULTY_ORDER = ["Easy", "Medium", "Hard"];
 
 /** 学习计划做到哪了：清单里本地已有卡片的条数（做过 = 有卡片，spec any-content §8）。零请求 */
 async function mainListProgressOf(
@@ -250,15 +254,13 @@ async function attrsView(
   };
   for (const e of library) {
     add("@platform", platformLabel(platformOf(e)), e.cardId);
-    const difficulty = difficultyOf(e);
-    if (difficulty) add("@difficulty", difficulty, e.cardId);
     for (const key of order) if (!key.startsWith("@")) for (const v of valuesOf(e, key)) add(key, v, e.cardId);
   }
   for (const l of lists) for (const id of listCardIds(l, refOf)) add("@lists", l.title, id);
   for (const key of order) values[key] ??= {};
   return {
     order,
-    hidden: layout.scopeHidden ?? [],
+    hidden: rowKeysV5(layout.scopeHidden ?? []),
     cardRows: (layout as { cardRows?: Record<string, string[]> }).cardRows ?? {},
     names: Object.fromEntries(order.filter(isBuiltinAttr).map((k) => [k, displayName(layout, k)])),
     values,

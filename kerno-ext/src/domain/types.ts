@@ -60,6 +60,18 @@ export interface Schedule {
   projectionVersion: number;
 }
 
+/** 卡片还没排过期时的投影（笔记 / 网页卡片的 meta 可能压根没写 schedule；坏的旧索引行也回退到它） */
+export const UNSCHEDULED: Schedule = {
+  method: null,
+  state: "waitingForFirstReview",
+  stage: null,
+  dueAt: null,
+  lastCompletedAt: null,
+  timezone: null,
+  policyVersion: null,
+  projectionVersion: 1,
+};
+
 export interface SolutionEntry {
   file: string;
   lang: string;

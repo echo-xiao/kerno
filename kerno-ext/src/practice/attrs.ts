@@ -1,7 +1,8 @@
 /**
  * 属性卡 / 编辑属性页的行（spec 2026-12-03-kerno-attr-editor §2）。纯函数。
  *
- * 键：`@platform` / `@difficulty` / `@lists` 是只读属性的占位名；其余是 `LibraryEntry.attrs` 的键。
+ * 键：`@platform` / `@lists` 是只读属性的占位名；其余是 `LibraryEntry.attrs` 的键（难度 = `"难度"`，
+ * core-generic §7；旧的 `"@difficulty"` 读的时候当成 `"难度"`）。
  */
 import type { LibraryEntry } from "../store/db.js";
 
@@ -9,7 +10,20 @@ import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNam
 
 // 名字只定义在 domain/attrNames.ts（core-generic §3）；这里转出去，老的 import 不用改
 export { COMPANY_ATTR, TECHNIQUE_ATTR };
-export const DEFAULT_SCOPE_ROWS: readonly string[] = ["@platform", COMPANY_ATTR, TECHNIQUE_ATTR, "@difficulty", "@lists"];
+export const DEFAULT_SCOPE_ROWS: readonly string[] = ["@platform", COMPANY_ATTR, TECHNIQUE_ATTR, DIFFICULTY_ATTR, "@lists"];
+
+/** 旧版难度行的占位名（journey.json 的 scopeRows / scopeHidden 里可能还有） */
+const LEGACY_DIFFICULTY_ROW = "@difficulty";
+
+/** 行键换成 v5：`"@difficulty"` → `"难度"`，去重保序。读 scopeRows / scopeHidden、写回之前都过一遍 */
+export function rowKeysV5(keys: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const k of keys) {
+    const key = k === LEGACY_DIFFICULTY_ROW ? DIFFICULTY_ATTR : k;
+    if (!out.includes(key)) out.push(key);
+  }
+  return out;
+}
 
 export interface AttrLayout {
   scopeRows?: string[];
@@ -18,16 +32,22 @@ export interface AttrLayout {
   attrNames?: Record<string, string>;
 }
 
-const FIXED_NAME: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
-/** 只读属性的显示名：用户属性不能叫这几个（显示位按名字存，会撞） */
-const RESERVED = Object.values(FIXED_NAME);
+const FIXED_NAME: Record<string, string> = { "@platform": "来源", "@lists": "清单" };
+/** 只读属性的显示名 + 难度：用户属性不能叫这几个（显示位按名字存，会撞） */
+const RESERVED = [...Object.values(FIXED_NAME), DIFFICULTY_ATTR];
 
 export const isBuiltinAttr = (key: string): boolean => key === COMPANY_ATTR || key === TECHNIQUE_ATTR;
+
+/**
+ * 编辑属性页里只列不改的：`@…` 占位，和难度（值只能是 Easy / Medium / Hard，
+ * 可编辑 + 校验留给后续任务；这一步界面行为不变）
+ */
+export const isReadonlyAttr = (key: string): boolean => key.startsWith("@") || key === DIFFICULTY_ATTR;
 
 /** 顺序 = scopeRows（没写用缺省），再追加题库里出现、scopeRows 没有的（按名字）——另一台新建的不丢 */
 export function attrOrder(layout: AttrLayout, seen: readonly string[]): string[] {
   const out: string[] = [];
-  for (const k of layout.scopeRows ?? DEFAULT_SCOPE_ROWS) if (!out.includes(k)) out.push(k);
+  for (const k of rowKeysV5(layout.scopeRows ?? DEFAULT_SCOPE_ROWS)) if (!out.includes(k)) out.push(k);
   const rest = [...new Set(seen)].filter((k) => !out.includes(k)).sort((a, b) => a.localeCompare(b));
   return [...out, ...rest];
 }
@@ -100,7 +120,7 @@ export function orderByKeys<T extends { rowKey?: string }>(rows: readonly T[], o
 
 /**
  * 用户建的属性（meta v4 `groups` 的那些）：attrs 去掉 公司 / 题型；LeetCode 卡的 难度 也去掉 ——
- * 它走只读的「@difficulty」那一行，笔记自己填的 难度 才算用户属性（和换形前一样）。
+ * 它在仓库里写进 leetcode 块，不算用户属性；笔记自己填的 难度 才算（和换形前一样）。
  */
 export function userAttrs(e: Pick<LibraryEntry, "attrs" | "lc">): Record<string, string[]> {
   const { [TECHNIQUE_ATTR]: _t, [COMPANY_ATTR]: _c, ...rest } = e.attrs;
@@ -108,7 +128,7 @@ export function userAttrs(e: Pick<LibraryEntry, "attrs" | "lc">): Record<string,
   return rest;
 }
 
-/** LeetCode 卡的难度（"Easy" | "Medium" | "Hard"）；笔记的 难度 是用户属性，这里不算（显示和筛选照旧） */
+/** LeetCode 卡的难度（"Easy" | "Medium" | "Hard"），只给显示用；筛选 / 计数按 attrs.难度（所有卡），见 candidates.ts */
 export function difficultyOf(e: Pick<LibraryEntry, "attrs" | "lc">): string | null {
   return e.lc ? (e.attrs[DIFFICULTY_ATTR]?.[0] ?? null) : null;
 }
@@ -124,8 +144,8 @@ export function seenAttrs(library: readonly Pick<LibraryEntry, "attrs" | "lc">[]
   return [...out];
 }
 
-/** 一张卡在某个属性上的值 */
+/** 一张卡在某个属性上的值（难度是普通属性：LeetCode 卡和笔记都按 attrs.难度） */
 export function valuesOf(e: Pick<LibraryEntry, "attrs" | "lc">, key: string): string[] {
-  if (key === COMPANY_ATTR || key === TECHNIQUE_ATTR) return e.attrs[key] ?? [];
+  if (key === COMPANY_ATTR || key === TECHNIQUE_ATTR || key === DIFFICULTY_ATTR) return e.attrs[key] ?? [];
   return userAttrs(e)[key] ?? [];
 }

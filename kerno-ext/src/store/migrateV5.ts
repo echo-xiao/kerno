@@ -1,5 +1,7 @@
 import { COMPANY_ATTR, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
-import type { Schedule } from "../domain/types.js";
+import { UNSCHEDULED, type Schedule } from "../domain/types.js";
+import { ANY_SCOPE, type Scope, type ScopeTime } from "../practice/candidates.js";
+import { upgradeScopeTags } from "../practice/tags.js";
 import type { LibraryEntry } from "./db.js";
 
 /**
@@ -50,7 +52,7 @@ export function libraryEntryV5(old: Record<string, unknown>): LibraryEntry | nul
     ...(url ? { source: { url, platform: platform ?? kind } } : {}),
     attrs,
     tags: strings(old.noteTags) ?? [],
-    schedule: old.schedule as Schedule,
+    schedule: old.schedule && typeof old.schedule === "object" ? (old.schedule as Schedule) : UNSCHEDULED,
     ...(old.metaSchedule && typeof old.metaSchedule === "object" ? { metaSchedule: old.metaSchedule as Schedule } : {}),
     createdAt: seconds(old.createdAt),
     updatedAt: seconds(old.updatedAt),
@@ -61,13 +63,76 @@ export function libraryEntryV5(old: Record<string, unknown>): LibraryEntry | nul
   };
 }
 
-/** library 表逐条原地换形（键 cardId 不变，put 覆盖） */
+/** library 表逐条原地换形（键 cardId 不变，put 覆盖）；换不了的行删掉 */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function upgradeLibraryV5(tx: any): Promise<void> {
   const lib = tx.objectStore("library");
-  for (const old of (await lib.getAll()) as Array<Record<string, unknown>>) {
-    const next = libraryEntryV5(old);
-    if (next) await lib.put(next);
+  let cursor = await lib.openCursor();
+  while (cursor) {
+    const next = libraryEntryV5(cursor.value as Record<string, unknown>);
+    if (next) await cursor.update(next);
+    else await cursor.delete();
+    cursor = await cursor.continue();
+  }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+function timeOf(v: unknown): ScopeTime {
+  if (isRecord(v) && v.kind === "recentDays" && typeof v.days === "number" && Number.isInteger(v.days) && v.days > 0) {
+    return { kind: "recentDays", days: v.days };
+  }
+  return { kind: "all" };
+}
+
+/** 只留非空的字符串数组（空数组 = 不限 = 不放这个键） */
+function attrsOf(entries: Array<[string, unknown]>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of entries) {
+    const vs = strings(v);
+    if (k && vs && vs.length > 0) out[k] = [...vs];
+  }
+  return out;
+}
+
+/**
+ * 本机 kv `scope` → v5（spec core-generic §7）。纯函数，不抛。
+ *
+ * v3：`companies` → `attrs["公司"]`，`difficulties` → `attrs["难度"]`，`techniques` → `tags`，其余原样。
+ * 没有 `v` 的更旧版：先按老的 currentScope 规则把公司 / 题型换成分层标签，再换形。
+ * 已经是 v5 的照样过一遍（去掉空数组的属性、坏字段回退成不限）。读不懂的整个回退成 ANY_SCOPE。
+ */
+export function scopeV5(old: unknown): Scope {
+  if (!isRecord(old)) return { ...ANY_SCOPE, attrs: {} };
+  const lists = strings(old.lists) ?? [];
+  const time = timeOf(old.time);
+  if (old.v === 5) {
+    return { attrs: isRecord(old.attrs) ? attrsOf(Object.entries(old.attrs)) : {}, tags: [...(strings(old.tags) ?? [])], lists: [...lists], time, v: 5 };
+  }
+  const techniques = strings(old.techniques) ?? [];
+  const companies = strings(old.companies) ?? [];
+  const legacy = old.v !== 3;
+  return {
+    attrs: attrsOf([
+      [COMPANY_ATTR, legacy ? [] : companies],
+      [DIFFICULTY_ATTR, old.difficulties],
+    ]),
+    tags: legacy ? upgradeScopeTags(techniques, companies) : [...techniques],
+    lists: [...lists],
+    time,
+    v: 5,
+  };
+}
+
+/** kv `scope`（有才换）和进行中的轮次里存的那份 scope（不换的话轮次会以为「范围改过了」） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function upgradeScopeV5(tx: any): Promise<void> {
+  const kv = tx.objectStore("kv");
+  const scope = await kv.get("scope");
+  if (scope) await kv.put({ key: "scope", value: scopeV5(scope.value) });
+  const round = await kv.get("round");
+  if (round && isRecord(round.value) && "scope" in round.value) {
+    await kv.put({ key: "round", value: { ...round.value, scope: scopeV5(round.value.scope) } });
   }
 }
 
@@ -75,4 +140,5 @@ export async function upgradeLibraryV5(tx: any): Promise<void> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function upgradeToV5(tx: any): Promise<void> {
   await upgradeLibraryV5(tx);
+  await upgradeScopeV5(tx);
 }

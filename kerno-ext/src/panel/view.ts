@@ -1,4 +1,5 @@
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import { COMPANY_ATTR, DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { orderByKeys } from "../practice/attrs.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
 import type { Block } from "../content/markdown.js";
@@ -35,7 +36,7 @@ export interface ScopeListRef {
 
 /** 复习范围的界面视图。后台一次给全（数据流 §5.1）。 */
 export interface AttrsView {
-  /** 行顺序（scopeRows + 题库里出现的其余属性）；@platform / @difficulty / @lists 是只读属性 */
+  /** 行顺序（scopeRows + 题库里出现的其余属性）；@platform / @lists 是只读属性，难度是 "难度" */
   order: string[];
   hidden: string[];
   /** 公司 / 题型的显示名 */
@@ -49,27 +50,27 @@ export interface AttrsView {
 }
 
 export interface ScopeView {
-  companies: string[];
-  techniques: string[];
+  /** 按属性筛的已选值（键 = 属性名，如 "难度"；Scope v5 的 attrs） */
+  byAttr: Record<string, string[]>;
+  /** 已选的分层标签（公司 / 题型 / 用户属性那几行也走这里：公司/…、题型/…） */
+  tags: string[];
   /** 已选题单。显示 title，选中值仍以 listId 为准 */
   lists: ScopeListRef[];
   time: ScopeTime;
   /** 「匹配 N 题」= 范围内的全部入库题数 */
   matched: number;
   options: {
-    companies: ScopeOptionGroup<string>;
-    techniques: ScopeOptionGroup<string>;
+    tags: ScopeOptionGroup<string>;
     lists: ScopeOptionGroup<ScopeListRef>;
   };
+  /** 按属性名出的候选和计数（"公司"：只用 reason —— 回填进度 / 没数据；"难度"：难度那一行） */
+  attrOptions: Record<string, ScopeOptionGroup<string>>;
   mainListId: string | null;
   /**
    * 属性卡「来源」（spec any-content §9）：题库里有哪些来源、勾了哪些进复习。
    * 只有一个来源时那一行不显示。旧状态里没有
    */
   platforms?: { selected: string[]; options: ScopeOptionGroup<string> };
-  /** 属性卡「难度」：已选（原值）和候选。旧状态里没有 */
-  difficulties?: string[];
-  difficultyOptions?: ScopeOptionGroup<string>;
   /** 学习计划做到哪了：清单里本地已有卡片的条数。旧状态里没有 */
   mainListProgress?: { done: number };
   /** 属性卡的行 + 编辑属性页的数据（spec 2026-12-03）。旧状态里没有 → 照缺省五行 */
@@ -270,7 +271,7 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "difficult
  */
 export function slotOptions(attrs?: AttrsView): Array<{ value: string; label: string }> {
   if (!attrs) return ATTR_SLOTS.map((a) => ({ value: a, label: builtinLabel(a) ?? a }));
-  const FIXED: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
+  const FIXED: Record<string, string> = { "@platform": "来源", [DIFFICULTY_ATTR]: "难度", "@lists": "清单" };
   return attrs.order
     .filter((k) => !attrs.hidden.includes(k))
     .map((k) => {
@@ -1324,11 +1325,14 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   // 隐藏的不出。末尾 重置、属性 编辑 ›
   const attrs = sc.attrs;
   const nameOf = (k: string): string => attrNameOf(k, attrs?.names);
-  const hasGroup = (g: string): boolean => sc.options.techniques.values.some((t) => t.startsWith(`${g}/`));
-  const picked = (g: string): string[] => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map((t) => t.slice(g.length + 1));
+  const hasGroup = (g: string): boolean => sc.options.tags.values.some((t) => t.startsWith(`${g}/`));
+  const picked = (g: string): string[] => sc.tags.filter((t) => t.startsWith(`${g}/`)).map((t) => t.slice(g.length + 1));
   // × = 筛选里去掉这一个值，别的原样（setScope 是整组替换）
-  const dropTech = (raw: string) => ({ v: 1, type: "setScope", dimension: "techniques", values: sc.techniques.filter((t) => t !== raw) });
-  const pickedRemoves = (g: string) => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map(dropTech);
+  const dropTag = (raw: string) => ({ v: 1, type: "setScope", target: { kind: "tags" }, values: sc.tags.filter((t) => t !== raw) });
+  const pickedRemoves = (g: string) => sc.tags.filter((t) => t.startsWith(`${g}/`)).map(dropTag);
+  const companyReason = sc.attrOptions[COMPANY_ATTR]?.reason ?? null;
+  const difficultyOptions = sc.attrOptions[DIFFICULTY_ATTR];
+  const pickedDifficulties = sc.byAttr[DIFFICULTY_ATTR] ?? [];
   const UNLIMITED = t("set.any");
   const rowFor = (key: string): SettingRow | null => {
     switch (key) {
@@ -1344,24 +1348,24 @@ function settingsFor(state: PanelState, now: number): SettingsView {
           : null;
       case "公司":
         return { kind: "tags", title: nameOf("公司"), disabled: !hasGroup("公司"),
-          note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
-            : hasGroup("公司") ? null : sc.options.companies.reason,
+          note: companyReason?.startsWith("正在补") ? companyReason
+            : hasGroup("公司") ? null : companyReason,
           tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:companies" };
       case "题型":
-        return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.techniques.reason,
+        return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.tags.reason,
           tags: picked("题型"), removes: pickedRemoves("题型"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:techniques" };
-      // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
-      case "@difficulty":
-        return sc.difficultyOptions
-          ? { kind: "tags", title: t("attr.difficulty"), disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
-              tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label),
-              removes: (sc.difficulties ?? []).map((d) => ({ v: 1, type: "setScope", dimension: "difficulties", values: (sc.difficulties ?? []).filter((x) => x !== d) })),
+      // 难度：按属性 "难度" 筛（存原值，界面按 Easy / Med. / Hard 显示）
+      case DIFFICULTY_ATTR:
+        return difficultyOptions
+          ? { kind: "tags", title: t("attr.difficulty"), disabled: difficultyOptions.reason !== null, note: difficultyOptions.reason,
+              tags: pickedDifficulties.map((d) => difficultyOf(d).label),
+              removes: pickedDifficulties.map((d) => ({ v: 1, type: "setScope", target: { kind: "attr", attr: DIFFICULTY_ATTR }, values: pickedDifficulties.filter((x) => x !== d) })),
               empty: UNLIMITED, label: t("set.choose"), action: "openPicker:difficulties" }
           : null;
       case "@lists":
         return { kind: "tags", title: t("attr.lists"), disabled: !hasLists, note: listsReason,
           tags: sc.lists.map((l) => l.title),
-          removes: sc.lists.map((l) => ({ v: 1, type: "setScope", dimension: "lists", values: sc.lists.filter((x) => x.listId !== l.listId).map((x) => x.listId) })),
+          removes: sc.lists.map((l) => ({ v: 1, type: "setScope", target: { kind: "lists" }, values: sc.lists.filter((x) => x.listId !== l.listId).map((x) => x.listId) })),
           empty: UNLIMITED, label: t("set.choose"), action: "openPicker:lists" };
       default:
         // 用户建的属性：和公司 / 题型同一套（筛选按「属性/值」）。还没有值的新属性也出，灰着
@@ -1369,7 +1373,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
           tags: picked(key), removes: pickedRemoves(key), empty: UNLIMITED, label: t("set.choose"), action: `openPicker:attr:${key}` };
     }
   };
-  const order = attrs?.order ?? ["@platform", "公司", "题型", "@difficulty", "@lists"];
+  const order = attrs?.order ?? ["@platform", "公司", "题型", DIFFICULTY_ATTR, "@lists"];
   const attrRows: SettingRow[] = [
     ...order
       .filter((k) => !(attrs?.hidden ?? []).includes(k))
@@ -1388,11 +1392,11 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const attrKeys = new Set(["公司", "题型", ...order.filter((k) => !k.startsWith("@"))]);
   const isAttr = (t: string): boolean => attrKeys.has(t.split("/")[0]!);
   const tagRows: SettingRow[] = [
-    { kind: "tags", title: t("set.tags"), disabled: !sc.options.techniques.values.some((t) => !isAttr(t)),
-      note: sc.options.techniques.values.some((t) => !isAttr(t)) ? null : t("set.noTags"),
+    { kind: "tags", title: t("set.tags"), disabled: !sc.options.tags.values.some((t) => !isAttr(t)),
+      note: sc.options.tags.values.some((t) => !isAttr(t)) ? null : t("set.noTags"),
       // 稿子：标签带 #（正文里就是这么写的），和属性的值区分开
-      tags: sc.techniques.filter((t) => !isAttr(t)).map((t) => `#${t}`),
-      removes: sc.techniques.filter((t) => !isAttr(t)).map(dropTech),
+      tags: sc.tags.filter((t) => !isAttr(t)).map((t) => `#${t}`),
+      removes: sc.tags.filter((t) => !isAttr(t)).map(dropTag),
       empty: UNLIMITED, label: t("set.choose"), action: "openPicker:tags" },
   ];
 

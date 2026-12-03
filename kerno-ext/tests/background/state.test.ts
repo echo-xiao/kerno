@@ -109,7 +109,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
     const s = await panelState(await fresh(), env);
     expect(s.scope.matched).toBe(0);
     expect(s.scope.options.lists.reason).toContain("lists/");
-    expect(s.scope.options.companies.reason).toContain("公司数据");
+    expect(s.scope.attrOptions["公司"]!.reason).toContain("公司数据");
   });
 
   it("范围存在 kv 里，读出来就是它", async () => {
@@ -123,7 +123,7 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
     });
     const s = await panelState(db, env);
     // 旧版范围（不带前缀）读的时候换算成分层标签（spec §13）
-    expect(s.scope.techniques).toEqual(["题型/二叉树"]);
+    expect(s.scope.tags).toEqual(["题型/二叉树"]);
     expect(s.scope.matched).toBe(1);
   });
 
@@ -436,7 +436,7 @@ describe("轮次（轮次 spec 界面）", () => {
     await putLibrary(db, [entry(1), entry(2)]);
     await setKv(db, "round", {
       schemaVersion: 1, roundId: "round-1-2026-12-02", number: 1, startedOn: "2026-12-02", timezone: "UTC",
-      createdAt: 1, policyVersion: "p", scope: { ...ANY_SCOPE, techniques: ["题型/dp"] },
+      createdAt: 1, policyVersion: "p", scope: { ...ANY_SCOPE, tags: ["题型/dp"] },
       order: ["lc-0001-p1", "lc-0002-p2", "lc-0003-p3"], status: "active", endedOn: null, done: ["lc-0001-p1"],
     });
     const s = await panelState(db, env);

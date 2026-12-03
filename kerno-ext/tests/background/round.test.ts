@@ -95,7 +95,7 @@ describe("改范围立刻生效（ensureRound）", () => {
     await putLibrary(db, [lib(1, 1), { ...lib(2, 2), attrs: { 难度: ["Easy"], 公司: ["Google"] } }]);
     const r = (await ensureRound(deps()))!;
     await setKv(db, ROUND_KEY, { ...r, done: ["lc-0002-p2"] });
-    const google = { ...ANY_SCOPE, companies: ["Google"] };
+    const google = { ...ANY_SCOPE, attrs: { 公司: ["Google"] } };
     const after = await ensureRound(deps({ scope: google }));
     // 唯一的题已经做过 → 这一轮做完
     expect(after).toBeNull();

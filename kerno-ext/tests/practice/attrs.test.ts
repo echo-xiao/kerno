@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { attrOrder, displayName, nameError, seenAttrs } from "../../src/practice/attrs.js";
+import { attrOrder, displayName, isReadonlyAttr, nameError, rowKeysV5, seenAttrs, valuesOf } from "../../src/practice/attrs.js";
 
 describe("attrOrder", () => {
   it("没写 scopeRows：缺省五行 + 题库里的其余属性按名字", () => {
-    expect(attrOrder({}, ["课程", "公司", "出处"])).toEqual(["@platform", "公司", "题型", "@difficulty", "@lists", "出处", "课程"]);
+    expect(attrOrder({}, ["课程", "公司", "出处"])).toEqual(["@platform", "公司", "题型", "难度", "@lists", "出处", "课程"]);
   });
   it("写了：照写的顺序，另一台新建的追加在末尾，不丢", () => {
     expect(attrOrder({ scopeRows: ["课程", "@lists", "公司"] }, ["课程", "出处"])).toEqual(["课程", "@lists", "公司", "出处"]);
@@ -11,11 +11,15 @@ describe("attrOrder", () => {
   it("重复的只留一个", () => {
     expect(attrOrder({ scopeRows: ["公司", "公司"] }, ["公司"])).toEqual(["公司"]);
   });
+  it("旧的 @difficulty 读成 难度（原位；和已有的 难度 重复就只留前面那个）", () => {
+    expect(attrOrder({ scopeRows: ["@platform", "@difficulty", "公司"] }, ["难度"])).toEqual(["@platform", "难度", "公司"]);
+    expect(rowKeysV5(["难度", "@difficulty", "@lists"])).toEqual(["难度", "@lists"]);
+  });
 });
 
 describe("displayName / nameError", () => {
   it("只读属性有固定名；公司可被 attrNames 改显示名", () => {
-    expect(displayName({}, "@difficulty")).toBe("难度");
+    expect(displayName({}, "难度")).toBe("难度");
     expect(displayName({}, "@platform")).toBe("来源");
     expect(displayName({}, "@lists")).toBe("清单");
     expect(displayName({ attrNames: { 公司: "雇主" } }, "公司")).toBe("雇主");
@@ -27,6 +31,15 @@ describe("displayName / nameError", () => {
     expect(nameError("@x", [])).not.toBeNull();
     expect(nameError("a/b", [])).not.toBeNull();
     expect(nameError("出处", ["课程"])).toBeNull();
+    // 难度不再是 @ 占位，但用户属性仍不能叫这个名字
+    expect(nameError("难度", [])).not.toBeNull();
+  });
+  it("难度在编辑页只读（和 @ 占位一样）；值对所有卡都取 attrs.难度", () => {
+    expect(isReadonlyAttr("难度")).toBe(true);
+    expect(isReadonlyAttr("@lists")).toBe(true);
+    expect(isReadonlyAttr("课程")).toBe(false);
+    expect(valuesOf({ attrs: { 难度: ["Hard"] }, lc: { problemId: 1, slug: "a" } }, "难度")).toEqual(["Hard"]);
+    expect(valuesOf({ attrs: { 难度: ["Easy"] } }, "难度")).toEqual(["Easy"]);
   });
 });
 

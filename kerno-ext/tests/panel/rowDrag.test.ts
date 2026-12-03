@@ -10,7 +10,7 @@ const state = (connected = true, cardRows: Record<string, string[]> = {}): Panel
   sync: { kind: "synced", at: 1 }, capture: { kind: "ok" },
   policy: { method: "interval", intervals: [1, 3, 7], dailyCap: 20, timezone: "UTC", policyVersion: "p", roundSize: 0 },
   round: null, appearance: "system", practiceMode: "review", newGoal: 0,
-  scope: { ...emptyScope(), attrs: { order: ["@platform", "公司", "题型", "@difficulty", "@lists"], hidden: [], names: {}, values: {}, titles: {}, cardRows } },
+  scope: { ...emptyScope(), attrs: { order: ["@platform", "公司", "题型", "难度", "@lists"], hidden: [], names: {}, values: {}, titles: {}, cardRows } },
   queue: { kind: "empty" } as unknown as PanelState["queue"],
   todayAc: [], daily: emptyDaily(), recap: null, recapEditor: null,
   connectedBefore: true,

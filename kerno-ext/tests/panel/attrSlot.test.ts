@@ -41,7 +41,7 @@ describe("属性显示位（今天 ··· › 属性，spec any-content §7）",
 
 describe("属性卡「难度」行", () => {
   it("有难度数据才出；已选按 Easy / Med. / Hard 显示", () => {
-    const sc = { ...base.scope, difficulties: ["Medium"], difficultyOptions: { values: ["Easy", "Medium"], counts: { Easy: 1, Medium: 2 }, reason: null } };
+    const sc = { ...base.scope, byAttr: { 难度: ["Medium"] }, attrOptions: { ...base.scope.attrOptions, 难度: { values: ["Easy", "Medium"], counts: { Easy: 1, Medium: 2 }, reason: null } } };
     const rows = viewFor({ ...base, tab: "settings", scope: sc }).settings!.attrs!.rows;
     expect(rows.find((r) => r.title === "难度")).toMatchObject({ tags: ["Med."], action: "openPicker:difficulties", disabled: false });
     expect(viewFor({ ...base, tab: "settings" }).settings!.attrs!.rows.find((r) => r.title === "难度")).toBeUndefined();

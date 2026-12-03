@@ -1,4 +1,5 @@
 import { countChars, extForMime } from "./editor.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { t } from "../i18n/index.js";
 import { pickImportFiles } from "../content/importRecaps.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, feedbackTemplate } from "./feedback.js";
@@ -648,9 +649,9 @@ export function renderPicker(
   const disp = (v: string): string => (GROUP && v.startsWith(`${GROUP}/`) ? v.slice(GROUP.length + 1) : v);
   const NO_OPTIONS = { values: [] as string[], counts: {} as Record<string, number>, reason: null };
   const group: { values: Array<string | ScopeListRef>; counts: Record<string, number>; reason: string | null } = tagRow
-    ? scope.options.techniques
+    ? scope.options.tags
     : dimension === "difficulties"
-      ? (scope.difficultyOptions ?? NO_OPTIONS)
+      ? (scope.attrOptions[DIFFICULTY_ATTR] ?? NO_OPTIONS)
       : scope.options.lists;
   const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
   const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? disp(v) : v.title);
@@ -659,9 +660,9 @@ export function renderPicker(
     dimension === "lists"
       ? scope.lists.map((l) => l.listId)
       : tagRow
-        ? scope.techniques
+        ? scope.tags
         : dimension === "difficulties"
-          ? (scope.difficulties ?? [])
+          ? (scope.byAttr[DIFFICULTY_ATTR] ?? [])
           : [];
   const keep = selectedNow.filter((v) => !mine(v));
   const draft = new Set(selectedNow.filter(mine));
@@ -799,7 +800,7 @@ export function renderPicker(
     send({
       v: 1,
       type: "setScope",
-      dimension: tagRow ? "techniques" : dimension,
+      target: tagRow ? { kind: "tags" } : dimension === "difficulties" ? { kind: "attr", attr: DIFFICULTY_ATTR } : { kind: "lists" },
       values: [...keep, ...ordered.map(valueOf).filter((v) => draft.has(v))],
     });
     onClose();
