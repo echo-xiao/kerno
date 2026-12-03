@@ -1250,9 +1250,9 @@
   .picker-option input:focus-visible, .attr-check:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
   .attr-go { flex:1; min-width:0; display:flex; align-items:center; gap:9px; border:0; background:none; padding:0; font:inherit; text-align:left; cursor:pointer; color:inherit; }
   .attr-row.off .ttl { color:var(--ink-3); }
-  .attr-row[draggable="true"] { cursor:grab; }
-  .attr-row.dragging { opacity:.5; }
   #attr-note:empty { display:none; }
+  #scope-overview .lists > .row[draggable="true"] { cursor:grab; }
+  #scope-overview .lists > .row.dragging { opacity:.5; }
 
   #attr-list input.attr-name { font:inherit; font-size:var(--t-body); width:9em; text-align:right; padding:0 6px; height:var(--h-ctl); border:1px solid transparent; border-radius:var(--r1); background:transparent; color:var(--ink); }
   #attr-list input.attr-name:hover, #attr-list input.attr-name:focus { border-color:var(--rule); outline:none; }
@@ -2462,6 +2462,23 @@
     (pickerTrigger&&pickerTrigger.isConnected?pickerTrigger:stableTrigger).focus();pickerDimension=null;
   }
   $$('.picker-open[data-dimension]').forEach(button=>button.addEventListener('click',()=>openPicker(button.dataset.dimension,button)));
+  /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
+     只在同一张卡里换位置；按在按钮 / 输入框 / 下拉框上不算拖。顺序存 journey.json。 */
+  (function(){
+    let dragging=null;
+    $$('#scope-overview .lists').forEach(group=>{
+      [...group.children].filter(r=>r.classList.contains('row')).forEach(row=>{
+        row.addEventListener('pointerdown',e=>{row.draggable=!e.target.closest('input,select,button,textarea,.selected-tags');});
+        row.addEventListener('dragstart',e=>{dragging=row;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','');});
+        row.addEventListener('dragend',()=>{row.classList.remove('dragging');row.draggable=false;dragging=null;document.dispatchEvent(new Event('scope-reorder'));});
+        row.addEventListener('dragover',e=>{
+          if(!dragging||dragging===row||dragging.parentNode!==group)return;e.preventDefault();
+          const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;
+          group.insertBefore(dragging,after?row.nextSibling:row);
+        });
+      });
+    });
+  })();
   /* 选择题单：单选、可搜，点一行就回设置 */
   (function(){
     const lists=[['NeetCode 250','63/250'],['秋招冲刺','12/40'],['Blind 75','38/75']];
@@ -2513,13 +2530,12 @@
     /* 2026-12-02 用户：原来每行 ⋮⋮ + 计数 + 改名 + 开关 + › 太挤。改成 iOS 设置的写法：
        列表每行只有「名字 …… 摘要 ›」；显示 / 隐藏靠分组（显示在属性卡 / 不显示），
        改名、开关、值都收进点进去的那一页。排序：悬停时右边出现 ≡，拖动。 */
-    let dragKey=null;
-    /* 拖完同步属性卡里各行的顺序（属性都排在「标签」前面） */
-    function syncCardOrder(){
-      const rows=attrs.map(a=>$('#selected-'+a.key)).filter(Boolean).map(x=>x.closest('.row'));
-      if(!rows.length)return;const parent=rows[0].parentNode;const anchor=$('#selected-tag').closest('.row');
-      rows.forEach(r=>parent.insertBefore(r,anchor));
-    }
+    /* 2026-12-02 用户：拖动排序不放在这页，挪到设置里各张卡内部直接拖。
+       属性卡里拖完，这里的顺序跟着卡片走。 */
+    document.addEventListener('scope-reorder',()=>{
+      const order=[...$$('#box-attrs .row')].map(r=>{const t=r.querySelector('[id^="selected-"]');return t&&t.id.slice(9);});
+      attrs.sort((x,y)=>{const i=order.indexOf(x.key),j=order.indexOf(y.key);return (i<0?99:i)-(j<0?99:j);});
+    });
     /* 2026-12-02 用户：显示 / 隐藏不再分两组，改成行首勾选框（和选择页同款）：
        勾上 = 显示在属性卡，不勾 = 不显示（名字变淡）。点勾选框只切换，点其余部分进详情。 */
     function attrRow(a){
@@ -2542,19 +2558,6 @@
       const pick=el('button','text-button','选择 ›');pick.type='button';pick.setAttribute('aria-label','打开'+a.name);
       pick.addEventListener('click',()=>{open=a;openValue=null;render();});
       row.append(chk,ttl,tags,pick);
-      /* 2026-12-02 用户：直接拖整行排序，不画 ≡ 手柄、不写提示 */
-      row.draggable=true;row.dataset.key=a.key;
-      row.addEventListener('dragstart',e=>{dragKey=a.key;row.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',a.key);});
-      row.addEventListener('dragend',()=>{dragKey=null;render();});
-      row.addEventListener('dragover',e=>{
-        if(!dragKey||dragKey===a.key)return;e.preventDefault();
-        const from=attrs.findIndex(x=>x.key===dragKey);
-        const after=e.clientY>row.getBoundingClientRect().top+row.offsetHeight/2;
-        const [moved]=attrs.splice(from,1);const i=attrs.findIndex(x=>x.key===a.key)+(after?1:0);attrs.splice(i,0,moved);
-        const dragged=row.parentNode.querySelector('[data-key="'+dragKey+'"]');
-        row.parentNode.insertBefore(dragged,after?row.nextSibling:row);
-        syncCardOrder();
-      });
       return row;
     }
     function render(){
