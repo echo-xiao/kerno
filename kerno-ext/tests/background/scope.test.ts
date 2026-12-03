@@ -227,3 +227,19 @@ describe("公司回填的进度（控件要么说得出为什么不能用，要�
     expect(v.options.companies.reason).toContain("还没有公司数据");
   });
 });
+
+describe("scopeView.topicNames", () => {
+  it("英文界面带题型英文名（只管显示），中文界面不带", async () => {
+    const { CN_CATALOG_KEY, _resetCnLookupMemo } = await import("../../src/background/cnCatalog.js");
+    const db = await fresh();
+    await putLibrary(db, [entry(1, ["动态规划"])]);
+    await setKv(db, CN_CATALOG_KEY, {
+      fetchedAt: 1,
+      items: [{ id: 1, zh: "两数之和", en: "Two Sum", tags: [{ zh: "动态规划", en: "Dynamic Programming" }] }],
+    });
+    _resetCnLookupMemo();
+    expect((await scopeView(db, "2026-12-02", "UTC")).topicNames).toBeUndefined();
+    await setKv(db, "language", "en");
+    expect((await scopeView(db, "2026-12-02", "UTC")).topicNames).toEqual({ 动态规划: "Dynamic Programming" });
+  });
+});
