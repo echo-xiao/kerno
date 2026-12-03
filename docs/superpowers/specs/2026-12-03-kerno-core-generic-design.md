@@ -1,6 +1,6 @@
 # Kerno 子项目 1：核心通用化 —— 设计
 
-日期：2026-12-03 · 状态：用户授权自定（记忆 generic-refactor-autonomous）· 总体 spec：`2026-12-03-kerno-generic-product-design.md` §7、§10
+日期：2026-12-03 · 状态：已完成（2026-12-03，020c9d8..6d60d03；总审查后补：LeetCode 难度只能换不能清）· 总体 spec：`2026-12-03-kerno-generic-product-design.md` §7、§10
 
 ## 1. 目标
 
