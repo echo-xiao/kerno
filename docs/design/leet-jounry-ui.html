@@ -1322,11 +1322,12 @@
        · 属性卡 = 设置 › 属性卡原样（.lists / .row / .ttl / .selected-tags / .selected-tag / .text-button.picker-open「选择 ›」/ .scope-unlimited「未填」），
          不改任何行的尺寸、颜色、对齐；来源单值必填，不带 ×。最后一行「新属性 · 添加 ›」照「属性 · 编辑 ›」那行。
          点标签，这张卡从 0 高滑出（连同上面的 --s2 间距），把笔记卡往下推；再点 / Esc 收起，间距一起合上。
-       · 笔记卡 = 正文（.note-card），白底，圆角、内距和设置卡同档。
+       · 正文（.note-card）不套白卡，直接写在 --panel 浅绿底上（⑥ 用户：「这里也是绿底就好了」→ 选「正文不要白卡」）。
+         只有展开的属性卡是白的；左右内距 10px 和属性卡里的行对齐。
      行里不再放图钉 / 勾选：标签显示哪个属性，放进展开后的编辑区顶上一行「在胶囊上显示」。
      展开的编辑 = 设置选择页的 .picker-search / .picker-option，不画线。 */
   .pbody.notes-ground { background:var(--panel); }
-  .note-card { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); background:var(--card); border-radius:var(--r2); }
+  .note-card { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s2) 10px; }
   .ap-edit { display:flex; flex-direction:column; gap:var(--s1); padding:0 10px var(--s2); }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
