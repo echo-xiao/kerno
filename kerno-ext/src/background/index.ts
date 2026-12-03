@@ -272,16 +272,16 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   searchProblems: async (q) => searchFor(d, q, now, undefined, !(await lcEnabled(d))),
   addToToday: async (problemId, slug) => {
     const r = await addToToday(await todayDepsFor(d), problemId, slug);
-    if (r.ok) void flushNow(d);
+    if (r.ok) flushSoon(d);
     return r;
   },
   reorderToday: async (cardIds) => {
     await reorderToday(await todayDepsFor(d), cardIds);
-    void flushNow(d);
+    flushSoon(d);
   },
   removeFromToday: async (cardId) => {
     await removeFromToday(await todayDepsFor(d), cardId);
-    void flushNow(d);
+    flushSoon(d);
   },
   currentSlug: async () => (await currentProblem(d))?.slug ?? null,
   tick,
@@ -653,7 +653,6 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     if (policy.method === "round") await ensureRound(await roundDepsFor(d));
     else await stopRound({ ...(await roundDepsFor(d)) });
     await applyAndRebuild(d);
-    void flushNow(d);
     return { ok: true, policyVersion: policy.policyVersion };
   },
 });
@@ -697,7 +696,7 @@ const applyAndRebuild = async (d: KernoDb): Promise<void> => {
   const deps = await planDepsFor(d);
   await applySettingChange({
     rebuild: () => rebuildToday(deps),
-    flush: () => void flushNow(d),
+    flush: () => flushSoon(d),
   });
 };
 
@@ -710,6 +709,22 @@ const applyAndRebuild = async (d: KernoDb): Promise<void> => {
  * §10.2 的「单个账号/仓库串行写」指的就是这个。
  */
 let flushing: Promise<void> | null = null;
+
+/**
+ * 改设置、拖排序这类「连着点好几下」的操作：停手 5 秒再推一次（2026-12-03 真机：验收时一分钟里
+ * 连点十几下，推了 10 个「今天的计划第 N 版」commit）。outbox 里同一份计划的新版会取代旧版
+ * （db.ts soloPlanIdOf），所以停手后只推最后那一份。service worker 被回收、计时器没跑到也不丢：
+ * 条目在 outbox 里，下次心跳照推。
+ */
+const SETTLE_MS = 5000;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+function flushSoon(d: KernoDb): void {
+  if (settleTimer) clearTimeout(settleTimer);
+  settleTimer = setTimeout(() => {
+    settleTimer = null;
+    void flushNow(d).then(() => notifyPanel(chrome.runtime));
+  }, SETTLE_MS);
+}
 
 function flushNow(d: KernoDb): Promise<void> {
   flushing ??= doFlush(d).finally(() => {
