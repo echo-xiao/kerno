@@ -1760,7 +1760,7 @@
       <div class="unit">
         <div class="cap"><b>02</b> 做题中</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" id="recap-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6"/></svg><span>复制</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" id="recap-copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3M8 1h7l6 6v11H8V1Zm7 0v6h6"/></svg><span>复制</span></button><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>不复习这张</span></button></div></div></div>
           <div class="pbody">
             <div class="recap">
               <div class="recap-head">
@@ -1803,7 +1803,7 @@
                点哪一档，看到的就只有那一档用得上的设置。 -->
           <div class="lists">
             <!-- 2026-12-02 讨论稿（阶段 5）：平台 = 今天列表从哪些来源出题，多选。只有一个来源时整行不显示（新用户只刷 LeetCode 就看不到它）。
-                 选项按仓库里实际有的来源生成，不预置；「笔记」= 打开了「加入复习」的笔记 / 网页卡片。
+                 选项按仓库里实际有的来源生成，不预置；勾上 = 加入复习（spec §9.2）：默认勾 LeetCode，笔记 / 网页不勾；单张例外在笔记页 ··· 里「不复习这张」。
                  右边「选择 ›」打开平台选择页（2026-12-02 用户）：勾选 = 出题来源；每行右边「改名」只改显示名。 -->
             <!-- 2026-12-02 用户：平台也改成「选择 ›」，和标签 / 题单同一套选择页（多选、可搜） -->
             <div class="row"><span class="ttl">内容</span><div class="mode-control" role="group" aria-label="练习内容"><button type="button" data-mode="new" aria-pressed="false">新</button><button type="button" data-mode="review" aria-pressed="false">旧</button><button type="button" data-mode="learn" aria-pressed="true">新+旧</button></div></div>
@@ -2406,7 +2406,7 @@
     /* 标签：不搜时只列当前这一层，搜索时平铺完整标签 */
     const browsing=pickerDimension==='tag'&&query==='';
     $('#picker-back').textContent=browsing&&pickerPrefix?'‹ '+(parentOf(pickerPrefix)||'标签'):'‹ 设置';
-    $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:'选择'+dimensionNames[pickerDimension];
+    $('#picker-title').textContent=browsing&&pickerPrefix?pickerPrefix:pickerDimension==='platform'?'复习哪些平台':'选择'+dimensionNames[pickerDimension];
     const options=catalog.filter(v=>v.toLocaleLowerCase().includes(query)&&(!browsing||parentOf(v)===pickerPrefix));
     const container=$('#picker-options');container.replaceChildren();
     options.forEach(value=>{
@@ -2925,6 +2925,8 @@
     if(mod&&e.key==='Enter'){ e.preventDefault(); $('#recap-save').click(); }
     if(e.key==='Escape'){ e.preventDefault(); closeEditor(); }
   });
+  /* 不复习这张 ↔ 恢复复习（meta.review:false 的开关） */
+  $('#recap-noreview')?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(on));b.querySelector('span').textContent=on?'恢复复习':'不复习这张';});
   /* ··· 菜单。页面上现在有 5 个（4 条标题栏 + 题解卡），所以按类绑而不是按 id。
      打开任一个之前先关掉其余的，否则会同时挂着两个浮层。 */
   const closeMenus=()=>{ $$('.recap-actions').forEach(m=>m.hidden=true);
