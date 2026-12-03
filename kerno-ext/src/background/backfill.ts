@@ -57,94 +57,136 @@ export type BackfillTickResult =
   | { kind: "failed"; error: string }
   | { kind: "page"; archived: number; requests: number; reachedEnd: boolean };
 
-export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResult> {
+/** 一页翻出来、还没落盘的东西 */
+interface PageOut {
+  records: SubmissionRecord[];
+  ops: OutboxOp[];
+  oldest: UnixSeconds | null;
+  pageLength: number;
+  reachedEnd: boolean;
+  requests: number;
+}
+
+/** 翻一页：只读本机 + 发请求，不落盘。抛错 = 这一页不算 */
+async function fetchPage(
+  deps: BackfillDeps,
+  s: BackfillState,
+  offset: number,
+  known: Set<string>,
+): Promise<PageOut> {
   const gap = deps.gapMs ?? GAP_MS;
-  let s = resumeIfDue(await backfillState(deps.db), deps.now());
-  if (s.status !== "running") {
-    await setKv(deps.db, BACKFILL_KEY, s);
-    return { kind: "skipped", reason: s.status };
-  }
-
-  const known = await knownSubmissionIds(deps.db);
-  // 第一页从「已知条数往前退一页」开始：新提交插在列表最前会把旧的往后挤，
-  // 退一页只会多看几条已知的（按 ID 跳过），不会漏。
-  const offset = s.offset ?? Math.max(0, known.size - PAGE);
-  if (s.offset === null) s = { ...s, offset };
-
   let requests = 0;
   const records: SubmissionRecord[] = [];
   const ops: OutboxOp[] = [];
-  let reachedEnd: boolean;
-  let pageLength: number;
   let oldest: UnixSeconds | null = null;
-  try {
-    const page = await deps.lc.submissionList(offset);
-    requests += 1;
-    pageLength = page.length;
-    const picked = pageToTake(page, known, s.cutoff);
-    reachedEnd = picked.reachedEnd;
-    // 「补到哪天」按这一页里目标之内的全部提交算（含已知的）—— 整页都已知时进度也要往前走。
-    for (const it of page) {
-      const t = Number(it.timestamp);
-      if (s.cutoff !== null && t < s.cutoff) continue;
-      oldest = oldest === null ? t : Math.min(oldest, t);
-    }
-
-    const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
-    const catalog = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
-
-    for (const item of picked.take) {
-      const ts = Number(item.timestamp);
-      if (!item.statusDisplay) continue; // 判题没出结果的不归档（同采集）
-      const accepted = item.statusDisplay === "Accepted";
-      let problemId = slugMap[item.titleSlug] ?? catalog.get(item.titleSlug)?.id ?? null;
-      let slug = item.titleSlug;
-      // 不存代码（2026-12-02 用户定）：只有题号不知道时才问详情，见过的题不发请求
-      const code: CapturedOp["code"] = null;
-      if (accepted && problemId === null) {
-        await deps.sleep(gap);
-        const detail = await deps.lc.submissionDetail(item.id);
-        requests += 1;
-        problemId = detail.problemId;
-        slug = detail.slug;
-      }
-      const record: SubmissionRecord = {
-        submissionId: item.id,
-        problemId,
-        slug,
-        lang: item.lang,
-        status: item.statusDisplay,
-        accepted,
-        submittedAt: ts,
-        capturedAt: deps.now(),
-      };
-      records.push(record);
-      // 仓库里已有的 meta 优先（commitPlan：existing ?? seed）；种子只在题还没进库时用上。
-      let metaSeed = null;
-      if (accepted && problemId !== null) {
-        const c = catalog.get(slug);
-        metaSeed = { ...seedMeta(problemId, slug, record), ...(c ? { title: c.title, difficulty: c.difficulty } : {}) };
-      }
-      ops.push({ kind: "captured", record, event: null, schedule: null, code, metaSeed });
-    }
-  } catch (err) {
-    const error = String(err instanceof Error ? err.message : err);
-    console.log("[kerno] 回溯这一页没取到，暂停:", error);
-    await setKv(deps.db, BACKFILL_KEY, afterFailure(s, error, deps.now()));
-    return { kind: "failed", error };
+  const page = await deps.lc.submissionList(offset);
+  requests += 1;
+  const picked = pageToTake(page, known, s.cutoff);
+  // 「补到哪天」按这一页里目标之内的全部提交算（含已知的）—— 整页都已知时进度也要往前走。
+  for (const it of page) {
+    const t = Number(it.timestamp);
+    if (s.cutoff !== null && t < s.cutoff) continue;
+    oldest = oldest === null ? t : Math.min(oldest, t);
   }
 
-  const next = afterPage(s, { pageLength, archived: records.length, oldest, reachedEnd });
+  const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
+  const catalog = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
+
+  for (const item of picked.take) {
+    const ts = Number(item.timestamp);
+    if (!item.statusDisplay) continue; // 判题没出结果的不归档（同采集）
+    const accepted = item.statusDisplay === "Accepted";
+    let problemId = slugMap[item.titleSlug] ?? catalog.get(item.titleSlug)?.id ?? null;
+    let slug = item.titleSlug;
+    // 不存代码（2026-12-02 用户定）：只有题号不知道时才问详情，见过的题不发请求
+    const code: CapturedOp["code"] = null;
+    if (accepted && problemId === null) {
+      await deps.sleep(gap);
+      const detail = await deps.lc.submissionDetail(item.id);
+      requests += 1;
+      problemId = detail.problemId;
+      slug = detail.slug;
+    }
+    const record: SubmissionRecord = {
+      submissionId: item.id,
+      problemId,
+      slug,
+      lang: item.lang,
+      status: item.statusDisplay,
+      accepted,
+      submittedAt: ts,
+      capturedAt: deps.now(),
+    };
+    records.push(record);
+    known.add(item.id);
+    // 仓库里已有的 meta 优先（commitPlan：existing ?? seed）；种子只在题还没进库时用上。
+    let metaSeed = null;
+    if (accepted && problemId !== null) {
+      const c = catalog.get(slug);
+      metaSeed = { ...seedMeta(problemId, slug, record), ...(c ? { title: c.title, difficulty: c.difficulty } : {}) };
+    }
+    ops.push({ kind: "captured", record, event: null, schedule: null, code, metaSeed });
+  }
+  return { records, ops, oldest, pageLength: page.length, reachedEnd: picked.reachedEnd, requests };
+}
+
+/**
+ * 一次心跳：连翻至多 `pages` 页（页间隔 PAGE_GAP_MS）；翻到底、没在跑、或失败就停。
+ *
+ * **这一轮翻到的全部并成一条 outbox（一个 commit）**，状态也只在最后落盘一次 ——
+ * 2026-12-03 一页一条时，5 条连着推，GitHub 刚改完分支读回来的 HEAD 偶尔还是旧的，
+ * 撞成 notFastForward（用户看到「仓库上有别的改动，正在重新合并」），写请求也多了好几倍。
+ * 中途一页失败：前面翻到的照样入库，状态按失败退避。
+ */
+export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): Promise<BackfillTickResult[]> {
+  let s = resumeIfDue(await backfillState(deps.db), deps.now());
+  if (s.status !== "running") {
+    await setKv(deps.db, BACKFILL_KEY, s);
+    return [{ kind: "skipped", reason: s.status as "idle" | "done" | "paused" }];
+  }
+  const known = await knownSubmissionIds(deps.db);
+  const out: BackfillTickResult[] = [];
+  const records: SubmissionRecord[] = [];
+  const ops: OutboxOp[] = [];
+  let runOldest: UnixSeconds | null = null;
+  let reachedEnd = false;
+
+  for (let i = 0; i < pages; i++) {
+    if (i > 0) await deps.sleep(PAGE_GAP_MS);
+    // 第一页从「已知条数往前退一页」开始：新提交插在列表最前会把旧的往后挤，
+    // 退一页只会多看几条已知的（按 ID 跳过），不会漏。
+    const offset = s.offset ?? Math.max(0, known.size - PAGE);
+    if (s.offset === null) s = { ...s, offset };
+    let page: PageOut;
+    try {
+      page = await fetchPage(deps, s, offset, known);
+    } catch (err) {
+      const error = String(err instanceof Error ? err.message : err);
+      console.log("[kerno] 回溯这一页没取到，暂停:", error);
+      s = afterFailure(s, error, deps.now());
+      out.push({ kind: "failed", error });
+      break;
+    }
+    records.push(...page.records);
+    ops.push(...page.ops);
+    if (page.oldest !== null) runOldest = runOldest === null ? page.oldest : Math.min(runOldest, page.oldest);
+    s = afterPage(s, { pageLength: page.pageLength, archived: page.records.length, oldest: page.oldest, reachedEnd: page.reachedEnd });
+    out.push({ kind: "page", archived: page.records.length, requests: page.requests, reachedEnd: page.reachedEnd });
+    if (page.reachedEnd) {
+      reachedEnd = true;
+      break;
+    }
+  }
 
   const prev = await getKv<Coverage>(deps.db, "coverage");
   let coverage: Coverage | null = null;
   if (prev) {
-    const older = oldest !== null && (prev.oldestCoveredAt === null || oldest < prev.oldestCoveredAt);
+    const older = runOldest !== null && (prev.oldestCoveredAt === null || runOldest < prev.oldestCoveredAt);
     const complete = reachedEnd && s.target === "all";
     if (older || (complete && prev.incomplete)) {
       coverage = {
         ...prev,
-        oldestCoveredAt: older ? oldest : prev.oldestCoveredAt,
+        oldestCoveredAt: older ? runOldest : prev.oldestCoveredAt,
         ...(complete ? { incomplete: false, incompleteReason: null } : {}),
       };
       ops.push({ kind: "coverage", coverage });
@@ -165,18 +207,11 @@ export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResu
     await commitCapture(deps.db, { records, events: [], advances: [], entry });
     if (coverage) await setKv(deps.db, "coverage", coverage);
   }
-  await setKv(deps.db, BACKFILL_KEY, next);
-  return { kind: "page", archived: records.length, requests, reachedEnd };
+  await setKv(deps.db, BACKFILL_KEY, s);
+  return out;
 }
 
-/** 一次心跳：连翻至多 `pages` 页；翻到底、没在跑、或失败就停。 */
-export async function backfillRun(deps: BackfillDeps, pages = PAGES_PER_TICK): Promise<BackfillTickResult[]> {
-  const out: BackfillTickResult[] = [];
-  for (let i = 0; i < pages; i++) {
-    if (i > 0) await deps.sleep(PAGE_GAP_MS);
-    const r = await backfillTick(deps);
-    out.push(r);
-    if (r.kind !== "page" || r.reachedEnd) break;
-  }
-  return out;
+/** 只翻一页（= backfillRun 翻 1 页），给测试和单页调用用 */
+export async function backfillTick(deps: BackfillDeps): Promise<BackfillTickResult> {
+  return (await backfillRun(deps, 1))[0]!;
 }

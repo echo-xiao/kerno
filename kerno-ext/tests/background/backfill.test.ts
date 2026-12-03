@@ -130,3 +130,33 @@ describe("backfillRun（一次心跳翻几页）", () => {
     expect((await backfillState(db)).status).toBe("paused");
   });
 });
+
+describe("backfillRun：一次心跳只排一条 outbox（一个 commit）", () => {
+  it("翻了几页都并成一条，状态只在最后落盘", async () => {
+    const { backfillRun } = await import("../../src/background/backfill.js");
+    await setKv(db, "coverage", { schemaVersion: 1, account: "x", newestSubmittedAt: NOW, oldestCoveredAt: NOW - 100, lastCaptureAt: NOW, incomplete: true, incompleteReason: "firstCaptureLookbackLimit" } satisfies Coverage);
+    await setBackfillTarget(db, "all", NOW);
+    const d = deps([[sub("a1", NOW - 200, "Wrong Answer")], [sub("a2", NOW - 300, "Wrong Answer")], [sub("a3", NOW - 400, "Wrong Answer")]]);
+    await backfillRun(d, 3);
+    const outbox = await db.getAll("outbox");
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0]!.ops.map((o) => o.kind)).toEqual(["captured", "captured", "captured", "coverage"]);
+    expect(await db.count("submissions")).toBe(3);
+    expect(await backfillState(db)).toMatchObject({ offset: 3, archived: 3, oldestSeen: NOW - 400, status: "running" });
+  });
+
+  it("中途一页失败：前面翻到的照样入一条，状态按失败退避", async () => {
+    const { backfillRun } = await import("../../src/background/backfill.js");
+    await setBackfillTarget(db, "all", NOW);
+    let i = 0;
+    const d = deps([]);
+    d.lc.submissionList = vi.fn(async () => {
+      if (i++ === 0) return [sub("b1", NOW - 200, "Wrong Answer")];
+      throw new Error("LC HTTP 429");
+    });
+    const rs = await backfillRun(d, 3);
+    expect(rs.map((r) => r.kind)).toEqual(["page", "failed"]);
+    expect(await db.getAll("outbox")).toHaveLength(1);
+    expect(await backfillState(db)).toMatchObject({ offset: 1, archived: 1, status: "paused" });
+  });
+});
