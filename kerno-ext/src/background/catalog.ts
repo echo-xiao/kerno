@@ -5,6 +5,8 @@ import type { StoredList } from "./library.js";
 import { allLibrary, getKv, lcEntries, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
 import { cardIdFor } from "../domain/paths.js";
+import { cnLookup, displayTitle } from "./cnCatalog.js";
+import { currentLang } from "./lang.js";
 
 /**
  * LeetCode 题目清单在**本机**（扩展的 IndexedDB），不进数据仓库。
@@ -112,10 +114,12 @@ export async function searchFor(
       ),
     ].filter((x, k, all) => all.findIndex((y) => y.id === x.id) === k);
 
+  const cn = await cnLookup(db);
+  const lang = await currentLang(db);
   return {
     kind: "searchResults",
     q,
-    results: searchProblems(items, q).map((i) => ({ ...i, solved: solved.has(i.id), inToday: today.has(cardIdFor(i.id, i.slug)) })),
+    results: searchProblems(items, q).map((i) => ({ ...i, title: displayTitle(cn, i.id, lang, i.title), solved: solved.has(i.id), inToday: today.has(cardIdFor(i.id, i.slug)) })),
     source: catalog ? "catalog" : "local",
     note: catalog || q.trim() === "" ? null : "LeetCode 题目清单没拉到，只搜了本机题库和题单",
   };

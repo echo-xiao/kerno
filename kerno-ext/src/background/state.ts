@@ -28,7 +28,9 @@ import { cardIdFor, problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
-import { resolveLang, type LangPref } from "../i18n/index.js";
+import type { LangPref } from "../i18n/index.js";
+import { currentLang } from "./lang.js";
+import { cnLookup, displayTitle } from "./cnCatalog.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { dailyList } from "../practice/dailyList.js";
@@ -119,8 +121,14 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 不只 AC —— §12「当地日内有提交的题目」。
   // 题库读一次：分享清单的标题、轮次进度、开轮预览都用这一份
   const library = await allLibrary(d);
+  const languagePref = (await getKv<LangPref>(d, "language")) ?? "system";
+  const lang = await currentLang(d);
+  const cn = await cnLookup(d);
   const titles = new Map(
-    lcEntries(library).map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
+    lcEntries(library).map((e) => [
+      e.problemId,
+      { title: displayTitle(cn, e.problemId, lang, e.title), difficulty: e.difficulty },
+    ]),
   );
   const daily = dailyList({
     records: allRecords,
@@ -189,11 +197,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     firstCapture: (await getKv<{ total: number; done: number; finished: boolean } | null>(d, "firstCapture")) ?? null,
     // 默认白天，不跟随系统（2026-12-02 用户定）。选过「跟随系统」的照旧
     appearance: (await getKv<"system" | "light" | "dark">(d, "appearance")) ?? "light",
-    language: (await getKv<LangPref>(d, "language")) ?? "system",
-    lang: resolveLang(
-      (await getKv<LangPref>(d, "language")) ?? "system",
-      globalThis.chrome?.i18n?.getUILanguage?.() ?? "zh",
-    ),
+    language: languagePref,
+    lang,
     attrSlot: (await getKv<string>(d, "attrSlot")) ?? "难度",
     attrSlotNote: (await getKv<string>(d, "attrSlotNote")) ?? "来源",
     practiceMode: (await getKv<PracticeMode>(d, "practiceMode")) ?? "review",
@@ -327,7 +332,7 @@ async function recapState(
     cardId: entry?.cardId ?? cardIdFor(problem.problemId, problem.slug),
     problemId: problem.problemId,
     slug: problem.slug,
-    title: problem.title,
+    title: displayTitle(await cnLookup(d), problem.problemId, await currentLang(d), problem.title),
     // 分享卡页脚用。entry 上面已经读出来了 —— 零新读
     difficulty: entry?.difficulty ?? null,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),

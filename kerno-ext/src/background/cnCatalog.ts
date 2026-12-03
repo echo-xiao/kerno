@@ -1,6 +1,7 @@
 import { CN_PAGE_SIZE, type CnItem, type CnPage } from "../platforms/leetcode/cnCatalog.js";
 import { getKv, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
+import type { Lang } from "../i18n/index.js";
 
 /**
  * leetcode.cn 题目清单在本机（spec 2026-12-03 bilingual §3）。
@@ -105,3 +106,8 @@ export async function cnLookup(db: KernoDb): Promise<CnLookup> {
 
 /** 测试用 */
 export function _resetCnInflight(): void { inflight = null; }
+
+/** 显示用题名：LeetCode 题按语言从 cn 清单取；取不到用 fallback（卡片 title / 英文清单 title） */
+export function displayTitle(l: CnLookup, problemId: number | null, lang: Lang, fallback: string): string {
+  return (problemId !== null && l.titleOf(problemId, lang)) || fallback;
+}

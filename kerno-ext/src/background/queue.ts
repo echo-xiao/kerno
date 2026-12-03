@@ -3,11 +3,14 @@ import type { StoredList } from "./library.js";
 import { rebuild } from "../practice/rebuild.js";
 import { storedCatalog } from "./catalog.js";
 import type { Scope } from "../practice/candidates.js";
-import { allLibrary, commitCapture, getKv, setKv, validEventsOn, type KernoDb } from "../store/db.js";
+import { allLibrary, commitCapture, getKv, lcEntries, setKv, validEventsOn, type KernoDb } from "../store/db.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
 import type { Limits } from "../practice/quota.js";
 import type { Round } from "../practice/round.js";
 import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
+import { currentLang } from "./lang.js";
+import { cnLookup, displayTitle } from "./cnCatalog.js";
+import type { Lang } from "../i18n/index.js";
 import { listRefResolver } from "./cardIds.js";
 import { cardIdFor, problemIdOfCard } from "../domain/paths.js";
 
@@ -32,7 +35,7 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     today: deps.today,
     cap: deps.cap,
     method: deps.method,
-    newMeta: await newProblemMeta(deps.db),
+    newMeta: await newProblemMeta(deps.db, await currentLang(deps.db)),
     listsOf: await listsByCard(deps.db),
   });
 }
@@ -59,7 +62,7 @@ export async function listsByCard(db: KernoDb): Promise<Map<CardId, string[]>> {
  * 题库里没有它们：新题按定义就是还没做过、还没入库的题。所以这几样只能取
  * 用户自己在题单里写的那几列，且只用于显示（§8.2 身份只认题号）。
  */
-async function newProblemMeta(db: KernoDb): Promise<Map<CardId, NewProblemMeta>> {
+async function newProblemMeta(db: KernoDb, lang: Lang): Promise<Map<CardId, NewProblemMeta>> {
   const out = new Map<CardId, NewProblemMeta>();
   const refOf = await listRefResolver(db);
   for (const list of (await getKv<StoredList[]>(db, "lists")) ?? []) {
@@ -75,6 +78,18 @@ async function newProblemMeta(db: KernoDb): Promise<Map<CardId, NewProblemMeta>>
     const id = cardIdFor(c.id, c.slug);
     if (out.has(id)) continue;
     out.set(id, { problemId: c.id, label: c.title, slug: c.slug, difficulty: c.difficulty ?? undefined });
+  }
+  // 题名按界面语言换：新题 + 题库里的 LeetCode 卡。cn 清单还没拉到时 titleOf 为 null，保持原样
+  const cn = await cnLookup(db);
+  for (const [id, m] of out) {
+    if (m.problemId === undefined) continue;
+    const zh = cn.titleOf(m.problemId, lang);
+    if (zh) out.set(id, { ...m, display: zh });
+  }
+  for (const e of lcEntries(await allLibrary(db))) {
+    const shown = cn.titleOf(e.problemId, lang);
+    if (!shown) continue;
+    out.set(e.cardId, { ...(out.get(e.cardId) ?? {}), display: displayTitle(cn, e.problemId, lang, e.title) });
   }
   return out;
 }
