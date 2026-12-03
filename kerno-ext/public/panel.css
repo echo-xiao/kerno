@@ -1019,3 +1019,5 @@ mark { background: var(--hl); color: inherit; }
 .conn-steps li.step-more .conn-links { justify-content: flex-start; gap: var(--s4); }
 .conn-steps li.step-more .conn-links .link { font-size: var(--t-meta); }
 a.link { text-decoration: none; }
+/* 分层标签：组行右边的「›」进下一层（spec §13） */
+.picker-option .po-into { padding: 0 4px; font-size: var(--t-body); }

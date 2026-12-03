@@ -493,8 +493,17 @@ export function renderPicker(
   const head = el("div", "picker-head");
   const back = el("button", "link", "‹ 复习范围");
   back.id = "picker-back";
-  back.addEventListener("click", onClose); // 草稿作废：不发消息
-  head.append(back, el("h3", undefined, `选择${PICKER_NAME[dimension]}`));
+  const title = el("h3", undefined, `选择${PICKER_NAME[dimension]}`);
+  // 分层标签一次只展开一层（spec §13）：prefix = 现在在哪一组里，"" = 顶层。
+  // 在组里时「‹」先回上一层，草稿不丢；在顶层才是放弃草稿、回复习范围
+  let prefix = "";
+  const layered = dimension === "techniques";
+  back.addEventListener("click", () => {
+    if (prefix === "") return onClose(); // 草稿作废：不发消息
+    prefix = prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "";
+    paint();
+  });
+  head.append(back, title);
 
   const search = el("label", "picker-search");
   // 和标题栏搜索框同一个放大镜（2026-12-02 真机：原来那个小 ⌕ 几乎看不见）
@@ -542,15 +551,24 @@ export function renderPicker(
    * 二是把 change 事件的目标节点换掉，于是 label 的激活行为落在一个已经脱离
    * 文档的 checkbox 上 —— 表现为「点一下等于没点」。
    */
+  const all = new Set(ordered.map(valueOf));
+  const hasChildren = (value: string): boolean => [...all].some((x) => x.startsWith(`${value}/`));
+  const parentOf = (value: string): string => (value.includes("/") ? value.slice(0, value.lastIndexOf("/")) : "");
+
   const paint = (): void => {
     const q = query.value.trim().toLocaleLowerCase();
     options.replaceChildren();
+    // 搜索时不分层，直接列匹配的完整标签；不搜时只列当前这一层
+    const browsing = layered && q === "";
+    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? "全部标签" : parentOf(prefix)}` : "‹ 复习范围";
+    title.textContent = browsing && prefix !== "" ? prefix : `选择${PICKER_NAME[dimension]}`;
     let shown = 0;
     for (const v of ordered) {
       const label = labelOf(v);
-      if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
-      shown += 1;
       const value = valueOf(v);
+      if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
+      if (browsing && parentOf(value) !== prefix) continue;
+      shown += 1;
 
       const row = el("label", "picker-option");
       const box = el("input");
@@ -565,9 +583,21 @@ export function renderPicker(
       // 计数 = 选它会筛出多少题。选之前就知道，省掉「选完回去看总数再退回来改」
       row.append(
         box,
-        el("span", "po-label", label),
+        el("span", "po-label", browsing ? label.slice(prefix === "" ? 0 : prefix.length + 1) : label),
         el("small", "po-count", String(group.counts[value] ?? 0)),
       );
+      // 有下一层的组：右边「›」进去（勾选框本身 = 选整组）
+      if (browsing && hasChildren(value)) {
+        const into = el("button", "link po-into", "›");
+        into.type = "button";
+        into.setAttribute("aria-label", `打开 ${label}`);
+        into.addEventListener("click", (e) => {
+          e.preventDefault();
+          prefix = value;
+          paint();
+        });
+        row.append(into);
+      }
       options.append(row);
     }
     empty.hidden = shown > 0;
@@ -597,6 +627,7 @@ export function renderPicker(
   section.addEventListener("keydown", (e) => {
     if (e.key === "Escape") onClose(); // 草稿作废
   });
+  if (layered) hint.textContent = "一次一层 · 勾组名 = 选整组 · 支持多选";
 
   paint();
   section.append(head, search, hint, options, empty, footer);

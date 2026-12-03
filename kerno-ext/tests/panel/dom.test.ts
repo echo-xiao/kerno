@@ -298,6 +298,33 @@ describe("picker（§7：点完成才提交）", () => {
     box.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
+  it("分层标签一次只展开一层：顶层只列组，「›」进去，「‹」回来，搜索时平铺（spec §13）", () => {
+    const sent: unknown[] = [];
+    const host = mount("techniques", (m) => sent.push(m));
+    host.replaceChildren(
+      renderPicker("techniques", {
+        ...scope,
+        options: { ...scope.options, techniques: {
+          values: ["公司", "公司/Meta", "公司/Google", "组合"],
+          counts: { 公司: 5, "公司/Meta": 3, "公司/Google": 2, 组合: 1 }, reason: null } },
+      }, (m) => sent.push(m), () => {}),
+    );
+    const labels = () => [...host.querySelectorAll(".po-label")].map((x) => x.textContent);
+    expect(labels()).toEqual(["公司", "组合"]);
+    host.querySelector<HTMLButtonElement>(".po-into")!.click();
+    expect(labels()).toEqual(["Meta", "Google"]);
+    expect(host.querySelector("h3")!.textContent).toBe("公司");
+    tick(boxes(host)[0]!);
+    host.querySelector<HTMLButtonElement>("#picker-back")!.click(); // 回上一层，草稿不丢
+    expect(labels()).toEqual(["公司", "组合"]);
+    const q = host.querySelector<HTMLInputElement>("#picker-query")!;
+    q.value = "goo";
+    q.dispatchEvent(new Event("input"));
+    expect(labels()).toEqual(["公司/Google"]);
+    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
+    expect(sent).toEqual([{ v: 1, type: "setScope", dimension: "techniques", values: ["公司/Meta"] }]);
+  });
+
   it("勾选不发消息 —— 草稿只在面板里", () => {
     const sent: unknown[] = [];
     const host = mount("techniques", (m) => sent.push(m));

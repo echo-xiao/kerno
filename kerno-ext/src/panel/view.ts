@@ -1159,11 +1159,12 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
   const reviewRows: SettingRow[] = [
     // 已选项**全部**渲染，放不下由 CSS 横向滚动，不折叠成 +N（§7）
-    { kind: "tags", title: "公司", disabled: sc.options.companies.reason !== null,
-      note: sc.options.companies.reason, tags: sc.companies, label: "选择 ›",
-      action: "openPicker:companies" },
+    // 公司和标签并成一行（spec §13）：选择页里「公司 ›」「题型 ›」是两组，一次只展开一层。
+    // 公司还在回填时，进度说在这一行下面
     { kind: "tags", title: "标签", disabled: sc.options.techniques.reason !== null,
-      note: sc.options.techniques.reason, tags: sc.techniques, label: "选择 ›",
+      note: sc.options.techniques.reason ??
+        (sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason : null),
+      tags: sc.techniques, label: "选择 ›",
       action: "openPicker:techniques" },
     { kind: "tags", title: "题单", disabled: !hasLists, note: listsReason,
       tags: sc.lists.map((l) => l.title), label: "选择 ›", action: "openPicker:lists" },

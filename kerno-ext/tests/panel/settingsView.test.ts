@@ -60,7 +60,7 @@ describe("设置页照着设计稿的形状", () => {
     const v = viewFor(base).settings!;
     expect(v.mode.title).toBe("练习内容");
     // base 是只复习：新题卡不存在，不是空数组
-    expect(v.review!.rows[0]!.title).toBe("公司");
+    expect(v.review!.rows[0]!.title).toBe("标签"); // 公司并进标签（spec §13）
     expect(v.fresh).toBe(null);
     expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "LeetCode", "反馈"]);
   });
@@ -68,8 +68,7 @@ describe("设置页照着设计稿的形状", () => {
   it("复习卡的行顺序 = 范围 → 额度 → 节奏", () => {
     expect(titles(base)).toEqual([
       "练习内容",
-      // 范围
-      "公司",
+      // 范围（公司并进标签，spec §13）
       "标签",
       "题单",
       "时间",
@@ -114,7 +113,7 @@ describe("做不了的行：画出来、禁用、给原因", () => {
   // 2B-3 之后「时间」和「重置筛选」无条件解禁（它们不依赖任何数据），
   // 「公司」等公司数据、「标签」等题库、其余三行等题单 —— 判据见下面
   // 「2B-3 的解禁判据」那一节。base 的范围是空的，所以这些都还禁着。
-  const needsQueue = ["练习内容", "公司", "标签", "题单"];
+  const needsQueue = ["练习内容", "标签", "题单"];
 
   it.each(needsQueue)("%s 是禁用的", (title) => {
     expect(row(base, title).disabled).toBe(true);
@@ -278,8 +277,18 @@ describe("2B-3 的解禁判据", () => {
       },
     });
     expect(row(s, "标签").disabled).toBe(false);
-    expect(row(s, "公司").disabled).toBe(true);
-    expect(row(s, "公司").note).toContain("公司数据");
+    expect(rows(s).some((r) => r.title === "公司")).toBe(false); // 并进标签了（spec §13）
+  });
+
+  it("公司还在回填：进度说在「标签」那一行下面", () => {
+    const s = withScope({
+      options: {
+        ...emptyScope().options,
+        techniques: { values: ["题型"], counts: { 题型: 1 }, reason: null },
+        companies: { values: [], counts: {}, reason: "正在补公司标签，还剩 3 题" },
+      },
+    });
+    expect(row(s, "标签").note).toBe("正在补公司标签，还剩 3 题");
   });
 
   it("时间和重置筛选无条件解禁，时间三档照稿子", () => {
