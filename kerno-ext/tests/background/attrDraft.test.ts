@@ -124,3 +124,13 @@ describe("拖动排序落到 journey", async () => {
     expect((await attrDraft(db)).journey).toMatchObject({ scopeRows: j.scopeRows, cardRows: { review: ["cap", "time", "method", "ladder"] } });
   });
 });
+
+describe("没变就不记", async () => {
+  const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+  it("拖回原位 / 隐藏列表没变：草稿不动", async () => {
+    await setKv(db, "journey", { scopeHidden: ["题型"] });
+    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@platform", "公司", "题型", "@difficulty", "@lists"] } }, NOW);
+    await applyAttrChange(db, { op: "layout", scopeHidden: ["题型"] }, NOW);
+    expect(await getKv(db, "attrDraft")).toBeNull();
+  });
+});

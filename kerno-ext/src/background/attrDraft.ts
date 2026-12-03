@@ -117,11 +117,12 @@ async function clearHiddenFromScope(d: KernoDb, hidden: readonly string[]): Prom
  * 改名。公司 / 题型：只写显示名 attrNames（meta 的键不变）。
  * 用户建的：本地题库的键改掉、草稿记一笔 rename、排列 / 隐藏 / 已选筛选里的名字跟着换。
  */
-export async function applyAttrRename(d: KernoDb, from: string, to: string, now: UnixSeconds): Promise<void> {
+/** 返回筛选变没变（已选里有这个属性的值 → 要重排今天） */
+export async function applyAttrRename(d: KernoDb, from: string, to: string, now: UnixSeconds): Promise<boolean> {
   const journey = (await getKv<Layout>(d, "journey")) ?? {};
   if (isBuiltinAttr(from)) {
     await applyLayout(d, { attrNames: { ...(journey.attrNames ?? {}), [from]: to } }, now);
-    return;
+    return false;
   }
   const library = await allLibrary(d);
   const cardIds: CardId[] = [];
@@ -144,7 +145,9 @@ export async function applyAttrRename(d: KernoDb, from: string, to: string, now:
   }, now);
   const scope = await currentScope(d);
   const techniques = scope.techniques.map((t) => (t === from ? to : t.startsWith(`${from}/`) ? `${to}/${t.slice(from.length + 1)}` : t));
+  if (techniques.every((t, i) => t === scope.techniques[i])) return false;
   await setKv(d, "scope", { ...scope, techniques });
+  return true;
 }
 
 /** 草稿 → 一个 outbox 条目（改名 → 加减 → 排列），清草稿。空草稿什么都不做 */
@@ -236,8 +239,7 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       // 公司 / 题型改显示名：不和 meta 键冲突，只查空和斜杠
       const err = isBuiltinAttr(c.from) ? nameError(to, []) : nameError(to, existing.filter((k) => k !== c.from));
       if (err) return { ok: false, reason: err };
-      await applyAttrRename(d, c.from, to, now);
-      return { ok: true, scopeChanged: !isBuiltinAttr(c.from) };
+      return { ok: true, scopeChanged: await applyAttrRename(d, c.from, to, now) };
     }
     case "layout": {
       const set: Layout = {};
@@ -252,6 +254,9 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
           set.cardRows = { ...prev, ...Object.fromEntries(Object.entries(cards).map(([k, keys]) => [k, reorderSubset(prev[k] ?? [], keys)])) };
         }
       }
+      // 拖了又放回原位、勾了又是原样：什么都不记（不然会推一个和远端一样的 journey，白花几个请求）
+      const same = (Object.keys(set) as Array<keyof Layout>).every((k) => JSON.stringify(set[k]) === JSON.stringify(journey[k] ?? (k === "scopeRows" ? existing : undefined)));
+      if (same) return { ok: true, scopeChanged: false };
       return { ok: true, scopeChanged: await applyLayout(d, set, now) };
     }
     case "new": {
