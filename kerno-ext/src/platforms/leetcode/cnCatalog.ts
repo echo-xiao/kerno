@@ -1,6 +1,6 @@
 /**
  * leetcode.cn 全部题目清单（spec 2026-12-03 bilingual §3）：中英题名 + 中英标签名。
- * 100 道一页，约 35 页。多久拉、怎么分批由 background/cnCatalog.ts 管，这里只管一页。
+ * 100 道一页，约 46 页（4517 道，2026-12-03 实测）。多久拉、怎么分批由 background/cnCatalog.ts 管，这里只管一页。
  */
 export const CN_ENDPOINT = "https://leetcode.cn/graphql/";
 export const CN_PAGE_SIZE = 100;
@@ -26,10 +26,13 @@ export function parseCnPage(json: unknown): CnPage {
   if (!list || !Array.isArray(list.questions)) throw new Error("leetcode.cn 题目清单的形状不对");
   const items: CnItem[] = [];
   for (const q of list.questions as Array<Record<string, unknown>>) {
-    const id = Number(q.frontendQuestionId);
+    const rawId = q.frontendQuestionId;
+    const id =
+      typeof rawId === "string" && /^\d+$/.test(rawId) ? Number(rawId)
+      : typeof rawId === "number" && Number.isInteger(rawId) ? rawId : 0;
     const slug = str(q.titleSlug);
     const en = str(q.title);
-    if (!Number.isInteger(id) || !slug || !en) continue;
+    if (id <= 0 || !slug || !en) continue;
     const tags = (Array.isArray(q.topicTags) ? q.topicTags : []) as Array<Record<string, unknown>>;
     items.push({
       id, slug, en, zh: str(q.titleCn) || en,
@@ -45,6 +48,7 @@ export async function fetchCnPage(skip: number, fetchImpl: typeof fetch = fetch)
   const res = await fetchImpl(CN_ENDPOINT, {
     method: "POST",
     headers: { "content-type": "application/json" },
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({ query: CN_QUERY, variables: { categorySlug: "", skip, limit: CN_PAGE_SIZE, filters: {} } }),
   });
   if (!res.ok) throw new Error(`leetcode.cn 题目清单 HTTP ${res.status}`);

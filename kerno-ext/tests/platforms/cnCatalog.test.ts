@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { parseCnPage } from "../../src/platforms/leetcode/cnCatalog.js";
+import { describe, expect, it, vi } from "vitest";
+import { fetchCnPage, parseCnPage } from "../../src/platforms/leetcode/cnCatalog.js";
 
 const page = (questions: unknown[], hasMore = true) => ({
   data: { problemsetQuestionList: { hasMore, total: 3500, questions } },
@@ -29,5 +29,27 @@ describe("parseCnPage", () => {
 
   it("形状不对就抛（不能存一份空清单然后一周不拉）", () => {
     expect(() => parseCnPage({ errors: [{ message: "x" }] })).toThrow();
+  });
+});
+
+describe("parseCnPage 的题号", () => {
+  it("题号空白或缺失的跳过，不变成 0", () => {
+    const q = { title: "x", titleCn: "x", titleSlug: "x", topicTags: [] };
+    const r = parseCnPage(page([{ ...q, frontendQuestionId: "" }, { ...q, frontendQuestionId: " " }, { ...q }]));
+    expect(r.items).toEqual([]);
+  });
+});
+
+describe("fetchCnPage", () => {
+  it("请求体带 skip 和 limit", async () => {
+    const f = vi.fn().mockResolvedValue({ ok: true, json: async () => page([], false) });
+    await fetchCnPage(200, f as unknown as typeof fetch);
+    const body = JSON.parse((f.mock.calls[0]![1] as RequestInit).body as string);
+    expect(body.variables).toMatchObject({ skip: 200, limit: 100 });
+  });
+
+  it("非 2xx 就抛", async () => {
+    const f = vi.fn().mockResolvedValue({ ok: false, status: 429 });
+    await expect(fetchCnPage(0, f as unknown as typeof fetch)).rejects.toThrow(/429/);
   });
 });

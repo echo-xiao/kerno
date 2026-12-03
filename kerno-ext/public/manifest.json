@@ -25,6 +25,7 @@
   ],
   "host_permissions": [
     "https://leetcode.com/*",
+    "https://leetcode.cn/*",
     "https://api.github.com/*",
     "https://github.com/*"
   ],

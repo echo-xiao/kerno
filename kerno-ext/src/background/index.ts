@@ -34,6 +34,8 @@ import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } fro
 import { searchFor } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
+import { cnCatalogTick } from "./cnCatalog.js";
+import { fetchCnPage } from "../platforms/leetcode/cnCatalog.js";
 import { backfillTick } from "./backfill.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -1047,6 +1049,23 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     } catch (err) {
       // 回填填不动不该挡住同步 —— 队列里可能正压着一条完成事件。
       console.log("[kerno] 公司回填失败:", String(err));
+    }
+  }
+
+  // leetcode.cn 题目清单（spec 2026-12-03 bilingual §3）：中英题名、中英题型。
+  // 采集轮、LeetCode 开着才动；自己再管 5 页 / 3 秒 / 7 天 / 24 小时
+  if (capture && !legacy && lcOn) {
+    try {
+      const r = await cnCatalogTick({
+        db: d,
+        now,
+        fetchPage: (skip) => fetchCnPage(skip),
+        sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+      });
+      if (r.pages > 0) console.log("[kerno] leetcode.cn 题目清单 ->", r);
+      if (r.done && r.pages > 0) await notifyPanel(chrome.runtime);
+    } catch (err) {
+      console.log("[kerno] leetcode.cn 题目清单失败:", String(err));
     }
   }
 
