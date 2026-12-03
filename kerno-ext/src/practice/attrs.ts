@@ -61,6 +61,27 @@ export function valueError(value: string): string | null {
   return null;
 }
 
+/**
+ * 拖动只看得见一部分（隐藏的属性、这次没出的行）：把 `subset` 的新顺序填回它们在 `full` 里
+ * 原来占的那些位置，别的不动；`full` 里没有的追加在末尾。
+ */
+export function reorderSubset(full: readonly string[], subset: readonly string[]): string[] {
+  const set = new Set(subset);
+  const queue = subset.filter((k) => full.includes(k));
+  const out = full.map((k) => (set.has(k) ? queue.shift()! : k));
+  return [...out, ...subset.filter((k) => !full.includes(k))];
+}
+
+/** 卡内的行按 order 排；order 里没有的保持原来的相对顺序、排在后面；没有 key 的行钉在原位之后 */
+export function orderByKeys<T extends { rowKey?: string }>(rows: readonly T[], order: readonly string[] | undefined): T[] {
+  if (!order || order.length === 0) return [...rows];
+  const rank = (r: T, i: number) => {
+    const at = r.rowKey ? order.indexOf(r.rowKey) : -1;
+    return at >= 0 ? at : order.length + i;
+  };
+  return rows.map((r, i) => [r, rank(r, i)] as const).sort((a, b) => a[1] - b[1]).map(([r]) => r);
+}
+
 /** 题库里出现过的属性键：groups 里有值的键 + 有值的公司 / 题型 */
 export function seenAttrs(library: readonly Pick<LibraryEntry, "companies" | "techniques" | "groups">[]): string[] {
   const out = new Set<string>();

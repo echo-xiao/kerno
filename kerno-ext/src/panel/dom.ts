@@ -797,7 +797,7 @@ export function renderPicker(
   return section;
 }
 
-function card(rows: readonly SettingRow[], send: Send): HTMLElement {
+function card(rows: readonly SettingRow[], send: Send, dragId?: string): HTMLElement {
   const c = el("div", "card");
   for (const r of rows) {
     // 预览「轮次复习」时梯子先藏起来：它属于阶梯复习，两行同时在像是两套一起生效
@@ -805,6 +805,7 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     if (r.kind === "pills" && ui.methodDraft === "round") continue;
     const shell = rowShell(r);
     shell.append(control(r, send));
+    if (dragId && r.rowKey) makeRowDraggable(c, shell, r.rowKey, dragId, send);
     c.append(shell);
     // 梯子拧过但还没应用时，行底下长出一句预览 —— 只在有改动时出现，
     // 所以默认形态和稿子一模一样。
@@ -829,6 +830,59 @@ function card(rows: readonly SettingRow[], send: Send): HTMLElement {
     }
   }
   return c;
+}
+
+/**
+ * 卡内拖动排序（spec 2026-12-03 §1）：悬停出 ⋮⋮，同一张卡里拖；行聚焦时 Alt+↑/↓ 同效。
+ * 放下发一次 layout（属性卡 = scopeRows，其余 = cardRows），后台停手 3 秒才推。
+ * 只在同一张卡内：拖到别的卡上没反应。
+ */
+let rowDrag: { card: HTMLElement; row: HTMLElement } | null = null;
+function makeRowDraggable(cardEl: HTMLElement, row: HTMLElement, key: string, dragId: string, send: Send): void {
+  row.dataset.rowKey = key;
+  row.draggable = true;
+  row.classList.add("draggable");
+  row.tabIndex = row.tabIndex >= 0 ? row.tabIndex : -1;
+  const handle = el("span", "drag-handle", "⋮⋮");
+  handle.setAttribute("aria-hidden", "true");
+  row.prepend(handle);
+  const commit = () => {
+    const keys = [...cardEl.querySelectorAll<HTMLElement>(":scope > [data-row-key]")].map((r) => r.dataset.rowKey!);
+    send({ v: 1, type: "attrChange", change: { op: "layout", cardRows: { [dragId]: keys } } });
+  };
+  row.addEventListener("dragstart", (e) => {
+    rowDrag = { card: cardEl, row };
+    row.classList.add("rowDrag");
+    e.dataTransfer?.setData("text/plain", key);
+    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+  });
+  row.addEventListener("dragover", (e) => {
+    if (!rowDrag || rowDrag.card !== cardEl || rowDrag.row === row) return;
+    e.preventDefault();
+    const box = row.getBoundingClientRect();
+    const after = e.clientY > box.top + box.height / 2;
+    cardEl.insertBefore(rowDrag.row, after ? row.nextSibling : row);
+  });
+  row.addEventListener("drop", (e) => {
+    if (rowDrag?.card === cardEl) e.preventDefault();
+  });
+  row.addEventListener("dragend", () => {
+    const was = rowDrag;
+    rowDrag = null;
+    row.classList.remove("rowDrag");
+    if (was?.card === cardEl) commit();
+  });
+  row.addEventListener("keydown", (e) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    const keyed = [...cardEl.querySelectorAll<HTMLElement>(":scope > [data-row-key]")];
+    const i = keyed.indexOf(row);
+    const j = e.key === "ArrowUp" ? i - 1 : i + 1;
+    if (j < 0 || j >= keyed.length) return;
+    e.preventDefault();
+    cardEl.insertBefore(row, e.key === "ArrowUp" ? keyed[j]! : keyed[j]!.nextSibling);
+    row.focus();
+    commit();
+  });
 }
 
 /**
@@ -918,11 +972,13 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   out.push(card([s.mode], send));
 
   // 属性卡 → 标签卡 → 旧卡 → 新卡（稿子 03 屏）
-  if (s.attrs) out.push(card(s.attrs.rows, send));
+  // 属性卡、旧卡、新卡的行能拖（连着仓库时；顺序写 journey.json）
+  const drag = (id: string) => (s.draggable ? id : undefined);
+  if (s.attrs) out.push(card(s.attrs.rows, send, drag("attrs")));
   if (s.tags) out.push(card(s.tags.rows, send));
-  if (s.review) out.push(card(s.review.rows, send));
+  if (s.review) out.push(card(s.review.rows, send, drag("review")));
   if (s.fresh) {
-    out.push(card(s.fresh.rows, send));
+    out.push(card(s.fresh.rows, send, drag("fresh")));
     if (s.fresh.note) out.push(el("p", "card-note", s.fresh.note));
   }
   for (const group of s.prefs) out.push(card(group.rows, send));

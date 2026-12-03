@@ -236,6 +236,7 @@ async function attrsView(
   return {
     order,
     hidden: layout.scopeHidden ?? [],
+    cardRows: (layout as { cardRows?: Record<string, string[]> }).cardRows ?? {},
     names: Object.fromEntries(order.filter(isBuiltinAttr).map((k) => [k, displayName(layout, k)])),
     values,
     titles: Object.fromEntries(library.map((e) => [e.cardId, e.title || e.slug || e.cardId])),

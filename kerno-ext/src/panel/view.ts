@@ -1,4 +1,5 @@
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import { orderByKeys } from "../practice/attrs.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
 import type { Block } from "../content/markdown.js";
 import { countChars } from "./editor.js";
@@ -40,6 +41,8 @@ export interface AttrsView {
   names: Record<string, string>;
   /** 属性 → 值 → 有这个值的卡（只读属性也有，编辑页只列不改） */
   values: Record<string, Record<string, string[]>>;
+  /** 旧卡 / 新卡里行的顺序（拖出来的，journey.json 的 cardRows） */
+  cardRows?: Record<string, string[]>;
   /** 卡 → 标题（编辑页列笔记、「＋ 添加笔记」搜索用；全本地） */
   titles: Record<string, string>;
 }
@@ -606,7 +609,11 @@ export function importResultText(imported: number, skipped: number, queued = 0):
  * 设置页的一行。每行一种控件；做不了的行必须带 note 说明原因。
  * tip = 行名说明（spec any-content §9）：悬停 / 聚焦行名才出，一行灰字。看名字就懂的行不加。
  */
-export type SettingRow = SettingRowKind & { tip?: string };
+export type SettingRow = SettingRowKind & {
+  tip?: string;
+  /** 卡内拖动排序用的身份（属性卡 = 属性键；旧卡 / 新卡 = 固定名）。没有 = 不能拖 */
+  rowKey?: string;
+};
 
 type SettingRowKind =
   | { kind: "seg"; title: string; disabled: boolean; note: string | null;
@@ -672,6 +679,8 @@ export interface SettingsView {
   tags?: { rows: SettingRow[] } | null;
   /** 旧（复习）卡。只做新题时为 null —— 不是空数组，是「这一档没有这组设置」 */
   review: { rows: SettingRow[] } | null;
+  /** 哪几张卡的行能拖（连着仓库才能拖：顺序写 journey.json）。旧夹具没有 = 都不能拖 */
+  draggable?: boolean;
   /** 新题卡。只复习时为 null。note 是卡底那句说明 */
   fresh: { rows: SettingRow[]; note: string } | null;
   /** 应用偏好与仓库。它们不在那两条管道上 */
@@ -1323,7 +1332,12 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   };
   const order = attrs?.order ?? ["@platform", "公司", "题型", "@difficulty", "@lists"];
   const attrRows: SettingRow[] = [
-    ...order.filter((k) => !(attrs?.hidden ?? []).includes(k)).map(rowFor).filter((r): r is SettingRow => r !== null),
+    ...order
+      .filter((k) => !(attrs?.hidden ?? []).includes(k))
+      .flatMap((k) => {
+        const r = rowFor(k);
+        return r ? [{ ...r, rowKey: k }] : [];
+      }),
     // 「重置」清空属性和标签两张卡（稿子）
     { kind: "link", title: "重置", disabled: false, note: null, label: "清空", action: "clearScope" },
     ...(attrs
@@ -1347,13 +1361,13 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
   // 旧（复习）卡：时间（只对复习有意义）→ 额度 → 节奏。清单挪进了属性卡（稿子）
   const reviewRows: SettingRow[] = [
-    { kind: "select", title: "时间", disabled: false, note: null, tip: "只复习这段时间里做过的",
+    { kind: "select", title: "时间", rowKey: "time", disabled: false, note: null, tip: "只复习这段时间里做过的",
       value: sc.time.kind === "all" ? "all" : String(sc.time.days),
       options: TIME_OPTIONS, action: "setScopeTime" },
-    { kind: "num", title: "每日上限", disabled: false, note: null,
+    { kind: "num", title: "每日上限", rowKey: "cap", disabled: false, note: null,
       value: state.policy.dailyCap, unit: "条", action: "setDailyCap" },
     // 切方式要产生一条推得上去的 PolicyActivated —— 没连仓库就和间隔阶梯一样整行禁用
-    { kind: "seg", title: "复习方式", disabled: !connected, note: connected ? null : NOT_CONNECTED,
+    { kind: "seg", title: "复习方式", rowKey: "method", disabled: !connected, note: connected ? null : NOT_CONNECTED,
       tip: "阶梯按间隔到期；轮次全部过一遍算一轮",
       current: state.policy.method, action: "pickMethod",
       apply: { intervals: state.policy.intervals, dailyCap: state.policy.dailyCap,
@@ -1368,14 +1382,14 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     ...(state.policy.method === "round"
       ? ([
           // 只有进度，不写第几轮；改范围立刻生效，所以也没有「开新一轮」（用户 2026-12-02）
-          { kind: "text", title: "本轮进度", disabled: false,
+          { kind: "text", title: "本轮进度", rowKey: "ladder", disabled: false,
             note: state.round && state.round.missing > 0 ? `${state.round.missing} 道读不到` : null,
             value: state.round
               ? `${state.round.done} / ${state.round.total}`
               : "这一轮做完了，明天从头再来",
             dot: null },
         ] as SettingRow[])
-      : [{ kind: "pills", title: "间隔阶梯", disabled: !connected, tip: "每完成一次升一级，点一下开关这一档",
+      : [{ kind: "pills", title: "间隔阶梯", rowKey: "ladder", disabled: !connected, tip: "每完成一次升一级，点一下开关这一档",
            note: connected ? null : NOT_CONNECTED,
            current: state.policy.intervals,
            apply: { dailyCap: state.policy.dailyCap, timezone: state.policy.timezone },
@@ -1387,10 +1401,10 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const freshRows: SettingRow[] = [
     // 2026-12-02 用户：下拉框改成「选择 ›」+ 选择题单页（可搜、单选、「不选」、最后一行「新建题单」）。
     // 没有题单也能点进去：那页底下就是「新建题单」
-    { kind: "tags", title: "学习计划", disabled: false, note: listsReason, tip: "按清单顺序取新内容，跳过做过的",
+    { kind: "tags", title: "学习计划", rowKey: "plan", disabled: false, note: listsReason, tip: "按清单顺序取新内容，跳过做过的",
       tags: sc.mainListId ? [planLabel(sc, sc.mainListId)] : [],
       label: "选择 ›", action: "openPicker:mainList" },
-    { kind: "num", title: "每日新增", disabled: !hasLists, note: listsReason,
+    { kind: "num", title: "每日新增", rowKey: "newCap", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: "条", action: "setNewGoal" },
   ];
 
@@ -1457,11 +1471,12 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     mode,
     attrs: state.practiceMode === "new" ? null : { rows: attrRows },
     tags: state.practiceMode === "new" ? null : { rows: tagRows },
-    review: state.practiceMode === "new" ? null : { rows: reviewRows },
+    review: state.practiceMode === "new" ? null : { rows: orderByKeys(reviewRows, sc.attrs?.cardRows?.review) },
+    draggable: connected && sc.attrs !== undefined,
     fresh:
       state.practiceMode === "review"
         ? null
-        : { rows: freshRows, note: "" /* 稿子：卡底说明用户要求不显示（行名说明里有） */ },
+        : { rows: orderByKeys(freshRows, sc.attrs?.cardRows?.fresh), note: "" /* 稿子：卡底说明用户要求不显示（行名说明里有） */ },
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: leetcode }, { rows: [
       // 「导入题解」+「复制 prompt」不是设置项（2026-12-02 用户定）：连上之后最上面那张卡（importOffer）

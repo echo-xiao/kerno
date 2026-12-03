@@ -1128,3 +1128,12 @@ button.row.attr-add { color: var(--tag-ink); }
 .attr-pick:hover { color: var(--ink); }
 /* 「＋ 添加笔记」靠左（全局 .note button 是靠右的） */
 .attr-notes .note button.add { margin-left: 0; }
+
+/* ── 卡内拖动排序（spec 2026-12-03）：⋮⋮ 悬停才出，不占位 ── */
+.row.draggable { position: relative; }
+.row.draggable .drag-handle {
+  position: absolute; left: -2px; top: 50%; transform: translateY(-50%);
+  font-size: var(--t-meta); color: var(--ink-4); cursor: grab; opacity: 0; letter-spacing: -2px;
+}
+.row.draggable:hover .drag-handle, .row.draggable:focus-visible .drag-handle { opacity: 1; }
+.row.dragging { opacity: .5; }

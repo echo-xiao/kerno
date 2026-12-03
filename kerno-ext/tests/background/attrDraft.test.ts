@@ -111,3 +111,16 @@ describe("改名 / 隐藏", () => {
     expect(s.difficulties).toEqual([]);
   });
 });
+
+describe("拖动排序落到 journey", async () => {
+  const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+  it("属性卡 → scopeRows（隐藏的留在原位）；旧卡 → cardRows.review", async () => {
+    await setKv(db, "journey", { scopeRows: ["@platform", "公司", "题型", "@difficulty", "@lists"], scopeHidden: ["题型"] });
+    await applyAttrChange(db, { op: "layout", cardRows: { attrs: ["@lists", "@platform", "公司", "@difficulty"] } }, NOW);
+    const j = (await getKv<{ scopeRows: string[] }>(db, "journey"))!;
+    expect(j.scopeRows).toEqual(["@lists", "@platform", "题型", "公司", "@difficulty"]);
+    await applyAttrChange(db, { op: "layout", cardRows: { review: ["cap", "time", "method", "ladder"] } }, NOW);
+    expect((await getKv<{ cardRows: Record<string, string[]> }>(db, "journey"))!.cardRows).toEqual({ review: ["cap", "time", "method", "ladder"] });
+    expect((await attrDraft(db)).journey).toMatchObject({ scopeRows: j.scopeRows, cardRows: { review: ["cap", "time", "method", "ladder"] } });
+  });
+});

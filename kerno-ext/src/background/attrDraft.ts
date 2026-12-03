@@ -9,7 +9,7 @@
  */
 import type { AttrEdit, CardId, UnixSeconds } from "../domain/types.js";
 import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../store/db.js";
-import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, isBuiltinAttr, nameError, seenAttrs, valueError, valuesOf } from "../practice/attrs.js";
+import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, reorderSubset, isBuiltinAttr, nameError, seenAttrs, valueError, valuesOf } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 
 export const ATTR_DRAFT_KEY = "attrDraft";
@@ -243,7 +243,15 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       const set: Layout = {};
       if (c.scopeRows) set.scopeRows = c.scopeRows;
       if (c.scopeHidden) set.scopeHidden = c.scopeHidden;
-      if (c.cardRows) set.cardRows = { ...(journey.cardRows ?? {}), ...c.cardRows };
+      if (c.cardRows) {
+        // 拖动只看得见出了的那几行：新顺序填回原来的位置，隐藏的 / 这次没出的不动
+        const { attrs, ...cards } = c.cardRows;
+        if (attrs) set.scopeRows = reorderSubset(c.scopeRows ?? existing, attrs);
+        if (Object.keys(cards).length > 0) {
+          const prev = journey.cardRows ?? {};
+          set.cardRows = { ...prev, ...Object.fromEntries(Object.entries(cards).map(([k, keys]) => [k, reorderSubset(prev[k] ?? [], keys)])) };
+        }
+      }
       return { ok: true, scopeChanged: await applyLayout(d, set, now) };
     }
     case "new": {

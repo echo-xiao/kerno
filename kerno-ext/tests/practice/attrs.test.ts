@@ -39,3 +39,17 @@ describe("seenAttrs", () => {
     expect(seenAttrs([{ companies: [], techniques: ["回溯"], groups: { 课程: ["书"], 空: [] } }]).sort()).toEqual(["课程", "题型"]);
   });
 });
+
+describe("reorderSubset / orderByKeys（卡内拖动）", async () => {
+  const { reorderSubset, orderByKeys } = await import("../../src/practice/attrs.js");
+  it("只看得见一部分：新顺序填回原位，隐藏的不动", () => {
+    expect(reorderSubset(["a", "H", "b", "c"], ["c", "a", "b"])).toEqual(["c", "H", "a", "b"]);
+    expect(reorderSubset([], ["x", "y"])).toEqual(["x", "y"]);
+    expect(reorderSubset(["a"], ["b", "a"])).toEqual(["a", "b"]);
+  });
+  it("按 key 排；没在 order 里的保持原相对顺序、排后面", () => {
+    const rows = [{ rowKey: "time" }, { rowKey: "cap" }, { rowKey: "method" }, {}];
+    expect(orderByKeys(rows, ["method", "time"]).map((r) => r.rowKey)).toEqual(["method", "time", "cap", undefined]);
+    expect(orderByKeys(rows, undefined)).toEqual(rows);
+  });
+});
