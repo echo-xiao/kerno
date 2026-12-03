@@ -1361,7 +1361,7 @@
        改名、合并、删值、删属性（对所有卡生效的那些）只在 设置 › 编辑属性 里做；笔记页没有双击改名。
      · 去掉最后一个值 = 这一行消失 = 这张卡不再有这个属性；没有单独的「删属性」。
      · 图钉在每行最右（用户：「订针放右边吧」）。
-     · 卡片最底下一行「＋ 属性」（--tag-ink、11px），卡片滑开就在、一直是实的（用户：「下滑才有它」）：点开列出这张卡上还没值的属性 + 「新建属性…」；选一个 = 出这一行并打开挑值。
+     · 「＋ 属性」（--tag-ink、11px）平时不占地方，鼠标移到紫卡上（或焦点在卡里）才作为最后一行滑出来，移开就收（用户：「鼠标滑动到紫色卡片，然后出来属性」）：点开列出这张卡上还没值的属性 + 「新建属性…」；选一个 = 出这一行并打开挑值。
      可点区靠伪元素外扩到 28（§6）；只用 token。 */
   .ap-plus, .ap-pin { opacity:0; pointer-events:none; transition:opacity .12s; }
   .ap-box .row:hover :is(.ap-plus, .ap-pin), .ap-box .row:focus-within :is(.ap-plus, .ap-pin),
@@ -1378,9 +1378,13 @@
   .ap-pin:hover, .ap-pin[aria-pressed="true"] { color:var(--ink); }
   .ap-pin[aria-pressed="true"] svg { fill:currentColor; }
   button.ap-add-row { width:100%; border:0; background:none; font:inherit; text-align:left; cursor:pointer; }
-  /* 「＋ 属性」原来平时高度为 0、悬停卡片才展开；2026-12-03 用户：「挺好的，就是滑动的时候，+属性会下来」
-     → 这一行一直占着位置（不动高度、不推正文）。同日又定：「下滑才有它」—— 它就是滑开的紫卡的最后一行，
-       卡片开着就照常显示（--tag-ink，不淡、不靠悬停），卡片收起就跟着收起。 */
+  /* 「＋ 属性」：2026-12-03 中间试过「一直占一行、平时淡」，用户最后定的就是悬停滑出：「鼠标滑动到紫色卡片，然后出来属性」。
+     平时高度 0（不占地方，平时的样子和 d7fc127 一样）；悬停 / 聚焦紫卡、或它的列表开着时滑出一行，高度 + 透明度一起过渡。
+     选择器带上 .row：.lists.ap-box .row 的 min-height 写在后面，不加会把收起的这一行撑出一行空白。 */
+  .lists.ap-box .row.ap-add-row { min-height:0; max-height:0; overflow:hidden; opacity:0; transition:max-height .16s var(--ease), min-height .16s var(--ease), opacity .12s; }
+  .lists.ap-box:hover .row.ap-add-row, .lists.ap-box:focus-within .row.ap-add-row, .lists.ap-box .row.ap-add-row.is-open {
+    min-height:calc(var(--t-body) * 1.75); max-height:calc(var(--t-body) * 1.75); opacity:1; }
+  @media (prefers-reduced-motion: reduce) { .lists.ap-box .row.ap-add-row { transition:none; } }
   .ap-box .ttl, .ap-box .selected-tag > span { cursor:pointer; }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
