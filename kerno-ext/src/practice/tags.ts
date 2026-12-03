@@ -8,8 +8,11 @@ import type { LibraryEntry } from "../store/db.js";
  * 一道题的全部标签、带上父级（「公司/Meta」→「公司」「公司/Meta」）、
  * 选中的标签是否命中（选父级 = 选整组）。
  */
-export function tagsOf(e: Pick<LibraryEntry, "noteTags" | "techniques" | "companies">): string[] {
-  return allTags({ noteTags: e.noteTags ?? [], techniques: e.techniques ?? [], companies: e.companies ?? [] });
+export function tagsOf(e: Pick<LibraryEntry, "noteTags" | "techniques" | "companies" | "groups">): string[] {
+  const base = allTags({ noteTags: e.noteTags ?? [], techniques: e.techniques ?? [], companies: e.companies ?? [] });
+  // 用户建的属性（meta v4 groups）按「属性/值」参与筛选，和 题型/… 公司/… 同一套（spec any-content §7）
+  const own = Object.entries(e.groups ?? {}).flatMap(([k, vs]) => vs.map((v) => `${k}/${v}`));
+  return own.length === 0 ? base : [...new Set([...base, ...own])];
 }
 
 export function withAncestors(tags: readonly string[]): string[] {

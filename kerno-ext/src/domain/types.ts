@@ -95,6 +95,8 @@ export interface ProblemMeta {
   noteTags?: string[];
   /** 上次计过的那一版 card.md 的 blob sha（spec any-content §3 笔记的完成信号） */
   cardSha?: string;
+  /** 题型 / 公司以外、用户建的属性（meta v4 `groups` 的其余键；spec any-content §7） */
+  groups?: Record<string, string[]>;
   [extra: string]: unknown;
 }
 

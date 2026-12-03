@@ -36,3 +36,12 @@ describe("tagMatches：同组或、跨组且", () => {
     expect(tagMatches(["公司", "题型/回溯"], owned)).toBe(true);
   });
 });
+
+describe("用户建的属性也能筛（meta v4 groups）", () => {
+  it("「属性/值」并进标签，同组或、异组且照旧", () => {
+    const owned = tagsOf({ noteTags: ["易错"], techniques: ["回溯"], companies: null, groups: { 课程: ["CS61B"] } });
+    expect(owned).toEqual(["易错", "题型/回溯", "课程/CS61B"]);
+    expect(tagMatches(["课程/CS61B", "题型/回溯"], owned)).toBe(true);
+    expect(tagMatches(["课程/CS106"], owned)).toBe(false);
+  });
+});

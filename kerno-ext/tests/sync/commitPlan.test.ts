@@ -795,13 +795,13 @@ describe("写题解：写之前先比内容（§10.2 对用户正文的那一半
     ).toEqual([REVIEW, "cards/lc-0001-two-sum/meta.json", IMG].sort());
   });
 
-  it("保存正文：同一个 commit 把正文标签和 updatedAt 写进 meta，meta 换成 v3（spec §13）", () => {
+  it("保存正文：同一个 commit 把正文标签和 updatedAt 写进 meta，meta 换成 v4（spec §13）", () => {
     const META1 = "cards/lc-0001-two-sum/meta.json";
     const { files } = plan([op({ text: "# 1. 两数之和\n\n笔记 #哈希 #面试/字节", savedAt: 2_000_000_000 as never })], {
       [REVIEW]: "# 1\n\n原来的", [META1]: MIGRATED_RAW,
     });
     const raw = JSON.parse(files.find((f) => f.path === META1)!.content);
-    expect(raw.schemaVersion).toBe(3);
+    expect(raw.schemaVersion).toBe(4);
     expect(raw.updatedAt).toBe(2_000_000_000);
     expect(raw.tags.slice(0, 2)).toEqual(["哈希", "面试/字节"]);
   });
@@ -967,10 +967,10 @@ describe("recapImport：一次导入一个 commit，已有的不覆盖", () => {
 describe("seedCards：补 meta（spec §13）", () => {
   const meta = decodeMeta(MIGRATED_RAW)!;
   const op: OutboxOp = { kind: "seedCards", cards: [{ cardId: cardIdFor(1, "two-sum"), problemId: 1, slug: "two-sum", meta }] };
-  it("远端没有 meta → 写一份 v3", () => {
+  it("远端没有 meta → 写一份 v4", () => {
     const { files, message } = plan([op], { "cards/lc-0001-two-sum/meta.json": null });
     const f = files.find((x) => x.path === "cards/lc-0001-two-sum/meta.json")!;
-    expect(JSON.parse(f.content).schemaVersion).toBe(3);
+    expect(JSON.parse(f.content).schemaVersion).toBe(4);
     expect(message).toContain("补 meta 1 题");
   });
   it("远端已经有 meta → 不碰", () => {

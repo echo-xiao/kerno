@@ -49,6 +49,8 @@ export interface LibraryEntry {
   schedule: Schedule;
   /** spec §13。旧索引条目没有这几个键（按 blob SHA 增量，不重读）—— 用的地方要兜 undefined */
   noteTags?: string[];
+  /** 题型 / 公司以外、用户建的属性（meta v4 groups 的其余键） */
+  groups?: Record<string, string[]>;
   createdAt?: UnixSeconds | null;
   updatedAt?: UnixSeconds | null;
 }

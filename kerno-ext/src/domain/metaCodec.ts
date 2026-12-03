@@ -6,7 +6,9 @@ import { cardIdFor } from "./paths.js";
  *
  * - 读：v1 / v2（扁平的 problemId / techniques / companies / firstAcceptedAt…）和
  *   v3（`leetcode` 块 + 一份分层 `tags`）都读成内部扁平的 `ProblemMeta`。
- * - 写：一律 v3。插件碰过的 meta 就是 v3；存量由 scripts/migrate-meta-v3.ts 一次转完。
+ * - 写：一律 v4（spec any-content §7）：属性在 `groups`（`题型` / `公司` / 用户建的），
+ *   `tags` 只放正文标签。v3 的 `题型/…` `公司/…` 读的时候挪进 groups。
+ *   存量由 scripts/migrate-meta-v4.ts 一次转完。
  *
  * 内部继续扁平，是为了不动 commitPlan / classify / library 里几十处按字段读的代码。
  */
@@ -56,6 +58,39 @@ export function allTags(
   ]);
 }
 
+export const TECHNIQUE_GROUP = "题型";
+export const COMPANY_GROUP = "公司";
+
+function groupsOf(v: unknown): Record<string, string[]> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, string[]> = {};
+  for (const [k, xs] of Object.entries(v as Record<string, unknown>)) {
+    const ok = strings(xs);
+    if (ok) out[k] = ok;
+  }
+  return out;
+}
+
+/** v3 正文标签里写成 `题型/回溯` `公司/Meta` 的：挪去属性（§7 迁移规则）。别的原样 */
+function splitPrefixed(tags: readonly string[]): { tags: string[]; techniques: string[]; companies: string[] } {
+  const out = { tags: [] as string[], techniques: [] as string[], companies: [] as string[] };
+  for (const t of tags) {
+    if (t.startsWith(TECHNIQUE_PREFIX) && t.length > TECHNIQUE_PREFIX.length) out.techniques.push(t.slice(TECHNIQUE_PREFIX.length));
+    else if (t.startsWith(COMPANY_PREFIX) && t.length > COMPANY_PREFIX.length) out.companies.push(t.slice(COMPANY_PREFIX.length));
+    else out.tags.push(t);
+  }
+  return out;
+}
+
+const merge = (a: string[] | null, b: string[]): string[] | null => (b.length === 0 ? a : uniq([...(a ?? []), ...b]));
+
+/** 题型 / 公司以外的属性（用户建的） */
+function otherGroups(g: Record<string, string[]> | null): Record<string, string[]> | undefined {
+  if (!g) return undefined;
+  const { [TECHNIQUE_GROUP]: _t, [COMPANY_GROUP]: _c, ...rest } = g;
+  return Object.keys(rest).length > 0 ? rest : undefined;
+}
+
 export function decodeMeta(raw: string | null | undefined): ProblemMeta | null {
   if (!raw) return null;
   let m: Record<string, unknown>;
@@ -65,6 +100,8 @@ export function decodeMeta(raw: string | null | undefined): ProblemMeta | null {
     return null;
   }
   if (!m || typeof m !== "object") return null;
+  const groups = groupsOf(m.groups);
+  if (groups) return decodeV4(m, groups);
   const lc = m.leetcode;
   if (lc && typeof lc === "object") {
     const l = lc as Record<string, unknown>;
@@ -73,15 +110,16 @@ export function decodeMeta(raw: string | null | undefined): ProblemMeta | null {
     const companies = l.companiesFetched === false ? null : strings(l.companies);
     // 生成的（题型/… 公司/…）剥掉；剩下的是正文标签（可能已归过组）
     const generated = new Set(allTags({ techniques, companies, noteTags: [] }));
-    const noteTags = (strings(tags) ?? []).filter((t) => !generated.has(t));
+    const own = splitPrefixed((strings(tags) ?? []).filter((t) => !generated.has(t)));
+    const noteTags = own.tags;
     return {
       ...rest,
       domain: "leetcode",
       problemId: l.problemId as number,
       slug: l.slug as string,
       difficulty: typeof l.difficulty === "string" ? l.difficulty : null,
-      techniques,
-      companies,
+      techniques: merge(techniques, own.techniques),
+      companies: merge(companies, own.companies),
       firstAcceptedAt: num(l.firstAcceptedAt),
       lastAcceptedAt: num(l.lastAcceptedAt),
       createdAt: num(m.createdAt),
@@ -90,49 +128,92 @@ export function decodeMeta(raw: string | null | undefined): ProblemMeta | null {
     } as ProblemMeta;
   }
   const meta = m as ProblemMeta;
+  const isLc = typeof meta.problemId === "number";
+  // v1/v2 的 LeetCode meta：techniques / companies 本来就在顶层。笔记的 v3：标签里的前缀挪去属性
+  const own = splitPrefixed(strings(meta.noteTags) ?? strings(meta.tags) ?? []);
   return {
     ...meta,
+    ...(isLc
+      ? {}
+      : { techniques: merge(strings(meta.techniques), own.techniques), companies: merge(strings(meta.companies), own.companies) }),
     createdAt: num(meta.createdAt) ?? num(meta.firstAcceptedAt),
     updatedAt: num(meta.updatedAt) ?? num(meta.lastAcceptedAt),
-    noteTags: strings(meta.noteTags) ?? strings(meta.tags) ?? [],
+    noteTags: isLc ? (strings(meta.noteTags) ?? strings(meta.tags) ?? []) : own.tags,
   };
+}
+
+/** v4：属性在 groups，tags 只是正文标签。LeetCode 的身份字段仍在 leetcode 块 */
+function decodeV4(m: Record<string, unknown>, groups: Record<string, string[]>): ProblemMeta {
+  const { leetcode: lc, tags, groups: _g, ...rest } = m;
+  const l = lc && typeof lc === "object" ? (lc as Record<string, unknown>) : null;
+  const extra = otherGroups(groups);
+  return {
+    ...rest,
+    ...(l
+      ? {
+          domain: "leetcode",
+          problemId: l.problemId as number,
+          slug: l.slug as string,
+          difficulty: typeof l.difficulty === "string" ? l.difficulty : null,
+          firstAcceptedAt: num(l.firstAcceptedAt),
+          lastAcceptedAt: num(l.lastAcceptedAt),
+        }
+      : {}),
+    // 键不存在 = 还没填（LeetCode 只在这时填一次）；[] = 用户清空了，别再填
+    techniques: groups[TECHNIQUE_GROUP] ?? null,
+    companies: groups[COMPANY_GROUP] ?? null,
+    ...(extra ? { groups: extra } : {}),
+    createdAt: num(m.createdAt),
+    updatedAt: num(m.updatedAt),
+    noteTags: strings(tags) ?? [],
+  } as ProblemMeta;
+}
+
+/** 内部形状 → v4 的 groups：题型 / 公司（填过才有键）+ 用户建的 */
+function groupsFor(meta: ProblemMeta): Record<string, string[]> {
+  const out: Record<string, string[]> = { ...(otherGroups(groupsOf(meta.groups)) ?? {}) };
+  if (meta.techniques) out[TECHNIQUE_GROUP] = meta.techniques;
+  const companies = strings(meta.companies);
+  if (companies) out[COMPANY_GROUP] = companies;
+  return out;
 }
 
 /** 退役的顶层键：写 v3 时不再出现 */
 const RETIRED = [
   "domain", "techniques", "companies", "problemId", "slug", "difficulty",
   "firstAcceptedAt", "lastAcceptedAt", "solutions", "promptOrigin", "migratedFrom",
-  "noteTags", "tags", "createdAt", "updatedAt", "leetcode",
+  "noteTags", "tags", "createdAt", "updatedAt", "leetcode", "groups",
 ] as const;
 
-/** 内部形状 → v3 对象（交给 jsonFile 排键、加换行） */
+/** 内部形状 → v4 对象（交给 jsonFile 排键、加换行） */
 export function encodeMeta(meta: ProblemMeta): Record<string, unknown> {
   const extra: Record<string, unknown> = { ...meta };
   for (const k of RETIRED) delete extra[k];
-  const companies = strings(meta.companies);
   // 笔记 / 网页卡片（spec any-content §5）：没有题号，就没有 leetcode 块，kind / cardId 原样。
   // 不这样的话，插件写回一次就把一张笔记改成了「题号 undefined 的 LeetCode 题」。
   if (typeof meta.problemId !== "number") {
     return {
       ...extra,
-      schemaVersion: 3,
+      schemaVersion: 4,
       kind: meta.kind ?? "note",
       title: meta.title,
       createdAt: meta.createdAt ?? null,
       updatedAt: meta.updatedAt ?? null,
-      tags: allTags(meta),
+      tags: uniq(meta.noteTags ?? []),
+      groups: groupsFor(meta),
       schedule: meta.schedule,
     };
   }
   return {
     ...extra,
-    schemaVersion: 3,
+    schemaVersion: 4,
     cardId: meta.cardId ?? cardIdFor(meta.problemId, meta.slug),
     kind: meta.kind ?? "leetcode",
     title: meta.title,
     createdAt: meta.createdAt ?? meta.firstAcceptedAt ?? null,
     updatedAt: meta.updatedAt ?? meta.lastAcceptedAt ?? null,
-    tags: allTags(meta),
+    tags: uniq(meta.noteTags ?? []),
+    groups: groupsFor(meta),
     schedule: meta.schedule,
     leetcode: {
       problemId: meta.problemId,
@@ -140,9 +221,6 @@ export function encodeMeta(meta: ProblemMeta): Record<string, unknown> {
       difficulty: meta.difficulty,
       firstAcceptedAt: meta.firstAcceptedAt,
       lastAcceptedAt: meta.lastAcceptedAt,
-      techniques: meta.techniques,
-      companies,
-      companiesFetched: companies !== null,
     },
   };
 }

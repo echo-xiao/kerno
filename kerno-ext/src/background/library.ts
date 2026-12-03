@@ -164,6 +164,7 @@ export function entryFrom(path: string, sha: string, raw: string): LibraryEntry 
     lastAcceptedAt: typeof meta.lastAcceptedAt === "number" ? meta.lastAcceptedAt : null,
     schedule: meta.schedule && typeof meta.schedule === "object" ? meta.schedule : UNSCHEDULED,
     noteTags: meta.noteTags ?? [],
+    ...(meta.groups && Object.keys(meta.groups).length > 0 ? { groups: meta.groups } : {}),
     createdAt: meta.createdAt ?? null,
     updatedAt: meta.updatedAt ?? null,
   };
