@@ -76,7 +76,9 @@ describe("336 份真题解的往返", () => {
       const back = trip(md);
       if (back === md) continue;
       // 把两边的高亮都归一到 `==` 再比 —— 剩下的差异才是真差异
-      const flat = (t: string): string => t.replace(/<mark>/g, "==").replace(/<\/mark>/g, "==");
+      // 行尾空格也归一：编辑器存一次会去掉（2026-12-02 真数据：LC 22 末行「#组合 」），不改内容
+      const flat = (t: string): string =>
+        t.replace(/<mark>/g, "==").replace(/<\/mark>/g, "==").replace(/[ \t]+$/gm, "");
       if (flat(back) !== flat(md)) {
         let k = 0;
         while (k < md.length && md[k] === back[k]) k += 1;

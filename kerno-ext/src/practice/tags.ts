@@ -21,8 +21,25 @@ export function withAncestors(tags: readonly string[]): string[] {
   return [...out];
 }
 
+/**
+ * 选中的标签是否命中：**同一组里是「或」，不同组之间是「且」**（2026-12-02）。
+ * 组 = `/` 前第一段；没有 `/` 的标签各算一组之外的「其他」，彼此也是「或」。
+ * 例：选 公司/Google、公司/Meta、题型/回溯 = (Google 或 Meta) 且 回溯 —— 和合并前
+ * 公司、题型两维各自筛、再取交集一致。
+ */
 export function tagMatches(selected: readonly string[], owned: readonly string[]): boolean {
-  return owned.some((v) => selected.some((s) => v === s || v.startsWith(`${s}/`)));
+  const groups = new Map<string, string[]>();
+  for (const s of selected) {
+    const g = s.includes("/") ? s.slice(0, s.indexOf("/")) : withChildren(s, selected) ? s : "";
+    groups.set(g, [...(groups.get(g) ?? []), s]);
+  }
+  const hit = (s: string): boolean => owned.some((v) => v === s || v.startsWith(`${s}/`));
+  return [...groups.values()].every((ss) => ss.some(hit));
+}
+
+/** 选了组名本身（「公司」= 整组）时，它和组里的标签同组 */
+function withChildren(s: string, selected: readonly string[]): boolean {
+  return selected.some((x) => x.startsWith(`${s}/`));
 }
 
 /** 旧版范围（公司 / LeetCode 题型两组、不带前缀）换算成一组分层标签 */

@@ -18,3 +18,21 @@ describe("分层标签（spec §13）", () => {
     expect(upgradeScopeTags(["回溯"], ["Meta"])).toEqual(["题型/回溯", "公司/Meta"]);
   });
 });
+
+describe("tagMatches：同组或、跨组且", () => {
+  const owned = ["组合", "题型/回溯", "公司/Google"];
+  it("跨组是且", () => {
+    expect(tagMatches(["公司/Google", "题型/回溯"], owned)).toBe(true);
+    expect(tagMatches(["公司/Meta", "题型/回溯"], owned)).toBe(false);
+  });
+  it("同组是或", () => {
+    expect(tagMatches(["公司/Meta", "公司/Google"], owned)).toBe(true);
+  });
+  it("没分组的标签之间是或，和分组之间是且", () => {
+    expect(tagMatches(["组合", "双指针"], owned)).toBe(true);
+    expect(tagMatches(["双指针", "题型/回溯"], owned)).toBe(false);
+  });
+  it("选组名 = 整组", () => {
+    expect(tagMatches(["公司", "题型/回溯"], owned)).toBe(true);
+  });
+});
