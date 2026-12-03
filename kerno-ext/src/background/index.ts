@@ -71,7 +71,7 @@ import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
-import { runCapture, seedMeta } from "./pipeline.js";
+import { runCapture, seedMeta } from "../platforms/leetcode/capture.js";
 import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
@@ -1006,29 +1006,34 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
   if (reason !== "startup" && capture && !legacy && lcOn) {
-    const r = await runCapture({
-      db: d,
-      lc: leetcode.client(),
-      now,
-      newId: (p) => `${p}-${crypto.randomUUID()}`,
-      policy,
-      writerId: await getWriterId(d),
-      captureEpochStartedAt: epoch,
-      // 读哪份 meta：runCapture 按 LeetCode 那一条规则（spec 2026-12-03 §5）算好 cardId 传进来 ——
-      // slug 改过名的题读题库里的老文件夹。这里不再自己算，免得两处算出不同的文件夹
-      readMeta: async (_problemId, _slug, cardId) => {
-        const head = await git.getHead();
-        const path = cardMetaPath(cardId);
-        const got = await git.readPaths(head, [path]);
-        const raw = got[path];
-        return decodeMeta(raw);
+    const r = await runCapture(
+      lcHost(d, {
+        now,
+        newId: (p) => `${p}-${crypto.randomUUID()}`,
+        writerId: await getWriterId(d),
+        // 读哪份 meta：采集按 LeetCode 那一条规则（spec 2026-12-03 §5）算好 cardId 传进来 ——
+        // slug 改过名的题读题库里的老文件夹。这里不再自己算，免得两处算出不同的文件夹
+        readMeta: async (cardId) => {
+          const head = await git.getHead();
+          const path = cardMetaPath(cardId);
+          const got = await git.readPaths(head, [path]);
+          const raw = got[path];
+          return decodeMeta(raw);
+        },
+        classify: {
+          policy,
+          captureEpochStartedAt: epoch,
+          // 轮次方式下当前 active 的轮：本轮没做的题一 AC 就算
+          round: policy.method === "round" ? await activeRound(d) : null,
+        },
+      }),
+      {
+        lc: leetcode.client(),
+        firstRun: (await getKv<boolean>(d, LC_KV.firstRunDone)) !== true,
+        lookbackDays: CONFIG.lookbackDays,
+        maxPages: CONFIG.maxPages,
       },
-      firstRun: (await getKv<boolean>(d, LC_KV.firstRunDone)) !== true,
-      lookbackDays: CONFIG.lookbackDays,
-      maxPages: CONFIG.maxPages,
-      // 轮次方式下当前 active 的轮：本轮没做的题一 AC 就算
-      round: policy.method === "round" ? await activeRound(d) : null,
-    });
+    );
     // 登录态是界面状态的产地之一（§4.3）：未登录 / 故障 / 正常要分开。
     await setKv(d, LC_KV.loginState, r.kind === "ran" ? "ok" : r.kind);
     if (r.kind === "ran") {
@@ -1085,7 +1090,6 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     })
   ) {
     try {
-      // seedMeta 还在 pipeline.ts（任务 5 换成核心收件 intake）：注入进去，platforms 不 import background
       const lc = leetcode.client();
       const r = await backfillRun(
         lcHost(d, {

@@ -8,7 +8,8 @@
 // 仓库格式不变、本机状态不变。唯一允许的差别是 Task 7 的 kv 改名（`slugMap` → `lc:slugMap` 等，§7），
 // 值必须逐字节相同 —— 改快照时只许动键名，报告里逐条说明。
 import { beforeEach, describe, expect, it } from "vitest";
-import { runCapture, seedMeta } from "../../src/background/pipeline.js";
+import { seedMeta } from "../../src/platforms/leetcode/capture.js";
+import { runCapture } from "../platforms/leetcode/runCaptureDb.js";
 import { backfillRun } from "../../src/platforms/leetcode/history.js";
 import { lcHost } from "../../src/background/sourceHost.js";
 import { openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";

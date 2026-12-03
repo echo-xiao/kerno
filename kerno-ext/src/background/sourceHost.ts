@@ -1,7 +1,8 @@
 // src/background/sourceHost.ts
 import { LC_PREFIX } from "../platforms/leetcode/keys.js";
 import type { SourceHost } from "../platforms/host.js";
-import type { UnixSeconds } from "../domain/types.js";
+import type { CardId, CardMeta, UnixSeconds } from "../domain/types.js";
+import { intake, type IntakeDeps } from "./intake.js";
 import { allLibrary, commitCapture, getKv, knownSubmissionIds, putLibrary, setKv, type KernoDb } from "../store/db.js";
 
 /**
@@ -12,6 +13,7 @@ import { allLibrary, commitCapture, getKv, knownSubmissionIds, putLibrary, setKv
  */
 export interface HostOpts {
   now?: () => UnixSeconds;
+  /** 不给就是真的 setTimeout —— 测试要给一个不停的，否则回溯 / 标签回填真的会等上几秒 */
   sleep?: (ms: number) => Promise<void>;
   newId?: (prefix: string) => string;
   /**
@@ -19,6 +21,10 @@ export interface HostOpts {
    * `await getWriterId(d)` 再开跑，这里照旧由调用方先取好，不改 writerId 第一次落盘的时机。
    */
   writerId?: string;
+  /** 读仓库里的 meta（index.ts 用 GitHub 读）。只有采集要；没给的 host 调 readMeta 会抛错 */
+  readMeta?: (cardId: CardId) => Promise<CardMeta | null>;
+  /** 收件分类要的：policy、接入时间、当前轮次。只有采集要；只归档 / 只排 op 的批用不到 */
+  classify?: IntakeDeps["classify"];
 }
 
 const realNow = (): UnixSeconds => Math.floor(Date.now() / 1000);
@@ -58,6 +64,14 @@ export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}):
           createdAt: now(),
         },
       });
+    },
+    async readMeta(cardId) {
+      if (!opts.readMeta) throw new Error("SourceHost.readMeta：这个 host 没给 readMeta");
+      return opts.readMeta(cardId);
+    },
+    async intake(batch) {
+      if (opts.writerId === undefined) throw new Error("SourceHost.intake：这个 host 没给 writerId，不能排队");
+      return intake(d, prefix, { now, newId, writerId: opts.writerId, classify: opts.classify }, batch);
     },
     submissions: { knownIds: () => knownSubmissionIds(d) },
   };

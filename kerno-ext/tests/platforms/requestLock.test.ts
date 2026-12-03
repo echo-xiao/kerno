@@ -4,7 +4,8 @@
 // 重构（阶段 5 第 1 步）期间这份快照**只许原样通过，不许 -u 更新**：
 // 它变了，就是重构改了请求数或请求顺序（记忆 never-risk-rate-limits）。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { runCapture, seedMeta } from "../../src/background/pipeline.js";
+import { seedMeta } from "../../src/platforms/leetcode/capture.js";
+import { runCapture } from "./leetcode/runCaptureDb.js";
 import { backfillTick, setBackfillTarget } from "../../src/platforms/leetcode/history.js";
 import { backfillLcTags } from "../../src/platforms/leetcode/tags.js";
 import { lcHost } from "../../src/background/sourceHost.js";

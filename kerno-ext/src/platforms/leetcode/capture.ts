@@ -1,35 +1,33 @@
-import { LC_KEY, LC_KV, LC_PREFIX } from "../platforms/leetcode/keys.js";
-import { storedCatalog } from "../platforms/leetcode/catalog.js";
-import { markLcTagsDone } from "../platforms/leetcode/tags.js";
-import { lcHost } from "./sourceHost.js";
-import { intake } from "./intake.js";
-import { cardIdFor } from "../domain/paths.js";
-import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
-import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
-import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
-import type { LcClient } from "../platforms/leetcode/lcClient.js";
-import { listNewSubmissions, resolveItem } from "../platforms/leetcode/collect.js";
-import { daysAgo } from "../domain/dates.js";
-import type { Round } from "../practice/round.js";
-import { allLibrary, getKv, knownSubmissionIds, setKv, type KernoDb } from "../store/db.js";
-import type { IntakeCompletion } from "../domain/intake.js";
-import type { CardId, CompanyUpdate, Coverage, OutboxOp, Policy, CardMeta, SubmissionRecord, UnixSeconds } from "../domain/types.js";
+// src/platforms/leetcode/capture.ts
+import { LC_KEY } from "./keys.js";
+import { storedCatalog } from "./catalog.js";
+import { markLcTagsDone } from "./tags.js";
+import { lcCardIdOf } from "./cardId.js";
+import { buildCoverage, type StopReason } from "./cursor.js";
+import type { LcClient } from "./lcClient.js";
+import { listNewSubmissions, resolveItem } from "./collect.js";
+import type { SourceHost } from "../host.js";
+import { cardIdFor } from "../../domain/paths.js";
+import { DIFFICULTY_ATTR } from "../../domain/attrNames.js";
+import { daysAgo } from "../../domain/dates.js";
+import type { IntakeCompletion } from "../../domain/intake.js";
+import type { CardId, CompanyUpdate, Coverage, OutboxOp, CardMeta, SubmissionRecord } from "../../domain/types.js";
 
-export interface PipelineDeps {
-  db: KernoDb;
+/**
+ * LeetCode 的采集 job（spec 2026-12-03-kerno-adapters-pipeline §5）：登录态 → 翻列表 → 补题号、读 meta、
+ * 需要时问公司 → 一份 IntakeBatch 交给核心收件（host.intake）。分类、抵扣、阶梯、写 outbox 都在收件里。
+ *
+ * 读 meta（GitHub）在取数循环里、跟 LeetCode 请求按条交错 —— 拆分前就是这个顺序，requestLock 快照锁着，
+ * 所以 meta 由这里经 host.readMeta 读好放进 completion，收件不再读。
+ * 本机读写都经 host：kv 是 `lc:` 下的（host 加前缀），submissions store 只读已知 ID。
+ * host 要给 readMeta、writerId 和分类参数（policy / 接入时间 / 轮次），见 background/sourceHost.ts 的 HostOpts。
+ */
+export interface CaptureDeps {
   lc: LcClient;
-  now: () => UnixSeconds;
-  newId: (prefix: string) => string;
-  policy: Policy;
-  writerId: string;
-  captureEpochStartedAt: UnixSeconds | null;
-  /** 读这张卡的 meta。cardId 是本轮按 lcCardIdOf 算好的那个，调用方别再自己算（spec §5） */
-  readMeta: (problemId: number, slug: string, cardId: CardId) => Promise<CardMeta | null>;
+  /** 首轮：只回看 lookbackDays 天，写 firstCapture 进度 */
   firstRun: boolean;
   lookbackDays: number;
   maxPages: number;
-  /** 轮次方式下当前 active 的那一轮；阶梯方式 / 没有轮次是 null（缺省） */
-  round?: Round | null;
 }
 
 export type RunResult =
@@ -44,20 +42,20 @@ export type RunResult =
       opId: string | null;
     };
 
-export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
+export async function runCapture(host: SourceHost, deps: CaptureDeps): Promise<RunResult> {
   const listed = await listNewSubmissions(deps.lc, {
-    knownIds: await knownSubmissionIds(deps.db),
-    lookbackFrom: deps.firstRun ? daysAgo(deps.now(), deps.lookbackDays) : null,
+    knownIds: await host.submissions.knownIds(),
+    lookbackFrom: deps.firstRun ? daysAgo(host.now(), deps.lookbackDays) : null,
     maxPages: deps.maxPages,
   });
   if (listed.kind !== "listed") return listed;
   const { state, ordered } = listed;
 
-  const slugMap = (await getKv<Record<string, number>>(deps.db, LC_KV.slugMap)) ?? {};
+  const slugMap = (await host.kv.get<Record<string, number>>(LC_KEY.slugMap)) ?? {};
   // 新建卡片的标题 / 难度：本机那份 LeetCode 清单（已缓存，零请求）。没有就退回 slug
-  const catalogBySlug = new Map((await storedCatalog(lcHost(deps.db))).map((c) => [c.slug, c]));
+  const catalogBySlug = new Map((await storedCatalog(host)).map((c) => [c.slug, c]));
   // 题号 → 仓库里真实的文件夹名（cardId）。题库里没有的（新题）按题号 + slug 算。纯本地读。
-  const cardOf = lcCardIdOf(await allLibrary(deps.db));
+  const cardOf = lcCardIdOf(await host.library());
 
   const completions: IntakeCompletion[] = [];
   // 公司标签：一道题只问一次（key 是题号），所以同一轮里同题多次 AC 不会多花请求。
@@ -78,7 +76,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // 一道都没采到就不写（卡片没东西可显示，也就没东西要清）
   const showFirst = trackFirst && firstTotal > 0;
   if (showFirst) {
-    await setKv(deps.db, LC_KV.firstCapture, { total: firstTotal, done: 0, finished: false });
+    await host.kv.put(LC_KEY.firstCapture, { total: firstTotal, done: 0, finished: false });
   }
 
   for (const item of ordered) {
@@ -87,8 +85,9 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       slugMap,
       companies,
       cardOf,
-      readMeta: deps.readMeta,
-      now: deps.now,
+      // problemId / slug 只给日志看；读哪个文件以 cardId 为准
+      readMeta: (_problemId, _slug, cardId) => host.readMeta(cardId),
+      now: () => host.now(),
     });
     if (!got) continue;
     const { record, meta, cardId } = got;
@@ -99,14 +98,14 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       remaining.set(item.titleSlug, left);
       if (left === 0) {
         firstDone += 1;
-        await setKv(deps.db, LC_KV.firstCapture, { total: firstTotal, done: firstDone, finished: false });
+        await host.kv.put(LC_KEY.firstCapture, { total: firstTotal, done: firstDone, finished: false });
       }
     }
   }
 
-  const prevCoverage = await getKv<Coverage>(deps.db, LC_KV.coverage);
+  const prevCoverage = await host.kv.get<Coverage>(LC_KEY.coverage);
   // 账号来自登录态，不是某个从没被写过的配置项。
-  const coverage = buildCoverage(prevCoverage, state, listed.username, deps.now());
+  const coverage = buildCoverage(prevCoverage, state, listed.username, host.now());
   // coverage 里只有 lastCaptureAt 变了不算新事实 —— 那只是「我刚才看过了」。这一轮什么都没采到、
   // 又只有它的话不排 op：收件见到空批就不排队（否则心跳每响一次就推一个空 commit），本机照样记下。
   const coverageChanged =
@@ -125,19 +124,9 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
     ...(showFirst ? { [LC_KEY.firstCapture]: { total: firstTotal, done: firstDone, finished: true } } : {}),
   };
 
-  const got = await intake(
-    deps.db,
-    LC_PREFIX,
-    {
-      now: deps.now,
-      newId: deps.newId,
-      writerId: deps.writerId,
-      classify: { policy: deps.policy, captureEpochStartedAt: deps.captureEpochStartedAt, round: deps.round ?? null },
-    },
-    { platform: "leetcode", completions, ops, kvAfter },
-  );
+  const got = await host.intake({ platform: "leetcode", completions, ops, kvAfter });
   // 这一轮问过标签的卡：题型回填不再问它（同一张卡只问一次）
-  if (companies.size > 0) await markLcTagsDone(lcHost(deps.db), [...companies.values()].map((u) => u.cardId));
+  if (companies.size > 0) await markLcTagsDone(host, [...companies.values()].map((u) => u.cardId));
 
   return {
     kind: "ran",

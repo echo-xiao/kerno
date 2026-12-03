@@ -1,16 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { runCapture, seedMeta, type PipelineDeps } from "../../src/background/pipeline.js";
-import { getKv, knownSubmissionIds, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
-import { ANY_SCOPE } from "../../src/practice/candidates.js";
-import type { Round } from "../../src/practice/round.js";
-import { defaultPolicyParams } from "../../src/practice/policy.js";
-import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
-import type { CapturedOp, PlanPayload, CardMeta } from "../../src/domain/types.js";
-import type { DailyPlan } from "../../src/practice/planToday.js";
-import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
-import { cardIdFor, cardMetaPath } from "../../src/domain/paths.js";
-import { decodeMeta, encodeMeta } from "../../src/domain/metaCodec.js";
-import { jsonFile, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
+import { seedMeta } from "../../../src/platforms/leetcode/capture.js";
+import { runCapture, type PipelineDeps } from "./runCaptureDb.js";
+import type { Round } from "../../../src/practice/round.js";
+import { getKv, knownSubmissionIds, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../../src/store/db.js";
+import { ANY_SCOPE } from "../../../src/practice/candidates.js";
+import { defaultPolicyParams } from "../../../src/practice/policy.js";
+import type { LcClient } from "../../../src/platforms/leetcode/lcClient.js";
+import type { CapturedOp, PlanPayload, CardMeta } from "../../../src/domain/types.js";
+import type { DailyPlan } from "../../../src/practice/planToday.js";
+import type { RawSubmission } from "../../../src/platforms/leetcode/cursor.js";
+import { cardIdFor, cardMetaPath } from "../../../src/domain/paths.js";
+import { decodeMeta, encodeMeta } from "../../../src/domain/metaCodec.js";
+import { jsonFile, planCommit, requiredPaths } from "../../../src/sync/commitPlan.js";
 
 // 采集到的那道题（fakeLc 的 submissionDetail：1 / two-sum）题库里没有时的 cardId
 const TWO_SUM = cardIdFor(1, "two-sum");
