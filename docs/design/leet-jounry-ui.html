@@ -1241,6 +1241,11 @@
   .attr-row .grip { color:var(--ink-4); opacity:0; cursor:grab; transition:opacity .12s; }
   .attr-row:hover .grip { opacity:1; }
   .attr-add { color:var(--tag-ink); font-size:var(--t-body); }
+  .attr-check { flex:none; width:18px; height:18px; padding:0; border-radius:50%; border:1.5px solid var(--ink-4); background:transparent; color:transparent; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
+  .attr-check[aria-checked="true"] { border-color:var(--accent); background:var(--accent); color:var(--accent-ink); }
+  .attr-go { flex:1; min-width:0; display:flex; align-items:center; gap:9px; border:0; background:none; padding:0; font:inherit; text-align:left; cursor:pointer; color:inherit; }
+  .attr-row.off .ttl { color:var(--ink-3); }
+
   #attr-list input.attr-name { font:inherit; font-size:var(--t-body); width:9em; text-align:right; padding:0 6px; height:var(--h-ctl); border:1px solid transparent; border-radius:var(--r1); background:transparent; color:var(--ink); }
   #attr-list input.attr-name:hover, #attr-list input.attr-name:focus { border-color:var(--rule); outline:none; }
   .attr-notes { display:flex; flex-direction:column; padding:0 10px 6px 26px; background:var(--card); }
@@ -2506,13 +2511,17 @@
       if(!vs.length) return '还没有值';
       return vs.slice(0,2).join('、')+(vs.length>2?' 等':'');
     }
+    /* 2026-12-02 用户：显示 / 隐藏不再分两组，改成行首一个小圆勾（秀气一点）：
+       实心绿勾 = 显示在属性卡，空心圈 = 不显示（名字变淡）。点圆勾只切换，点其余部分进详情。 */
     function attrRow(a){
-      const row=el('button','row attr-row');row.type='button';
-      row.appendChild(el('span','ttl',a.name));
-      row.appendChild(el('span','meta',summary(a)));
-      row.appendChild(el('span','grip','≡'));
-      row.appendChild(el('span','chev','›'));
-      row.addEventListener('click',()=>{open=a;openValue=null;render();});
+      const row=el('div','row attr-row'+(a.on?'':' off'));
+      const chk=el('button','attr-check');chk.type='button';chk.setAttribute('role','checkbox');chk.setAttribute('aria-checked',String(a.on));chk.setAttribute('aria-label','在属性卡里显示'+a.name);
+      chk.innerHTML='<svg viewBox="0 0 16 16" width="10" height="10" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      chk.addEventListener('click',()=>{a.on=!a.on;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();});
+      const go=el('button','attr-go');go.type='button';
+      go.appendChild(el('span','ttl',a.name));go.appendChild(el('span','meta',summary(a)));go.appendChild(el('span','grip','≡'));go.appendChild(el('span','chev','›'));
+      go.addEventListener('click',()=>{open=a;openValue=null;render();});
+      row.append(chk,go);
       return row;
     }
     function render(){
@@ -2521,28 +2530,23 @@
       $('#attr-back').textContent=open?'‹ 编辑属性':'‹ 设置';
       const note=$('#attr-note');
       if(!open){
-        note.textContent='拖动 ≡ 调整属性卡里的顺序。';
-        const shown=attrs.filter(a=>a.on),hidden=attrs.filter(a=>!a.on);
-        box.appendChild(el('p','attr-cap','显示在属性卡'));
-        const g1=el('div','lists');shown.forEach(a=>g1.appendChild(attrRow(a)));box.appendChild(g1);
-        if(hidden.length){box.appendChild(el('p','attr-cap','不显示'));const g2=el('div','lists');hidden.forEach(a=>g2.appendChild(attrRow(a)));box.appendChild(g2);}
+        note.textContent='勾上的显示在属性卡。拖动 ≡ 调整顺序。';
+        const g1=el('div','lists');attrs.forEach(a=>g1.appendChild(attrRow(a)));box.appendChild(g1);
         const g3=el('div','lists');const add=el('button','row attr-add','＋ 新属性');add.type='button';
         add.addEventListener('click',()=>{const n='新属性 '+(attrs.length-4);const a={key:'custom'+attrs.length,name:n,on:true,values:{}};attrs.push(a);open=a;render();});
         g3.appendChild(add);box.appendChild(g3);
         return;
       }
       const a=open;
-      /* 第一组：名字 + 显示 */
+      /* 第一组：名字 */
       const g1=el('div','lists');
       const nameRow=el('label','row');nameRow.appendChild(el('span','ttl','名称'));
       if(a.fixed){nameRow.appendChild(el('span','meta',a.name));}
       else{const inp=el('input','attr-name');inp.value=a.name;inp.setAttribute('aria-label','属性名称');
         inp.addEventListener('change',()=>{const v=inp.value.trim();if(v){a.name=v;$('#attr-title').textContent=v;}});nameRow.appendChild(inp);}
       g1.appendChild(nameRow);
-      const showRow=el('div','row');showRow.appendChild(el('span','ttl','显示在属性卡'));
-      const sw=el('button','kswitch');sw.type='button';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(a.on));sw.setAttribute('aria-label','显示在属性卡');sw.appendChild(el('i'));
-      sw.addEventListener('click',()=>{a.on=!a.on;sw.setAttribute('aria-checked',String(a.on));const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;});
-      showRow.appendChild(sw);g1.appendChild(showRow);box.appendChild(g1);
+      /* 显示开关只在列表的小圆勾上，详情页不重复 */
+      box.appendChild(g1);
       /* 2026-12-02 用户：不写「只读 / 由谁决定」的说明。没有这个字段的笔记就是没有值。
          平台、清单的值来自卡片来源和 lists/，这里只列不改（没有 × / ＋），不另作解释。 */
       note.textContent=a.fixed?'':'改动攒成一个 commit，离开这页或停手 3 秒后提交。';
