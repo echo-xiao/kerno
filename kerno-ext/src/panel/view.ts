@@ -1080,7 +1080,11 @@ export function difficultyOf(d: string | null): { label: string; cls: string } {
 
 export { ATTR_SLOTS } from "../practice/queueView.js";
 
-function queueRows(items: readonly QueueItem[], date: string, slot = "难度"): RowView[] {
+/**
+ * planName：新题来自哪份学习计划（稿子「Med. · 秋招冲刺」）。新题都从主线题单取（planToday §5.1），
+ * 所以就是 mainListId 那份的标题。没有就不写。
+ */
+function queueRows(items: readonly QueueItem[], date: string, slot = "难度", planName: string | null = null): RowView[] {
   return items.map((i, idx) => {
     const flag: RowView["flag"] = i.done
       ? "✓"
@@ -1107,7 +1111,9 @@ function queueRows(items: readonly QueueItem[], date: string, slot = "难度"): 
           ? `下次 ${i.nextDueAt.slice(5)}`
           : flag === "!"
             ? `${i.overdueDays} 天`
-            : null,
+            : i.kind === "new" && !i.done
+              ? planName
+              : null,
       href: i.url ?? PROBLEM_URL(i.slug),
       // 斑马纹按最终顺序连续打，跨组不重新计数。
       alt: idx % 2 === 1,
@@ -1120,7 +1126,7 @@ function queueRows(items: readonly QueueItem[], date: string, slot = "难度"): 
 function rowsFor(state: PanelState): RowView[] {
   // 「今天」是队列；「本题」是这道题今天的提交记录。两件事，两个来源。
   if (state.tab === "today") {
-    return state.queue.kind === "ready" ? queueRows(state.queue.items, state.queue.date, state.attrSlot) : [];
+    return state.queue.kind === "ready" ? queueRows(state.queue.items, state.queue.date, state.attrSlot, mainListTitle(state.scope)) : [];
   }
 
   // 有题解卡时不列：这一行是 2A「本题最小版」的占位（三 tab spec 第 6 条），
@@ -1264,6 +1270,12 @@ const TIME_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "7", label: "最近 7 天" },
 ];
 
+
+function mainListTitle(sc: ScopeView | undefined): string | null {
+  const id = sc?.mainListId;
+  if (!id) return null;
+  return sc.options.lists.values.find((l) => l.listId === id)?.title ?? null;
+}
 
 /** 「NeetCode 250 · 63/250」：学习计划带进度（做过 = 本地有卡片）。进度没算出来时只显示名字 */
 function planLabel(sc: ScopeView, listId: string): string {

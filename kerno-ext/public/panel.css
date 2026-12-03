@@ -349,7 +349,10 @@ body {
 /* 稿子第 1244 行：违反约束的档位禁用并**压暗** —— 让人看出来不能点，
    而不是点了没反应。原先 .pill:disabled 一条样式都没有，禁用的和能点的长得一样。 */
 .pill:disabled { opacity: .3; cursor: not-allowed; }
-.pill:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+/* 不在阶梯里的档一律压暗（2026-12-03 用户：照稿子那种淡灰），一眼只看到选中的几档。
+   能点的悬停时亮回来，和禁用的区分开 */
+.pill[aria-pressed="false"] { opacity: .3; }
+.pill:hover:not(:disabled) { opacity: 1; border-color: var(--accent); color: var(--ink); }
 
 /* 「新规则此后生效」那一行。只在梯子拧过、还没应用时出现（§5.3 a 要求
    先预览、由人应用），所以设置页的默认形态和稿子一模一样。

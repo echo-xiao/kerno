@@ -237,6 +237,18 @@ describe("今天 tab 渲染真实队列", () => {
     expect(rows.map((r) => r.cls)).toEqual(["late", "", "fresh", "done"]);
   });
 
+  it("新题后面写它来自哪份学习计划（稿子「Med. · 秋招冲刺」）；没有学习计划就不写", () => {
+    const items = ready([qi({ problemId: 30, kind: "new", overdueDays: null })]);
+    const sc = emptyScope();
+    const withPlan = {
+      ...sc,
+      mainListId: "lists/fall.md",
+      options: { ...sc.options, lists: { ...sc.options.lists, values: [{ listId: "lists/fall.md", title: "秋招冲刺", size: 28 }] } },
+    } as typeof sc;
+    expect(onToday(items, { scope: withPlan }).rows[0]!.due).toBe("秋招冲刺");
+    expect(onToday(items).rows[0]!.due).toBeNull();
+  });
+
   it("逾期写天数，已完成写下次日期，今天到期什么都不写", () => {
     const rows = onToday(
       ready([
