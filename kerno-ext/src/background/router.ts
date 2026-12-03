@@ -4,6 +4,7 @@ import { setLcEnabled } from "./leetcodeSwitch.js";
 import { ANY_SCOPE, type Scope } from "../practice/candidates.js";
 import { currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
+import type { AttrChange, AttrResult } from "./attrDraft.js";
 import { changeRepo, chooseRepo } from "./repos.js";
 import type { PolicyParamsInput } from "../practice/policyChange.js";
 import type { DailyPlan, PracticeMode } from "../practice/planToday.js";
@@ -19,6 +20,40 @@ import type { PanelAction, Tab } from "../panel/view.js";
  * 一条单测都没有（2B-2 和 2B-3 #18 欠的是同一笔账）。
  */
 /** cardId 就是文件夹名：非空、不含路径分隔、不以点开头（面板来的东西不全信） */
+const isStr = (x: unknown): x is string => typeof x === "string" && x.length <= 200;
+const isStrs = (x: unknown): x is string[] => Array.isArray(x) && x.length <= 2000 && x.every(isStr);
+
+/** 面板发来的属性改动：逐字段校验形状，不对就整条丢掉 */
+function attrChangeOf(c: unknown): AttrChange | null {
+  if (!c || typeof c !== "object") return null;
+  const o = c as Record<string, unknown>;
+  switch (o.op) {
+    case "edit":
+      return isCardId(o.cardId) && isStr(o.group) && isStrs(o.add) && isStrs(o.remove)
+        ? { op: "edit", cardId: o.cardId, group: o.group, add: o.add, remove: o.remove } : null;
+    case "removeValue":
+      return isStr(o.group) && isStr(o.value) ? { op: "removeValue", group: o.group, value: o.value } : null;
+    case "rename":
+      return isStr(o.from) && isStr(o.to) ? { op: "rename", from: o.from, to: o.to } : null;
+    case "new":
+      return isStr(o.name) ? { op: "new", name: o.name } : null;
+    case "layout": {
+      if (o.scopeRows !== undefined && !isStrs(o.scopeRows)) return null;
+      if (o.scopeHidden !== undefined && !isStrs(o.scopeHidden)) return null;
+      const rows = o.cardRows;
+      if (rows !== undefined && (!rows || typeof rows !== "object" || !Object.values(rows).every(isStrs))) return null;
+      return {
+        op: "layout",
+        ...(o.scopeRows ? { scopeRows: o.scopeRows as string[] } : {}),
+        ...(o.scopeHidden ? { scopeHidden: o.scopeHidden as string[] } : {}),
+        ...(rows ? { cardRows: rows as Record<string, string[]> } : {}),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
 function isCardId(x: unknown): x is string {
   return typeof x === "string" && x.length > 0 && x.length <= 200 && !/[/\\]/.test(x) && !x.startsWith(".");
 }
@@ -45,6 +80,12 @@ export type Msg =
   | { v: 1; type: "setReviewPlatforms"; values: string[] }
   /** 「今天」··· › 属性：每行难度那一格显示哪个属性 */
   | { v: 1; type: "setAttrSlot"; value: string; where?: "today" | "note" }
+  /**
+   * 编辑属性（spec 2026-12-03）：先改本地、攒草稿，停手 3 秒一个 commit。
+   * `commitAttrDraft` = 离开编辑页，立刻交草稿
+   */
+  | { v: 1; type: "attrChange"; change: AttrChange }
+  | { v: 1; type: "commitAttrDraft" }
   /** 笔记页 ···「跳过」/「恢复复习」 */
   | { v: 1; type: "setSkip"; cardId: string; skip: boolean }
   | { v: 1; type: "setScope"; dimension: "companies" | "techniques" | "lists" | "difficulties"; values: string[] }
@@ -147,6 +188,9 @@ export interface RouterDeps {
   /** 单题改期：写 schedule + 记一条 ScheduleRebased */
   setNextDue: (cardId: string, days: number) => Promise<void>;
   setSkip: (cardId: string, skip: boolean) => Promise<void>;
+  /** 属性改动：本地 + 草稿 + 重设 3 秒计时；筛选变了顺带重排今天 */
+  attrChange: (change: AttrChange) => Promise<AttrResult>;
+  commitAttrDraft: () => Promise<void>;
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前轮停掉，按现在的范围开下一轮（今天开始），再重建今天 */
   restartRound: () => Promise<void>;
@@ -337,6 +381,17 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       if (!(ATTR_SLOTS as readonly string[]).includes(msg.value)) return { ok: false, reason: "没有这个属性" };
       // 只是怎么显示：不重排、不发请求
       await setKv(d, msg.where === "note" ? "attrSlotNote" : "attrSlot", msg.value);
+      return deps.state();
+    }
+    case "attrChange": {
+      const change = attrChangeOf(msg.change);
+      if (!change) return { ok: false, reason: "改动不对" };
+      const r = await deps.attrChange(change);
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "commitAttrDraft": {
+      await deps.commitAttrDraft();
       return deps.state();
     }
     case "setSkip": {

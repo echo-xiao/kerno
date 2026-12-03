@@ -33,6 +33,8 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   dismissImportOffer: vi.fn(async () => {}),
   setNextDue: vi.fn(async () => {}),
   setSkip: vi.fn(async () => {}),
+  attrChange: vi.fn(async () => ({ ok: true as const, scopeChanged: false })),
+  commitAttrDraft: vi.fn(async () => {}),
   applyPolicy: vi.fn(async () => ({ ok: true })),
   restartRound: vi.fn(async () => {}),
   searchProblems: vi.fn(async () => ({ kind: "searchResults", q: "", results: [], source: "local", note: null })),
@@ -612,5 +614,26 @@ describe("属性显示位（今天 ··· › 属性）", () => {
     expect(await getKv(d.db, "attrSlot")).toBe("公司");
     expect(d.applyAndRebuild).not.toHaveBeenCalled();
     expect(await handleMessage({ v: 1, type: "setAttrSlot", value: "x" }, d)).toMatchObject({ ok: false });
+  });
+});
+
+describe("attrChange：形状不对整条丢掉", () => {
+  it("合法的交给后台；缺字段 / 类型不对 / 未知 op 拒绝", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "attrChange", change: { op: "edit", cardId: "n-1", group: "课程", add: ["书"], remove: [] } }, d)).toEqual({ state: "ok" });
+    expect(d.attrChange).toHaveBeenCalledWith({ op: "edit", cardId: "n-1", group: "课程", add: ["书"], remove: [] });
+    for (const bad of [{ op: "edit", cardId: "n-1", group: "课程", add: "书", remove: [] }, { op: "rename", from: "a" }, { op: "zap" }, null, { op: "layout", scopeRows: [1] }]) {
+      expect(await handleMessage({ v: 1, type: "attrChange", change: bad } as never, d)).toMatchObject({ ok: false });
+    }
+    expect(d.attrChange).toHaveBeenCalledTimes(1);
+  });
+  it("后台拒绝（重名等）原样回给面板", async () => {
+    const d = deps({ attrChange: vi.fn(async () => ({ ok: false as const, reason: "已经有这个属性了" })) });
+    expect(await handleMessage({ v: 1, type: "attrChange", change: { op: "new", name: "课程" } }, d)).toEqual({ ok: false, reason: "已经有这个属性了" });
+  });
+  it("离开编辑页交草稿", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "commitAttrDraft" }, d);
+    expect(d.commitAttrDraft).toHaveBeenCalledTimes(1);
   });
 });

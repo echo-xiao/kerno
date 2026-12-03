@@ -53,6 +53,7 @@ import {
 import { rebuildToday, type RebuildDeps } from "./queue.js";
 import { makeLibraryClient } from "../library/client.js";
 import { connectJourneyKeys, syncJourney } from "./journey.js";
+import { applyAttrChange, attrDraftDue, ATTR_IDLE_SECONDS, commitAttrDraft, serial } from "./attrDraft.js";
 import { recoverFromUnauthorized, tokenProvider } from "./connection.js";
 import { getRepo, migrateRepo, requireRepo } from "./repo.js";
 import {
@@ -235,8 +236,32 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 });
 
 /** 路由要的那一套环境。走网络、碰 chrome.* 的都在这里，router.ts 里一样都没有。 */
+/**
+ * 编辑属性的 3 秒计时（spec 2026-12-03 §4）：每次改动重置；到点把草稿交成一个 outbox 条目再推。
+ * worker 被杀计时就没了 —— 草稿在 kv 里，心跳（tickBody 开头）兜底。
+ */
+let attrTimer: ReturnType<typeof setTimeout> | null = null;
+async function flushAttrDraft(d: KernoDb): Promise<void> {
+  if (attrTimer) clearTimeout(attrTimer);
+  attrTimer = null;
+  // 和改草稿排同一队：交的时候不会有一条改动插进来又被清掉
+  const queued = await serial(async () => commitAttrDraft(d, await getWriterId(d), now()));
+  if (queued) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+}
+
 const routerDeps = (d: KernoDb): RouterDeps => ({
   db: d,
+  attrChange: async (change) => {
+    const r = await serial(() => applyAttrChange(d, change, now()));
+    if (r.ok) {
+      if (attrTimer) clearTimeout(attrTimer);
+      attrTimer = setTimeout(() => void flushAttrDraft(d), ATTR_IDLE_SECONDS * 1000);
+      // 筛选变了（隐藏了选着的属性、删掉了选着的值）：今天的队列跟着重排
+      if (r.scopeChanged) await applyAndRebuild(d);
+    }
+    return r;
+  },
+  commitAttrDraft: () => flushAttrDraft(d),
   state: () => stateOf(d),
   applyAndRebuild: () => applyAndRebuild(d),
   restartRound: async () => {
@@ -895,6 +920,8 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
   const epoch = await getKv<UnixSeconds>(d, "captureEpochStartedAt");
   // 跨了午夜：笔记的自动升级按新的一天再推一次（纯本地，一天一次）
   await projectOncePerDay(d, now());
+  // 编辑属性的草稿停了 3 秒还没交（worker 被杀、计时没了）：现在交，这次心跳一起推
+  if (await attrDraftDue(d, now())) await serial(async () => commitAttrDraft(d, await getWriterId(d), now()));
 
   // 面板上那道题的题解：**排在 tick 的最前面。**
   //

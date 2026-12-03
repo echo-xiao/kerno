@@ -173,8 +173,14 @@ export function makeGitClient(cfg: GitConfig): GitClient {
     return failWith(res, await res.text());
   }
 
+  // commit → 它的树：commit 不可变，记住就不会过期。读树和建 commit 都要它，
+  // 不记的话每次推送同一个 commit 要问两遍
+  const treeShaCache = new Map<string, string>();
   async function treeShaOf(commitSha: string): Promise<string> {
+    const cached = treeShaCache.get(commitSha);
+    if (cached) return cached;
     const commit = await api<{ tree: { sha: string } }>(`/git/commits/${commitSha}`);
+    treeShaCache.set(commitSha, commit.tree.sha);
     return commit.tree.sha;
   }
 
