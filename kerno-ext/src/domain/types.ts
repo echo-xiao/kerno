@@ -77,6 +77,12 @@ export interface ProblemMeta {
   promptOrigin?: null | "leetcode-statement" | "migrated-draft" | "user";
   /** 不存代码之后不再写（2026-12-02）；旧 meta 里有的在下一次写这道题时去掉 */
   solutions?: SolutionEntry[];
+  /** 建立时间（spec §13）。旧 meta 没有：读的时候取 firstAcceptedAt */
+  createdAt?: UnixSeconds | null;
+  /** 最后修改：AC 或保存 card.md，取较晚的。旧 meta 取 lastAcceptedAt */
+  updatedAt?: UnixSeconds | null;
+  /** 正文里的 #标签（不含由 techniques / companies 算出来的 题型/… 公司/…） */
+  noteTags?: string[];
   [extra: string]: unknown;
 }
 
