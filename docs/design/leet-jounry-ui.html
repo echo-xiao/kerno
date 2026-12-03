@@ -1400,6 +1400,10 @@
   .interval-preview button:hover:not(:disabled) { border-color:var(--accent); color:var(--ink); }
   /* 违反约束的档位禁用并压暗 —— 让人看出来不能点，而不是点了没反应 */
   .interval-preview button:disabled { opacity:.3; cursor:not-allowed; }
+  /* 没选中的档一律压暗（2026-12-03 用户：笔记页 3天/7天/14天 也要像设置页阶梯的「2天」那样淡），
+     一眼只看到选中的那档；悬停亮回来，和禁用的区分开。插件 panel.css 的 .pill 同一条 */
+  .interval-preview button[aria-pressed="false"] { opacity:.3; }
+  .interval-preview button[aria-pressed="false"]:hover:not(:disabled) { opacity:1; }
   /* 必须有预选项。渲染成一排没有选中项的按钮，这东西就从「告诉你结果」
      变成「问你一个问题」—— 那就是我们不做的 Anki 打分条了。
      实心绿 + 白字：描边版在一排描边药丸里对比太弱，得盯着看才知道选了哪个。
