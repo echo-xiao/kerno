@@ -1296,6 +1296,15 @@
      左边从名字那一列后面开始（两个字的名字 + 行间距 9），右边缘照旧对着值标签条 / 勾选框 */
   .sf-pop .picker-search { align-self:stretch; width:auto; margin-left:calc(2 * var(--t-body) + 9px); font-size:var(--t-meta); }
   .sf-pop .picker-search input, .sf-pop .picker-search input:focus, .sf-pop .picker-search input:focus-visible { outline:none; }
+  /* 同日用户：「变成一张绿底卡」→ 开着的行 + 搜索 + 选项合成一张 --accent-soft 的浅绿卡，--r2，左右离白卡边 6（行内距 10 = 6 + 4，名字 / 值标签 / 勾选框的 x 不变；
+     下拉右边让出的 27 = 6 + 21，⌄ 下面照旧空着）。绿底上为了看得清：值标签换成 --card 白底、搜索框 --card 无边、
+     勾选框 --card 无边（勾上也是白底上的勾，不是绿上绿）。 */
+  #scope-overview .sf-row[aria-expanded="true"], #scope-overview .sf-row[aria-expanded="true"]:hover { margin:0 6px; padding-left:4px; padding-right:4px;
+    background:var(--accent-soft); border-radius:var(--r2) var(--r2) 0 0; }
+  #scope-overview .sf-row[aria-expanded="true"] .selected-tag { background:var(--card); }
+  .sf-pop { margin:0 6px; padding-left:4px; padding-right:21px; background:var(--accent-soft); border-radius:0 0 var(--r2) var(--r2); }
+  .sf-pop .picker-search { background:var(--card); }
+  .sf-pop .picker-option input, .sf-pop .picker-option input:checked { background:var(--card); border-color:transparent; }
   /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
      底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
   .sf-pop .picker-options { scrollbar-width:none; }
