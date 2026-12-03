@@ -74,11 +74,6 @@ export interface ScopeView {
   mainListProgress?: { done: number };
   /** 属性卡的行 + 编辑属性页的数据（spec 2026-12-03）。旧状态里没有 → 照缺省五行 */
   attrs?: AttrsView;
-  /**
-   * 题型值的英文名（中文存值 → 英文），只有英文界面才有（后台按 LeetCode 标签填）。
-   * 只管显示：消息里送的仍是存的中文值。缺 = 原样显示
-   */
-  topicNames?: Record<string, string>;
   /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
   listErrors: Array<{ listId: string; text: string }>;
 }
@@ -1355,7 +1350,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
           tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:companies" };
       case "题型":
         return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.techniques.reason,
-          tags: picked("题型").map((v) => sc.topicNames?.[v] ?? v), removes: pickedRemoves("题型"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:techniques" };
+          tags: picked("题型"), removes: pickedRemoves("题型"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:techniques" };
       // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
       case "@difficulty":
         return sc.difficultyOptions

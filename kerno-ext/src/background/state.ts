@@ -28,9 +28,8 @@ import { cardIdFor, problemDir } from "../domain/paths.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
-import type { Lang, LangPref } from "../i18n/index.js";
+import type { LangPref } from "../i18n/index.js";
 import { currentLang } from "./lang.js";
-import { cnLookup, displayTitle, type CnLookup } from "./cnCatalog.js";
 import type { Policy, UnixSeconds } from "../domain/types.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { dailyList } from "../practice/dailyList.js";
@@ -125,12 +124,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const library = await allLibrary(d);
   const languagePref = (await getKv<LangPref>(d, "language")) ?? "system";
   const lang = await currentLang(d);
-  const cn = await cnLookup(d);
   const titles = new Map(
-    lcEntries(library).map((e) => [
-      e.problemId,
-      { title: displayTitle(cn, e.problemId, lang, e.title), difficulty: e.difficulty },
-    ]),
+    lcEntries(library).map((e) => [e.problemId, { title: e.title, difficulty: e.difficulty }]),
   );
   const daily = dailyList({
     records: allRecords,
@@ -209,7 +204,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
     queue: await todayQueue({ db: d, today, cap, method }),
     todayAc,
     daily,
-    recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today, cn, lang),
+    recap: await recapState(d, env, shown, policy?.intervals ?? [...CONFIG.intervals], today),
     // 「我点了编辑」是一个**显式状态**，不再由「草稿存不存在」反推。
     //
     // 原来那条注释（「两份真相会打架，而且 worker 被杀之后那个开关就没了」）
@@ -311,8 +306,6 @@ async function recapState(
   problem: { problemId: number; slug: string; title: string } | null,
   intervals: readonly number[],
   today: CivilDate,
-  cn: CnLookup,
-  lang: Lang,
 ): Promise<PanelState["recap"]> {
   if (!problem) return null;
   const content = await env.loadRecap(problem.problemId, problem.slug);
@@ -336,7 +329,7 @@ async function recapState(
     cardId: entry?.cardId ?? cardIdFor(problem.problemId, problem.slug),
     problemId: problem.problemId,
     slug: problem.slug,
-    title: displayTitle(cn, problem.problemId, lang, problem.title),
+    title: problem.title,
     // 分享卡页脚用。entry 上面已经读出来了 —— 零新读
     difficulty: entry?.difficulty ?? null,
     blocks: content.recap === null ? null : parseMarkdown(content.recap),
@@ -352,7 +345,7 @@ async function recapState(
     // ···「跳过」↔「恢复复习」。不在题库里的题（还没做过）没有可跳的卡片
     skip: entry === null ? null : entry.skip === true,
     // 卡片左上那个显示位（··· › 属性）要的值；难度另给（difficulty）
-    attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true, (zh) => cn.topicName(zh, lang)),
+    attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true),
   };
 }
 

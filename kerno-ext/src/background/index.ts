@@ -34,9 +34,6 @@ import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } fro
 import { searchFor, ensureCatalog, needsDifficultyCatalog } from "./catalog.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { COMPANY_BATCH, backfillCompanies } from "./companies.js";
-import { cnCatalogTick, cnLookup, shouldTickCn } from "./cnCatalog.js";
-import { fillTechniques } from "./techniques.js";
-import { fetchCnPage } from "../platforms/leetcode/cnCatalog.js";
 import { backfillTick } from "./backfill.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -84,6 +81,7 @@ import { decodeMeta } from "../domain/metaCodec.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import { setLang, t } from "../i18n/index.js";
 import { currentLang } from "./lang.js";
+import { dropCnLeftovers } from "./cnLeftovers.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
 let dbPromise: Promise<KernoDb> | null = null;
@@ -98,6 +96,7 @@ let dbPromise: Promise<KernoDb> | null = null;
 const db = (): Promise<KernoDb> =>
   (dbPromise ??= openDb().then(async (d) => {
     await migrateRepo(d);
+    await dropCnLeftovers(d).catch((err) => console.log("[kerno] 清理旧 cn 数据失败:", String(err)));
     return d;
   }));
 
@@ -1058,26 +1057,9 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     }
   }
 
-  // leetcode.cn 题目清单（spec 2026-12-03 bilingual §3）：中英题名、中英题型。
-  // 只在定时心跳里、采集轮、LeetCode 开着才动；自己再管 5 页 / 3 秒 / 7 天 / 24 小时
-  if (shouldTickCn(reason, capture, lcOn)) {
-    try {
-      const r = await cnCatalogTick({
-        db: d,
-        now,
-        fetchPage: (skip) => fetchCnPage(skip),
-        sleep: (ms) => new Promise((ok) => setTimeout(ok, ms)),
-      });
-      if (r.pages > 0) console.log("[kerno] leetcode.cn 题目清单 ->", r);
-      if (r.done) {
-        const f = await fillTechniques({ db: d, lookup: await cnLookup(d), now, writerId: await getWriterId(d), newId: (p) => `${p}-${crypto.randomUUID()}` });
-        if (f.cards > 0) { console.log("[kerno] 题型回填 ->", f); flushSoon(d); }
-      }
-    } catch (err) {
-      console.log("[kerno] leetcode.cn 题目清单失败:", String(err));
-    }
-    // 有卡缺难度、本机又没有 leetcode.com 那份清单（以前只在搜索时拉）：在这里拉。
-    // 整份 1 个请求；ensureCatalog 自带 7 天复用 / 24 小时失败停 / 单飞
+  // 有卡缺难度、本机又没有 leetcode.com 那份清单（以前只在搜索时拉）：在这里拉。
+  // 只在定时心跳、采集轮、LeetCode 开着；整份 1 个请求；ensureCatalog 自带 7 天复用 / 24 小时失败停 / 单飞
+  if (reason === "alarm" && capture && lcOn) {
     try {
       if (await needsDifficultyCatalog(d)) await ensureCatalog(d, now);
     } catch (err) {

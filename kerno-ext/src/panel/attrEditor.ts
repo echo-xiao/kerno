@@ -64,9 +64,8 @@ const nameOf = (a: AttrsView, key: string): string => {
   return fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(key, a.names);
 };
 const readonly = (key: string): boolean => key.startsWith("@");
-/** 值的显示名；题型值在英文界面按 topicNames 显示，发出去的永远是存的值 */
-const valueLabel = (key: string, v: string, topicNames?: Record<string, string>): string =>
-  key === "@difficulty" ? (DIFF_LABEL[v] ?? v) : key === "题型" ? (topicNames?.[v] ?? v) : v;
+/** 值的显示名：难度按界面语言，其余（含题型）是用户内容，原样 */
+const valueLabel = (key: string, v: string): string => (key === "@difficulty" ? (DIFF_LABEL[v] ?? v) : v);
 /** 值按笔记数从多到少（稿子） */
 const DIFF_ORDER = ["Easy", "Medium", "Hard"];
 const valuesSorted = (a: AttrsView, key: string): Array<[string, string[]]> =>
@@ -158,12 +157,12 @@ export function renderAttrEditor(
       const tags = el("span", "selected-tags");
       for (const [v] of valuesSorted(a, key)) {
         const chip = el("span", "selected-tag");
-        chip.append(el("span", undefined, valueLabel(key, v, scope.topicNames)));
+        chip.append(el("span", undefined, valueLabel(key, v)));
         if (!readonly(key)) {
           const x = el("button", undefined, "×");
           x.type = "button";
           x.disabled = !canEdit;
-          x.setAttribute("aria-label", t("ae.removeAll", { v: valueLabel(key, v, scope.topicNames) }));
+          x.setAttribute("aria-label", t("ae.removeAll", { v: valueLabel(key, v) }));
           x.addEventListener("click", () => change({ op: "removeValue", group: key, value: v }));
           chip.append(x);
         }
@@ -229,7 +228,7 @@ export function renderAttrEditor(
       const row = el("button", "row attr-row");
       row.type = "button";
       row.setAttribute("aria-expanded", String(open));
-      row.append(el("span", "ttl", valueLabel(key, v, scope.topicNames)), el("span", "meta", t(cards.length === 1 ? "ae.noteCount1" : "ae.noteCount", { n: cards.length })), el("span", "chev", open ? "⌄" : "›"));
+      row.append(el("span", "ttl", valueLabel(key, v)), el("span", "meta", t(cards.length === 1 ? "ae.noteCount1" : "ae.noteCount", { n: cards.length })), el("span", "chev", open ? "⌄" : "›"));
       row.addEventListener("click", () => nav(() => Object.assign(ui, { openValue: open ? null : v, adding: false, query: "" })));
       g2.append(row);
       if (!open) continue;
@@ -241,7 +240,7 @@ export function renderAttrEditor(
           const x = el("button", undefined, "×");
           x.type = "button";
           x.disabled = !canEdit;
-          x.setAttribute("aria-label", t("ae.removeNote", { v: valueLabel(key, v, scope.topicNames) }));
+          x.setAttribute("aria-label", t("ae.removeNote", { v: valueLabel(key, v) }));
           x.addEventListener("click", () => change({ op: "edit", cardId: id, group: key, add: [], remove: [v] }));
           r.append(x);
         }

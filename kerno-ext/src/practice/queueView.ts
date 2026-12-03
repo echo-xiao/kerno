@@ -62,8 +62,6 @@ export interface NewProblemMeta {
   label?: string;
   slug?: string;
   difficulty?: string;
-  /** 按界面语言换过的题名（cn 清单）；有就优先于 label / 卡片 title */
-  display?: string;
 }
 
 export interface QueueInput {
@@ -79,8 +77,6 @@ export interface QueueInput {
   method?: "interval" | "round";
   /** cardId → 它在哪几份清单里（清单标题）。只为属性显示位 */
   listsOf?: ReadonlyMap<CardId, string[]>;
-  /** 题型的显示名（英文界面把中文题型换成英文）。只换显示 */
-  topicName?: (zh: string) => string;
 }
 
 /** 属性显示位的选项，和设置里属性卡同一份、同一顺序（稿子 #today-attrs） */
@@ -94,14 +90,13 @@ export function attrsOf(
   e: Pick<LibraryEntry, "problemId" | "platform" | "companies" | "techniques" | "groups"> | null,
   lists: readonly string[] | undefined,
   isLc: boolean,
-  topicName?: (zh: string) => string,
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   const platform = e ? (e.platform ?? (e.problemId !== null ? "leetcode" : "note")) : isLc ? "leetcode" : null;
   if (platform) out["来源"] = [platformLabel(platform)];
   const companies = e && Array.isArray(e.companies) ? (e.companies as string[]) : [];
   if (companies.length > 0) out["公司"] = companies;
-  if (e?.techniques && e.techniques.length > 0) out["题型"] = topicName ? e.techniques.map(topicName) : e.techniques;
+  if (e?.techniques && e.techniques.length > 0) out["题型"] = e.techniques;
   for (const [k, vs] of Object.entries(e?.groups ?? {})) if (vs.length > 0) out[k] = vs;
   if (lists && lists.length > 0) out["清单"] = [...lists];
   return out;
@@ -151,7 +146,7 @@ export function queueView(input: QueueInput): QueueState {
         cardId,
         problemId: meta.problemId ?? null,
         slug: meta.slug ?? "",
-        title: meta.display ?? meta.label ?? "",
+        title: meta.label ?? "",
         difficulty: meta.difficulty ?? null,
         kind,
         done: isDone,
@@ -160,7 +155,7 @@ export function queueView(input: QueueInput): QueueState {
         overdueDays: null,
         inPlan,
         eventId: eventIdOf(cardId, isDone),
-        attrs: attrsOf(null, input.listsOf?.get(cardId), meta.problemId !== undefined, input.topicName),
+        attrs: attrsOf(null, input.listsOf?.get(cardId), meta.problemId !== undefined),
       });
       return;
     }
@@ -176,9 +171,7 @@ export function queueView(input: QueueInput): QueueState {
       slug: entry.slug,
       url: entry.url ?? null,
       // 卡片里缺的（老数据：难度 null、标题是 slug）用本机那份 LeetCode 清单补上，只补显示，零请求
-      title:
-        input.newMeta.get(cardId)?.display ??
-        (entry.title && entry.title !== entry.slug ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title)),
+      title: entry.title && entry.title !== entry.slug ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title),
       difficulty: entry.difficulty ?? input.newMeta.get(cardId)?.difficulty ?? null,
       kind,
       done: isDone,
@@ -187,7 +180,7 @@ export function queueView(input: QueueInput): QueueState {
       overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
       inPlan,
       eventId: eventIdOf(cardId, isDone),
-      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.problemId !== null, input.topicName),
+      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.problemId !== null),
     });
   };
 

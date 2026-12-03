@@ -338,7 +338,6 @@ export function planCommit(input: CommitInput): {
         const key = cardMetaPath(e.cardId);
         const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
         if (!base || e.group.startsWith("@")) continue; // 远端没有这张卡：不凭属性造卡
-        if (e.onlyIfEmpty && attrFilled(base, e.group)) continue; // 回填：远端已有值（含用户清空的 []）就不碰
         metas.set(key, withAttrValues(base, e.group, (vs) => [...vs.filter((v) => !e.remove.includes(v)), ...e.add.filter((v) => !vs.includes(v) && !e.remove.includes(v))]));
       }
       continue;
@@ -492,13 +491,6 @@ function changeSegments(ops: readonly OutboxOp[]): string[] {
   }
   if (rescheduled > 0) out.push(`改期 ${rescheduled} 题`);
   return [...new Set(out)];
-}
-
-/** 这个属性在 meta 里「填过」：键存在（[] 也算，= 用户清空） */
-function attrFilled(meta: ProblemMeta, group: string): boolean {
-  if (group === "题型") return Array.isArray(meta.techniques);
-  if (group === "公司") return Array.isArray(meta.companies);
-  return Array.isArray(meta.groups?.[group]);
 }
 
 const isBuiltinGroup = (g: string): boolean => g === "公司" || g === "题型";

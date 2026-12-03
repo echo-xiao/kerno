@@ -13,6 +13,7 @@ const USER_CONTENT = new Set([
   "秋招冲刺", "易错", "动态规划", "二叉树", "课程", "雇主", "书", "堆模板", "中文",
   "#易错", "Remove 秋招冲刺", "Remove #易错", "秋招冲刺 · 10/50",
   "Choose 课程", "Search 课程", "Show 课程 on the attribute card", "Remove 书 from all notes", "Open 课程",
+  "Remove 动态规划", "Remove this note from 动态规划", "Remove 动态规划 from all notes", "Remove 二叉树 from all notes", "Open 动态规划", "Open 二叉树",
 ]);
 const CJK = /[一-鿿]/;
 
@@ -108,7 +109,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     }
   });
 
-  it("题型选择页：选项显示英文名，勾选后送出的仍是中文存值", () => {
+  it("题型选择页：题型值原样（用户内容），其余界面文案是英文；勾选后送出存值", () => {
     setLang("en");
     const scope: ScopeView = {
       ...fullFixture.scope,
@@ -120,7 +121,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     root.append(el);
     expect(bad(el)).toEqual([]);
     const labels = [...el.querySelectorAll(".po-label")].map((e) => e.textContent);
-    expect(labels).toEqual(expect.arrayContaining(["Dynamic Programming", "Binary Tree"]));
+    expect(labels).toEqual(expect.arrayContaining(["动态规划", "二叉树"]));
     el.querySelector<HTMLInputElement>('input[value="题型/二叉树"]')!.click();
     el.querySelector<HTMLElement>("#picker-done")!.click();
     expect(msgs).toEqual([{ v: 1, type: "setScope", dimension: "techniques", values: ["题型/动态规划", "题型/二叉树"] }]);
@@ -135,15 +136,15 @@ describe("英文界面：DOM 层没有界面汉字", () => {
       el!.click();
     };
 
-    it("列表：内置名随语言，题型值显示英文但 × 发中文存值", () => {
+    it("列表：内置名随语言，题型值原样显示，× 发存值", () => {
       setLang("en");
       paint();
       expect(bad(root)).toEqual([]);
       const titles = [...root.querySelectorAll(".attr-row .ttl")].map((e) => e.textContent);
       expect(titles).toEqual(expect.arrayContaining(["Source", "Company", "Topic", "课程", "Difficulty", "Lists"]));
       const topicRow = [...root.querySelectorAll(".attr-row")].find((r) => r.querySelector(".ttl")?.textContent === "Topic")!;
-      expect(topicRow.textContent).toContain("Dynamic Programming");
-      const x = [...topicRow.querySelectorAll<HTMLButtonElement>(".selected-tag button")].find((b) => b.getAttribute("aria-label")?.includes("Dynamic Programming"))!;
+      expect(topicRow.textContent).toContain("动态规划");
+      const x = [...topicRow.querySelectorAll<HTMLButtonElement>(".selected-tag button")].find((b) => b.getAttribute("aria-label")?.includes("动态规划"))!;
       x.click();
       expect(sent).toEqual([{ v: 1, type: "attrChange", change: { op: "removeValue", group: "题型", value: "动态规划" } }]);
     });
@@ -161,7 +162,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
       (open.querySelector("button.link") as HTMLElement).click();
       expect(bad(root)).toEqual([]);
       expect(root.querySelector("h3")!.textContent).toBe("Topic");
-      click("button.attr-row", "Dynamic Programming");
+      click("button.attr-row", "动态规划");
       expect(bad(root)).toEqual([]);
       click("button.add");
       expect(bad(root)).toEqual([]);

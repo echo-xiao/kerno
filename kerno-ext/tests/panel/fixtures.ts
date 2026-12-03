@@ -68,7 +68,6 @@ export const fullFixture: PanelState = {
     platforms: { selected: ["leetcode", "note"], options: { values: ["leetcode", "note", "web"], counts: {}, reason: null } },
     difficulties: ["Medium"],
     difficultyOptions: { values: ["Easy", "Medium", "Hard"], counts: {}, reason: null },
-    topicNames: { 动态规划: "Dynamic Programming", 二叉树: "Binary Tree" },
     attrs: {
       order: ["@platform", "公司", "题型", "@difficulty", "@lists"],
       hidden: [],

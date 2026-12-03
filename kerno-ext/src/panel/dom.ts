@@ -654,9 +654,6 @@ export function renderPicker(
       : scope.options.lists;
   const valueOf = (v: string | ScopeListRef): string => (typeof v === "string" ? v : v.listId);
   const labelOf = (v: string | ScopeListRef): string => (typeof v === "string" ? disp(v) : v.title);
-  /** 英文界面的题型值显示英文名（只管显示：逻辑和送出去的仍是存的中文路径） */
-  const nameIn = (path: string): string =>
-    GROUP === "题型" && scope.topicNames ? path.split("/").map((x) => scope.topicNames![x] ?? x).join("/") : path;
 
   const selectedNow =
     dimension === "lists"
@@ -743,14 +740,13 @@ export function renderPicker(
     options.replaceChildren();
     // 搜索时不分层，直接列匹配的完整标签；不搜时只列当前这一层
     const browsing = layered && q === "";
-    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? pickerName(dimension, scope) : nameIn(parentOf(prefix))}` : t("picker.back");
-    title.textContent = browsing && prefix !== "" ? nameIn(prefix) : t("picker.title", { name: pickerName(dimension, scope) });
+    back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? pickerName(dimension, scope) : parentOf(prefix)}` : t("picker.back");
+    title.textContent = browsing && prefix !== "" ? prefix : t("picker.title", { name: pickerName(dimension, scope) });
     let shown = 0;
     for (const v of ordered) {
       const label = labelOf(v);
-      const shownLabel = typeof v === "string" ? nameIn(label) : label;
       const value = valueOf(v);
-      if (q !== "" && !label.toLocaleLowerCase().includes(q) && !shownLabel.toLocaleLowerCase().includes(q)) continue;
+      if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
       if (browsing && parentOf(disp(value)) !== prefix) continue;
       shown += 1;
 
@@ -767,14 +763,14 @@ export function renderPicker(
       // 计数 = 选它会筛出多少题。选之前就知道，省掉「选完回去看总数再退回来改」
       row.append(
         box,
-        el("span", "po-label", browsing ? nameIn(label.slice(prefix === "" ? 0 : prefix.length + 1)) : shownLabel),
+        el("span", "po-label", browsing ? label.slice(prefix === "" ? 0 : prefix.length + 1) : label),
         el("small", "po-count", String(group.counts[value] ?? 0)),
       );
       // 有下一层的组：右边「›」进去（勾选框本身 = 选整组）
       if (browsing && hasChildren(disp(value))) {
         const into = el("button", "link po-into", "›");
         into.type = "button";
-        into.setAttribute("aria-label", t("picker.open", { name: shownLabel }));
+        into.setAttribute("aria-label", t("picker.open", { name: label }));
         into.addEventListener("click", (e) => {
           e.preventDefault();
           prefix = disp(value);

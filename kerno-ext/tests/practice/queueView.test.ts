@@ -385,14 +385,6 @@ describe("轮次方式", () => {
   });
 });
 
-describe("题名按语言", () => {
-  it("newMeta.display 优先于卡片 title（按语言换题名）", () => {
-    const r = run({ newMeta: new Map([[c(1), { display: "Two Sum" }]]) });
-    if (r.kind !== "ready") throw new Error(r.kind);
-    expect(r.items[0]!.title).toBe("Two Sum");
-  });
-});
-
 describe("人手排过（manualOrder）", () => {
   it("按计划顺序显示，不按逾期 / 新题分组；已完成照旧在最后", () => {
     const q = run({

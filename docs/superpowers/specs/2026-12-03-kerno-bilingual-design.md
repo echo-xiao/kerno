@@ -1,6 +1,18 @@
 # Kerno 中英双语（题名、题型、界面）
 
-2026-12-03 · 状态：已实现（2026-12-03）
+## 2026-12-03 改：不用 leetcode.cn
+
+用户决定完全不用 leetcode.cn。本文 §3 / §4 / §5 **撤销**，代码已删（leetcode.cn 清单、题名按语言换、题型回填、题型英文名）。
+
+- 题名：显示卡上存的（meta.json `title`），不按界面语言查中英题名。leetcode.com 清单补「标题等于 slug / 难度为空」的老逻辑不动。
+- 题型：不自动填（没有回填 commit，新卡也不填），回到功能之前的样子。
+- 英文界面里题型值原样显示存的值（用户内容，不翻译）。
+- 只保留界面文案双语（§6：zh / en 文案、语言设置、`_locales`）。
+- 清单 host 权限 `https://leetcode.cn/*` 已从 manifest 去掉；`AttrEdit.onlyIfEmpty` 随回填一起删。
+- 启动时一次性本机清理（零网络）：删 kv `cnCatalog` / `cnCatalogProgress` / `cnCatalogFailedAt` / `techniquesFilledAt`，丢掉还没推上去的回填条目（attrEdit 且 edits 带 `onlyIfEmpty: true`）。
+
+
+2026-12-03 · 状态：界面双语已实现；§3–§5 已撤销
 
 ## 1. 要什么（用户原话）
 
@@ -21,7 +33,7 @@
 
 设置页「语言」一行一直是禁用的（`NEEDS_I18N`）。界面文案约 430 行硬写在代码里，主要是 `panel/view.ts`（~190）、`panel/dom.ts`（~100）。
 
-## 3. 数据从哪来：leetcode.cn 题目清单，整份拉，不逐题拉
+## 3. 数据从哪来（撤销，见顶部 2026-12-03 改）：leetcode.cn 题目清单，整份拉，不逐题拉
 
 leetcode.cn 的 GraphQL `problemsetQuestionList` 一页 100 道，每道带：题号、slug、**中文题名**（`titleCn`）、英文题名、难度、`topicTags { name nameTranslated slug }`（标签的**中英两种名字**）。
 
@@ -37,13 +49,13 @@ leetcode.cn 的 GraphQL `problemsetQuestionList` 一页 100 道，每道带：�
 - 新增 host 权限 `https://leetcode.cn/*`。**这会让 Chrome 弹一次「新权限」确认**，要写进验收说明。
 - `tests/platforms/requestLock.test.ts` 快照不改；新路径另加预算测试（拉一整份 ≤ 35 请求，一周内第二次 = 0）。
 
-## 4. 题名怎么显示
+## 4. 题名怎么显示（撤销，见顶部 2026-12-03 改）
 
 - 显示用题名 = 按界面语言选：中文 → `titleCn`，英文 → 英文题名。清单里查不到（非 LeetCode、新题还没进清单）→ 用卡片里存的 `title`。
 - **不改卡片文件**：meta.json 里的 `title` 保持原样，不发 commit。只在显示时换。
 - 影响到的地方：今天、笔记标题、搜索结果、编辑属性页里的题名、两张分享卡。
 
-## 5. 题型自动填
+## 5. 题型自动填（撤销，见顶部 2026-12-03 改）
 
 - 给**没有题型**的 LeetCode 卡填上：取清单里这道题的 `topicTags`，存**中文名**（`nameTranslated`）进 `groups.题型`——和现有 414 张的中文题型词表一致。
 - 已有题型的卡不动（用户手动加的、Python 时代的都保留）。

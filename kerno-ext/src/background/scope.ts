@@ -4,8 +4,6 @@ import { countsByValue, matchedCount } from "../practice/scopeCount.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import type { StoredList } from "./library.js";
 import type { CardId, CivilDate } from "../domain/types.js";
-import { cnLookup, displayTitle } from "./cnCatalog.js";
-import { currentLang } from "./lang.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
 import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
 import { attrOrder, displayName, isBuiltinAttr, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
@@ -191,25 +189,10 @@ export async function scopeView(
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
     platforms: platformsView(library, ctx.reviewPlatforms),
     attrs: await attrsView(d, library, lists, cardIdOf),
-    ...(await topicNamesFor(d, techniques)),
     listErrors: lists
       .filter((l) => l.errors.length > 0)
       .map((l) => ({ listId: l.listId, text: errorTextFor(l) })),
   };
-}
-
-/** 英文界面：题型值（中文存值）→ 英文名，给设置页的筛选 chip 显示。中文界面不带 */
-async function topicNamesFor(d: KernoDb, techniques: readonly string[]): Promise<{ topicNames?: Record<string, string> }> {
-  if ((await currentLang(d)) !== "en") return {};
-  const cn = await cnLookup(d);
-  const prefix = "题型/";
-  const topicNames: Record<string, string> = {};
-  for (const t of techniques) {
-    if (!t.startsWith(prefix)) continue;
-    const v = t.slice(prefix.length);
-    topicNames[v] = cn.topicName(v, "en");
-  }
-  return { topicNames };
 }
 
 const DIFFICULTY_ORDER = ["Easy", "Medium", "Hard"];
@@ -239,8 +222,6 @@ async function attrsView(
   refOf: ListRefOf,
 ): Promise<AttrsView> {
   const layout = (await getKv<AttrLayout>(d, "journey")) ?? {};
-  const cn = await cnLookup(d);
-  const lang = await currentLang(d);
   const order = attrOrder(layout, seenAttrs(library));
   const values: Record<string, Record<string, string[]>> = {};
   const add = (key: string, value: string, cardId: string) => {
@@ -260,7 +241,7 @@ async function attrsView(
     cardRows: (layout as { cardRows?: Record<string, string[]> }).cardRows ?? {},
     names: Object.fromEntries(order.filter(isBuiltinAttr).map((k) => [k, displayName(layout, k)])),
     values,
-    titles: Object.fromEntries(library.map((e) => [e.cardId, displayTitle(cn, e.problemId ?? null, lang, e.title || e.slug || e.cardId)])),
+    titles: Object.fromEntries(library.map((e) => [e.cardId, e.title || e.slug || e.cardId])),
   };
 }
 
