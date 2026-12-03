@@ -24,12 +24,19 @@ export interface LcScript {
   failWith?: (label: string) => number | null;
 }
 
+/**
+ * 各条触发入口，都走 index.ts 真注册的监听器：
+ * alarm = onAlarm；startup = runtime.onStartup；online = self 的 "online" 事件；
+ * panel = getState{refresh}；lcSubmissionObserved / retry / connect = onMessage。
+ */
+export type Trigger = "alarm" | "startup" | "online" | "panel" | "lcSubmissionObserved" | "retry" | "connect";
+
 export interface TickHarness {
   /** 按发生顺序：LeetCode / GitHub 请求，以及 ≥1 秒的停顿 */
   log: string[];
   db: KernoDb;
   /** 触发一轮 tick 并等它（或它并进去的那一轮）结束；返回那条消息的回应 */
-  fire(trigger: "alarm" | "panel" | "lcSubmissionObserved" | "retry"): Promise<unknown>;
+  fire(trigger: Trigger): Promise<unknown>;
   /** 墙钟往前走（模拟两次触发之间隔了多久） */
   advance(seconds: number): void;
   /** GitHub 仓库现在的文件 */
@@ -149,8 +156,15 @@ function fakeLeetCode(script: LcScript, log: string[]) {
     const status = script.failWith?.(label) ?? null;
     return status === null ? null : new Response("", { status });
   };
-  return async (url: string, body: { query: string; variables: Record<string, unknown> } | null) => {
-    if (url === "https://leetcode.com/api/problems/all/") {
+  // 认不出来的请求**先记一行再抛**（和 GitHub 那边的 UNHANDLED 一样）：不记的话，
+  // 一个多出来的 GET 或别的 query 会在读 body 时抛 TypeError，被 tickBody 的 try/catch 吞掉，
+  // 快照里一个字都看不见 —— 那正是这份测试要拦的「多出来的请求」。
+  const unhandled = (method: string, url: string, what = ""): never => {
+    log.push(`lc.UNHANDLED ${method} ${url}${what}`);
+    throw new Error(`假 LeetCode 不认得：${method} ${url}${what}`);
+  };
+  return async (method: string, url: string, body: { query?: unknown; variables?: Record<string, unknown> } | null) => {
+    if (method === "GET" && url === "https://leetcode.com/api/problems/all/") {
       const label = "lc.catalog()";
       log.push(label);
       return (
@@ -163,14 +177,17 @@ function fakeLeetCode(script: LcScript, log: string[]) {
         })
       );
     }
-    const q = body!.query;
-    const v = body!.variables;
+    if (method !== "POST" || url !== "https://leetcode.com/graphql" || typeof body?.query !== "string") {
+      return unhandled(method, url);
+    }
+    const q = body.query;
+    const v = body.variables ?? {};
     let label: string;
     if (q.includes("userStatus")) label = "lc.userStatus()";
     else if (q.includes("submissionList")) label = `lc.submissionList(${v.offset})`;
     else if (q.includes("submissionDetails")) label = `lc.submissionDetail(${v.id})`;
     else if (q.includes("companyTags")) label = `lc.questionTags(${v.s})`;
-    else label = `lc.UNKNOWN(${q.slice(0, 40)})`;
+    else return unhandled(method, url, ` (${q.replace(/\s+/g, " ").slice(0, 60)})`);
     log.push(label);
     const failed = fail(label);
     if (failed) return failed;
@@ -281,7 +298,7 @@ export async function startBackground(opts: {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     const method = (init?.method ?? "GET").toUpperCase();
     const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    if (url.startsWith("https://leetcode.com/")) return lc(url, body as Parameters<typeof lc>[1]);
+    if (url.startsWith("https://leetcode.com/")) return lc(method, url, body as Parameters<typeof lc>[2]);
     if (url === "https://api.github.com/graphql") {
       log.push("gh.POST graphql");
       return gh.graphql((body as { query: string }).query);
@@ -297,7 +314,12 @@ export async function startBackground(opts: {
 
   const { chrome, listeners, notified } = fakeChrome();
   vi.stubGlobal("chrome", chrome);
-  vi.stubGlobal("self", { addEventListener: () => {} });
+  // index.ts 顶层 self.addEventListener("online", …)：收起来，fire("online") 用
+  vi.stubGlobal("self", {
+    addEventListener: (type: string, fn: (...a: unknown[]) => unknown) => {
+      listeners.set(`self.${type}`, [...(listeners.get(`self.${type}`) ?? []), fn]);
+    },
+  });
   // 后台的日志只是噪音
   vi.spyOn(console, "log").mockImplementation(() => {});
 
@@ -336,6 +358,63 @@ export async function startBackground(opts: {
     return p;
   }
 
+  /**
+   * 一直跑到没事可做：连续 QUIET 轮 setImmediate 里没有计时器挂着、日志也没长。
+   * 用在两处：connect 的那一轮是 fire-and-forget（router 先回话，tick 在后面跑），
+   * 只能等它跑空；每次 fire 之后再跑一遍，确认没有漏在回应之后的请求。
+   */
+  const QUIET = 50;
+  async function drain(): Promise<void> {
+    let quiet = 0;
+    for (let i = 0; i < 200_000; i++) {
+      const before = log.length;
+      await new Promise((r) => setImmediate(r));
+      if (vi.getTimerCount() > 0) {
+        await vi.advanceTimersToNextTimerAsync();
+        quiet = 0;
+        continue;
+      }
+      quiet = log.length === before ? quiet + 1 : 0;
+      if (quiet >= QUIET) return;
+    }
+    throw new Error("后台一直停不下来");
+  }
+
+  /** 触发并等这一轮的结局（不含收尾检查） */
+  async function trigger(kind: Trigger): Promise<unknown> {
+    // 起跑这一轮，再发一条 retry 并进**正在跑的那一轮**（tickGate 单飞：run 返回 running），
+    // 借它的回应拿到这一轮的结局（含抛错）。alarm / startup / online 自己不回应、不让人 await。
+    // 三个监听器都是同步调 tick(...)，所以发 retry 时那一轮一定已经在跑了。
+    const merge = (listener: string, ...args: unknown[]) => {
+      const fns = listeners.get(listener) ?? [];
+      if (fns.length === 0) throw new Error(`index.ts 没注册 ${listener}`);
+      for (const fn of fns) fn(...args);
+      return settle(send({ v: 1, type: "retry" }, internal));
+    };
+    if (kind === "alarm") return merge("onAlarm", { name: "kerno-heartbeat" });
+    if (kind === "startup") return merge("onStartup");
+    if (kind === "online") return merge("self.online", new Event("online"));
+    if (kind === "panel") {
+      // getState 不等 tick（router）：等 tickBody 最后那一声 notifyPanel
+      const done = new Promise<void>((r) => (notified.wake = r));
+      const state = send({ v: 1, type: "getState", refresh: true }, internal);
+      await settle(done);
+      notified.wake = null;
+      return settle(state);
+    }
+    if (kind === "lcSubmissionObserved") {
+      return settle(send({ v: 1, type: "lcSubmissionObserved" }, { url: "https://leetcode.com/problems/two-sum/" }));
+    }
+    if (kind === "connect") {
+      // connect 先回话，然后 void flushNow + void tick("connect")（index.ts routerDeps.connect）：
+      // 没有可 await 的东西，只能跑到后台安静下来
+      const r = await settle(send({ v: 1, type: "connect" }, internal));
+      await drain();
+      return r;
+    }
+    return settle(send({ v: 1, type: "retry" }, internal));
+  }
+
   return {
     log,
     db,
@@ -343,25 +422,13 @@ export async function startBackground(opts: {
       vi.setSystemTime(Date.now() + seconds * 1000);
     },
     repoFiles: () => gh.files(),
-    async fire(trigger) {
-      // 起跑这一轮，再发一条 retry 并进**正在跑的那一轮**（tickGate 单飞：run 返回 running），
-      // 借它的回应拿到这一轮的结局（含抛错）。alarm / panel 自己不回应、不让人 await。
-      if (trigger === "alarm") {
-        for (const fn of listeners.get("onAlarm") ?? []) fn({ name: "kerno-heartbeat" });
-        return settle(send({ v: 1, type: "retry" }, internal));
-      }
-      if (trigger === "panel") {
-        // getState 不等 tick（router）：等 tickBody 最后那一声 notifyPanel
-        const done = new Promise<void>((r) => (notified.wake = r));
-        const state = send({ v: 1, type: "getState", refresh: true }, internal);
-        await settle(done);
-        notified.wake = null;
-        return settle(state);
-      }
-      if (trigger === "lcSubmissionObserved") {
-        return settle(send({ v: 1, type: "lcSubmissionObserved" }, { url: "https://leetcode.com/problems/two-sum/" }));
-      }
-      return settle(send({ v: 1, type: "retry" }, internal));
+    async fire(kind) {
+      const r = await trigger(kind);
+      // 收尾：回应之后再跑到安静，日志不许再长 —— fire-and-forget 的请求也逃不掉
+      const n = log.length;
+      await drain();
+      if (log.length !== n) throw new Error(`fire("${kind}") 回应之后还有请求：${log.slice(n).join(" | ")}`);
+      return r;
     },
   };
 }

@@ -253,7 +253,18 @@ interface World {
   lcOff?: boolean;
   login?: "signedIn" | "signedOut";
   failWith?: (label: string) => number | null;
+  /**
+   * 缺难度的那张卡（p7）早就问过标签、记进了 lcTopicsDone（标签回填那时还不带难度），
+   * 别的卡标签仍有活。没有它的话，标签回填顺手把 p7 的难度补上，难度清单就没活了 ——
+   * 标签和清单在同一轮里都有活，只有这种状态（场景 2）。
+   */
+  catalogCardTagsDone?: boolean;
+  /** 还没连上（没有 policy）：给 fire("connect") 用 */
+  notConnected?: boolean;
 }
+
+/** LeetCode 的三件后台活（标签、回溯、难度清单）全都有活：哪个触发多打了 LeetCode 都看得见 */
+const LC_WORK = { tagsPending: true, backfillRunning: true, needsCatalog: true } as const;
 
 async function world(w: World): Promise<TickHarness> {
   const cards = [lcCard(1, "two-sum"), lcCard(7, "p7", { difficulty: !w.needsCatalog })];
@@ -262,12 +273,13 @@ async function world(w: World): Promise<TickHarness> {
     lc: { login: w.login ?? "signedIn", ...h, failWith: w.failWith },
     repo: Object.fromEntries(cards.map((c) => [c.path, c.raw])),
     seed: async (d, head) => {
-      await setKv(d, "policy", POLICY);
+      if (!w.notConnected) await setKv(d, "policy", POLICY);
       await setKv(d, "captureEpochStartedAt", NOW - 86_400 * 30);
       await setKv(d, "syncedHead", head);
       await putLibrary(d, cards.map((c) => c.entry));
       if (w.lcOff) await setKv(d, "leetcodeEnabled", false);
       if (!w.tagsPending) await setKv(d, "lcTopicsDone", cards.map((c) => c.entry.cardId));
+      else if (w.catalogCardTagsDone) await setKv(d, "lcTopicsDone", [cards[1]!.entry.cardId]);
       if (w.backfillRunning) {
         // 在途回溯：已经翻过第一页（offset 20），字段和 platforms/leetcode/backfill.ts 的 BackfillState 一致
         await setKv(d, "historyBackfill", {
@@ -313,9 +325,14 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
   });
 
   it("2. alarm 轮、标签有活：问标签，不翻历史", async () => {
-    const t = await world({ tagsPending: true, backfillRunning: true });
+    // 标签和难度清单在同一轮里都有活（catalogCardTagsDone）：标签问过就不翻历史，清单照拉
+    const t = await world({ tagsPending: true, backfillRunning: true, needsCatalog: true, catalogCardTagsDone: true });
     expect(await t.fire("alarm")).not.toHaveProperty("error");
     expect(t.log).toMatchSnapshot();
+    const lc = t.log.filter((l) => l.startsWith("lc."));
+    expect(lc.some((l) => l.startsWith("lc.questionTags"))).toBe(true);
+    expect(lc).toContain("lc.catalog()");
+    expect(lc.filter((l) => l.startsWith("lc.submissionList"))).toEqual(["lc.submissionList(0)"]);
   });
 
   it("3. alarm 轮、标签没活、登录 ok、回溯在途：拉难度清单，翻 5 页", async () => {
@@ -339,8 +356,10 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
     expect(t.log.filter((l) => l.startsWith("lc."))).toEqual([]);
   });
 
+  // 6、7 和下面的 9–13 都把 LeetCode 三件后台活全开着（LC_WORK）：空世界里
+  // 「面板也去问标签 / 翻历史 / 拉清单」这种改动根本发不出请求，快照拦不住。
   it("6. 面板 60 秒内第二次：第二轮不采集", async () => {
-    const t = await world({});
+    const t = await world(LC_WORK);
     await t.fire("panel");
     t.log.push("--- 10 秒后再开面板 ---");
     t.advance(10);
@@ -351,7 +370,7 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
   });
 
   it("7. lcSubmissionObserved 绕过 60 秒", async () => {
-    const t = await world({});
+    const t = await world(LC_WORK);
     await t.fire("panel");
     t.log.push("--- 10 秒后交了一道题 ---");
     t.advance(10);
@@ -379,6 +398,51 @@ describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许�
     });
     const r = await t.fire("alarm");
     expect(r).toEqual({ error: "Error: LC HTTP 429" });
+    expect(t.log).toMatchSnapshot();
+  });
+
+  // 浏览器启动：tickBody 对 startup 不采集；标签 / 回溯 / 清单只在 alarm —— 零 LeetCode 请求
+  it("9. startup：后台活都有，也不打 LeetCode", async () => {
+    const t = await world(LC_WORK);
+    expect(await t.fire("startup")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+  });
+
+  it("10. online：只采集（新题顺带问它的标签），不做标签回填、不翻历史、不拉清单", async () => {
+    const t = await world(LC_WORK);
+    expect(await t.fire("online")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+  });
+
+  it("11. alarm 之后 10 秒又一次 alarm：第二轮不打 LeetCode", async () => {
+    const t = await world(LC_WORK);
+    await t.fire("alarm");
+    t.log.push("--- 10 秒后又一次 alarm ---");
+    t.advance(10);
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+    const second = t.log.slice(t.log.indexOf("--- 10 秒后又一次 alarm ---"));
+    expect(second.filter((l) => l.startsWith("lc."))).toEqual([]);
+  });
+
+  // 11 的第一轮 alarm 把标签问完了，第二轮的标签就没活可干。这里让第一轮是 startup
+  // （占掉 60 秒闸、但不问标签），10 秒后的 alarm 面对的仍是满满的标签活：60 秒闸必须挡住它。
+  it("12. startup 之后 10 秒 alarm（标签还有活）：60 秒闸挡住，第二轮不打 LeetCode", async () => {
+    const t = await world(LC_WORK);
+    await t.fire("startup");
+    t.log.push("--- 10 秒后 alarm ---");
+    t.advance(10);
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+    const second = t.log.slice(t.log.indexOf("--- 10 秒后 alarm ---"));
+    expect(second.filter((l) => l.startsWith("lc."))).toEqual([]);
+  });
+
+  // 连上仓库：前置检查 → 推 connect 那条 → tick("connect")（绕过 60 秒闸，只采集）
+  it("13. connect：前置检查、推 outbox、采集（新题顺带问它的标签）；不做标签回填、不翻历史、不拉清单", async () => {
+    const t = await world({ ...LC_WORK, notConnected: true });
+    const r = (await t.fire("connect")) as { error?: unknown };
+    expect(r.error).toBeUndefined();
     expect(t.log).toMatchSnapshot();
   });
 });
