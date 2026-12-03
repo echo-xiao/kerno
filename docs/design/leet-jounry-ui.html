@@ -1295,7 +1295,7 @@
   .kswitch { position:relative; width:24px; height:14px; padding:0; border:0; border-radius:999px; background:var(--rule); cursor:pointer; transition:background .15s; }
   .kswitch i { position:absolute; top:2px; left:2px; width:10px; height:10px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .15s; }
   .kswitch[aria-checked="true"] { background:var(--accent-soft); }
-  .kswitch[aria-checked="true"] i { transform:translateX(10px); background:var(--accent-text); box-shadow:none; }
+  .kswitch[aria-checked="true"] i { transform:translateX(10px); background:var(--accent); box-shadow:none; }
   /* 行名的说明：不放图标，鼠标停在行名上（或键盘聚焦）才出；灰色小字（--t-meta，字阶最小一档）、一行、白底无边；圆角 --r2（--r1 只给选中态）（2026-12-02 用户） */
   .attr-show { display:flex; flex-direction:column; gap:2px; padding:2px 7px 6px 20px; }
   .attr-show label { display:flex; align-items:center; gap:7px; padding:3px 0; font-size:var(--t-body); color:var(--ink); cursor:pointer; }
@@ -1335,19 +1335,19 @@
      · 悬停哪一行，只那一行露出：最后一个值后面一个 ＋（打开这一行的挑值）、最右边一个空心图钉。用透明度渐显，位置一直占着，悬停前后标签不挪。
      · ×：先做成悬停才出、叠在标签右上角；同日用户指着设置里的「动态规划 ×」说「你现在这个❌还是直接放右边吧」
        → 和设置 .selected-tag 同一个结构：× 在标签里面、字的右边，一直显示（不靠悬停）；来源没有 ×（必填、按链接认出）。
-     · 图钉：点了这一行顶到最上面、胶囊显示它；被钉的那一行不悬停也一直显示实心图钉。
+     · 图钉 = 定在胶囊上：点了胶囊显示这个属性；被钉的那一行不悬停也一直显示实心图钉。
+       原来还会把这一行顶到最上面；同日用户对比笔记卡和设置属性卡的顺序：「这两个模块可是要耦合的啊」→ 不再挪行，行一律按设置里的顺序。
      · 同日用户：「笔记里面只能够选择，但是设置里面可以直接修改」—— 笔记页只给这张卡挑：
        × 从这张卡拿掉这个值，＋ / 单击一行打开挑值（勾已有的值；新建「…」保留，因为值只能靠用一次来加），「＋ 属性」给这张卡加一个属性。
        改名、合并、删值、删属性（对所有卡生效的那些）只在 设置 › 编辑属性 里做；笔记页没有双击改名。
      · 去掉最后一个值 = 这一行消失 = 这张卡不再有这个属性；没有单独的「删属性」。
      · 图钉在每行最右（用户：「订针放右边吧」）。
-     · 卡片最底下一行「＋ 属性」（--tag-ink、11px），平时淡（.5），悬停 / 聚焦这张卡变实：点开列出这张卡上还没值的属性 + 「新建属性…」；选一个 = 出这一行并打开挑值。
+     · 卡片最底下一行「＋ 属性」（--tag-ink、11px），卡片滑开就在、一直是实的（用户：「下滑才有它」）：点开列出这张卡上还没值的属性 + 「新建属性…」；选一个 = 出这一行并打开挑值。
      可点区靠伪元素外扩到 28（§6）；只用 token。 */
   .ap-plus, .ap-pin { opacity:0; pointer-events:none; transition:opacity .12s; }
-  .ap-add-row { opacity:.5; transition:opacity .12s; }
   .ap-box .row:hover :is(.ap-plus, .ap-pin), .ap-box .row:focus-within :is(.ap-plus, .ap-pin),
-  .ap-pin[aria-pressed="true"], .ap-box:hover .ap-add-row, .ap-box:focus-within .ap-add-row, .ap-add-row.is-open { opacity:1; pointer-events:auto; }
-  @media (prefers-reduced-motion: reduce) { .ap-plus, .ap-pin, .lists.ap-box .ap-add-row { transition:none; } }
+  .ap-pin[aria-pressed="true"] { opacity:1; pointer-events:auto; }
+  @media (prefers-reduced-motion: reduce) { .ap-plus, .ap-pin { transition:none; } }
   /* × = 设置 .selected-tag button 原样（--ink-2、无底），只是可点区用伪元素撑到 28 高 */
   .ap-box .selected-tag > .ap-x { position:relative; cursor:pointer; }
   .ap-box .selected-tag > .ap-x:hover { color:var(--ink); }
@@ -1360,7 +1360,8 @@
   .ap-pin[aria-pressed="true"] svg { fill:currentColor; }
   button.ap-add-row { width:100%; border:0; background:none; font:inherit; text-align:left; cursor:pointer; }
   /* 「＋ 属性」原来平时高度为 0、悬停卡片才展开；2026-12-03 用户：「挺好的，就是滑动的时候，+属性会下来」
-     → 这一行一直占着位置（不动高度、不推正文），只变透明度：平时 .5，悬停 / 聚焦这张卡 1。 */
+     → 这一行一直占着位置（不动高度、不推正文）。同日又定：「下滑才有它」—— 它就是滑开的紫卡的最后一行，
+       卡片开着就照常显示（--tag-ink，不淡、不靠悬停），卡片收起就跟着收起。 */
   .ap-box .ttl, .ap-box .selected-tag > span { cursor:pointer; }
   .ap-edit .picker-options { height:auto; max-height:calc(4 * var(--h-row)); }
   .ap-edit .picker-option { border-bottom:0; }
@@ -2729,8 +2730,13 @@
       {key:'technique',name:'题型',on:true},
       {key:'difficulty',name:'难度',on:true},
       {key:'list',name:'清单',fixed:true,on:true},
-      {key:'source',name:'出处',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
+      {key:'course',name:'课程',on:true,values:{'6.006':['如何理解动态规划中的「状态」']}},
+      {key:'source',name:'出处',on:false,values:{'书':['322. 零钱兑换'],'面经':[]}}
     ];
+    /* 2026-12-03 用户（对比笔记卡「来源 难度 公司 题型 清单」和设置属性卡「来源 公司 题型 难度 清单」）：「这两个模块可是要耦合的啊」
+       → 属性的顺序、名字、显示只有一份：就是这里（journey.json 的顺序 / 隐藏）。笔记卡按这个顺序列、不勾的不出、改名两边一起变；
+       笔记页「＋ 属性 › 新建属性…」也加到这份的末尾（显示）。有变化就发 attrs-change，笔记卡听着重画。 */
+    window.attrModel={list:attrs,emit:detail=>document.dispatchEvent(new CustomEvent('attrs-change',{detail:detail||{}}))};
     let open=null,openValue=null;
     const titleOf=id=>{const r=records.find(x=>x.id===id);return id+'. '+({198:'打家劫舍',70:'爬楼梯',322:'零钱兑换',104:'二叉树的最大深度',239:'滑动窗口最大值',1004:'最大连续1的个数 III',226:'翻转二叉树',20:'有效的括号'}[id]||'');};
     function valuesOf(a){
@@ -2748,14 +2754,16 @@
     document.addEventListener('scope-reorder',()=>{
       const order=[...$$('#box-attrs .row')].map(r=>{const t=r.querySelector('[id^="selected-"]');return t&&t.id.slice(9);});
       attrs.sort((x,y)=>{const i=order.indexOf(x.key),j=order.indexOf(y.key);return (i<0?99:i)-(j<0?99:j);});
+      window.attrModel.emit();
     });
+    document.addEventListener('attrs-change',e=>{if(e.detail.from!=='editor'&&!$('#attr-editor').hidden)render();});
     /* 2026-12-02 用户：显示 / 隐藏不再分两组，改成行首勾选框（和选择页同款）：
        勾上 = 显示在属性卡，不勾 = 不显示（名字变淡）。点勾选框只切换，点其余部分进详情。 */
     function attrRow(a){
       const row=el('div','row attr-row'+(a.on?'':' off'));
       /* 2026-12-02 用户：和选择页的勾选框统一 —— 同一个原生 checkbox，同一条 .picker-option input 规格 */
       const chk=el('input','attr-check');chk.type='checkbox';chk.checked=a.on;chk.setAttribute('aria-label','在属性卡里显示'+a.name);
-      chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();});
+      chk.addEventListener('change',()=>{a.on=chk.checked;const r=$('#selected-'+a.key);if(r)r.closest('.row').hidden=!a.on;render();window.attrModel.emit({from:'editor'});});
       /* 2026-12-02 用户：和属性卡同一写法 —— 值是带 × 的绿框（横向滚动），右边「选择 ›」进这个属性的详情页。
          × = 把这个值从所有笔记里去掉（攒成一个 commit）；来源 / 清单的值来自链接和 lists/，绿框不带 ×。 */
       const ttl=el('span','ttl',a.name);
@@ -2782,7 +2790,7 @@
         note.textContent='';
         const g1=el('div','lists');attrs.forEach(a=>g1.appendChild(attrRow(a)));box.appendChild(g1);
         const g3=el('div','lists');const add=el('button','row attr-add','＋ 新属性');add.type='button';
-        add.addEventListener('click',()=>{const n='新属性 '+(attrs.length-4);const a={key:'custom'+attrs.length,name:n,on:true,values:{}};attrs.push(a);open=a;render();});
+        add.addEventListener('click',()=>{const n='新属性 '+(attrs.length-4);const a={key:'custom'+attrs.length,name:n,on:true,values:{}};attrs.push(a);open=a;render();window.attrModel.emit({from:'editor'});});
         g3.appendChild(add);box.appendChild(g3);
         return;
       }
@@ -2792,7 +2800,7 @@
       const nameRow=el('label','row');nameRow.appendChild(el('span','ttl','名称'));
       if(a.fixed){nameRow.appendChild(el('span','meta',a.name));}
       else{const inp=el('input','attr-name');inp.value=a.name;inp.setAttribute('aria-label','属性名称');
-        inp.addEventListener('change',()=>{const v=inp.value.trim();if(v){a.name=v;$('#attr-title').textContent=v;}});nameRow.appendChild(inp);}
+        inp.addEventListener('change',()=>{const v=inp.value.trim();if(v&&v!==a.name){const old=a.name;a.name=v;$('#attr-title').textContent=v;window.attrModel.emit({from:'editor',rename:[old,v]});}});nameRow.appendChild(inp);}
       g1.appendChild(nameRow);
       /* 显示开关只在列表的小圆勾上，详情页不重复 */
       box.appendChild(g1);
@@ -3161,22 +3169,26 @@
      每个属性一行：行首单选 = 左上标签显示它；值带 ×；点值那一格展开编辑（搜索 + 勾选 + 新建「…」）。
      难度、来源单选；来源一张卡必有一个（它就是这张卡的链接），所以不带 ×，只能换。状态只在内存里，稿子用。 */
   (function(){
-    const ATTRS=['来源','难度','公司','题型','清单','课程'];  /* 「＋ 新属性」往这里加，三张卡共用 */  /* 课程 = 用户新增的属性示例，和设置 › 属性卡同一份、同一顺序 */
-    const SINGLE={来源:1,难度:1};
+    /* 属性的顺序 / 名字 / 显示 = 设置 › 编辑属性 那一份（window.attrModel，「这两个模块可是要耦合的啊」）。这里只存每张卡的值，按名字取 */
+    const model=window.attrModel.list;
+    const visible=()=>model.filter(a=>a.on).map(a=>a.name);
+    const isSingle=k=>{const a=model.find(x=>x.name===k);return !!a&&(a.key==='platform'||a.key==='difficulty');};
     const catalog={难度:['简单','中等','困难'],
       公司:['Google','Meta','Amazon','Microsoft','Apple','ByteDance','Uber','Bloomberg','Airbnb','LinkedIn','Netflix'],
       题型:['滑动窗口','双指针','单调队列','二叉树','动态规划','设计','哈希表','图','回溯','二分查找'],
       清单:['秋招冲刺','NeetCode 250','Blind 75','LeetCode 75'],课程:['CS61B','6.006','算法导论']};
     const cards={
-      lc:{domain:'leetcode.com',show:'来源',attrs:[...ATTRS],v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
-      web:{domain:'zhihu.com',show:'来源',attrs:[...ATTRS],v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
-      webnew:{domain:'sspai.com',show:'来源',attrs:[...ATTRS],v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
+      lc:{domain:'leetcode.com',show:'来源',v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
+      web:{domain:'zhihu.com',show:'来源',v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
+      webnew:{domain:'sspai.com',show:'来源',v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
     /* 来源三选一：LeetCode / 网页（这页的域名）/ 笔记 */
     const optionsOf=(c,k)=>k==='来源'?[['LeetCode',''],[c.domain==='leetcode.com'?'leetcode.com':c.domain,'网页'],['笔记','']]
       :(catalog[k]||[]).map(x=>[x,'']);
+    /* 每张卡上每个属性都有一格（新属性 = 空） */
+    const ensure=()=>Object.values(cards).forEach(c=>model.forEach(a=>{c.v[a.name]=c.v[a.name]||[];}));ensure();
     const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n;};
     /* 钉住的属性这张卡上没值 → 胶囊退回显示来源（来源必有） */
-    function chipText(btn){const c=cards[btn.dataset.card];const key=c.v[c.show]?.length?c.show:'来源';const vs=c.v[key];
+    function chipText(btn){const c=cards[btn.dataset.card];const key=c.v[c.show]?.length&&visible().includes(c.show)?c.show:'来源';const vs=c.v[key];
       const t=vs.join(' · ');const el=btn.querySelector('.ac-text');el.textContent=t;btn.title=key+'：'+vs.join('、');}
     /* 2026-12-03「这两张卡片是否可以保持一致」：行和设置 › 属性卡同一份 DOM（.row / .ttl / .selected-tags）。
        同日用户：「抖动的形式，在电脑上好像不好操作，还是算了吧」—— 长按 / 抖动 / 红色 − 全部去掉（这是鼠标用的侧栏），
@@ -3188,12 +3200,12 @@
       const prevEd=pop.querySelector('.ap-edit');const keepQ=prevEd&&prevEd.dataset.k===c.open?(prevEd.querySelector('input[type=search]')?.value||''):'';
       pop.replaceChildren();
       const openPicker=k=>{c.adding=false;c.open=c.open===k?null:k;render(btn);pop.querySelector('.ap-edit input[type=search]')?.focus();};
-      /* 钉住的那个排第一 */
-      const order=[c.show,...c.attrs.filter(k=>k!==c.show)];
+      /* 顺序 = 设置里的顺序；钉住不挪行（只定胶囊显示哪个）；设置里不勾的不出 */
+      const order=visible();
       order.forEach(k=>{
         /* 用户：「课程没有的就不用」—— 这张卡上没值的属性不出行（正在给它挑值时除外）。去掉最后一个值 = 这一行消失 = 从这张卡拿掉这个属性 */
         if(!c.v[k].length&&c.open!==k)return;
-        const fixed=k in SINGLE;
+        const fixed=isSingle(k);
         const row=mk('div','row');row.dataset.k=k;
         const nameEl=mk('span','ttl',k);row.append(nameEl);
         const tags=mk('span','selected-tags');
@@ -3242,18 +3254,24 @@
       pop.append(add);
       if(!c.adding)return;
       const ed=mk('div','ap-edit ap-add-list');const list=mk('div','picker-options');
-      c.attrs.filter(k=>!c.v[k].length).forEach(k=>{const o=mk('button','picker-option ap-new ap-attr-opt',k);o.type='button';
+      visible().filter(k=>!c.v[k].length).forEach(k=>{const o=mk('button','picker-option ap-new ap-attr-opt',k);o.type='button';
         o.addEventListener('click',()=>openPicker(k));list.append(o);});
       const inp=mk('input','ap-add-input');inp.placeholder='新建属性…';inp.setAttribute('aria-label','新建属性名');
       inp.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.stopPropagation();c.adding=false;render(btn);return;}
         if(ev.key!=='Enter')return;ev.preventDefault();const n=inp.value.trim();if(!n)return;
-        if(!ATTRS.includes(n)){ATTRS.push(n);Object.values(cards).forEach(cc=>{cc.v[n]=[];cc.attrs.push(n);});}
+        if(!model.some(a=>a.name===n)){model.push({key:'custom-'+n,name:n,on:true,values:{}});ensure();window.attrModel.emit({from:'notes'});}
         openPicker(n);});
       ed.append(list,inp);pop.append(ed);
     }
     const regionOf=btn=>btn.closest('.recap').querySelector('.attr-pop');
     const setOpen=(btn,open)=>{const r=regionOf(btn);r.classList.toggle('is-open',open);r.firstElementChild.inert=!open;btn.setAttribute('aria-expanded',String(open));};
     const closeAll=()=>$$('.attr-chip').forEach(b=>setOpen(b,false));
+    /* 设置里排序 / 显示 / 改名 → 三张卡跟着重画 */
+    document.addEventListener('attrs-change',e=>{
+      const r=e.detail.rename;
+      if(r)Object.values(cards).forEach(c=>{c.v[r[1]]=c.v[r[0]]||[];delete c.v[r[0]];if(c.show===r[0])c.show=r[1];if(c.open===r[0])c.open=r[1];});
+      if(r&&catalog[r[0]]){catalog[r[1]]=catalog[r[0]];delete catalog[r[0]];}
+      ensure();$$('.attr-chip').forEach(b=>{chipText(b);if(b.getAttribute('aria-expanded')==='true')render(b);});});
     $$('.attr-chip').forEach(btn=>{
       chipText(btn);
       btn.addEventListener('click',()=>{const open=btn.getAttribute('aria-expanded')!=='true';
