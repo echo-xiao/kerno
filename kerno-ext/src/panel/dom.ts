@@ -1050,14 +1050,21 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(ol);
   }
 
-  if (c.progress !== undefined) {
-    const meter = el("div", "meter");
-    meter.setAttribute("role", "progressbar");
-    meter.setAttribute("aria-label", "导入进度");
-    const bar = el("i");
-    bar.style.width = `${Math.round((c.progress ?? 0) * 100)}%`;
-    meter.append(bar);
-    wrap.append(meter);
+  if (c.entering) {
+    // 「进入」那个位置：同样大小的一块，写进度那句话，下面一条进度条
+    const box = el("button", "cta conn-enter", c.entering.text);
+    box.type = "button";
+    box.disabled = true;
+    wrap.append(box);
+    if (c.entering.progress !== null) {
+      const meter = el("div", "meter conn-enter-meter");
+      meter.setAttribute("role", "progressbar");
+      meter.setAttribute("aria-label", "导入进度");
+      const bar = el("i");
+      bar.style.width = `${Math.round(c.entering.progress * 100)}%`;
+      meter.append(bar);
+      wrap.append(meter);
+    }
   }
 
   if (c.enter) {

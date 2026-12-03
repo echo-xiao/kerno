@@ -1030,3 +1030,7 @@ a.link { text-decoration: none; }
    系统是深色、面板选了白天时，勾选框会画成深色方块（2026-12-02 真机） */
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+/* 点了「进入」之后，按钮那个位置变成进度（2026-12-02 用户）：不淡化，字照常读得清 */
+.conn-enter { width: 100%; }
+.conn-enter:disabled { opacity: 1; cursor: default; }
+.conn-enter-meter { margin-top: 10px; }

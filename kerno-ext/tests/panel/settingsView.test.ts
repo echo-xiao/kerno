@@ -513,9 +513,11 @@ describe("回溯历史那一行（2026-12-02 新稿：不另起迁移历史行�
 describe("进入之后：笔记导完再进去（2026-12-02）", () => {
   it("连上了但题库第一次还没读完 → 整屏「正在导入你的笔记…」带 x / y 和进度", () => {
     const v = viewFor({ ...base, connectedBefore: true, libraryLoading: { done: 100, total: 472 } });
-    expect(v.onboarding!.connection!.title).toBe("正在导入你的笔记…");
-    expect(v.onboarding!.connection!.lines).toEqual(["100 / 472"]);
-    expect(v.onboarding!.connection!.progress).toBeCloseTo(100 / 472);
+    const c = v.onboarding!.connection!;
+    expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "导入历史笔记"]); // 还是那一屏
+    expect(c.enter).toBeFalsy();
+    expect(c.entering!.text).toBe("正在导入你的笔记… 100 / 472");
+    expect(c.entering!.progress).toBeCloseTo(100 / 472);
   });
   it("读完了（null）→ 不拦", () => {
     expect(viewFor({ ...base, connectedBefore: true, libraryLoading: null }).onboarding ?? null).toBeNull();

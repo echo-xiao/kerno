@@ -643,8 +643,8 @@ export interface ConnectionCardView {
    * 点了：列表里压着的那个 → 叫 kerno-data 的 → 只有一个的，选它连上；都没有就重新列、打开第 1 步。
    */
   enter?: boolean;
-  /** 导入进度 0..1（一条实心进度条）；null = 还不知道总数 */
-  progress?: number | null;
+  /** 点了「进入」之后，按钮那个位置画的进度：一句话 + 进度条（progress null = 还不知道总数，不画条） */
+  entering?: { text: string; progress: number | null };
   /** 码 / 列表下面那句小字（授权中的「公开仓库」那句）。说在码后面：先看见码 */
   footnote: string | null;
   /**
@@ -749,6 +749,26 @@ const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.
  * ② 装上插件。③ 导入历史笔记（可选）：点开是 prompt，右边「打开 ›」。下面一个「进入」按钮。
  * 解释都在注释里，不上界面。
  */
+// 「装上插件」删了（2026-12-02 用户）：第 1 步「打开 ›」2 秒后会自己补开安装页；
+// 已有仓库没列出来的，列表下面有「没看到？去安装」
+// 右边「打开 ›」开数据格式那一页（FORMAT.md）；点这一步滑出 prompt 全文
+const SETUP_STEPS: NonNullable<ConnectionCardView["steps"]> = [
+  { text: "建仓库", link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
+  { text: "导入历史笔记", link: { label: "打开 ›", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
+];
+
+/**
+ * 点了「进入」之后：还是选仓库那一屏，「进入」按钮的位置换成进度（2026-12-02 用户：直接在这里显示）。
+ * 先「正在连接…」，连上后「正在导入你的笔记… x / y」+ 进度条，导完才进设置页。
+ */
+function enteringCard(text: string, progress: number | null): ConnectionCardView {
+  return {
+    title: "去 GitHub 建好仓库", mode: "setup",
+    lines: [], bad: false, code: null, footnote: null, repos: null, steps: SETUP_STEPS, actions: [],
+    entering: { text, progress },
+  };
+}
+
 export function repoCard(
   c: Extract<ConnectionStatus, { kind: "needsRepo" }>,
   local: RepoLocal,
@@ -762,13 +782,7 @@ export function repoCard(
     ...pick,
     enter: true,
     // 每步只留短标题，小字都删了（2026-12-02 用户）
-    steps: [
-      { text: "建仓库", link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
-      // 「装上插件」删了（2026-12-02 用户）：第 1 步「打开 ›」2 秒后会自己补开安装页；
-      // 已有仓库没列出来的，列表下面有「没看到？去安装」
-      // 右边「打开 ›」开数据格式那一页（FORMAT.md）；点这一步滑出 prompt 全文
-      { text: "导入历史笔记", link: { label: "打开 ›", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
-    ],
+    steps: SETUP_STEPS,
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
     wait: local.watching && c.watching === true,
   };
@@ -1319,15 +1333,12 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
   // 「进入」之后先把笔记导完再进去（2026-12-02 用户）：整屏一张卡，带进度
   const loading = state.libraryLoading;
   if (loading) {
-    return {
-      connection: {
-        title: "正在导入你的笔记…",
-        lines: [loading.total > 0 ? `${loading.done} / ${loading.total}` : "正在读取仓库…"],
-        progress: loading.total > 0 ? loading.done / loading.total : null,
-        bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
-      },
-      repoChoice: null,
-    };
+    const text = loading.total > 0 ? `正在导入你的笔记… ${loading.done} / ${loading.total}` : "正在导入你的笔记…";
+    return { connection: enteringCard(text, loading.total > 0 ? loading.done / loading.total : null), repoChoice: null };
+  }
+  // 新用户点了「进入」、后台在检查仓库：也留在这一屏
+  if (!state.connectedBefore && state.connection.kind === "needsConnect") {
+    return { connection: enteringCard("正在连接…", null), repoChoice: null };
   }
   // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
   const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
