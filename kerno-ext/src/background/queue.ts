@@ -9,7 +9,8 @@ import type { Limits } from "../practice/quota.js";
 import type { Round } from "../practice/round.js";
 import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
 import { listRefResolver } from "./cardIds.js";
-import { cardIdFor, problemIdOfCard } from "../domain/paths.js";
+import { problemIdOfCard } from "../domain/paths.js";
+import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 
 export interface QueueDeps {
   db: KernoDb;
@@ -70,9 +71,11 @@ async function newProblemMeta(db: KernoDb): Promise<Map<CardId, NewProblemMeta>>
       out.set(id, { problemId: i.problemId ?? problemIdOfCard(id) ?? undefined, label: i.label, slug: i.slug, difficulty: i.difficulty });
     }
   }
-  // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）
+  // 「加入今天」加的新题不一定在题单里：回退到本机那份 LeetCode 清单（不触发拉取）。
+  // cardId 走 LeetCode 那一条规则（spec 2026-12-03 §5）：题库里改过 slug 的题落回老文件夹
+  const cardOf = lcCardIdOf(await allLibrary(db));
   for (const c of await storedCatalog(db)) {
-    const id = cardIdFor(c.id, c.slug);
+    const id = cardOf(c.id, c.slug);
     if (out.has(id)) continue;
     out.set(id, { problemId: c.id, label: c.title, slug: c.slug, difficulty: c.difficulty ?? undefined });
   }

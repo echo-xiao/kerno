@@ -25,7 +25,8 @@ import { activeRound, ROUND_KEY } from "./round.js";
 import { nextRoundNumbers, roundProgress, startRound, type Round } from "../practice/round.js";
 import { canonicalJson } from "../practice/policy.js";
 import { activityDay, daysBetween } from "../domain/dates.js";
-import { cardDir, cardIdFor } from "../domain/paths.js";
+import { cardDir } from "../domain/paths.js";
+import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { shownCardId } from "./cardIds.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
@@ -108,6 +109,10 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   const records = allRecords.filter(
     (r) => r.accepted && r.problemId !== null && activityDay(r.submittedAt, tz) === today,
   );
+  // 题库读一次：dueAt 的 cardId、分享清单的标题、轮次进度、开轮预览都用这一份
+  const library = await allLibrary(d);
+  // 本地「下次」缓存以 cardId 为键（pipeline 写的是事件的 cardId）—— 同一条规则算（spec 2026-12-03 §5）
+  const cardOf = lcCardIdOf(library);
   const seen = new Set<number>();
   const todayAc = records
     .filter((r) => (seen.has(r.problemId as number) ? false : seen.add(r.problemId as number)))
@@ -117,14 +122,11 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       title: r.slug,
       difficulty: null,
       completed: completedIds.has(r.problemId as number),
-      // 本地「下次」缓存以 cardId 为键（pipeline 写的是事件的 cardId）
-      dueAt: schedules[cardIdFor(r.problemId as number, r.slug)]?.dueAt ?? null,
+      dueAt: schedules[cardOf(r.problemId as number, r.slug)]?.dueAt ?? null,
     }));
 
   // 分享图的清单：一题一行，标题和难度取本地题库。和 todayAc 不同，它收**所有**提交，
   // 不只 AC —— §12「当地日内有提交的题目」。
-  // 题库读一次：分享清单的标题、轮次进度、开轮预览都用这一份
-  const library = await allLibrary(d);
   const languagePref = (await getKv<LangPref>(d, "language")) ?? "system";
   const lang = await currentLang(d);
   const titles = new Map(

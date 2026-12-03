@@ -1,20 +1,97 @@
 // src/platforms/types.ts
+import type { CardId, UnixSeconds } from "../domain/types.js";
+
 /**
- * 平台适配器（spec 2026-12-02-kerno-any-content-review-design §3）。
+ * 平台适配器（spec 2026-12-03-kerno-adapters-pipeline-design §3；总体 spec §5.1）。
  *
- * 第 1 段只有认链接这一件事；cardIdFor / pollCompletions / seedMeta 要以 cardId
- * 为键才有意义，第 2 段换键时再加。
+ * 接口一次定全；这一轮实现到 platform / displayName / match / cardIdFor / detectTab，
+ * 其余可选字段（urgentReasons、jobs、search、permissions）后面的任务再填。
  */
 export interface SourceRef {
   /** = meta.source.platform："leetcode" | "deepml" | "note" | "web"（spec §5 表） */
   platform: string;
-  /** 平台里的编号。LeetCode 是 slug（链接里只有 slug，题号要查本地题库） */
+  /** 平台里的编号。LeetCode 是 slug（链接里只有 slug，题号要查本地题库）；web 是归一化网址 */
   externalId: string;
   url: string;
 }
 
+/**
+ * 适配器看得到的一张本机卡片。`store/db.ts` 的 `LibraryEntry` 结构上就满足它 ——
+ * platforms/ 不 import store/（boundary.test），所以这里只列用得到的几个字段。
+ */
+export interface LocalCard {
+  cardId: CardId;
+  source?: { url: string; platform: string };
+  lc?: { problemId: number; slug: string };
+}
+
+/** 全是本机数据：题库 + kv 读（spec §3）。cardIdFor / search 只能看这些，不发请求 */
+export interface LocalCtx {
+  library: readonly LocalCard[];
+  kv: (key: string) => unknown;
+}
+
+export interface JobOutcome {
+  requests: number;
+  loginState?: string;
+}
+
+export interface JobFacts {
+  reason: string;
+  capture: boolean;
+  legacy: boolean;
+  enabled: boolean;
+  loginState: string | null;
+  /** 同一轮里本来源前面 job 的结果（「标签这轮问过就不翻历史」） */
+  earlier: Record<string, JobOutcome>;
+}
+
+/**
+ * 碰本机数据的唯一口子（spec §4），background 实现、注入。Task 3 定具体形状；
+ * 这里先占名字，让 AdapterJob.run 的签名能写全。
+ */
+export interface SourceHost {
+  now(): UnixSeconds;
+  sleep(ms: number): Promise<void>;
+}
+
+export interface AdapterJob {
+  /** "capture" | "tags" | "catalog" | "history" */
+  name: string;
+  /** 只在定时心跳跑 */
+  alarmOnly: boolean;
+  /** 一轮最多几个请求；null = job 自己有上限 */
+  maxRequests: number | null;
+  /** 纯函数：这一轮能不能跑 */
+  allowed(f: JobFacts): boolean;
+  run(host: SourceHost, f: JobFacts): Promise<JobOutcome>;
+}
+
+export interface SearchHit {
+  ref: SourceRef;
+  title: string;
+  cardId: CardId | null;
+}
+
+/** 只声明，子项目 3 用 */
+export interface ContentScriptSpec {
+  matches: string[];
+  js: string[];
+}
+
 export interface PlatformAdapter {
+  /** "leetcode" | "web" | "note" */
   platform: string;
+  /** 默认显示名（改名在子项目 3） */
+  displayName: string;
   /** 认得这个链接就给出 SourceRef，否则 null。纯函数，不发请求 */
   match(url: string): SourceRef | null;
+  /** 这个来源条目在本机对应哪张卡。纯函数，只查本机；没有 → null */
+  cardIdFor(ref: SourceRef, ctx: LocalCtx): CardId | null;
+  detectTab?(tab: { url: string; title: string }): SourceRef | null;
+  /** 这些触发绕过本来源的最小间隔 */
+  urgentReasons?: readonly string[];
+  jobs?: readonly AdapterJob[];
+  search?(q: string, ctx: LocalCtx): SearchHit[];
+  permissions?: { hosts: string[]; contentScripts?: ContentScriptSpec[] };
 }

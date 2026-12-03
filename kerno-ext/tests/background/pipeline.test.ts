@@ -741,3 +741,30 @@ describe("新卡片的标题 / 难度来自本机的 LeetCode 清单（Python �
     expect(bare.attrs["难度"]).toBeUndefined();
   });
 });
+
+describe("slug 改名（spec §5：cardId 只有一条规则）", () => {
+  it("题库文件夹 lc-0001-old、提交 slug new → 事件和 captured op 都指向 lc-0001-old，readMeta 读老文件夹", async () => {
+    await putLibrary(db, [{
+      kind: "leetcode", lc: { problemId: 1, slug: "old" }, cardId: "lc-0001-old", path: "cards/lc-0001-old/meta.json", blobSha: "a",
+      title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
+      schedule: migratedMeta().schedule,
+    } satisfies LibraryEntry]);
+    await setKv(db, "slugMap", { new: 1 });
+    const r = await runCapture(deps(fakeLc([[raw("9001", { titleSlug: "new" })], []])));
+    expect(r).toMatchObject({ kind: "ran", completions: 1 });
+    const [entry] = await db.getAll("outbox");
+    const cap = entry!.ops.find((o) => o.kind === "captured") as CapturedOp;
+    expect(cap.cardId).toBe("lc-0001-old");
+    expect(cap.event?.cardId).toBe("lc-0001-old");
+    expect(cap.metaSeed).toBeNull();
+  });
+
+  it("题号没解析出来 → op 不带 cardId（照旧待分类）", async () => {
+    const lc = fakeLc([[raw("9001", { titleSlug: "mystery", statusDisplay: "Wrong Answer" })], []]);
+    await runCapture(deps(lc));
+    const [entry] = await db.getAll("outbox");
+    const cap = entry!.ops.find((o) => o.kind === "captured") as CapturedOp;
+    expect(cap.record.problemId).toBeNull();
+    expect(cap.cardId).toBeUndefined();
+  });
+});

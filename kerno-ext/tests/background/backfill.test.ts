@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BACKFILL_KEY, backfillState, backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
 import { CATALOG_KEY } from "../../src/background/catalog.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
-import { getKv, openDb, setKv, type KernoDb } from "../../src/store/db.js";
-import type { Coverage, SubmissionRecord } from "../../src/domain/types.js";
+import { getKv, openDb, putLibrary, setKv, type KernoDb } from "../../src/store/db.js";
+import type { CapturedOp, Coverage, SubmissionRecord } from "../../src/domain/types.js";
 
 let db: KernoDb;
 let n = 0;
@@ -158,5 +158,23 @@ describe("backfillRun：一次心跳只排一条 outbox（一个 commit）", () 
     expect(rs.map((r) => r.kind)).toEqual(["page", "failed"]);
     expect(await db.getAll("outbox")).toHaveLength(1);
     expect(await backfillState(db)).toMatchObject({ offset: 1, archived: 1, status: "paused" });
+  });
+});
+
+describe("captured op 带 cardId（spec §5）", () => {
+  it("slug 改名：题库里第 1 题是 lc-0001-old，回溯到 slug new 的 AC → op.cardId 是老文件夹", async () => {
+    await putLibrary(db, [{
+      kind: "leetcode", lc: { problemId: 1, slug: "old" }, cardId: "lc-0001-old", path: "cards/lc-0001-old/meta.json", blobSha: "a",
+      title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
+      schedule: { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 },
+    }]);
+    await setKv(db, "slugMap", { new: 1 });
+    await setBackfillTarget(db, "all", NOW);
+    const d = deps([[sub("x1", NOW - 200, "Accepted", "new")]]);
+    await backfillTick(d);
+    const [entry] = await db.getAll("outbox");
+    const cap = entry!.ops.find((o) => o.kind === "captured") as CapturedOp;
+    expect(cap.cardId).toBe("lc-0001-old");
+    expect(d.lc.submissionDetail).not.toHaveBeenCalled();
   });
 });

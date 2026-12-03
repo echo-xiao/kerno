@@ -239,6 +239,49 @@ describe("meta.json 合并", () => {
 
 });
 
+describe("captured op 带 cardId（spec §5：cardId 只有一条规则）", () => {
+  const RENAMED = "cards/lc-0001-old/meta.json";
+  const oldMeta = (() => {
+    const m = JSON.parse(MIGRATED_RAW) as Record<string, unknown>;
+    return jsonFile(m);
+  })();
+
+  it("带 cardId → requiredPaths 和 meta 合并都按它找，不按题号 + slug 算", () => {
+    const op = captured({ cardId: "lc-0001-old", record: record({ slug: "new" }), event: event({ cardId: "lc-0001-old", slug: "new" }) });
+    expect(requiredPaths([op], "UTC")).toContain(RENAMED);
+    expect(requiredPaths([op], "UTC")).not.toContain("cards/lc-0001-new/meta.json");
+    const { files } = plan([op], { [RENAMED]: oldMeta });
+    expect(files.some((f) => f.path === RENAMED)).toBe(true);
+    expect(files.some((f) => f.path.startsWith("cards/lc-0001-new/"))).toBe(false);
+  });
+
+  it("slug 改名：题库文件夹 lc-0001-old、提交 slug new，带种子也不种第二张卡", () => {
+    const seed: CardMeta = { ...decodeMeta(MIGRATED_RAW)!, cardId: cardIdFor(1, "new"), lc: { problemId: 1, slug: "new" } };
+    const op = captured({
+      cardId: "lc-0001-old",
+      record: record({ slug: "new" }),
+      event: null,
+      schedule: null,
+      metaSeed: seed,
+    });
+    const { files } = plan([op], { [RENAMED]: oldMeta, "cards/lc-0001-new/meta.json": null });
+    expect(files.some((f) => f.path.startsWith("cards/lc-0001-new/"))).toBe(false);
+  });
+
+  it("旧队列里没 cardId 的 op 照旧按题号 + slug 找", () => {
+    const op = captured();
+    expect(op.cardId).toBeUndefined();
+    expect(requiredPaths([op], "UTC")).toContain("cards/lc-0001-two-sum/meta.json");
+    const { files } = plan([op], { "cards/lc-0001-two-sum/meta.json": MIGRATED_RAW });
+    expect(files.some((f) => f.path === "cards/lc-0001-two-sum/meta.json")).toBe(true);
+  });
+
+  it("题号没解析出来（problemId null）→ 不碰任何 meta", () => {
+    const op = captured({ record: record({ problemId: null }), event: null, schedule: null });
+    expect(requiredPaths([op], "UTC").some((p) => p.startsWith("cards/"))).toBe(false);
+  });
+});
+
 describe("只归档的提交", () => {
   it("非 AC 终态只进 submissions，不碰 reviews 和代码", () => {
     const op = captured({

@@ -13,7 +13,7 @@ import {
 import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
-import { makeCardIdOf } from "../domain/cardIdOf.js";
+import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
@@ -1010,6 +1010,9 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
   if (reason !== "startup" && capture && !legacy && lcOn) {
+    // 读哪份 meta：LeetCode 那一条规则（spec 2026-12-03 §5）—— slug 改过名的题读题库里的老文件夹，
+    // 不然读不到、当成新题再种一张。题库读一次（本机），每条提交只是查表
+    const cardOf = lcCardIdOf(await allLibrary(d));
     const r = await runCapture({
       db: d,
       lc: leetcode.client(),
@@ -1020,7 +1023,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       captureEpochStartedAt: epoch,
       readMeta: async (problemId, slug) => {
         const head = await git.getHead();
-        const path = cardMetaPath(cardIdFor(problemId, slug));
+        const path = cardMetaPath(cardOf(problemId, slug));
         const got = await git.readPaths(head, [path]);
         const raw = got[path];
         return decodeMeta(raw);
@@ -1166,8 +1169,8 @@ async function currentProblem(
   // 题库索引优先：slugMap 只有被采集到过提交的题，而索引里 414 道全都有。
   const lc = lcEntries(await allLibrary(d));
   const found = resolveProblem(slug, lc.map((e) => ({ ...e.lc, title: e.title })), slugMap, tab?.title?.split(" - ")[0]);
-  // 卡片：题库里有就是真实文件夹名，没有按题号 + slug 算（同 cardIdResolver，用上面已读的题库，不多读）
-  const cardId = makeCardIdOf(lc.map((e) => ({ cardId: e.cardId, problemId: e.lc.problemId })), [], {})(found.problemId, slug) ?? cardIdFor(found.problemId, slug);
+  // 卡片：LeetCode 那一条规则（spec 2026-12-03 §5），用上面已读的题库，不多读
+  const cardId = lcCardIdOf(lc)(found.problemId, slug);
   const got = { cardId, ...found };
   // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）
   await setKv(d, "lastProblem", got);

@@ -36,6 +36,7 @@ function input(over: Partial<ClassifyInput> = {}): ClassifyInput {
     now: EPOCH + 86_500,
     writerId: "w-test",
     newEventId: "evt-test",
+    cardId: "lc-0001-two-sum",
     ...over,
   };
 }
@@ -229,5 +230,13 @@ describe("轮次方式（§6 表格：本轮未完成的题自动抵扣）", () 
     const day = "2023-11-15";
     expect(classify(input({ meta: notDue(), queued: true, alreadyAdvancedOn: day })))
       .toEqual({ kind: "activityOnly", reason: "sameDayAlreadyAdvanced" });
+  });
+});
+
+describe("事件的 cardId 由调用方给（spec §5：cardId 只有一条规则）", () => {
+  it("slug 改名后题库里还是老文件夹 → 事件记在老文件夹，不按新 slug 算", () => {
+    const r = classify(input({ record: record({ slug: "new" }), cardId: "lc-0001-old" }));
+    expect(r.kind).toBe("completion");
+    if (r.kind === "completion") expect(r.event.cardId).toBe("lc-0001-old");
   });
 });

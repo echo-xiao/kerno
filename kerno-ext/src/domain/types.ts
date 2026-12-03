@@ -161,6 +161,11 @@ export interface Policy extends PolicyParams {
 
 export interface CapturedOp {
   kind: "captured";
+  /**
+   * 收件时按 LeetCode 适配器那一条规则算好的卡（spec 2026-12-03 §5）。commitPlan 按它找 meta。
+   * 题号没解析出来的没有；这一版之前排进 outbox 的也没有 —— 那些照旧按题号 + slug 算（opCardId）。
+   */
+  cardId?: CardId;
   record: SubmissionRecord;
   event: CompletionEvent | null;
   schedule: Schedule | null;

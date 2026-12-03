@@ -3,7 +3,8 @@ import {
   type BackfillState, type BackfillTarget,
 } from "../platforms/leetcode/backfill.js";
 import type { LcClient } from "../platforms/leetcode/lcClient.js";
-import { commitCapture, getKv, knownSubmissionIds, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
+import { allLibrary, commitCapture, getKv, knownSubmissionIds, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
+import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import type { CapturedOp, Coverage, OutboxOp, SubmissionRecord, UnixSeconds } from "../domain/types.js";
 import { storedCatalog } from "./catalog.js";
 import { seedMeta } from "./pipeline.js";
@@ -91,6 +92,9 @@ async function fetchPage(
 
   const slugMap = (await getKv<Record<string, number>>(deps.db, "slugMap")) ?? {};
   const catalog = new Map((await storedCatalog(deps.db)).map((c) => [c.slug, c]));
+  // 落到哪张卡：LeetCode 那一条规则（spec 2026-12-03 §5）。slug 改过名的题落回题库里的老文件夹，
+  // commitPlan 读到那份 meta 就不会再按新 slug 种第二张。纯本地读
+  const cardOf = lcCardIdOf(await allLibrary(deps.db));
 
   for (const item of picked.take) {
     const ts = Number(item.timestamp);
@@ -125,7 +129,8 @@ async function fetchPage(
       const c = catalog.get(slug);
       metaSeed = seedMeta(problemId, slug, record, c ? { title: c.title, difficulty: c.difficulty } : undefined);
     }
-    ops.push({ kind: "captured", record, event: null, schedule: null, code, metaSeed });
+    const cardId = problemId === null ? null : cardOf(problemId, slug);
+    ops.push({ kind: "captured", ...(cardId !== null ? { cardId } : {}), record, event: null, schedule: null, code, metaSeed });
   }
   return { records, ops, oldest, pageLength: page.length, reachedEnd: picked.reachedEnd, requests };
 }

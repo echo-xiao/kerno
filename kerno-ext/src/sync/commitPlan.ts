@@ -8,7 +8,6 @@ import {
   journeyPath,
   planVersionPath,
   policyPath,
-  cardIdFor,
   cardIdOfMetaPath,
   cardMetaPath,
   cardRecapPath,
@@ -45,6 +44,16 @@ function sortDeep(value: unknown): unknown {
   return value;
 }
 
+/**
+ * captured op 落到哪张卡（spec 2026-12-03 §5「cardId 只有一条规则」）：收件时算好的 `cardId` 优先；
+ * 旧队列里没带的照旧按题号 + slug（opCardId 的回退）。题号没解析出来 → null，不碰 meta。
+ */
+function capturedCardId(op: CapturedOp): string | null {
+  if (op.cardId) return op.cardId;
+  if (op.record.problemId === null) return null;
+  return opCardId({ problemId: op.record.problemId, slug: op.record.slug });
+}
+
 export function requiredPaths(ops: readonly OutboxOp[], timezone: string): string[] {
   const paths = new Set<string>();
   const addMeta = (x: Parameters<typeof opCardId>[0]): void => {
@@ -56,7 +65,8 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       const month = monthKey(op.record.submittedAt, timezone);
       paths.add(submissionsPath(month));
       if (op.event) paths.add(reviewsPath(month));
-      if (op.record.problemId !== null) paths.add(cardMetaPath(cardIdFor(op.record.problemId, op.record.slug)));
+      const id = capturedCardId(op);
+      if (id !== null) paths.add(cardMetaPath(id));
     } else if (op.kind === "connect") {
       paths.add(journeyPath());
       if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
@@ -187,9 +197,10 @@ export function planCommit(input: CommitInput): {
       completed += 1;
       appendOnce(reviewsPath(month), "eventId", op.event.eventId, JSON.stringify(op.event));
     }
-    if (record.problemId === null) return;
+    const id = capturedCardId(op);
+    if (id === null) return;
 
-    const key = cardMetaPath(cardIdFor(record.problemId, record.slug));
+    const key = cardMetaPath(id);
     const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? (op.metaSeed ? cardMetaFromStored(op.metaSeed) : null);
     if (!base) return; // 没有既有 meta 也没有种子：这条留给待分类，不凭空造一道题
 

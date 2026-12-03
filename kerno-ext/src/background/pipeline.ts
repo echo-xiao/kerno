@@ -1,6 +1,7 @@
 import { storedCatalog } from "./catalog.js";
 import { markLcTagsDone } from "./companies.js";
 import { cardIdFor } from "../domain/paths.js";
+import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { buildCoverage, type StopReason } from "../platforms/leetcode/cursor.js";
 import type { LcClient } from "../platforms/leetcode/lcClient.js";
@@ -16,7 +17,6 @@ import {
   getKv,
   knownSubmissionIds,
   lastAdvanceDay,
-  lcEntries,
   setKv,
   type KernoDb,
   type OutboxEntry,
@@ -110,8 +110,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
   // creditRound 还要知道「剩下的还读不读得到」。纯本地读。
   const library = await allLibrary(deps.db);
   const inLibrary = new Set(library.map((e) => e.cardId));
-  const cardOfProblem = new Map(lcEntries(library).map((e) => [e.lc.problemId, e.cardId]));
-  const cardOf = (problemId: number, slug: string): CardId => cardOfProblem.get(problemId) ?? cardIdFor(problemId, slug);
+  const cardOf = lcCardIdOf(library);
 
   const ops: OutboxOp[] = [];
   const records: SubmissionRecord[] = [];
@@ -163,6 +162,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
     const outcome = classify({
       record,
+      cardId,
       meta,
       captureEpochStartedAt: deps.captureEpochStartedAt,
       policy: deps.policy,
@@ -177,8 +177,8 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
     if (outcome.kind === "unclassified") unclassified += 1;
 
-    // 事件的 cardId 用题库里真实的文件夹名（classify 只会按题号 + slug 算）
-    let event = outcome.kind === "completion" && cardId !== null ? { ...outcome.event, cardId } : null;
+    // 事件的 cardId 就是上面按一条规则算的那个（classify 原样带过去）
+    let event = outcome.kind === "completion" ? outcome.event : null;
 
     // 跨午夜那一项（§7.2）：origin 来自**界面**记下的「从哪天的队列点进来的」。
     // 不能用「回头看前一天那份计划」替代 —— 昨天那份计划里的 pending 项永远
@@ -244,6 +244,7 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
 
     const op: CapturedOp = {
       kind: "captured",
+      ...(cardId !== null ? { cardId } : {}),
       record,
       event,
       schedule: outcome.kind === "completion" ? outcome.schedule : null,

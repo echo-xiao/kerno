@@ -1,7 +1,7 @@
 import { activityDay, isOnOrBefore } from "../domain/dates.js";
 import { dueAfter, nextStage } from "./policy.js";
-import { cardIdFor } from "../domain/paths.js";
 import type {
+  CardId,
   CivilDate,
   CompletionEvent,
   CompletionType,
@@ -14,6 +14,11 @@ import type {
 
 export interface ClassifyInput {
   record: SubmissionRecord;
+  /**
+   * 这条提交落在哪张卡 —— 调用方按 LeetCode 适配器那一条规则算好（spec 2026-12-03 §5），
+   * 这里不再自己按题号 + slug 算。题号没解析出来 → null
+   */
+  cardId: CardId | null;
   /** null 表示仓库里还没有这道题 */
   meta: CardMeta | null;
   captureEpochStartedAt: UnixSeconds | null;
@@ -40,7 +45,7 @@ export function classify(input: ClassifyInput): Classification {
   const { record, meta, captureEpochStartedAt, policy, alreadyAdvancedOn } = input;
 
   // 判定顺序本身就是规格：题号 → 终态 → 接入时间 → 同日去重 → 题的状态。
-  if (record.problemId === null) return { kind: "unclassified", reason: "unresolvedProblemId" };
+  if (record.problemId === null || input.cardId === null) return { kind: "unclassified", reason: "unresolvedProblemId" };
   if (!record.accepted) return { kind: "activityOnly", reason: "notAccepted" };
   if (captureEpochStartedAt === null || record.submittedAt < captureEpochStartedAt) {
     return { kind: "backfill" };
@@ -112,7 +117,7 @@ function complete(
     type,
     occurredAt: i.record.submittedAt,
     recordedAt: i.now,
-    cardId: cardIdFor(i.record.problemId as number, i.record.slug),
+    cardId: i.cardId as CardId,
     problemId: i.record.problemId as number,
     slug: i.record.slug,
     submissionId: i.record.submissionId,

@@ -4,7 +4,7 @@ import type { DailyPlan } from "../practice/planToday.js";
 import type { StoredList } from "./library.js";
 import { allLibrary, getKv, lcEntries, setKv, type KernoDb } from "../store/db.js";
 import type { UnixSeconds } from "../domain/types.js";
-import { cardIdFor } from "../domain/paths.js";
+import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { difficultyOf } from "../practice/attrs.js";
 import { t } from "../i18n/index.js";
 
@@ -100,6 +100,8 @@ export async function searchFor(
 ): Promise<SearchResults> {
   const library = await allLibrary(db);
   const solved = new Set(lcEntries(library).map((e) => e.lc.problemId));
+  // 「已在今天」按 LeetCode 那一条规则比 cardId（spec 2026-12-03 §5）：改过 slug 的题也认得出
+  const cardOf = lcCardIdOf(library);
   const plan = await getKv<DailyPlan>(db, "dailyPlan");
   const today = new Set((plan?.items ?? []).map((i) => i.cardId));
 
@@ -123,7 +125,7 @@ export async function searchFor(
   return {
     kind: "searchResults",
     q,
-    results: searchProblems(items, q).map((i) => ({ ...i, solved: solved.has(i.id), inToday: today.has(cardIdFor(i.id, i.slug)) })),
+    results: searchProblems(items, q).map((i) => ({ ...i, solved: solved.has(i.id), inToday: today.has(cardOf(i.id, i.slug)) })),
     source: catalog ? "catalog" : "local",
     note: catalog || q.trim() === "" ? null : t("bg.catalogMissing"),
   };
