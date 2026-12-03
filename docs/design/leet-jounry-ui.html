@@ -1235,18 +1235,22 @@
   .sf-reset[data-tip]:hover::after, .sf-reset[data-tip]:focus-visible::after { content:attr(data-tip); position:absolute; right:0; top:calc(100% + 2px); padding:2px 6px; border-radius:var(--r2);
     background:var(--card); color:var(--ink-3); font:400 var(--t-meta)/1.4 var(--sans, inherit); white-space:nowrap; z-index:5; box-shadow:0 0 0 1px var(--rule); pointer-events:none; }
   .sf-reset.spin svg { animation:sf-spin .4s var(--ease); }
-  /* 卡上的灰色小标题（2026-12-03，先只有属性卡）：--t-meta / --ink-3，左边 11 = 行的 10 内距 + 1 边，和行里的字对齐；
-     离卡 --s1（.qbox 自带 --s2 间距，这里收回 4）；右端放这张卡的图标按钮，最右那个的图心对着各行的 › 那一列 */
-  .set-head { display:flex; align-items:center; gap:0; min-height:20px; margin-bottom:calc(var(--s1) - var(--s2)); padding:0 11px; }
-  .set-title { flex:1; font-size:var(--t-meta); color:var(--ink-3); }
-  .set-head .sf-reset:last-child { margin-right:-10px; }
-  /* 同日用户：「refresh的logo小一些」→「refresh图标跟>一样大小吧」：↻ ✎ 和行尾 › 一样大 —— 高 = --t-meta 下 › 的字形高（约 .75em），
+  /* 属性卡最后一行「✎ 属性 … ↻」（2026-12-03「改成🖊️属性…跟笔记里面的属性卡一样」）：平时高度 0、透明，
+     悬停属性卡或焦点在卡里时滑出一行（高度 + 透明度一起过渡，同紫卡「＋ 属性」）；滑出后不裁切，↻ 的提示才露得出来 */
+  #box-attrs .row.sf-tools { min-height:0; max-height:0; padding-top:0; padding-bottom:0; overflow:hidden; opacity:0;
+    transition:max-height .16s var(--ease), min-height .16s var(--ease), padding .16s var(--ease), opacity .12s; }
+  #box-attrs:hover .row.sf-tools, #box-attrs:focus-within .row.sf-tools { min-height:var(--h-row); max-height:var(--h-row); padding-top:5px; padding-bottom:5px; opacity:1; overflow:visible; }
+  @media (prefers-reduced-motion: reduce) { #box-attrs .row.sf-tools { transition:none; } }
+  #box-attrs .sf-tools #clear-scope { margin-left:auto; margin-right:-10px; } /* 图心对着上面各行的 › */
+  /* 同日用户：「refresh的logo小一些」→「refresh图标跟>一样大小吧」：↻ 和行尾 › 一样大 —— 高 = --t-meta 下 › 的字形高（约 .75em），
      线粗约 1.1px（viewBox 16 缩到 9 时 stroke 2），--ink-3；可点区仍是 28 的按钮 */
-  .set-head .sf-reset svg { width:calc(var(--t-meta) * .75); height:calc(var(--t-meta) * .75); }
-  /* 同日用户认可：图标和 › 同色（--ink-3），悬停 / 键盘聚焦变 --ink；颜色过渡同顶栏文字 .15s；不能点时 .3 */
-  .sf-reset { transition:color .15s var(--ease); }
-  .sf-reset:focus-visible:not(:disabled) { color:var(--ink); }
-  @media (prefers-reduced-motion: reduce) { .sf-reset { transition:none; } }
+  #box-attrs .sf-tools #clear-scope svg { width:calc(var(--t-meta) * .75); height:calc(var(--t-meta) * .75); }
+  .sf-edit { display:inline-flex; align-items:center; gap:6px; min-height:28px; padding:0; border:0; border-radius:var(--r1); background:none; color:var(--ink-3); font:inherit; font-size:var(--t-body); cursor:pointer; }
+  /* 2026-12-03 用户认可：「✎ 属性」和行尾 › 同色（--ink-3）；悬停 / 键盘聚焦时图和字一起变 --ink，↻ 也一样；颜色过渡同顶栏文字 .15s */
+  .sf-edit, .sf-reset { transition:color .15s var(--ease); }
+  .sf-edit:hover, .sf-edit:focus-visible, .sf-reset:focus-visible:not(:disabled) { color:var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .sf-edit, .sf-reset { transition:none; } }
+  .sf-edit:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   @keyframes sf-spin { to { transform:rotate(360deg); } }
   #scope-overview .sf-row { cursor:pointer; }
   #scope-overview .sf-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
@@ -2069,10 +2073,6 @@
                2026-12-03 用户：「选择和编辑是否可以去掉了？编辑是否也可以换成logo？」→ 去掉每行的「选择 ›」，整行可点（点 / Enter / 空格；原来是滑开下拉，同日改回换页挑值，见 #scope-picker），
                空出来的地方给值标签；「重置」并进「属性」一行：「属性 … ↻ ✎」—— ↻ 清空属性筛选（只管这张卡）、✎ 进编辑属性（去别页的放最右，和原来「编辑 ›」同位）。 -->
           <section class="qbox" id="box-attrs">
-            <!-- 2026-12-03 用户：设置的卡上面加一行灰色小标题，属性卡的 ↻ ✎ 挪到标题行右端；「你先改一个属性卡看看」→ 先只做这一张。
-                 标题「属性」--t-meta / --ink-3，左边和行里的字对齐，离卡 --s1；右端 ↻（清空属性筛选）、✎（编辑属性，最右），和行尾 › 同大同色。
-                 原来悬停才滑出的「✎ 属性 … ↻」末行去掉。 -->
-            <div class="set-head"><span class="set-title">属性</span><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button><button class="sf-reset" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性" data-tip="编辑属性"><svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg></button></div>
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：来源（原「平台」）也是属性，从最上面那张卡挪进来，排第一。2026-12-03 用户改：常显示（原「只有一个来源时整行不显示」作废）。 -->
@@ -2081,6 +2081,10 @@
                 <div class="row sf-row" data-dimension="technique" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择题型"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span></div>
                 <div class="row sf-row" data-dimension="difficulty" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择难度"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span></div>
                 <div class="row sf-row" data-dimension="list" tabindex="0" role="button" aria-haspopup="dialog" aria-label="选择清单"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span></div>
+                <!-- 2026-12-03 用户（指着「属性 ↻ ✎」这一行）：「改成🖊️属性，然后最右边是小符号的refresh logo…同时这一行，是鼠标移动到属性卡才会下拉出来，跟笔记里面的属性卡一样」
+                     → 左边「✎ 属性」一个按钮（--ink-3 图 + 字，点了进编辑属性）；最右小 ↻（只清这张卡的五项）。平时高度 0，悬停属性卡 / 焦点在卡里时滑出，同笔记紫卡的「＋ 属性」。
+                     原来名字上的长提示（卡片固有的信息…）放不下一行，去掉；按钮自己就写着「属性」。 -->
+                <div class="row sf-tools"><button class="sf-edit" id="attr-open" type="button" aria-haspopup="dialog" aria-label="编辑属性"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg><span>属性</span></button><button class="sf-reset" id="clear-scope" type="button" aria-label="清空属性筛选" data-tip="清空属性筛选"><svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg></button></div>
               </div>
               <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新只按来源、难度、清单筛。说明文字用户要求不显示。 -->
             </div>
@@ -2880,7 +2884,8 @@
   /* 2026-12-02 用户：设置里每张小卡内部的行都能直接拖动排序（不画手柄、不写提示）。
      只在同一张卡里换位置；按在按钮 / 输入框 / 下拉框上不算拖。顺序存 journey.json。 */
   $$('#scope-overview .lists').forEach(group=>makeSortable(group,{
-    items:()=>[...group.children].filter(r=>r.classList.contains('row')),
+    /* 「✎ 属性 … ↻」那行不参与排序，永远在卡底 */
+    items:()=>[...group.children].filter(r=>r.classList.contains('row')&&!r.classList.contains('sf-tools')),
     canStart:e=>!e.target.closest('input,select,button,textarea,a,.selected-tags,[role="group"]'),
     canKey:(e,row)=>e.target===row,
     onDrop:()=>document.dispatchEvent(new Event('scope-reorder'))}));
