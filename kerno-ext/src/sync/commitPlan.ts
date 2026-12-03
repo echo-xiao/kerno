@@ -72,6 +72,12 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       for (const img of op.images) paths.add(img.path);
     } else if (op.kind === "review") {
       paths.add(cardMetaPath(op.cardId));
+    } else if (op.kind === "attrEdit") {
+      for (const e of op.edits) paths.add(cardMetaPath(e.cardId));
+    } else if (op.kind === "attrRename") {
+      for (const id of op.cardIds) paths.add(cardMetaPath(id));
+    } else if (op.kind === "journeyKeys") {
+      paths.add(journeyPath());
     } else if (op.kind === "noteEdited") {
       paths.add(cardMetaPath(op.cardId));
       if (op.event) paths.add(reviewsPath(monthKey(op.event.occurredAt, timezone)));
@@ -327,6 +333,38 @@ export function planCommit(input: CommitInput): {
       metas.set(key, op.review ? (rest as typeof base) : { ...rest, review: false });
       continue;
     }
+    if (op.kind === "attrEdit") {
+      for (const e of op.edits) {
+        const key = cardMetaPath(e.cardId);
+        const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+        if (!base || e.group.startsWith("@")) continue; // 远端没有这张卡：不凭属性造卡
+        metas.set(key, withAttrValues(base, e.group, (vs) => [...vs.filter((v) => !e.remove.includes(v)), ...e.add.filter((v) => !vs.includes(v) && !e.remove.includes(v))]));
+      }
+      continue;
+    }
+    if (op.kind === "attrRename") {
+      if (isBuiltinGroup(op.from) || isBuiltinGroup(op.to)) {
+        console.log(`[kerno] 公司 / 题型只改显示名，不改 meta 的键：${op.from} → ${op.to} 没写`);
+        continue;
+      }
+      for (const id of op.cardIds) {
+        const key = cardMetaPath(id);
+        const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
+        const from = base?.groups?.[op.from];
+        if (!base || !from) continue;
+        const { [op.from]: _old, ...rest } = base.groups ?? {};
+        const merged = [...new Set([...(rest[op.to] ?? []), ...from])];
+        metas.set(key, { ...base, groups: { ...rest, [op.to]: merged } });
+      }
+      continue;
+    }
+    if (op.kind === "journeyKeys") {
+      const base = parseJson<Record<string, unknown>>(existing[journeyPath()]);
+      if (!base) continue; // 没连过的仓库：不凭一个排序造 journey.json
+      const prev = written.get(journeyPath());
+      written.set(journeyPath(), jsonFile({ ...(prev ? (JSON.parse(prev) as Record<string, unknown>) : base), ...op.set }));
+      continue;
+    }
     if (op.kind === "noteEdited") {
       const key = cardMetaPath(op.cardId);
       const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
@@ -447,9 +485,28 @@ function changeSegments(ops: readonly OutboxOp[]): string[] {
       );
     } else if (op.kind === "plan") out.push(op.version ? `今天的计划第 ${op.plan.revision} 版` : "今天的计划");
     else if (op.kind === "reschedule") rescheduled += 1;
+    else if (op.kind === "attrEdit") out.push(`改属性 ${new Set(op.edits.map((e) => e.cardId)).size} 张卡`);
+    else if (op.kind === "attrRename") out.push(`属性改名 ${op.from} → ${op.to}`);
+    else if (op.kind === "journeyKeys") out.push("改属性排列");
   }
   if (rescheduled > 0) out.push(`改期 ${rescheduled} 题`);
   return [...new Set(out)];
+}
+
+const isBuiltinGroup = (g: string): boolean => g === "公司" || g === "题型";
+
+/**
+ * 改一张卡某个属性的值。公司 / 题型在内部形状里是 companies / techniques：
+ * 减到空也留 `[]`（键存在 = 用户改过，LeetCode 不再填，spec any-content §7）；
+ * 用户建的属性减到空就去掉这个键（meta 里不留空键）。
+ */
+function withAttrValues(meta: ProblemMeta, group: string, f: (vs: string[]) => string[]): ProblemMeta {
+  const arr = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  if (group === "公司") return { ...meta, companies: f(arr(meta.companies)) };
+  if (group === "题型") return { ...meta, techniques: f(arr(meta.techniques)) };
+  const { [group]: cur, ...rest } = meta.groups ?? {};
+  const next = f(arr(cur));
+  return { ...meta, groups: next.length > 0 ? { ...rest, [group]: next } : rest };
 }
 
 function parseJson<T>(raw: string | null | undefined): T | null {

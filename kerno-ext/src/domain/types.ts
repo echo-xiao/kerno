@@ -287,10 +287,27 @@ export type OutboxOp =
     }
   /** 「跳过」↔「恢复复习」：meta.review = false / 去掉这个键（spec any-content §6） */
   | { kind: "review"; cardId: CardId; review: boolean }
+  /**
+   * 编辑属性（spec 2026-12-03 §3）：在**远端那份** meta 上加减值，不拿本地整份覆盖 ——
+   * 另一台同时加的别的值不会被盖掉。一批编辑一个 op、一个 commit。
+   */
+  | { kind: "attrEdit"; edits: readonly AttrEdit[] }
+  /** 用户建的属性改名：这些卡的 groups[from] 并进 groups[to]。公司 / 题型不走这里（只改显示名） */
+  | { kind: "attrRename"; from: string; to: string; cardIds: readonly CardId[] }
+  /** 只把这几个键合并进远端 journey.json（scopeRows 等），别的键不动；远端没有 journey.json 就不写 */
+  | { kind: "journeyKeys"; set: Record<string, unknown> }
   | { kind: "connect"; journey: Journey; policy: Policy; event: PolicyActivated | null }
   | ({ kind: "plan" } & PlanPayload)
   /** 轮次快照（§8 plans/rounds）。和完成日志、计划同一个 commit */
   | { kind: "round"; round: Round };
+
+export interface AttrEdit {
+  cardId: CardId;
+  /** 属性键：公司 / 题型 / 用户建的（不能是 @ 开头的只读属性） */
+  group: string;
+  add: string[];
+  remove: string[];
+}
 
 export interface RepoFile {
   path: string;
