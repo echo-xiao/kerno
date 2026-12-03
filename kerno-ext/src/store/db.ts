@@ -102,7 +102,7 @@ export type KernoDb = IDBPDatabase<KernoSchema>;
 export function openDb(name = "kerno"): Promise<KernoDb> {
   // 按 oldVersion 增量升级：已经装着的那份扩展里有未同步的 outbox 和全部事件，
   // 无脑重建会把它们抹掉。
-  return openDB<KernoSchema>(name, 5, {
+  return openDB<KernoSchema>(name, 6, {
     async upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {
         const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
@@ -124,8 +124,13 @@ export function openDb(name = "kerno"): Promise<KernoDb> {
         // 重建会连带抹掉还没同步的 outbox 和事件。
       }
       if (oldVersion < 4) await upgradeToCardIds(db, tx);
-      // v5：library 原地换成 attrs + lc（core-generic §4）。全新安装走到这里时表是空的
-      if (oldVersion < 5) await upgradeToV5(tx);
+      // v5 / v6：library 原地换成 attrs + lc，kv 的 scope / round.scope / 草稿 / 题解缓存 / editing
+      // 跟着换（core-generic §4 §5 §7）。全新安装走到这里时表是空的。
+      // 为什么有 v6：v5 的步骤是分几次加进来的，中间版本构建进过 Chrome 加载的目录 ——
+      // 本机库可能已经是 v5、却只跑过 library 那一步，kv 还是旧的（旧草稿成了孤儿，残留的
+      // editing {problemId} 把面板钉在题目页）。所以 v6 把整套步骤再跑一遍；每一步对已经换好的数据
+      // 原样不动，从 v4 直接升上来的也只是多走一遍空操作。
+      if (oldVersion < 6) await upgradeToV5(tx);
     },
   });
 }

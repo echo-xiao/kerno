@@ -162,7 +162,7 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     const name = `kerno-v5-${n++}`;
     await v4(name);
     const db = await openDb(name);
-    expect(db.version).toBe(5);
+    expect(db.version).toBe(6);
 
     const lc = await db.get("library", "lc-0022-generate-parentheses");
     expect(lc).toEqual(libraryEntryV5(lcOld));
@@ -221,10 +221,88 @@ describe("IndexedDB v4 → v5（library 原地换形）", () => {
     db.close();
   });
 
-  it("全新安装直接到 v5，library 空", async () => {
+  it("全新安装直接到 v6，library 空", async () => {
     const db = await openDb(`kerno-v5-${n++}`);
-    expect(db.version).toBe(5);
+    expect(db.version).toBe(6);
     expect(await db.getAll("library")).toEqual([]);
+    db.close();
+  });
+});
+
+const STORES = ["submissions", "events", "advances", "outbox", "kv", "library"] as const;
+
+/** 和现在一样的 schema（v4 / v5 没有改过表结构），建在给定版本上 —— 模拟跑过半截 v5 步骤的中间版本 */
+async function sameSchemaAt(name: string, version: number) {
+  return openDB(name, version, {
+    upgrade(db) {
+      const subs = db.createObjectStore("submissions", { keyPath: "submissionId" });
+      subs.createIndex("byTime", "submittedAt");
+      const events = db.createObjectStore("events", { keyPath: "eventId" });
+      events.createIndex("byDay", "activityDay");
+      db.createObjectStore("advances", { keyPath: "cardId" });
+      db.createObjectStore("outbox", { keyPath: "opId" });
+      db.createObjectStore("kv", { keyPath: "key" });
+      const lib = db.createObjectStore("library", { keyPath: "cardId" });
+      lib.createIndex("byPath", "path");
+    },
+  });
+}
+
+describe("IndexedDB v5 → v6（中间版本只跑过 library 那一步）", () => {
+  it("library 已换形、kv 还是旧的：scope / round / draft / recap / editing 照样换掉", async () => {
+    const name = `kerno-v6-${n++}`;
+    const db5 = await sameSchemaAt(name, 5);
+    const lc = libraryEntryV5(lcOld)!;
+    await db5.put("library", lc);
+    await db5.put("kv", { key: "scope", value: { companies: ["Meta"], techniques: ["题型/回溯"], lists: [], difficulties: ["Hard"], time: { kind: "all" }, v: 3 } });
+    await db5.put("kv", { key: "round", value: { number: 3, scope: { companies: [], techniques: ["题型/回溯"], lists: [], difficulties: [], time: { kind: "all" }, v: 3 } } });
+    await db5.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+    await db5.put("kv", { key: "draft:22", value: { problemId: 22, slug: "generate-parentheses", text: "写了一半", baseText: null, baseSha: null, pendingImages: [], updatedAt: 5 } });
+    await db5.put("kv", { key: "recap:22", value: { problemId: 22, slug: "generate-parentheses", recap: "# 22", recapSha: "s22", readAt: 6 } });
+    await db5.put("kv", { key: "draft:1", value: { problemId: 1, text: "一", baseText: null, baseSha: null, pendingImages: [], updatedAt: 7 } });
+    await db5.put("kv", { key: "editing", value: { problemId: 22 } });
+    db5.close();
+
+    const db = await openDb(name);
+    expect(db.version).toBe(6);
+    expect(await db.get("library", lc.cardId)).toEqual(lc);
+    expect((await db.get("kv", "scope"))!.value).toEqual({ attrs: { 公司: ["Meta"], 难度: ["Hard"] }, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 });
+    expect((await db.get("kv", "round"))!.value).toEqual({ number: 3, scope: { attrs: {}, tags: ["题型/回溯"], lists: [], time: { kind: "all" }, v: 5 } });
+    expect((await db.get("kv", "draft:lc-0022-generate-parentheses"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses", text: "写了一半", baseText: null, baseSha: null, pendingImages: [], updatedAt: 5 });
+    expect((await db.get("kv", "recap:lc-0022-generate-parentheses"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses", recap: "# 22", recapSha: "s22", readAt: 6 });
+    expect((await db.get("kv", "draft:lc-0001-two-sum"))!.value).toMatchObject({ cardId: "lc-0001-two-sum", text: "一" });
+    for (const k of ["draft:22", "recap:22", "draft:1"]) expect(await db.get("kv", k)).toBeUndefined();
+    expect((await db.get("kv", "editing"))!.value).toEqual({ cardId: "lc-0022-generate-parentheses" });
+    expect((await db.get("kv", "slugMap"))!.value).toEqual({ "two-sum": 1 });
+    db.close();
+  });
+
+  it("全部已经是新形状：升级前后每张表逐条一致", async () => {
+    const name = `kerno-v6-${n++}`;
+    const db5 = await sameSchemaAt(name, 5);
+    await db5.put("library", libraryEntryV5(lcOld)!);
+    await db5.put("library", libraryEntryV5(noteOld)!);
+    // 文件夹名恰好全是数字的笔记卡：它的 draft:123 已经是按 cardId 的键，不能当题号再换一次
+    await db5.put("library", { ...libraryEntryV5(noteOld)!, cardId: "123", path: "cards/123/meta.json", blobSha: "n123" });
+    await db5.put("kv", { key: "scope", value: { attrs: { 公司: ["Meta"], 课程: ["6.006"] }, tags: ["易错"], lists: ["lists/a.md"], time: { kind: "recentDays", days: 7 }, v: 5 } });
+    await db5.put("kv", { key: "round", value: { number: 2, scope: { attrs: {}, tags: [], lists: [], time: { kind: "all" }, v: 5 } } });
+    await db5.put("kv", { key: "slugMap", value: { "two-sum": 1 } });
+    await db5.put("kv", { key: "draft:lc-0022-generate-parentheses", value: { cardId: "lc-0022-generate-parentheses", text: "写了一半", baseText: null, baseSha: null, pendingImages: [], updatedAt: 5 } });
+    await db5.put("kv", { key: "recap:lc-0022-generate-parentheses", value: { cardId: "lc-0022-generate-parentheses", recap: "# 22", recapSha: "s22", readAt: 6 } });
+    await db5.put("kv", { key: "draft:123", value: { cardId: "123", text: "笔记草稿", baseText: null, baseSha: null, pendingImages: [], updatedAt: 8 } });
+    await db5.put("kv", { key: "recap:123", value: { cardId: "123", recap: "# n", recapSha: "s123", readAt: 9 } });
+    await db5.put("kv", { key: "editing", value: { cardId: "lc-0022-generate-parentheses" } });
+    await db5.put("outbox", { opId: "op1", writerId: "w", status: "pending", attempts: 0, nextAttemptAt: null, lastError: null, createdAt: 1, seq: 1, ops: [] });
+    await db5.put("events", { eventId: "e1", type: "ReviewCompleted", cardId: "lc-0022-generate-parentheses", activityDay: "2026-12-01" });
+    await db5.put("advances", { cardId: "lc-0022-generate-parentheses", day: "2026-12-01" });
+    await db5.put("submissions", { submissionId: "s1", submittedAt: 1 });
+    const before: Record<string, unknown[]> = {};
+    for (const s of STORES) before[s] = await db5.getAll(s);
+    db5.close();
+
+    const db = await openDb(name);
+    expect(db.version).toBe(6);
+    for (const s of STORES) expect(await db.getAll(s), s).toEqual(before[s]);
     db.close();
   });
 });

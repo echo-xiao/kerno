@@ -179,7 +179,9 @@ async function upgradeKvKeysV5(tx: any): Promise<void> {
   let cursor = await kv.openCursor();
   while (cursor) {
     const row = cursor.value as { key: string; value: unknown };
-    if (OLD_KV_KEY.test(row.key)) old.push(row);
+    // 值里已经有 cardId、没有题号的是换好的：文件夹名恰好全是数字的卡片（`draft:123`），不能当题号再换一次
+    const done = isRecord(row.value) && typeof row.value.cardId === "string" && typeof row.value.problemId !== "number";
+    if (OLD_KV_KEY.test(row.key) && !done) old.push(row);
     cursor = await cursor.continue();
   }
   for (const { key, value } of old) {
@@ -206,7 +208,11 @@ async function upgradeKvKeysV5(tx: any): Promise<void> {
   }
 }
 
-/** v5 的全部步骤，在 openDb 的那个 versionchange 事务里：要么全换完，要么都没换 */
+/**
+ * v5 的全部步骤，在 openDb 的那个 versionchange 事务里：要么全换完，要么都没换。
+ * v6 再整套跑一遍（中间版本可能只跑过其中几步，见 db.ts），所以每一步都必须对已经换好的数据原样不动：
+ * 新形状的 library 行、`v: 5` 的 scope、按 cardId 的草稿 / 题解缓存键、`editing {cardId}`。
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function upgradeToV5(tx: any): Promise<void> {
   await upgradeLibraryV5(tx);
