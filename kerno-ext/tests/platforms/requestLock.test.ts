@@ -3,7 +3,7 @@
 // 发给 LeetCode 的请求（和读 meta 的 GitHub 请求）按顺序记下来，存成快照。
 // 重构（阶段 5 第 1 步）期间这份快照**只许原样通过，不许 -u 更新**：
 // 它变了，就是重构改了请求数或请求顺序（记忆 never-risk-rate-limits）。
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCapture } from "../../src/background/pipeline.js";
 import { backfillTick, setBackfillTarget } from "../../src/background/backfill.js";
 import { backfillLcTags } from "../../src/background/companies.js";
@@ -12,7 +12,10 @@ import { defaultPolicyParams } from "../../src/practice/policy.js";
 import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
 import type { CardMeta } from "../../src/domain/types.js";
-import { cardIdFor } from "../../src/domain/paths.js";
+import { cardIdFor, cardMetaPath } from "../../src/domain/paths.js";
+import { encodeMeta } from "../../src/domain/metaCodec.js";
+import { entryFrom } from "../../src/background/library.js";
+import { startBackground, stopBackground, type TickHarness } from "./tickHarness.js";
 
 const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
 const POLICY = { schemaVersion: 1 as const, policyVersion: "pol-lock", createdAt: 1, ...defaultPolicyParams("UTC") };
@@ -192,5 +195,190 @@ describe("发给 LeetCode 的请求序列（重构期间不许变）", () => {
       limit: 40,
     });
     expect(log).toMatchSnapshot();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 整轮 tick（spec 2026-12-03 adapters-pipeline §9）：真的 background/index.ts，
+// 从触发（alarm / 面板 / 内容脚本）一路到 flush。请求在 fetch 这一层记（tickHarness），
+// 所以子项目 2 把 tickBody 换成「来源 job」之后，这些快照必须**原样**通过 ——
+// 只有「请求更少」的变化允许改快照（Task 6 的 429 那一条），而且要在报告里逐条说明。
+
+/** 一张 LeetCode 卡：meta.json 进假仓库，library 条目由同一份 JSON 解出来（和题库同步一样） */
+function lcCard(problemId: number, slug: string, opts: { difficulty?: boolean } = {}) {
+  const m = meta(problemId, slug, ["Meta"]);
+  m.cardId = cardIdFor(problemId, slug);
+  if (opts.difficulty === false) m.attrs = { 公司: ["Meta"] };
+  const raw = JSON.stringify(encodeMeta(m));
+  const path = cardMetaPath(m.cardId);
+  return { path, raw, entry: entryFrom(path, `sha-${problemId}`, raw)! };
+}
+
+/** 提交历史（新的在前）：3 条新提交、3 条已采过的、130 条更早的（回溯翻的就是它们） */
+function history(): { submissions: RawSubmission[]; details: Record<string, { problemId: number; slug: string }> } {
+  const submissions: RawSubmission[] = [
+    sub("905", "p7", "Accepted", NOW - 60), // 见过的 slug：不问详情
+    sub("904", "new-prob", "Accepted", NOW - 120), // 没见过的 AC：问详情 + 问标签
+    sub("903", "two-sum", "Wrong Answer", NOW - 180),
+    sub("902", "p7", "Accepted", NOW - 86_400), // 902–900 本机已有
+    sub("901", "two-sum", "Accepted", NOW - 86_400 - 60),
+    sub("900", "p7", "Wrong Answer", NOW - 86_400 - 120),
+  ];
+  const details: Record<string, { problemId: number; slug: string }> = { "904": { problemId: 42, slug: "new-prob" } };
+  for (let i = 0; i < 130; i++) {
+    const id = String(800 - i);
+    const ts = NOW - 86_400 * 2 - i * 3_600;
+    // 每 25 条一道没见过的 AC（回溯要为它问详情）；其余都是见过的题
+    if (i % 25 === 10) {
+      submissions.push(sub(id, `old-${i}`, "Accepted", ts));
+      details[id] = { problemId: 500 + i, slug: `old-${i}` };
+    } else {
+      submissions.push(sub(id, i % 2 ? "p7" : "two-sum", i % 3 ? "Accepted" : "Wrong Answer", ts));
+    }
+  }
+  // 首轮 slugMap 是空的：见过的题也要问一次详情。LeetCode 对任何一条都答得上来
+  const known: Record<string, number> = { p7: 7, "two-sum": 1 };
+  for (const s of submissions) details[s.id] ??= { problemId: known[s.titleSlug]!, slug: s.titleSlug };
+  return { submissions, details };
+}
+
+interface World {
+  firstRun?: boolean;
+  /** 标签回填有活（lcTopicsDone 为空）；默认没活 */
+  tagsPending?: boolean;
+  /** 回溯在途；默认 idle */
+  backfillRunning?: boolean;
+  /** 有一张卡缺难度、本机没有题目清单 → 难度清单该拉了 */
+  needsCatalog?: boolean;
+  lcOff?: boolean;
+  login?: "signedIn" | "signedOut";
+  failWith?: (label: string) => number | null;
+}
+
+async function world(w: World): Promise<TickHarness> {
+  const cards = [lcCard(1, "two-sum"), lcCard(7, "p7", { difficulty: !w.needsCatalog })];
+  const h = history();
+  return startBackground({
+    lc: { login: w.login ?? "signedIn", ...h, failWith: w.failWith },
+    repo: Object.fromEntries(cards.map((c) => [c.path, c.raw])),
+    seed: async (d, head) => {
+      await setKv(d, "policy", POLICY);
+      await setKv(d, "captureEpochStartedAt", NOW - 86_400 * 30);
+      await setKv(d, "syncedHead", head);
+      await putLibrary(d, cards.map((c) => c.entry));
+      if (w.lcOff) await setKv(d, "leetcodeEnabled", false);
+      if (!w.tagsPending) await setKv(d, "lcTopicsDone", cards.map((c) => c.entry.cardId));
+      if (w.backfillRunning) {
+        // 在途回溯：已经翻过第一页（offset 20），字段和 platforms/leetcode/backfill.ts 的 BackfillState 一致
+        await setKv(d, "historyBackfill", {
+          target: "all",
+          cutoff: null,
+          offset: 20,
+          oldestSeen: NOW - 86_400 * 2,
+          archived: 14,
+          status: "running",
+          pausedUntil: null,
+          backoff: 3600,
+          lastError: null,
+        });
+      }
+      if (!w.firstRun) {
+        await setKv(d, "firstRunDone", true);
+        await setKv(d, "lastLoginState", "ok");
+        await setKv(d, "slugMap", { "two-sum": 1, p7: 7 });
+        for (const s of h.submissions.slice(3, 6)) {
+          await d.put("submissions", {
+            submissionId: s.id,
+            problemId: s.titleSlug === "p7" ? 7 : 1,
+            slug: s.titleSlug,
+            lang: s.lang,
+            status: s.statusDisplay,
+            accepted: s.statusDisplay === "Accepted",
+            submittedAt: Number(s.timestamp),
+            capturedAt: Number(s.timestamp),
+          });
+        }
+      }
+    },
+  });
+}
+
+describe("整轮 tick 的请求序列（LeetCode + GitHub，重构期间不许变）", () => {
+  afterEach(() => stopBackground());
+
+  it("1. 首轮采集（firstRunDone 不在）：只回看 3 天，然后推一次", async () => {
+    const t = await world({ firstRun: true });
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+  });
+
+  it("2. alarm 轮、标签有活：问标签，不翻历史", async () => {
+    const t = await world({ tagsPending: true, backfillRunning: true });
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+  });
+
+  it("3. alarm 轮、标签没活、登录 ok、回溯在途：拉难度清单，翻 5 页", async () => {
+    const t = await world({ backfillRunning: true, needsCatalog: true });
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+  });
+
+  // 难度清单的闸今天不看登录态（tickBody：alarm && capture && lcOn），登出照样拉那 1 个 GET —— 照录
+  it("4. 登出：不问标签、不翻历史（难度清单照拉）", async () => {
+    const t = await world({ login: "signedOut", tagsPending: true, backfillRunning: true, needsCatalog: true });
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+    expect(t.log.filter((l) => l.startsWith("lc."))).toEqual(["lc.userStatus()", "lc.catalog()"]);
+  });
+
+  it("5. LeetCode 开关关着：零 LeetCode 请求", async () => {
+    const t = await world({ lcOff: true, tagsPending: true, backfillRunning: true, needsCatalog: true });
+    expect(await t.fire("alarm")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+    expect(t.log.filter((l) => l.startsWith("lc."))).toEqual([]);
+  });
+
+  it("6. 面板 60 秒内第二次：第二轮不采集", async () => {
+    const t = await world({});
+    await t.fire("panel");
+    t.log.push("--- 10 秒后再开面板 ---");
+    t.advance(10);
+    await t.fire("panel");
+    expect(t.log).toMatchSnapshot();
+    const second = t.log.slice(t.log.indexOf("--- 10 秒后再开面板 ---"));
+    expect(second.filter((l) => l.startsWith("lc."))).toEqual([]);
+  });
+
+  it("7. lcSubmissionObserved 绕过 60 秒", async () => {
+    const t = await world({});
+    await t.fire("panel");
+    t.log.push("--- 10 秒后交了一道题 ---");
+    t.advance(10);
+    expect(await t.fire("lcSubmissionObserved")).not.toHaveProperty("error");
+    expect(t.log).toMatchSnapshot();
+  });
+
+  // 今天的行为：采集抛错 → 整个 tick 抛出，核心（ensureRound / ensureTodayPlan）和 flush 都不跑。
+  // **Task 6 会故意改它**（spec §6「唯一的行为变化」）：只停 LeetCode，核心 + flush 照跑。
+  // 那时这两份快照会多出 flush 的 GitHub 请求（本来下一轮也要推，不算多）、LeetCode 请求不会多 ——
+  // 只有这两条允许改快照，报告里逐条说明。
+  it("8a. 采集时 submissionList 回 429（交题触发）：现在整轮抛出、不推【Task 6 会改】", async () => {
+    const t = await world({ failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null) });
+    const r = await t.fire("lcSubmissionObserved");
+    expect(r).toEqual({ error: "Error: LC HTTP 429" });
+    expect(t.log).toMatchSnapshot();
+  });
+
+  it("8b. 采集时 submissionList 回 429（alarm，标签 / 回溯都有活）：现在整轮抛出，同轮不再打 LeetCode【Task 6 会改】", async () => {
+    const t = await world({
+      backfillRunning: true,
+      tagsPending: true,
+      needsCatalog: true,
+      failWith: (l) => (l.startsWith("lc.submissionList") ? 429 : null),
+    });
+    const r = await t.fire("alarm");
+    expect(r).toEqual({ error: "Error: LC HTTP 429" });
+    expect(t.log).toMatchSnapshot();
   });
 });

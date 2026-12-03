@@ -1,0 +1,373 @@
+// tests/platforms/tickHarness.ts
+//
+// 把**真的** background/index.ts 整个跑起来（tick → tickGate → tickBody → flush），
+// 外面只换掉三样东西：chrome.*、全局 fetch（LeetCode + GitHub）、计时器。
+// 请求序列在 fetch 这一层记 —— 那是扩展真正发出去的东西，和代码怎么分模块无关：
+// 子项目 2 把 tickBody 的 9–12 步换成「来源 job」之后，这里一行都不用改，快照照样对得上。
+//
+// 绝不发真请求（记忆 never-risk-rate-limits）：没认出来的 URL 直接抛错并记一行 UNHANDLED。
+import { vi } from "vitest";
+import { IDBFactory } from "fake-indexeddb";
+import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
+import type { KernoDb } from "../../src/store/db.js";
+
+/** 2026-11-29 10:00 UTC */
+export const NOW = Math.floor(Date.UTC(2026, 10, 29, 10, 0) / 1000);
+
+export interface LcScript {
+  login: "signedIn" | "signedOut";
+  /** 新的在前，和 LeetCode 一样按 offset 切页（一页 20） */
+  submissions: RawSubmission[];
+  /** submissionDetail 的答案：提交 id → 题号 + slug */
+  details: Record<string, { problemId: number; slug: string }>;
+  /** 某个请求回 HTTP 错误（比如 429）。参数是日志里那一行 */
+  failWith?: (label: string) => number | null;
+}
+
+export interface TickHarness {
+  /** 按发生顺序：LeetCode / GitHub 请求，以及 ≥1 秒的停顿 */
+  log: string[];
+  db: KernoDb;
+  /** 触发一轮 tick 并等它（或它并进去的那一轮）结束；返回那条消息的回应 */
+  fire(trigger: "alarm" | "panel" | "lcSubmissionObserved" | "retry"): Promise<unknown>;
+  /** 墙钟往前走（模拟两次触发之间隔了多久） */
+  advance(seconds: number): void;
+  /** GitHub 仓库现在的文件 */
+  repoFiles(): Map<string, string>;
+}
+
+const OWNER = "o";
+const REPO = "r";
+const REPO_BASE = `https://api.github.com/repos/${OWNER}/${REPO}`;
+
+/** 极简的内存 GitHub：一条分支、按内容寻址不做，sha 用计数器（确定性） */
+function fakeGitHub(initial: Record<string, string>) {
+  let n = 0;
+  const id = (p: string) => `${p}${++n}`;
+  const blobs = new Map<string, string>();
+  const trees = new Map<string, Map<string, string>>(); // tree sha → path → blob sha
+  const commits = new Map<string, { tree: string; message: string }>();
+  const blobOf = (content: string) => {
+    const sha = id("b");
+    blobs.set(sha, content);
+    return sha;
+  };
+  const t0 = new Map(Object.entries(initial).map(([p, c]) => [p, blobOf(c)]));
+  const t0sha = id("t");
+  trees.set(t0sha, t0);
+  let head = id("c");
+  commits.set(head, { tree: t0sha, message: "init" });
+
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+  async function handle(method: string, path: string, body: unknown): Promise<Response> {
+    const [pathname = "", query = ""] = path.split("?");
+    const params = new URLSearchParams(query);
+    let m: RegExpMatchArray | null;
+    if (method === "GET" && pathname === "/git/ref/heads/main") return json({ object: { sha: head } });
+    if (method === "GET" && (m = pathname.match(/^\/git\/commits\/(\w+)$/))) {
+      const c = commits.get(m[1]!);
+      return c ? json({ sha: m[1], tree: { sha: c.tree } }) : json({ message: "Not Found" }, 404);
+    }
+    if (method === "GET" && (m = pathname.match(/^\/git\/trees\/(\w+)$/))) {
+      const t = trees.get(m[1]!);
+      if (!t) return json({ message: "Not Found" }, 404);
+      return json({ sha: m[1], truncated: false, tree: [...t].map(([p, sha]) => ({ path: p, type: "blob", sha })) });
+    }
+    if (method === "GET" && (m = pathname.match(/^\/git\/blobs\/(\w+)$/))) {
+      const c = blobs.get(m[1]!);
+      if (c === undefined) return json({ message: "Not Found" }, 404);
+      return json({ sha: m[1], encoding: "base64", content: Buffer.from(c, "utf8").toString("base64") });
+    }
+    if (method === "GET" && (m = pathname.match(/^\/contents\/(.+)$/))) {
+      const ref = params.get("ref") ?? head;
+      const commit = commits.get(ref);
+      const sha = commit ? trees.get(commit.tree)?.get(m[1]!) : undefined;
+      if (!sha) return json({ message: "Not Found" }, 404);
+      return json({ sha, encoding: "base64", content: Buffer.from(blobs.get(sha)!, "utf8").toString("base64") });
+    }
+    if (method === "GET" && pathname === "/commits") return json([]);
+    if (method === "POST" && pathname === "/git/blobs") {
+      const b = body as { content: string; encoding?: string };
+      const text = b.encoding === "base64" ? Buffer.from(b.content, "base64").toString("utf8") : b.content;
+      return json({ sha: blobOf(text) }, 201);
+    }
+    if (method === "POST" && pathname === "/git/trees") {
+      const b = body as {
+        base_tree?: string;
+        tree: { path: string; sha?: string | null; content?: string }[];
+      };
+      const next = new Map(b.base_tree ? trees.get(b.base_tree) : []);
+      for (const e of b.tree) {
+        if (e.content !== undefined) next.set(e.path, blobOf(e.content));
+        else if (e.sha === null) next.delete(e.path);
+        else if (e.sha) next.set(e.path, e.sha);
+      }
+      const sha = id("t");
+      trees.set(sha, next);
+      return json({ sha }, 201);
+    }
+    if (method === "POST" && pathname === "/git/commits") {
+      const b = body as { tree: string; message: string };
+      const sha = id("c");
+      commits.set(sha, { tree: b.tree, message: b.message });
+      return json({ sha }, 201);
+    }
+    if (method === "PATCH" && pathname === "/git/refs/heads/main") {
+      head = (body as { sha: string }).sha;
+      return json({ object: { sha: head } });
+    }
+    return json({ message: `fake GitHub 不认得 ${method} ${path}` }, 501);
+  }
+
+  function graphql(query: string): Response {
+    // library client 的批量读：f0: object(expression: "sha:path")
+    const out: Record<string, { text: string; isTruncated: boolean } | null> = {};
+    for (const mm of query.matchAll(/(f\d+): object\(expression: ("[^"]*")\)/g)) {
+      const [commitSha, ...rest] = (JSON.parse(mm[2]!) as string).split(":");
+      const p = rest.join(":");
+      const commit = commits.get(commitSha!);
+      const sha = commit ? trees.get(commit.tree)?.get(p) : undefined;
+      out[mm[1]!] = sha ? { text: blobs.get(sha)!, isTruncated: false } : null;
+    }
+    return json({ data: { repository: out } });
+  }
+
+  function files(): Map<string, string> {
+    const t = trees.get(commits.get(head)!.tree)!;
+    return new Map([...t].map(([p, sha]) => [p, blobs.get(sha)!]));
+  }
+
+  return { handle, graphql, files, head: () => head };
+}
+
+function fakeLeetCode(script: LcScript, log: string[]) {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  const fail = (label: string): Response | null => {
+    const status = script.failWith?.(label) ?? null;
+    return status === null ? null : new Response("", { status });
+  };
+  return async (url: string, body: { query: string; variables: Record<string, unknown> } | null) => {
+    if (url === "https://leetcode.com/api/problems/all/") {
+      const label = "lc.catalog()";
+      log.push(label);
+      return (
+        fail(label) ??
+        json({
+          num_solved: 2,
+          stat_status_pairs: [
+            { stat: { frontend_question_id: 1, question__title: "Two Sum", question__title_slug: "two-sum" }, difficulty: { level: 1 }, paid_only: false },
+          ],
+        })
+      );
+    }
+    const q = body!.query;
+    const v = body!.variables;
+    let label: string;
+    if (q.includes("userStatus")) label = "lc.userStatus()";
+    else if (q.includes("submissionList")) label = `lc.submissionList(${v.offset})`;
+    else if (q.includes("submissionDetails")) label = `lc.submissionDetail(${v.id})`;
+    else if (q.includes("companyTags")) label = `lc.questionTags(${v.s})`;
+    else label = `lc.UNKNOWN(${q.slice(0, 40)})`;
+    log.push(label);
+    const failed = fail(label);
+    if (failed) return failed;
+    if (label === "lc.userStatus()") {
+      return json({
+        data: { userStatus: { isSignedIn: script.login === "signedIn", username: script.login === "signedIn" ? "echo" : null, userId: 1 } },
+      });
+    }
+    if (label.startsWith("lc.submissionList")) {
+      const offset = Number(v.offset);
+      return json({ data: { submissionList: { submissions: script.submissions.slice(offset, offset + 20) } } });
+    }
+    if (label.startsWith("lc.submissionDetail")) {
+      const d = script.details[String(v.id)];
+      if (!d) return json({ errors: [{ message: "no such submission" }] });
+      return json({
+        data: {
+          submissionDetails: {
+            code: "",
+            lang: { name: "python3" },
+            question: { questionFrontendId: String(d.problemId), titleSlug: d.slug },
+          },
+        },
+      });
+    }
+    if (label.startsWith("lc.questionTags")) {
+      return json({
+        data: {
+          question: {
+            title: `Title ${v.s}`,
+            companyTags: [{ name: "Google" }],
+            topicTags: [{ name: "Array" }],
+            difficulty: "Easy",
+          },
+        },
+      });
+    }
+    return json({ errors: [{ message: "unknown query" }] });
+  };
+}
+
+/** 最小的 chrome.*：监听器收起来给测试触发；别的调用一律空转 */
+function fakeChrome() {
+  const notified: { wake: (() => void) | null } = { wake: null };
+  const listeners = new Map<string, ((...a: unknown[]) => unknown)[]>();
+  const event = (name: string) => ({
+    addListener: (fn: (...a: unknown[]) => unknown) => {
+      listeners.set(name, [...(listeners.get(name) ?? []), fn]);
+    },
+    removeListener: () => {},
+  });
+  const chrome = {
+    runtime: {
+      id: "kerno-test",
+      onInstalled: event("onInstalled"),
+      onStartup: event("onStartup"),
+      onConnect: event("onConnect"),
+      onMessage: event("onMessage"),
+      // tick 的最后一步 notifyPanel 走这里：数它就知道一轮跑完了（panel 那条路不让人 await）
+      sendMessage: async () => {
+        notified.wake?.();
+      },
+      getURL: (p: string) => `chrome-extension://kerno-test/${p}`,
+    },
+    alarms: { create: () => {}, onAlarm: event("onAlarm") },
+    tabs: {
+      query: async () => [],
+      onActivated: event("tabs.onActivated"),
+      onUpdated: event("tabs.onUpdated"),
+      reload: async () => {},
+    },
+    sidePanel: { setPanelBehavior: async () => {}, open: async () => {} },
+    contextMenus: { onClicked: event("contextMenus.onClicked"), removeAll: async () => {}, create: () => {} },
+    storage: {
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+    },
+    i18n: { getMessage: () => "", getUILanguage: () => "zh-CN" },
+  };
+  return { chrome, listeners, notified };
+}
+
+/**
+ * 起一个干净的 background：新的 IndexedDB、新的模块实例（tickGate / 单飞都是模块级的）。
+ * `seed` 在 background 模块载入**之前**写本机数据。
+ */
+export async function startBackground(opts: {
+  lc: LcScript;
+  repo: Record<string, string>;
+  /** head = 假仓库现在的 HEAD（写 syncedHead 用：等于它就不重读题库） */
+  seed: (db: KernoDb, head: string) => Promise<void>;
+}): Promise<TickHarness> {
+  vi.resetModules();
+  (globalThis as { indexedDB: unknown }).indexedDB = new IDBFactory();
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: NOW * 1000 });
+  const log: string[] = [];
+
+  // 停顿也记：节奏是请求闸的一部分（≥ 1 秒的才算，0 毫秒的调度不记）
+  const fakeSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+    if ((ms ?? 0) >= 1000) log.push(`sleep(${ms})`);
+    return fakeSetTimeout(fn, ms, ...(rest as []));
+  }) as typeof setTimeout;
+
+  const gh = fakeGitHub(opts.repo);
+  const lc = fakeLeetCode(opts.lc, log);
+  vi.stubGlobal("fetch", async (input: string | URL | Request, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const method = (init?.method ?? "GET").toUpperCase();
+    const body: unknown = typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    if (url.startsWith("https://leetcode.com/")) return lc(url, body as Parameters<typeof lc>[1]);
+    if (url === "https://api.github.com/graphql") {
+      log.push("gh.POST graphql");
+      return gh.graphql((body as { query: string }).query);
+    }
+    if (url.startsWith(REPO_BASE)) {
+      const path = url.slice(REPO_BASE.length);
+      log.push(`gh.${method} ${path}`);
+      return gh.handle(method, path, body);
+    }
+    log.push(`UNHANDLED ${method} ${url}`);
+    throw new Error(`测试里不许发真请求：${method} ${url}`);
+  });
+
+  const { chrome, listeners, notified } = fakeChrome();
+  vi.stubGlobal("chrome", chrome);
+  vi.stubGlobal("self", { addEventListener: () => {} });
+  // 后台的日志只是噪音
+  vi.spyOn(console, "log").mockImplementation(() => {});
+
+  const { openDb, setKv } = await import("../../src/store/db.js");
+  const db = await openDb();
+  await setKv(db, "tokens", {
+    accessToken: "gho_test",
+    expiresAt: NOW + 86_400 * 365,
+    refreshToken: "ghr_test",
+    refreshExpiresAt: NOW + 86_400 * 365,
+  });
+  await setKv(db, "repo", { owner: OWNER, repo: REPO, branch: "main" });
+  await setKv(db, "writerId", "w-test");
+  await opts.seed(db, gh.head());
+
+  await import("../../src/background/index.js");
+
+  const send = (msg: unknown, sender: { id?: string; url?: string }) =>
+    new Promise<unknown>((resolve) => {
+      for (const fn of listeners.get("onMessage") ?? []) fn(msg, sender, resolve);
+    });
+  const internal = { id: "kerno-test" };
+
+  /** 等 p 落定：真的 setImmediate 让 IndexedDB 跑，假的计时器只在有停顿挂着时往前拨 */
+  async function settle<T>(p: Promise<T>): Promise<T> {
+    let done = false;
+    p.then(
+      () => (done = true),
+      () => (done = true),
+    );
+    for (let i = 0; i < 200_000 && !done; i++) {
+      await new Promise((r) => setImmediate(r));
+      if (!done && vi.getTimerCount() > 0) await vi.advanceTimersToNextTimerAsync();
+    }
+    if (!done) throw new Error("tick 没跑完");
+    return p;
+  }
+
+  return {
+    log,
+    db,
+    advance(seconds) {
+      vi.setSystemTime(Date.now() + seconds * 1000);
+    },
+    repoFiles: () => gh.files(),
+    async fire(trigger) {
+      // 起跑这一轮，再发一条 retry 并进**正在跑的那一轮**（tickGate 单飞：run 返回 running），
+      // 借它的回应拿到这一轮的结局（含抛错）。alarm / panel 自己不回应、不让人 await。
+      if (trigger === "alarm") {
+        for (const fn of listeners.get("onAlarm") ?? []) fn({ name: "kerno-heartbeat" });
+        return settle(send({ v: 1, type: "retry" }, internal));
+      }
+      if (trigger === "panel") {
+        // getState 不等 tick（router）：等 tickBody 最后那一声 notifyPanel
+        const done = new Promise<void>((r) => (notified.wake = r));
+        const state = send({ v: 1, type: "getState", refresh: true }, internal);
+        await settle(done);
+        notified.wake = null;
+        return settle(state);
+      }
+      if (trigger === "lcSubmissionObserved") {
+        return settle(send({ v: 1, type: "lcSubmissionObserved" }, { url: "https://leetcode.com/problems/two-sum/" }));
+      }
+      return settle(send({ v: 1, type: "retry" }, internal));
+    },
+  };
+}
+
+export function stopBackground(): void {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+}
