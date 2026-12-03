@@ -141,8 +141,10 @@ export function asShown(card: { cardId: CardId | null; platform: string; title: 
  * 渲染那边写的是 `problem ?? last`，刷新那边只写了 `problem` —— 两处各算各的，
  * 迟早对不上。现在只有一处。
  */
-export function shownProblem(current: ShownCard | null, last: ShownCard | null): ShownCard | null {
-  return current ?? last ?? null;
+export function shownProblem(current: ShownCard | null, last: ShownCard | null, pinned: ShownCard | null = null): ShownCard | null {
+  // 钉住的（今天列表点了笔记行 / 刚建的卡，background/cards.ts showCard）排最前：它只在钉它的那个页面上有效，
+  // 离开就作废（cards.pinnedCard），所以压过当前标签页不会把人困住
+  return pinned ?? current ?? last ?? null;
 }
 
 /**

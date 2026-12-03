@@ -7,6 +7,7 @@ import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
+import { createCard, pinnedCard, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
   allLibrary,
@@ -156,14 +157,15 @@ let lastPushed: string | null = null;
  * 两处都走 activeProblem 里那两个纯函数，不各自推断。
  */
 async function notifyIfShownChanged(d: KernoDb): Promise<void> {
-  const problem = asShown(await currentCard(d));
+  const card = await currentCard(d);
+  const problem = asShown(card);
   const last = readShown(await getKv<unknown>(d, "lastProblem"));
   const tab = tabFor(
     { cardId: problem?.cardId ?? null, hasLast: last !== null },
     normalizeManual(await getKv<unknown>(d, "manualTab")),
     await getKv<{ cardId: string }>(d, "editing"),
   );
-  const shown = shownProblem(problem, last);
+  const shown = shownProblem(problem, last, await pinnedCard(d, card?.url ?? null));
   const key = shownKey(shown ? await shownCardId(d, shown) : null, tab);
   if (key === lastPushed) return;
   lastPushed = key;
@@ -552,6 +554,26 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await clearDraft(d, cardId);
   },
 
+  // 笔记页建卡 / 改卡（cards.ts）：本地 + 一条 outbox，推送不等（同 saveRecap / setSkip），零 LeetCode 请求
+  createCard: async (input) => {
+    const r = await createCard(await cardDepsFor(d), input, await tabContext(d));
+    if (r.ok && r.created) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    return r;
+  },
+  setTitle: async (cardId, title) => {
+    const r = await setTitle(await cardDepsFor(d), cardId, title);
+    if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    return r;
+  },
+  setSource: async (cardId, kind) => {
+    const r = await setSource(await cardDepsFor(d), cardId, kind);
+    // 不在这里重排今天（setSkip 会）：重排可能再出一条计划 outbox = 第二个 commit（spec §3.4 一次 commit）。
+    // 换了来源进不进复习，下一次排计划时按新来源算
+    if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    return r;
+  },
+  showCard: async (cardId) => showCard(d, cardId, await tabContext(d)),
+
   setSkip: async (cardId: string, skip: boolean) => {
     const entry = (await allLibrary(d)).find((e) => e.cardId === cardId);
     if (!entry) {
@@ -654,6 +676,24 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return { ok: true, policyVersion: policy.policyVersion };
   },
 });
+
+/** 建卡 / 改卡要的环境：写入者、cardId 里的时刻按规则的时区（还没连上用本机的） */
+async function cardDepsFor(d: KernoDb): Promise<CardDeps> {
+  const policy = await getKv<Policy>(d, "policy");
+  return {
+    db: d,
+    now,
+    writerId: await getWriterId(d),
+    newId: (prefix: string) => `${prefix}-${crypto.randomUUID()}`,
+    timezone: policy?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+/** 钉卡的上下文：当前标签页的地址 + 它上面「本题」那张卡（手动 tab 记的是它，同 setTab） */
+async function tabContext(d: KernoDb): Promise<TabContext> {
+  const card = await currentCard(d);
+  return { url: card?.url ?? null, cardId: asShown(card)?.cardId ?? null };
+}
 
 /** 面板状态在 state.ts 里算；这里只把三样环境依赖交给它。 */
 const stateOf = (d: KernoDb) =>
@@ -799,7 +839,8 @@ async function doFlush(d: KernoDb): Promise<void> {
 
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
-  const cur = shownProblem(asShown(await currentCard(d)), readShown(await getKv<unknown>(d, "lastProblem")));
+  const card = await currentCard(d);
+  const cur = shownProblem(asShown(card), readShown(await getKv<unknown>(d, "lastProblem")), await pinnedCard(d, card?.url ?? null));
   return cur ? shownCardId(d, cur) : null;
 }
 

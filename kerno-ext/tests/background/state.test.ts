@@ -4,6 +4,7 @@ import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 import { putDraft } from "../../src/background/draft.js";
+import { showCard } from "../../src/background/cards.js";
 import { clearRepoListing, refreshRepoListing, setRepoSuggestion, setRepoWatching } from "../../src/background/repos.js";
 
 // 这个文件存在本身就是 Task 7 的产物：2B-2 时 state() 还在 index.ts 里，
@@ -117,6 +118,22 @@ describe("面板状态", () => {
     expect(s.recap?.cardId).toBe("lc-0033-p33");
     expect(s.recap?.title).toBe("33. 旧形状");
     expect(s.recap?.url).toBe("https://leetcode.com/problems/p33/");
+  });
+
+  it("showCard 钉住的卡：下一次状态在「笔记」页显示它（压过当前 LeetCode 题页）；换了页面就不再显示", async () => {
+    const db = await fresh();
+    const note: LibraryEntry = { ...entry(1), cardId: "n-20261210-1234-堆", kind: "note", title: "堆", lc: undefined, attrs: {} };
+    delete note.lc;
+    await putLibrary(db, [note]);
+    const here = lcCur(42, "x", "X");
+    expect(await showCard(db, note.cardId, { url: here.url, cardId: here.cardId })).toEqual({ ok: true });
+    const s = await panelState(db, { ...env, currentCard: async () => here });
+    expect(s.tab).toBe("problem");
+    expect(s.recap).toMatchObject({ cardId: note.cardId, title: "堆", url: "" });
+    // 当前标签页那一栏照旧是 LeetCode 题（钉住只改「显示哪张」）
+    expect(s.currentCard?.cardId).toBe("lc-0042-x");
+    const moved = await panelState(db, { ...env, currentCard: async () => lcCur(7, "y", "Y") });
+    expect(moved.recap?.cardId).toBe("lc-0007-y");
   });
 
   it("网页、也没看过题 → 和原来一样：今天，没有题解卡", async () => {

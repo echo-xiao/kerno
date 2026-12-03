@@ -31,6 +31,7 @@ import { activityDay, daysBetween } from "../domain/dates.js";
 import { cardDir } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { shownCardId } from "./cardIds.js";
+import { pinnedCard } from "./cards.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -101,7 +102,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
   // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
-  const shownRaw = shownProblem(problem, last);
+  const shownRaw = shownProblem(problem, last, await pinnedCard(d, card?.url ?? null));
   const shownId = shownRaw ? await shownCardId(d, shownRaw) : null;
   const shown = shownRaw && shownId !== null ? { ...shownRaw, cardId: shownId } : null;
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));

@@ -41,7 +41,6 @@ export type NoteEdit = Extract<OutboxOp, { kind: "noteEdited" }>;
  */
 export function detectNoteEdits(i: NoteEditInput): NoteEdit[] {
   const shaOf = new Map(i.tree.map((e) => [e.path, e.sha]));
-  const today = activityDay(i.now, i.policy.timezone);
   const lastDay = i.lastSyncedAt === null ? null : activityDay(i.lastSyncedAt, i.policy.timezone);
   const out: NoteEdit[] = [];
 
@@ -50,42 +49,60 @@ export function detectNoteEdits(i: NoteEditInput): NoteEdit[] {
     const sha = shaOf.get(`${cardDir(e.cardId)}/card.md`);
     if (!sha || sha === e.cardSha) continue;
 
-    const base = { kind: "noteEdited" as const, cardId: e.cardId, cardSha: sha };
     if (e.cardSha == null) {
-      out.push({ ...base, updatedAt: e.updatedAt ?? i.now, schedule: null, event: null });
+      out.push({ kind: "noteEdited", cardId: e.cardId, cardSha: sha, updatedAt: e.updatedAt ?? i.now, schedule: null, event: null });
       continue;
     }
-
-    const s = e.schedule;
-    const due =
-      s.state === "waitingForFirstReview" ||
-      (s.dueAt !== null && lastDay !== null && isOnOrBefore(s.dueAt, lastDay));
-    const completes = due && inReview(e, i.reviewPlatforms) && i.advancedOn(e.cardId) !== today;
-    if (!completes) {
-      // 自动升级推算过的（schedule ≠ meta 里那份）：借这次写 meta 整份写实（spec §6）
-      const projected = e.metaSchedule && JSON.stringify(e.metaSchedule) !== JSON.stringify(s) ? s : null;
-      out.push({ ...base, updatedAt: i.now, schedule: projected, event: null });
-      continue;
-    }
-
-    const stage = stageAfter(s, i.policy.intervals);
-    const event: CompletionEvent = {
-      eventId: i.newEventId(),
-      type: "ReviewCompleted",
-      occurredAt: i.now,
-      recordedAt: i.now,
-      cardId: e.cardId,
-      externalId: sha,
-      source: "free",
-      attemptId: null,
-      originPlanId: null,
-      creditedPlanItems: [],
-      policyVersion: i.policy.policyVersion,
-      timezone: i.policy.timezone,
-      activityDay: today,
-      writerId: i.writerId,
-    };
-    out.push({ ...base, updatedAt: i.now, schedule: scheduleAfter(stage, today, i.now, i.policy), event });
+    out.push(editOf(e, sha, lastDay, i));
   }
   return out;
+}
+
+type EditContext = Pick<NoteEditInput, "reviewPlatforms" | "now" | "policy" | "advancedOn" | "writerId" | "newEventId">;
+
+/** 一张卡的 card.md 换成了 sha 那一版：算不算完成、推不推 schedule（规则见 detectNoteEdits 的注释） */
+function editOf(e: LibraryEntry, sha: string, lastDay: CivilDate | null, i: EditContext): NoteEdit {
+  const today = activityDay(i.now, i.policy.timezone);
+  const base = { kind: "noteEdited" as const, cardId: e.cardId, cardSha: sha };
+  const s = e.schedule;
+  const due =
+    s.state === "waitingForFirstReview" ||
+    (s.dueAt !== null && lastDay !== null && isOnOrBefore(s.dueAt, lastDay));
+  const completes = due && inReview(e, i.reviewPlatforms) && i.advancedOn(e.cardId) !== today;
+  if (!completes) {
+    // 自动升级推算过的（schedule ≠ meta 里那份）：借这次写 meta 整份写实（spec §6）
+    const projected = e.metaSchedule && JSON.stringify(e.metaSchedule) !== JSON.stringify(s) ? s : null;
+    return { ...base, updatedAt: i.now, schedule: projected, event: null };
+  }
+
+  const stage = stageAfter(s, i.policy.intervals);
+  const event: CompletionEvent = {
+    eventId: i.newEventId(),
+    type: "ReviewCompleted",
+    occurredAt: i.now,
+    recordedAt: i.now,
+    cardId: e.cardId,
+    externalId: sha,
+    source: "free",
+    attemptId: null,
+    originPlanId: null,
+    creditedPlanItems: [],
+    policyVersion: i.policy.policyVersion,
+    timezone: i.policy.timezone,
+    activityDay: today,
+    writerId: i.writerId,
+  };
+  return { ...base, updatedAt: i.now, schedule: scheduleAfter(stage, today, i.now, i.policy), event };
+}
+
+/**
+ * 在插件里新建的笔记 / 网页卡（spec 2026-12-03-kerno-generic-ui §3.4 createCard）：第一次保存 card.md
+ * 就是一次「保存 = 完成」—— 规则和同步时发现的改动同一条（editOf）：新卡在待开始池里，
+ * 来源勾进复习、今天没推进过 → 完成；否则只记下 cardSha。
+ *
+ * 和 detectNoteEdits 的区别只在 cardSha 为空那一支：同步时「从没记过 cardSha」是旧卡 / 别处建的，
+ * 只当基准；这里 sha 是自己刚写的那一版，不是旧东西。
+ */
+export function createdNoteEdit(e: LibraryEntry, sha: string, i: EditContext): NoteEdit {
+  return editOf(e, sha, null, i);
 }

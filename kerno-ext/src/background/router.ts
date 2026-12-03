@@ -146,7 +146,20 @@ export type Msg =
   | { v: 1; type: "reauth" }
   | { v: 1; type: "lcSubmissionObserved"; reason: string }
   | { v: 1; type: "pollRemote" }
-  | { v: 1; type: "openedFromQueue"; cardId: string; date: string };
+  | { v: 1; type: "openedFromQueue"; cardId: string; date: string }
+  /**
+   * 笔记页「写一条」= 建卡（spec 2026-12-03-kerno-generic-ui §3.4）。有 url → 网页卡，没有 → 笔记卡。
+   * images 的 path 是 `assets/<哈希>.<扩展名>`（建卡前面板不知道 cardId，后台补成 cards/<cardId>/…）
+   */
+  | { v: 1; type: "createCard"; url?: string; title: string; text: string; images: Array<{ path: string; base64: string }> }
+  /** 只改 meta.title，cardId 不变 */
+  | { v: 1; type: "setTitle"; cardId: string; title: string }
+  /** 属性面板「来源」行：网页 ↔ 笔记。LeetCode 卡拒绝 */
+  | { v: 1; type: "setSource"; cardId: string; kind: "web" | "note" }
+  /** 今天列表的笔记行：侧栏切到「笔记」显示这张卡（不开新标签） */
+  | { v: 1; type: "showCard"; cardId: string };
+
+type Refusal = { ok: false; reason: string };
 
 /**
  * 路由要用的环境。走网络、碰 chrome.* 的那几样都在这里注入 ——
@@ -217,6 +230,13 @@ export interface RouterDeps {
   removeFromToday: (cardId: string) => Promise<void>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
+  /** 建卡（background/cards.ts）：本地题库 + 一条 outbox，推送不等。同一网址已有卡 → 不建，钉住那张 */
+  createCard: (input: { url?: string; title: string; text: string; images: Array<{ path: string; base64: string }> }) =>
+    Promise<{ ok: true; cardId: string; created: boolean } | Refusal>;
+  setTitle: (cardId: string, title: string) => Promise<{ ok: true } | Refusal>;
+  setSource: (cardId: string, kind: "web" | "note") => Promise<{ ok: true } | Refusal>;
+  /** 钉住这张卡（纯本地），下一次状态的「笔记」页显示它 */
+  showCard: (cardId: string) => Promise<{ ok: true } | Refusal>;
 }
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
@@ -511,6 +531,44 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       const record: OpenedFrom = { planId: plan.planId, date: plan.date, cardId: msg.cardId };
       await setKv(d, OPENED_FROM_KEY, record);
       return { ok: true };
+    }
+    case "createCard": {
+      const images = msg.images;
+      if (
+        (msg.url !== undefined && (typeof msg.url !== "string" || msg.url.length > 2000)) ||
+        !isStr(msg.title) || typeof msg.text !== "string" ||
+        !Array.isArray(images) || images.length > 100 ||
+        !images.every((i) => i && typeof i === "object" && isStr(i.path) && typeof i.base64 === "string")
+      ) {
+        return { ok: false, reason: t("bg.badCard") };
+      }
+      const r = await deps.createCard({
+        ...(msg.url !== undefined ? { url: msg.url } : {}),
+        title: msg.title,
+        text: msg.text,
+        images: images.map((i) => ({ path: i.path, base64: i.base64 })),
+      });
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "setTitle": {
+      if (!isCardId(msg.cardId) || !isStr(msg.title)) return { ok: false, reason: t("bg.badCard") };
+      const r = await deps.setTitle(msg.cardId, msg.title);
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "setSource": {
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
+      if (msg.kind !== "web" && msg.kind !== "note") return { ok: false, reason: t("bg.badSource") };
+      const r = await deps.setSource(msg.cardId, msg.kind);
+      if (!r.ok) return r;
+      return deps.state();
+    }
+    case "showCard": {
+      if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
+      const r = await deps.showCard(msg.cardId);
+      if (!r.ok) return r;
+      return deps.state();
     }
     case "previewPolicy":
       return deps.previewPolicy(msg.params);

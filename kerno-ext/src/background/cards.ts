@@ -1,0 +1,226 @@
+import { normalizeUrl } from "../domain/cardIdOf.js";
+import { cardDir, cardMetaPath, noteCardId } from "../domain/paths.js";
+import type { CardId, OutboxOp, Policy, UnixSeconds } from "../domain/types.js";
+import { encodeMeta } from "../domain/metaCodec.js";
+import { createdNoteEdit } from "../practice/noteEdits.js";
+import { platformOf } from "../practice/candidates.js";
+import { detectTab } from "../platforms/registry.js";
+import { allLibrary, commitCapture, getKv, lastAdvanceDay, putLibrary, setKv, type KernoDb } from "../store/db.js";
+import { t } from "../i18n/index.js";
+import type { ShownCard } from "./activeProblem.js";
+import { cachedRecap, recapKey } from "./content.js";
+import { cacheImages } from "./images.js";
+import { entryFrom, seedNoteMetaFromCard } from "./library.js";
+import { commitNoteEdits } from "./noteEdits.js";
+import { reviewPlatformsOf } from "./scope.js";
+
+/**
+ * 笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）：createCard / setTitle / setSource / showCard。
+ *
+ * 都只写本机 + outbox，跟 saveRecap 一样一条 outbox、一次 commit，**不发任何请求**（推送由调用方
+ * flushNow；LeetCode 一个请求都不碰）。本地题库当场改，面板不等同步就看得见。
+ */
+export interface CardDeps {
+  db: KernoDb;
+  now: () => UnixSeconds;
+  writerId: string;
+  newId: (prefix: string) => string;
+  /** cardId 里的 YYYYMMDD-HHmm 按哪个时区（规则的时区；还没连上用本机的） */
+  timezone: string;
+}
+
+export type CardResult = { ok: true } | { ok: false; reason: string };
+
+/** 面板的当前标签页：钉卡的上下文（地址）+ 它上面「本题」那张卡（手动 tab 记的是它，见 activeProblem.tabFor） */
+export interface TabContext {
+  url: string | null;
+  cardId: CardId | null;
+}
+
+const NOWHERE: TabContext = { url: null, cardId: null };
+const TITLE_MAX = 200;
+/** 面板粘的图：`assets/<内容哈希>.<扩展名>`（panel/dom.ts takeImages）。建卡之前面板不知道 cardId，路径由这里补 */
+const ASSET = /^assets\/[0-9a-f]{1,64}\.[a-z0-9]{1,5}$/;
+
+/** git 的 blob sha（= GitHub 树里 card.md 的 sha）：sha1("blob <字节数>\0" + UTF-8 内容) */
+export async function gitBlobSha(text: string): Promise<string> {
+  const body = new TextEncoder().encode(text);
+  const head = new TextEncoder().encode(`blob ${body.length}\0`);
+  const all = new Uint8Array(head.length + body.length);
+  all.set(head);
+  all.set(body, head.length);
+  const digest = await crypto.subtle.digest("SHA-1", all);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+const cleanTitle = (title: unknown): string | null => {
+  if (typeof title !== "string") return null;
+  const s = title.replace(/\s+/g, " ").trim();
+  return s.length > 0 && s.length <= TITLE_MAX ? s : null;
+};
+
+/**
+ * 写一条 = 建卡。有 url → `web` 卡（source = 归一化网址）；没有 → `note` 卡。cardId 按建卡时刻 + 标题。
+ * 同一归一化网址已有卡 → 不建，返回那张（any-content §5「同一网址再写 → 打开已有那张」）。
+ *
+ * 写出的仓库文件和手建一张笔记（只放 card.md、插件补 meta）最后的样子一样：一条 outbox 里
+ * seedCards（meta 种子）→ recap（card.md）→ noteEdited（cardSha + 「保存 = 完成」）。
+ * cardSha 是本机按 git 规则算的 card.md blob sha：推上去之后同步看到树里那份 sha 和它相同，
+ * detectNoteEdits 不会再把这次建卡当成一次修改（不重复计完成、不多一个 commit）。
+ */
+export async function createCard(
+  deps: CardDeps,
+  input: { url?: string; title: string; text: string; images: ReadonlyArray<{ path: string; base64: string }> },
+  at: TabContext = NOWHERE,
+): Promise<{ ok: true; cardId: CardId; created: boolean } | { ok: false; reason: string }> {
+  const d = deps.db;
+  const title = cleanTitle(input.title);
+  if (!title) return { ok: false, reason: t("bg.badTitle") };
+  if (typeof input.text !== "string") return { ok: false, reason: t("bg.badCard") };
+  if (!input.images.every((img) => ASSET.test(img.path) && typeof img.base64 === "string")) return { ok: false, reason: t("bg.badCard") };
+  let url: string | null = null;
+  if (input.url !== undefined) {
+    // 只建网页卡：LeetCode 的题目页上写的是那道题的卡（一题一卡），不另起一张网页卡
+    if (detectTab({ url: input.url, title })?.adapter.platform !== "web") return { ok: false, reason: t("bg.notWebPage") };
+    url = normalizeUrl(input.url);
+  }
+
+  const library = await allLibrary(d);
+  if (url !== null) {
+    const known = library.find((e) => e.source?.url && normalizeUrl(e.source.url) === url);
+    if (known) {
+      await pin(d, known.cardId, at);
+      return { ok: true, cardId: known.cardId, created: false };
+    }
+  }
+
+  const now = deps.now();
+  const ids = new Set(library.map((e) => e.cardId));
+  const cardId = noteCardId(title, now, deps.timezone, (id) => ids.has(id));
+  const sha = await gitBlobSha(input.text);
+  const platform = url !== null ? "web" : "note";
+  // 种子和插件给手建笔记补的那份同一个函数；cardSha 不放进种子 —— noteEdited 写它
+  // （种子里已经有这个 sha 的话，planCommit 会当成「另一台记过了」把 noteEdited 整条丢掉）
+  const { cardSha: _sha, ...seed } = seedNoteMetaFromCard(cardId, input.text, now, sha);
+  const meta = { ...seed, kind: platform, title, ...(url !== null ? { source: { url, platform } } : {}) };
+  const entry = entryFrom(cardMetaPath(cardId), "", JSON.stringify(encodeMeta(meta)));
+  if (!entry) return { ok: false, reason: t("bg.badCard") };
+
+  const images = input.images.map((img) => ({ path: `${cardDir(cardId)}/${img.path}`, base64: img.base64 }));
+  const lead: OutboxOp[] = [
+    { kind: "seedCards", cards: [{ cardId, meta }] },
+    { kind: "recap", cardId, text: input.text, baseText: null, images, savedAt: now },
+  ];
+  const policy = await getKv<Policy>(d, "policy");
+  if (policy) {
+    const advanced = await lastAdvanceDay(d, cardId);
+    const edit = createdNoteEdit(entry, sha, {
+      reviewPlatforms: await reviewPlatformsOf(d),
+      now,
+      policy,
+      advancedOn: () => advanced,
+      writerId: deps.writerId,
+      newEventId: () => deps.newId("evt"),
+    });
+    // 本地题库在 commitNoteEdits 里写（带上 cardSha / schedule），计划项、轮次照笔记改动那样抵扣
+    await commitNoteEdits(deps, { policy, library: [...library, entry], edits: [edit], lead });
+  } else {
+    // 还没连上：没有规则就算不了完成（同 recordNoteEdits），只记下 cardSha
+    const edit: OutboxOp = { kind: "noteEdited", cardId, cardSha: sha, updatedAt: now, schedule: null, event: null };
+    await putLibrary(d, [{ ...entry, cardSha: sha }]);
+    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [...lead, edit]) });
+  }
+  // 阅读态马上是这份正文、图马上看得见（同 saveRecap；推上去之前远端刷新不会冲掉它，content.ts hasUnpushedRecap）
+  await setKv(d, recapKey(cardId), { ...(await cachedRecap(d, cardId)), recap: input.text, recapSha: null, readAt: now });
+  await cacheImages(d, images);
+  // 纯笔记没有网页，不钉的话面板找不到它；网页卡钉在这一页上，和「当前标签页 = 这张卡」是同一张
+  await pin(d, cardId, at);
+  return { ok: true, cardId, created: true };
+}
+
+/** 改标题：只改 meta.title，cardId 不变（链接不断，spec any-content「笔记页的属性」） */
+export async function setTitle(deps: CardDeps, cardId: CardId, title: unknown): Promise<CardResult> {
+  const clean = cleanTitle(title);
+  if (!clean) return { ok: false, reason: t("bg.badTitle") };
+  const entry = (await allLibrary(deps.db)).find((e) => e.cardId === cardId);
+  if (!entry) return { ok: false, reason: t("bg.badCard") };
+  if (entry.title === clean) return { ok: true };
+  await putLibrary(deps.db, [{ ...entry, title: clean }]);
+  await commitCapture(deps.db, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "cardInfo", cardId, title: clean }]) });
+  return { ok: true };
+}
+
+/**
+ * 来源：网页 ↔ 笔记（spec §3.2「自己的笔记」：kind note，source.url 保留）。
+ * LeetCode 卡拒绝（身份来自题号）；没有网址的笔记改不成网页。
+ */
+export async function setSource(deps: CardDeps, cardId: CardId, platform: "web" | "note"): Promise<CardResult> {
+  const entry = (await allLibrary(deps.db)).find((e) => e.cardId === cardId);
+  if (!entry) return { ok: false, reason: t("bg.badCard") };
+  if (entry.lc) return { ok: false, reason: t("bg.sourceLocked") };
+  if (platform === "web" && !entry.source?.url) return { ok: false, reason: t("bg.sourceNoUrl") };
+  if (platformOf(entry) === platform) return { ok: true };
+  const { source: _s, ...rest } = entry;
+  await putLibrary(deps.db, [{ ...rest, kind: platform, ...(entry.source?.url ? { source: { url: entry.source.url, platform } } : {}) }]);
+  await commitCapture(deps.db, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "cardInfo", cardId, platform }]) });
+  return { ok: true };
+}
+
+/** kv：面板钉住显示的卡 + 钉的时候当前标签页的地址（离开那个地址就作废） */
+export const PINNED_KEY = "pinnedCard";
+interface Pinned {
+  cardId: CardId;
+  url: string | null;
+}
+
+async function pin(d: KernoDb, cardId: CardId, at: TabContext): Promise<void> {
+  await setKv(d, PINNED_KEY, { cardId, url: at.url });
+  // tab 切到「笔记」：手动选择只在做出它的那张卡上有效（activeProblem.tabFor），和 setTab 记法一样
+  await setKv(d, "manualTab", { tab: "problem", cardId: at.cardId });
+}
+
+/**
+ * 今天列表的笔记行（没有网页可开）：侧栏切到「笔记」并显示这张卡（spec §2、§3.4）。
+ * 纯本地：钉到 kv，下一次 getState / refreshShownRecap 都先看它（pinnedCard）。
+ */
+export async function showCard(d: KernoDb, cardId: CardId, at: TabContext): Promise<CardResult> {
+  if (!(await allLibrary(d)).some((e) => e.cardId === cardId)) return { ok: false, reason: t("bg.badCard") };
+  await pin(d, cardId, at);
+  return { ok: true };
+}
+
+/**
+ * 钉住的那张卡（ShownCard 形状，照题库现算：标题改了跟着变）。只在钉它时的那个标签页地址上有效 ——
+ * 用户换了页面（到了有自己那张卡、或者「这页还没有笔记」的地方）就作废并清掉，再回来也不复活。
+ * 手动选 tab 是同一个思路（activeProblem.tabFor：手动选择只在做出它的上下文里有效）。
+ */
+export async function pinnedCard(d: KernoDb, url: string | null): Promise<ShownCard & { cardId: CardId } | null> {
+  const p = await getKv<Pinned>(d, PINNED_KEY);
+  if (!p) return null;
+  if (p.url !== url) {
+    await setKv(d, PINNED_KEY, null);
+    return null;
+  }
+  const entry = (await allLibrary(d)).find((e) => e.cardId === p.cardId);
+  if (!entry) return null;
+  return {
+    cardId: entry.cardId,
+    platform: platformOf(entry),
+    title: entry.title,
+    url: entry.source?.url ?? "",
+    ...(entry.lc ? { lc: { problemId: entry.lc.problemId, slug: entry.lc.slug } } : {}),
+  };
+}
+
+function outboxEntry(deps: Pick<CardDeps, "now" | "writerId" | "newId">, ops: OutboxOp[]) {
+  return {
+    opId: deps.newId("op"),
+    writerId: deps.writerId,
+    ops,
+    status: "pending" as const,
+    attempts: 0,
+    nextAttemptAt: null,
+    lastError: null,
+    createdAt: deps.now(),
+  };
+}

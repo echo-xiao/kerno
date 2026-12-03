@@ -1,0 +1,214 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { createCard, gitBlobSha, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
+import { recordNoteEdits, NOTE_SYNC_KEY } from "../../src/background/noteEdits.js";
+import { entryFrom } from "../../src/background/library.js";
+import { cachedRecap } from "../../src/background/content.js";
+import { noteCardId } from "../../src/domain/paths.js";
+import { planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
+import { allLibrary, getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
+import { defaultPolicyParams } from "../../src/practice/policy.js";
+import type { OutboxOp } from "../../src/domain/types.js";
+
+// 2026-12-10 12:34 UTC
+const NOW = Math.floor(Date.UTC(2026, 11, 10, 12, 34) / 1000);
+let db: KernoDb;
+let n = 0;
+let ids = 0;
+const deps = (): CardDeps => ({ db, now: () => NOW, writerId: "w", newId: (p) => `${p}-${ids++}`, timezone: "UTC" });
+
+const lcCard: LibraryEntry = {
+  cardId: "lc-0022-generate-parentheses", kind: "leetcode", path: "cards/lc-0022-generate-parentheses/meta.json", blobSha: "m",
+  title: "Generate Parentheses", source: { url: "https://leetcode.com/problems/generate-parentheses/", platform: "leetcode" },
+  attrs: {}, tags: [], createdAt: 1, updatedAt: 1, lastCompletedAt: 1,
+  schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-20", lastCompletedAt: 1, timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
+  lc: { problemId: 22, slug: "generate-parentheses" },
+};
+
+beforeEach(async () => {
+  db = await openDb(`kerno-cards-${n++}`);
+  ids = 0;
+  await setKv(db, "policy", { schemaVersion: 1, policyVersion: "p", createdAt: 1, ...defaultPolicyParams("UTC") });
+  await setKv(db, "journey", { reviewPlatforms: ["leetcode", "web", "note"] });
+});
+
+const outboxOps = async (): Promise<OutboxOp[][]> => (await db.getAll("outbox")).map((e) => e.ops);
+
+describe("noteCardId", () => {
+  it("n-<YYYYMMDD>-<HHmm>-<标题>：按时区取当地时刻，标题里的空格 / 标点换成 -，中文留着", () => {
+    expect(noteCardId("Attention Is All You Need!", NOW, "UTC", () => false)).toBe("n-20261210-1234-attention-is-all-you-need");
+    expect(noteCardId("堆 / 模板", NOW, "Asia/Shanghai", () => false)).toBe("n-20261210-2034-堆-模板");
+  });
+  it("标题全是符号 → note；同一分钟同名 → 加 -2", () => {
+    expect(noteCardId("///", NOW, "UTC", () => false)).toBe("n-20261210-1234-note");
+    const taken = new Set(["n-20261210-1234-x"]);
+    expect(noteCardId("x", NOW, "UTC", (id) => taken.has(id))).toBe("n-20261210-1234-x-2");
+  });
+  it("太长的标题截断（文件夹名不超过限制）", () => {
+    expect(noteCardId("a".repeat(300), NOW, "UTC", () => false).length).toBeLessThanOrEqual(80);
+  });
+});
+
+describe("gitBlobSha", () => {
+  it("和 git hash-object 一致（GitHub tree 里那个 sha）", async () => {
+    expect(await gitBlobSha("hello\n")).toBe("ce013625030ba8dba906f756967f9e9ca394464a");
+    expect(await gitBlobSha("")).toBe("e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");
+    // 非 ASCII 按 UTF-8 字节数算长度
+    expect(await gitBlobSha("堆\n")).toMatch(/^[0-9a-f]{40}$/);
+  });
+});
+
+describe("createCard", () => {
+  it("网页：cardId 按标题和时刻；meta kind web、source 归一化网址；一条 outbox（seedCards + recap + noteEdited）", async () => {
+    const r = await createCard(deps(), { url: "https://Arxiv.org/abs/1706.03762/?utm_source=x#top", title: "Attention", text: "# 笔记\n#transformer\n", images: [] });
+    expect(r).toEqual({ ok: true, cardId: "n-20261210-1234-attention", created: true });
+    const ops = await outboxOps();
+    expect(ops).toHaveLength(1);
+    expect(ops[0]!.map((o) => o.kind)).toEqual(["seedCards", "recap", "noteEdited"]);
+    const seed = ops[0]![0] as Extract<OutboxOp, { kind: "seedCards" }>;
+    expect(seed.cards[0]!.meta).toMatchObject({
+      cardId: "n-20261210-1234-attention", kind: "web", title: "Attention",
+      source: { url: "https://arxiv.org/abs/1706.03762", platform: "web" }, createdAt: NOW, updatedAt: NOW,
+    });
+    // cardSha 不进种子：noteEdited 写它（种子带了的话 planCommit 会当「别处记过了」整条丢掉）
+    expect(seed.cards[0]!.meta.cardSha).toBeUndefined();
+    // 本地题库当场有这张卡（不等同步），cardSha 已是这一版
+    const [entry] = await allLibrary(db);
+    expect(entry).toMatchObject({ cardId: r.ok && r.cardId, kind: "web", title: "Attention", tags: ["transformer"], cardSha: await gitBlobSha("# 笔记\n#transformer\n") });
+    // 阅读态马上是这份正文
+    expect((await cachedRecap(db, "n-20261210-1234-attention")).recap).toBe("# 笔记\n#transformer\n");
+  });
+
+  it("同一归一化网址第二次 → 返回已有那张，不建、不排 outbox", async () => {
+    const first = await createCard(deps(), { url: "https://example.com/a", title: "A", text: "x", images: [] });
+    const again = await createCard(deps(), { url: "https://EXAMPLE.com/a/#frag", title: "B", text: "y", images: [] });
+    expect(again).toEqual({ ok: true, cardId: first.ok && first.cardId, created: false });
+    expect(await db.count("outbox")).toBe(1);
+    expect(await allLibrary(db)).toHaveLength(1);
+  });
+
+  it("没有网址 → kind note、没有 source", async () => {
+    const r = await createCard(deps(), { title: "堆模板", text: "heap", images: [] });
+    expect(r).toMatchObject({ ok: true, created: true });
+    const [entry] = await allLibrary(db);
+    expect(entry!.kind).toBe("note");
+    expect(entry!.source).toBeUndefined();
+  });
+
+  it("LeetCode 题目页不建网页卡（那里写的是题目那张卡）；标题空、坏图路径拒绝", async () => {
+    expect(await createCard(deps(), { url: "https://leetcode.com/problems/two-sum/", title: "x", text: "", images: [] })).toMatchObject({ ok: false });
+    expect(await createCard(deps(), { title: "  ", text: "", images: [] })).toMatchObject({ ok: false });
+    expect(await createCard(deps(), { title: "t", text: "", images: [{ path: "../../x.png", base64: "" }] })).toMatchObject({ ok: false });
+    expect(await db.count("outbox")).toBe(0);
+  });
+
+  it("图：面板给 assets/ 相对路径，后台放进 cards/<cardId>/", async () => {
+    await createCard(deps(), { title: "t", text: "![](assets/ab12.png)", images: [{ path: "assets/ab12.png", base64: "AAAA" }] });
+    const recap = (await outboxOps())[0]!.find((o) => o.kind === "recap") as Extract<OutboxOp, { kind: "recap" }>;
+    expect(recap.images).toEqual([{ path: "cards/n-20261210-1234-t/assets/ab12.png", base64: "AAAA" }]);
+  });
+
+  it("建卡 = 一次完成（来源勾进复习）：事件、schedule、抵扣都走笔记「保存 = 完成」那条路", async () => {
+    await createCard(deps(), { title: "t", text: "x", images: [] });
+    const edit = (await outboxOps())[0]!.find((o) => o.kind === "noteEdited") as Extract<OutboxOp, { kind: "noteEdited" }>;
+    expect(edit.event).toMatchObject({ type: "ReviewCompleted", cardId: "n-20261210-1234-t", activityDay: "2026-12-10" });
+    expect(edit.schedule).toMatchObject({ state: "scheduled", stage: 1 });
+    expect(await db.count("events")).toBe(1);
+    expect((await allLibrary(db))[0]!.schedule).toMatchObject({ state: "scheduled" });
+  });
+
+  it("来源没勾进复习：不算完成，只记 cardSha（同 detectNoteEdits）", async () => {
+    await setKv(db, "journey", { reviewPlatforms: ["leetcode"] });
+    await createCard(deps(), { url: "https://example.com/a", title: "t", text: "x", images: [] });
+    const edit = (await outboxOps())[0]!.find((o) => o.kind === "noteEdited") as Extract<OutboxOp, { kind: "noteEdited" }>;
+    expect(edit.event).toBeNull();
+    expect(edit.cardSha).toBe(await gitBlobSha("x"));
+    expect(await db.count("events")).toBe(0);
+  });
+
+  it("一个 commit 写出手建笔记最后的那几个文件；推上去之后下一次同步不再算一次完成、不再排 outbox", async () => {
+    const text = "# 堆\n#heap\n正文\n";
+    const r = await createCard(deps(), { title: "堆", text, images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const [entry] = await db.getAll("outbox");
+    const paths = requiredPaths(entry!.ops, "UTC");
+    const existing = Object.fromEntries(paths.map((p) => [p, null]));
+    const { files, message } = planCommit({ ops: entry!.ops, existing, writerId: "w", opId: "op", timezone: "UTC", today: "2026-12-10" });
+    const byPath = new Map(files.map((f) => [f.path, f.content]));
+    expect(byPath.get(`cards/${cardId}/card.md`)).toBe(text);
+    const meta = JSON.parse(byPath.get(`cards/${cardId}/meta.json`)!);
+    expect(meta).toMatchObject({ cardId, kind: "note", title: "堆", cardSha: await gitBlobSha(text), tags: ["heap"], groups: {} });
+    expect(meta.schedule.state).toBe("scheduled");
+    expect(byPath.get("reviews/2026-12.jsonl")).toContain('"type":"ReviewCompleted"');
+    expect(message).toContain("完成 1 题");
+
+    // 推上去了：远端那份 meta 进本地题库，树里 card.md 的 sha 就是 gitBlobSha(text)
+    await db.delete("outbox", entry!.opId);
+    const remote = entryFrom(`cards/${cardId}/meta.json`, "remote-meta-sha", byPath.get(`cards/${cardId}/meta.json`)!)!;
+    await putLibrary(db, [remote]);
+    await setKv(db, NOTE_SYNC_KEY, NOW);
+    const next = await recordNoteEdits({
+      db, now: () => NOW + 3600, writerId: "w", newId: (p) => `${p}-x`,
+      tree: [{ path: `cards/${cardId}/card.md`, sha: await gitBlobSha(text) }, { path: `cards/${cardId}/meta.json`, sha: "remote-meta-sha" }],
+    });
+    expect(next).toEqual({ edits: 0, completions: 0 });
+    expect(await db.count("outbox")).toBe(0);
+    expect(await db.count("events")).toBe(1);
+  });
+});
+
+describe("setTitle", () => {
+  it("只改 meta.title：本地题库当场换，outbox 一条 cardInfo；cardId 不变", async () => {
+    const r = await createCard(deps(), { title: "old", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    expect(await setTitle(deps(), cardId, "  新标题 ")).toEqual({ ok: true });
+    expect((await allLibrary(db))[0]).toMatchObject({ cardId, title: "新标题" });
+    const ops = await outboxOps();
+    expect(ops[1]).toEqual([{ kind: "cardInfo", cardId, title: "新标题" }]);
+  });
+  it("空标题 / 不认识的卡拒绝", async () => {
+    await putLibrary(db, [lcCard]);
+    expect(await setTitle(deps(), lcCard.cardId, " ")).toMatchObject({ ok: false });
+    expect(await setTitle(deps(), "n-nope", "x")).toMatchObject({ ok: false });
+    expect(await db.count("outbox")).toBe(0);
+  });
+});
+
+describe("setSource", () => {
+  it("网页 → 笔记：kind note、source.url 留着（平台换成 note）；笔记 → 网页 换回来", async () => {
+    const r = await createCard(deps(), { url: "https://example.com/a", title: "t", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    expect(await setSource(deps(), cardId, "note")).toEqual({ ok: true });
+    expect((await allLibrary(db))[0]).toMatchObject({ kind: "note", source: { url: "https://example.com/a", platform: "note" } });
+    expect(await setSource(deps(), cardId, "web")).toEqual({ ok: true });
+    expect((await allLibrary(db))[0]).toMatchObject({ kind: "web", source: { url: "https://example.com/a", platform: "web" } });
+    expect((await outboxOps()).slice(1)).toEqual([[{ kind: "cardInfo", cardId, platform: "note" }], [{ kind: "cardInfo", cardId, platform: "web" }]]);
+  });
+  it("LeetCode 卡拒绝；没有网址的笔记不能改成网页；本来就是的不排 outbox", async () => {
+    await putLibrary(db, [lcCard]);
+    expect(await setSource(deps(), lcCard.cardId, "note")).toMatchObject({ ok: false });
+    const r = await createCard(deps(), { title: "t", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    expect(await setSource(deps(), cardId, "web")).toMatchObject({ ok: false });
+    expect(await setSource(deps(), cardId, "note")).toEqual({ ok: true });
+    expect(await db.count("outbox")).toBe(1);
+  });
+});
+
+describe("showCard / pinnedCard", () => {
+  it("钉住的卡在同一个标签页地址上一直显示；换了地址就清掉", async () => {
+    const r = await createCard(deps(), { title: "堆", text: "x", images: [] }, { url: "https://leetcode.com/problems/two-sum", cardId: "lc-0001-two-sum" });
+    const cardId = r.ok ? r.cardId : "";
+    // createCard 也钉住新卡：纯笔记没有网页，不钉的话面板找不到它
+    expect(await pinnedCard(db, "https://leetcode.com/problems/two-sum")).toMatchObject({ cardId, platform: "note", title: "堆", url: "" });
+    await putLibrary(db, [lcCard]);
+    expect(await showCard(db, lcCard.cardId, { url: null, cardId: null })).toEqual({ ok: true });
+    expect(await pinnedCard(db, null)).toMatchObject({ cardId: lcCard.cardId, lc: { problemId: 22 } });
+    expect(await getKv(db, "manualTab")).toEqual({ tab: "problem", cardId: null });
+    // 换到别的网页：钉子作废，再回来也不复活
+    expect(await pinnedCard(db, "https://example.com")).toBeNull();
+    expect(await pinnedCard(db, null)).toBeNull();
+  });
+  it("不认识的卡拒绝", async () => {
+    expect(await showCard(db, "n-nope", { url: null, cardId: null })).toMatchObject({ ok: false });
+  });
+});

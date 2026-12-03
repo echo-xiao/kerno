@@ -43,6 +43,10 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   removeFromToday: vi.fn(async () => {}),
   pollRemote: vi.fn(async () => ({ changed: false })),
   watchNewRepo: vi.fn(),
+  createCard: vi.fn(async () => ({ ok: true as const, cardId: "n-1", created: true })),
+  setTitle: vi.fn(async () => ({ ok: true as const })),
+  setSource: vi.fn(async () => ({ ok: true as const })),
+  showCard: vi.fn(async () => ({ ok: true as const })),
   ...over,
 });
 
@@ -674,6 +678,39 @@ describe("跳过 / 来源（阶段 5 第 6 步）", () => {
     await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["leetcode", "note", "note"] }, d);
     expect(await getKv(d.db, "reviewPlatforms")).toEqual(["leetcode", "note"]);
     expect(await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["../x"] }, d)).toMatchObject({ ok: false });
+  });
+});
+
+describe("笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）", () => {
+  it("createCard：形状对就交给后台、回状态；被拒原样回；形状不对不进后台", async () => {
+    const d = deps();
+    const msg: Msg = { v: 1, type: "createCard", url: "https://a.com/x", title: "t", text: "x", images: [] };
+    expect(await handleMessage(msg, d)).toEqual({ state: "ok" });
+    expect(d.createCard).toHaveBeenCalledWith({ url: "https://a.com/x", title: "t", text: "x", images: [] });
+    // 没有 url = 笔记卡
+    await handleMessage({ v: 1, type: "createCard", title: "t", text: "x", images: [] }, d);
+    expect(d.createCard).toHaveBeenLastCalledWith({ title: "t", text: "x", images: [] });
+    const refused = deps({ createCard: vi.fn(async () => ({ ok: false as const, reason: "no" })) });
+    expect(await handleMessage(msg, refused)).toEqual({ ok: false, reason: "no" });
+    const bad = deps();
+    expect(await handleMessage({ v: 1, type: "createCard", title: 1 as unknown as string, text: "x", images: [] }, bad)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "createCard", title: "t", text: "x", images: "x" as unknown as [] }, bad)).toMatchObject({ ok: false });
+    expect(bad.createCard).not.toHaveBeenCalled();
+  });
+  it("setTitle / setSource / showCard：cardId 不对、来源不是 web/note 就拒绝", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "setTitle", cardId: "n-1", title: "新" }, d)).toEqual({ state: "ok" });
+    expect(d.setTitle).toHaveBeenCalledWith("n-1", "新");
+    expect(await handleMessage({ v: 1, type: "setSource", cardId: "n-1", kind: "note" }, d)).toEqual({ state: "ok" });
+    expect(d.setSource).toHaveBeenCalledWith("n-1", "note");
+    expect(await handleMessage({ v: 1, type: "showCard", cardId: "n-1" }, d)).toEqual({ state: "ok" });
+    expect(d.showCard).toHaveBeenCalledWith("n-1");
+    expect(await handleMessage({ v: 1, type: "setSource", cardId: "n-1", kind: "leetcode" as "web" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "setTitle", cardId: "../x", title: "t" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "showCard", cardId: "../x" }, d)).toMatchObject({ ok: false });
+    expect(d.setSource).toHaveBeenCalledTimes(1);
+    const refused = deps({ setSource: vi.fn(async () => ({ ok: false as const, reason: "lc" })) });
+    expect(await handleMessage({ v: 1, type: "setSource", cardId: "lc-1", kind: "note" }, refused)).toEqual({ ok: false, reason: "lc" });
   });
 });
 

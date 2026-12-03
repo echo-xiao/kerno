@@ -1,4 +1,4 @@
-import { detectNoteEdits } from "../practice/noteEdits.js";
+import { detectNoteEdits, type NoteEdit } from "../practice/noteEdits.js";
 import { platformOf } from "../practice/candidates.js";
 import { creditCompletion } from "../practice/credit.js";
 import { creditRound } from "../practice/round.js";
@@ -55,6 +55,22 @@ export async function recordNoteEdits(deps: NoteEditDeps): Promise<{ edits: numb
     newEventId: () => deps.newId("evt"),
   });
   if (edits.length === 0) return { edits: 0, completions: 0 };
+  const completions = await commitNoteEdits(deps, { policy, library, edits });
+  console.log(`[kerno] 笔记改动 -> ${edits.length} 张，算完成 ${completions} 次`);
+  return { edits: edits.length, completions };
+}
+
+/**
+ * 几条 noteEdited → 一条 outbox（同步时发现的改动、面板上新建的卡都走这里）。计划项、轮次照 LeetCode
+ * 完成那样抵扣；本地题库当场写回 cardSha / schedule。`lead` 排在这些 op 前面、同一条 outbox
+ * （createCard 的 seedCards + recap：planCommit 按顺序先造 meta，noteEdited 才找得到它）。
+ * 返回算了几次完成。
+ */
+export async function commitNoteEdits(
+  deps: Omit<NoteEditDeps, "tree">,
+  input: { policy: Policy; library: readonly LibraryEntry[]; edits: readonly NoteEdit[]; lead?: readonly OutboxOp[] },
+): Promise<number> {
+  const { policy, library, edits } = input;
 
   let plan = (await getKv<DailyPlan>(deps.db, "dailyPlan")) ?? null;
   let planChanged = false;
@@ -63,7 +79,7 @@ export async function recordNoteEdits(deps: NoteEditDeps): Promise<{ edits: numb
   let roundChanged = false;
   const inLibrary = new Set(library.map((e) => e.cardId));
   const events: CompletionEvent[] = [];
-  const ops: OutboxOp[] = [];
+  const ops: OutboxOp[] = [...(input.lead ?? [])];
   for (const edit of edits) {
     let event = edit.event;
     if (event && plan && plan.date === event.activityDay) {
@@ -112,6 +128,5 @@ export async function recordNoteEdits(deps: NoteEditDeps): Promise<{ edits: numb
   await putLibrary(deps.db, updated);
   if (planChanged && plan) await setKv(deps.db, "dailyPlan", plan);
   if (roundChanged && round) await setKv(deps.db, ROUND_KEY, round);
-  console.log(`[kerno] 笔记改动 -> ${edits.length} 张，算完成 ${events.length} 次`);
-  return { edits: edits.length, completions: events.length };
+  return events.length;
 }

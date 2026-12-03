@@ -86,7 +86,7 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       paths.add(cardMetaPath(id));
       // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
       for (const img of op.images) paths.add(img.path);
-    } else if (op.kind === "review") {
+    } else if (op.kind === "review" || op.kind === "cardInfo") {
       paths.add(cardMetaPath(op.cardId));
     } else if (op.kind === "attrEdit") {
       for (const e of op.edits) paths.add(cardMetaPath(e.cardId));
@@ -365,6 +365,18 @@ export function planCommit(input: CommitInput): {
       metas.set(key, op.review ? (rest as typeof base) : { ...rest, review: false });
       continue;
     }
+    if (op.kind === "cardInfo") {
+      const key = cardMetaPath(op.cardId);
+      const base = metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
+      if (!base) continue; // 远端没有这张卡的 meta：不凭一个标题造一张卡
+      let next: CardMeta = op.title ? { ...base, title: op.title } : base;
+      // 来源：LeetCode 卡不改；改成网页要有网址（笔记可以没有，source.url 有就留着）
+      if (op.platform && !base.lc && (op.platform === "note" || base.source?.url)) {
+        next = { ...next, kind: op.platform, ...(base.source?.url ? { source: { ...base.source, platform: op.platform } } : {}) };
+      }
+      metas.set(key, next);
+      continue;
+    }
     if (op.kind === "attrEdit") {
       for (const e of op.edits) {
         const key = cardMetaPath(e.cardId);
@@ -545,6 +557,7 @@ function changeSegments(ops: readonly OutboxOp[]): string[] {
     } else if (op.kind === "plan") out.push(op.version ? `今天的计划第 ${op.plan.revision} 版` : "今天的计划");
     else if (op.kind === "reschedule") rescheduled += 1;
     else if (op.kind === "attrEdit") out.push(`改属性 ${new Set(op.edits.map((e) => e.cardId)).size} 张卡`);
+    else if (op.kind === "cardInfo") out.push(op.platform ? "改来源" : "改标题");
     else if (op.kind === "attrRename") out.push(`属性改名 ${op.from} → ${op.to}`);
     else if (op.kind === "journeyKeys") out.push("改属性排列");
   }

@@ -328,6 +328,12 @@ export type OutboxOp =
       schedule: Schedule | null;
       event: CompletionEvent | null;
     }
+  /**
+   * 笔记页改卡片本身的信息（spec 2026-12-03-kerno-generic-ui §3.4 setTitle / setSource）：在**远端那份**
+   * meta 上改，不拿本地整份覆盖。title = 只改 meta.title（cardId 不变）；platform = 网页 ↔ 笔记，
+   * kind 和 source.platform 一起换、source.url 留着。LeetCode 卡的来源不改（它的身份来自题号）。
+   */
+  | { kind: "cardInfo"; cardId: CardId; title?: string; platform?: "web" | "note" }
   /** 「跳过」↔「恢复复习」：meta.review = false / 去掉这个键（spec any-content §6） */
   | { kind: "review"; cardId: CardId; review: boolean }
   /**

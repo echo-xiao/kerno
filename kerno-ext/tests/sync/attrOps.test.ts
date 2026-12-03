@@ -78,3 +78,27 @@ describe("journeyKeys", () => {
     expect(run([edit("课程", ["书"])], { [P]: meta({}) }).message).toContain("改属性 1 张卡");
   });
 });
+
+describe("cardInfo：笔记页改标题 / 来源（spec 2026-12-03-kerno-generic-ui §3.4）", () => {
+  const web = JSON.stringify({ schemaVersion: 4, cardId: "n-1", kind: "web", title: "t", source: { url: "https://a.com/x", platform: "web" }, tags: [], groups: { 课程: ["书"] }, schedule: SCHED });
+  const lc = JSON.stringify({ schemaVersion: 4, cardId: "n-1", kind: "leetcode", title: "Two Sum", tags: [], groups: {}, schedule: SCHED, leetcode: { problemId: 1, slug: "two-sum", difficulty: "Easy", firstAcceptedAt: 1, lastAcceptedAt: 1 } });
+  it("要读的就是那张卡的 meta", () => {
+    expect(requiredPaths([{ kind: "cardInfo", cardId: "n-1", title: "x" }], "UTC")).toEqual([P]);
+  });
+  it("title 只改 title：别的键（远端另一台刚加的属性）原样", () => {
+    const m = written(run([{ kind: "cardInfo", cardId: "n-1", title: "新" }], { [P]: web }));
+    expect(m).toMatchObject({ title: "新", kind: "web", groups: { 课程: ["书"] }, source: { url: "https://a.com/x" } });
+  });
+  it("web → note：kind 和 source.platform 一起换，url 留着；note → web 换回来", () => {
+    const toNote = written(run([{ kind: "cardInfo", cardId: "n-1", platform: "note" }], { [P]: web }));
+    expect(toNote).toMatchObject({ kind: "note", source: { url: "https://a.com/x", platform: "note" } });
+    const back = written(run([{ kind: "cardInfo", cardId: "n-1", platform: "web" }], { [P]: JSON.stringify(toNote) }));
+    expect(back).toMatchObject({ kind: "web", source: { url: "https://a.com/x", platform: "web" } });
+    expect(run([{ kind: "cardInfo", cardId: "n-1", platform: "note" }], { [P]: web }).message).toContain("改来源");
+  });
+  it("LeetCode 卡的来源不改；没有网址的笔记改不成网页；远端没有 meta 不造", () => {
+    expect(run([{ kind: "cardInfo", cardId: "n-1", platform: "note" }], { [P]: lc }).files).toEqual([]);
+    expect(run([{ kind: "cardInfo", cardId: "n-1", platform: "web" }], { [P]: meta({}) }).files).toEqual([]);
+    expect(run([{ kind: "cardInfo", cardId: "n-1", title: "x" }], { [P]: null }).files).toEqual([]);
+  });
+});

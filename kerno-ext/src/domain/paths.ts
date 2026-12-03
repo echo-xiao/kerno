@@ -23,6 +23,33 @@ export function cardIdFor(problemId: number, slug: string): string {
   return `lc-${String(problemId).padStart(4, "0")}-${slug}`;
 }
 
+/** 笔记 / 网页卡 cardId 里标题那一段最多几个字（文件夹名别太长；cardId 整体还要过 router 的 200 字闸） */
+const NOTE_SLUG_MAX = 50;
+
+/**
+ * 笔记 / 网页卡的身份（spec any-content §5）：`n-<YYYYMMDD>-<HHmm>-<标题>`，建卡那一刻的当地时间。
+ * 标题只留字母 / 数字（中文照留），其余连成一个 `-`，ASCII 转小写；什么都不剩就叫 `note`。
+ * 定下就不改：之后改标题只改 meta.title（spec 2026-12-03-kerno-generic-ui §3.2）。
+ * 同一分钟同名（taken）→ 末尾加 `-2`、`-3`…。纯函数。
+ */
+export function noteCardId(title: string, at: number, tz: string, taken: (cardId: string) => boolean): string {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    })
+      .formatToParts(new Date(at * 1000))
+      .map((p) => [p.type, p.value]),
+  );
+  const slug =
+    [...title.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "")]
+      .slice(0, NOTE_SLUG_MAX)
+      .join("")
+      .replace(/-+$/, "") || "note";
+  const base = `n-${parts.year}${parts.month}${parts.day}-${parts.hour}${parts.minute}-${slug}`;
+  if (!taken(base)) return base;
+  for (let i = 2; ; i++) if (!taken(`${base}-${i}`)) return `${base}-${i}`;
+}
+
 const LEGACY_META = /^problems\/\d{4,}-[^/]+\/meta\.json$/;
 
 /**
