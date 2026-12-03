@@ -1236,6 +1236,10 @@
   #scope-overview .sf-row:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
   /* 没有「选择 ›」之后，值标签靠右贴到行尾 */
   .sf-row .selected-tags { margin-left:auto; }
+  /* ›：和原来「选择 ›」的 › 同字号（--t-meta）、--ink-3；开着转 90° 成 ⌄ */
+  .sf-chev { flex:none; display:inline-block; width:8px; text-align:center; font-size:var(--t-meta); color:var(--ink-3); transition:transform .15s var(--ease); }
+  .sf-row[aria-expanded="true"] .sf-chev { transform:rotate(90deg); }
+  @media (prefers-reduced-motion: reduce) { .sf-chev { transition:none; } }
   .sf-pop { display:grid; grid-template-rows:0fr; opacity:0; padding:0 10px; font-size:var(--t-body); transition:grid-template-rows .18s var(--ease), opacity .18s var(--ease), padding .18s var(--ease); }
   .sf-pop.is-open { grid-template-rows:1fr; opacity:1; padding-bottom:var(--s2); }
   .sf-inner { min-height:0; overflow:hidden; display:flex; flex-direction:column; gap:var(--s1); }
@@ -2712,7 +2716,8 @@
     row.after(pop);void pop.offsetHeight;pop.classList.add('is-open');q.focus();
   }
   /* 点这一行（名字、值、空白、「不限」）开 / 收；点 × 不算 */
-  $$('.sf-row').forEach(r=>{
+  /* 同日用户：「但是还是要有>吧？」→ 每行最右一个 ›（不带字），开着时转成 ⌄ */
+  $$('.sf-row').forEach(r=>{const ch=sfMk('span','sf-chev','›');ch.setAttribute('aria-hidden','true');r.append(ch);
     r.addEventListener('click',e=>{if(e.target.closest('button,input,select,a'))return;sfToggle(r.dataset.dimension);});
     r.addEventListener('keydown',e=>{if(e.target!==r||(e.key!=='Enter'&&e.key!==' '))return;e.preventDefault();sfToggle(r.dataset.dimension);});});
   $('#scope-overview').addEventListener('keydown',e=>{if(e.key==='Escape'&&sfOpen){e.preventDefault();e.stopPropagation();sfClose(true);}});
