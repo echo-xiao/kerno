@@ -1,3 +1,4 @@
+import { tagsOf, withAncestors } from "./tags.js";
 import { matchesScope, type Scope, type ScopeContext } from "./candidates.js";
 import type { LibraryEntry } from "../store/db.js";
 
@@ -57,7 +58,8 @@ export function countsByValue(
   const base: Scope = { ...scope, [dimension]: [] };
   for (const e of library) {
     if (!matchesScope(e, base, ctx)) continue;
-    for (const v of e[dimension] ?? []) {
+    const owned = dimension === "techniques" ? withAncestors(tagsOf(e)) : (e[dimension] ?? []);
+    for (const v of owned) {
       const seen = out.get(v);
       if (seen !== undefined) out.set(v, seen + 1);
     }

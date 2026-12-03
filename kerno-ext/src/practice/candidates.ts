@@ -1,4 +1,5 @@
 import { activityDay, daysBetween, isOnOrBefore } from "../domain/dates.js";
+import { tagMatches, tagsOf } from "./tags.js";
 import type { CivilDate } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
 
@@ -12,6 +13,8 @@ export interface Scope {
   /** listId = 仓库里的文件路径（§8.2「题单按文件路径稳定识别」） */
   lists: string[];
   time: ScopeTime;
+  /** 3 = techniques 已是分层标签（spec §13）。没有 = 旧版，读的时候换算一次 */
+  v?: 3;
 }
 
 export const ANY_SCOPE: Scope = {
@@ -55,7 +58,8 @@ function overlaps(selected: readonly string[], owned: readonly string[] | null |
  */
 export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContext): boolean {
   if (!overlaps(scope.companies, entry.companies)) return false;
-  if (!overlaps(scope.techniques, entry.techniques)) return false;
+  // 「标签」一维 = 分层标签（spec §13）：正文标签 ∪ 题型/… ∪ 公司/…，选父级 = 选整组
+  if (scope.techniques.length > 0 && !tagMatches(scope.techniques, tagsOf(entry))) return false;
   if (ctx.listMembers !== null && !ctx.listMembers.has(entry.problemId)) return false;
   if (scope.time.kind === "recentDays") {
     if (entry.lastAcceptedAt === null) return false;
@@ -97,8 +101,9 @@ export function waitingPool(library: readonly LibraryEntry[]): LibraryEntry[] {
   return library
     .filter((e) => e.schedule.state === "waitingForFirstReview")
     .sort((a, b) => {
-      const at = a.lastAcceptedAt ?? -1;
-      const bt = b.lastAcceptedAt ?? -1;
+      // 按最后修改（spec §13：AC 或保存笔记）；旧索引条目没有 updatedAt 就用最后 AC
+      const at = a.updatedAt ?? a.lastAcceptedAt ?? -1;
+      const bt = b.updatedAt ?? b.lastAcceptedAt ?? -1;
       return bt !== at ? bt - at : a.problemId - b.problemId;
     });
 }

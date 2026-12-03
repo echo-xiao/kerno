@@ -39,7 +39,7 @@ describe("匹配计数（范围内的全部入库题）", () => {
   });
 
   it("选了标签时只数匹配的，没有标签的那道不算", () => {
-    expect(matchedCount(lib, { ...ANY_SCOPE, techniques: ["二叉树"] }, ctx)).toBe(2);
+    expect(matchedCount(lib, { ...ANY_SCOPE, techniques: ["题型/二叉树"] }, ctx)).toBe(2);
   });
 });
 
@@ -50,20 +50,20 @@ describe("每个候选值的计数", () => {
       ANY_SCOPE,
       ctx,
       "techniques",
-      ["二叉树", "贪心", "滑动窗口"],
+      ["题型/二叉树", "题型/贪心", "题型/滑动窗口"],
       () => null,
     );
-    expect(got.get("二叉树")).toBe(2);
-    expect(got.get("贪心")).toBe(1);
-    expect(got.get("滑动窗口")).toBe(1);
+    expect(got.get("题型/二叉树")).toBe(2);
+    expect(got.get("题型/贪心")).toBe(1);
+    expect(got.get("题型/滑动窗口")).toBe(1);
   });
 
   it("本维已选的值不参与互相排除 —— 同组是 OR，不是 AND", () => {
     // 已经选了「滑动窗口」时，「二叉树」的计数仍是 2（选它会得到 2 题），
     // 不是 0（「同时是滑动窗口和二叉树」的题数）。
-    const picked = { ...ANY_SCOPE, techniques: ["滑动窗口"] };
-    const got = countsByValue(lib, picked, ctx, "techniques", ["二叉树"], () => null);
-    expect(got.get("二叉树")).toBe(2);
+    const picked = { ...ANY_SCOPE, techniques: ["题型/滑动窗口"] };
+    const got = countsByValue(lib, picked, ctx, "techniques", ["题型/二叉树"], () => null);
+    expect(got.get("题型/二叉树")).toBe(2);
   });
 
   it("其余维度参与排除 —— ctx.listMembers 由调用方按当前 scope 解析好", () => {
@@ -72,8 +72,8 @@ describe("每个候选值的计数", () => {
     // 算非题单维时用的是传进来的 ctx：生产里 scopeView 先把当前选中的题单
     // 解析成成员集再调这里，所以测试也得这么传。
     const resolved = { ...ctx, listMembers: new Set([1]) };
-    const got = countsByValue(lib, withList, resolved, "techniques", ["二叉树"], members);
-    expect(got.get("二叉树")).toBe(1); // 题 2 不在题单里，被排除掉了
+    const got = countsByValue(lib, withList, resolved, "techniques", ["题型/二叉树"], members);
+    expect(got.get("题型/二叉树")).toBe(1); // 题 2 不在题单里，被排除掉了
   });
 
   it("题单维的计数用那份题单自己的成员集，不用当前选中的", () => {

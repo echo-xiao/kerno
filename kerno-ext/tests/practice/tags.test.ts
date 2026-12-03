@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { tagMatches, tagsOf, upgradeScopeTags, withAncestors } from "../../src/practice/tags.js";
+
+describe("分层标签（spec §13）", () => {
+  it("tagsOf：正文标签 ∪ 题型/… ∪ 公司/…；旧条目缺字段也行", () => {
+    expect(tagsOf({ noteTags: ["组合"], techniques: ["回溯"], companies: ["Meta"] })).toEqual(["组合", "题型/回溯", "公司/Meta"]);
+    expect(tagsOf({ techniques: null, companies: null })).toEqual([]);
+  });
+  it("withAncestors 带父级", () => {
+    expect(withAncestors(["公司/Meta", "面试/字节/二面"])).toEqual(["公司", "公司/Meta", "面试", "面试/字节", "面试/字节/二面"]);
+  });
+  it("选父级 = 选整组；不会把「公司A」当成「公司」的子级", () => {
+    expect(tagMatches(["公司"], ["公司/Meta"])).toBe(true);
+    expect(tagMatches(["公司/Meta"], ["公司/Meta"])).toBe(true);
+    expect(tagMatches(["公司"], ["公司A"])).toBe(false);
+  });
+  it("旧范围换算", () => {
+    expect(upgradeScopeTags(["回溯"], ["Meta"])).toEqual(["题型/回溯", "公司/Meta"]);
+  });
+});

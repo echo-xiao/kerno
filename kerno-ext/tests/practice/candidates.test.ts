@@ -72,6 +72,11 @@ describe("待开始池（§7.4）", () => {
     expect(got.map((e) => e.problemId)).toEqual([2, 3, 1]);
   });
 
+  it("有 updatedAt 的按它排（spec §13：刚改过笔记的靠前）", () => {
+    const got = waitingPool([waiting(1, 100), { ...waiting(2, 300), updatedAt: 50 }, { ...waiting(3, 10), updatedAt: 900 }]);
+    expect(got.map((e) => e.problemId)).toEqual([3, 1, 2]);
+  });
+
   it("已经排过的题不在池里", () => {
     expect(waitingPool([sched(1, "2026-12-01")])).toEqual([]);
   });
@@ -122,7 +127,7 @@ describe("reviewCandidates", () => {
       { ...sched(2, "2026-11-21"), techniques: ["贪心"] },
       { ...waiting(3, 500), techniques: ["二叉树"] },
     ];
-    const got = reviewCandidates(lib, "2026-11-30", scope({ techniques: ["二叉树"] }), ctx());
+    const got = reviewCandidates(lib, "2026-11-30", scope({ techniques: ["题型/二叉树"] }), ctx());
     expect(got.map((e) => e.problemId)).toEqual([1, 3]);
   });
 });
@@ -133,21 +138,21 @@ describe("范围筛选（§7）", () => {
   });
 
   it("同组取 OR：选两个标签，带任一个的都匹配", () => {
-    const s = scope({ techniques: ["二叉树", "贪心"] });
+    const s = scope({ techniques: ["题型/二叉树", "题型/贪心"] });
     expect(matchesScope(tagged(1, ["二叉树"]), s, ctx())).toBe(true);
     expect(matchesScope(tagged(2, ["贪心", "数组双指针"]), s, ctx())).toBe(true);
     expect(matchesScope(tagged(3, ["滑动窗口"]), s, ctx())).toBe(false);
   });
 
   it("不同组取 AND：标签对了但题单没对，不匹配", () => {
-    const s = scope({ techniques: ["二叉树"], lists: ["lists/a.md"] });
+    const s = scope({ techniques: ["题型/二叉树"], lists: ["lists/a.md"] });
     const e = tagged(1, ["二叉树"]);
     expect(matchesScope(e, s, ctx({ listMembers: new Set([1]) }))).toBe(true);
     expect(matchesScope(e, s, ctx({ listMembers: new Set([999]) }))).toBe(false);
   });
 
   it("空值不是通配符：选了标签时 techniques 为 null 的题不匹配", () => {
-    expect(matchesScope(tagged(1, null), scope({ techniques: ["二叉树"] }), ctx())).toBe(false);
+    expect(matchesScope(tagged(1, null), scope({ techniques: ["题型/二叉树"] }), ctx())).toBe(false);
   });
 
   it("空值不是通配符：选了公司时 companies 为 null 的题不匹配", () => {
@@ -189,7 +194,7 @@ describe("范围筛选（§7）", () => {
   it("筛选不改范围外题目的调度（§7）", () => {
     const e = { ...base(1), schedule: { ...base(1).schedule, dueAt: "2026-12-01" } };
     const before = JSON.stringify(e.schedule);
-    matchesScope(e, scope({ techniques: ["二叉树"] }), ctx());
+    matchesScope(e, scope({ techniques: ["题型/二叉树"] }), ctx());
     expect(JSON.stringify(e.schedule)).toBe(before);
   });
 });
@@ -214,7 +219,7 @@ describe("缺字段和「字段是 null」都算「这道题没有」", () => {
   });
 
   it("没选公司时，缺字段不影响别的维度", () => {
-    expect(matchesScope(withoutCompanies(), scope({ techniques: ["二叉树"] }), ctx())).toBe(
+    expect(matchesScope(withoutCompanies(), scope({ techniques: ["题型/二叉树"] }), ctx())).toBe(
       true,
     );
   });

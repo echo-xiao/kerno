@@ -173,7 +173,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
   const d = deps.db;
   /** 改范围的三条路由共用：整组替换，最后重建。 */
   const putScope = async (next: Scope): Promise<unknown> => {
-    await setKv(d, "scope", next);
+    await setKv(d, "scope", { ...next, v: 3 });
     await deps.applyAndRebuild();
     return deps.state();
   };

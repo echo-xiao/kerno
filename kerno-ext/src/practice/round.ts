@@ -89,7 +89,7 @@ function orderFor(i: Pick<StartRoundInput, "library" | "scope" | "listMembers" |
     .filter((e) => matchesScope(e, i.scope, ctx))
     .sort(
       (a, b) =>
-        (a.lastAcceptedAt ?? -Infinity) - (b.lastAcceptedAt ?? -Infinity) ||
+        (a.updatedAt ?? a.lastAcceptedAt ?? -Infinity) - (b.updatedAt ?? b.lastAcceptedAt ?? -Infinity) ||
         a.problemId - b.problemId,
     )
     .map((e) => e.problemId);

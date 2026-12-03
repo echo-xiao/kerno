@@ -119,7 +119,8 @@ describe("状态里带范围（数据流 §4.3：面板不自己算）", () => {
       time: { kind: "all" },
     });
     const s = await panelState(db, env);
-    expect(s.scope.techniques).toEqual(["二叉树"]);
+    // 旧版范围（不带前缀）读的时候换算成分层标签（spec §13）
+    expect(s.scope.techniques).toEqual(["题型/二叉树"]);
     expect(s.scope.matched).toBe(1);
   });
 
@@ -430,7 +431,7 @@ describe("轮次（轮次 spec 界面）", () => {
     await putLibrary(db, [entry(1), entry(2)]);
     await setKv(db, "round", {
       schemaVersion: 1, roundId: "round-1-2026-12-02", number: 1, startedOn: "2026-12-02", timezone: "UTC",
-      createdAt: 1, policyVersion: "p", scope: { ...ANY_SCOPE, techniques: ["dp"] },
+      createdAt: 1, policyVersion: "p", scope: { ...ANY_SCOPE, techniques: ["题型/dp"] },
       order: [1, 2, 3], status: "active", endedOn: null, done: [1],
     });
     const s = await panelState(db, env);

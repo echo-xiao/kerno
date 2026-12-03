@@ -1,3 +1,4 @@
+import { tagsOf, upgradeScopeTags, withAncestors } from "../practice/tags.js";
 import { ANY_SCOPE, type Scope, type ScopeContext } from "../practice/candidates.js";
 import { countsByValue, matchedCount } from "../practice/scopeCount.js";
 import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
@@ -20,7 +21,10 @@ const NO_LISTS = "仓库里 lists/ 还没有题单";
 const NO_LIBRARY = "题库还没读到";
 
 export async function currentScope(d: KernoDb): Promise<Scope> {
-  return (await getKv<Scope>(d, "scope")) ?? ANY_SCOPE;
+  const s = (await getKv<Scope>(d, "scope")) ?? ANY_SCOPE;
+  if (s.v === 3) return s;
+  // 旧版：公司 / 题型两组 → 一组分层标签（spec §13）。只在读时换算，下次改范围时写回 v3
+  return { ...s, techniques: upgradeScopeTags(s.techniques, s.companies), companies: [], v: 3 };
 }
 
 export async function storedLists(d: KernoDb): Promise<StoredList[]> {
@@ -91,7 +95,8 @@ export async function scopeView(
   };
 
   const companies = unionOf(library, "companies");
-  const techniques = unionOf(library, "techniques");
+  // 分层标签，带父级：「公司」「公司/Meta」都是可选项（界面一次只展开一层）
+  const techniques = [...new Set(library.flatMap((e) => withAncestors(tagsOf(e))))].sort();
   const listRefs: ScopeListRef[] = lists.map((l) => ({ listId: l.listId, title: l.title }));
 
   const count = (dim: "companies" | "techniques" | "lists", values: readonly string[]) =>

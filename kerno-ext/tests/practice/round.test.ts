@@ -41,7 +41,7 @@ describe("开一轮", () => {
     const r = start(
       [lib(1, 100, { techniques: ["dp"] }), lib(2, 100, { techniques: ["graph"] }),
        lib(3, 100, { techniques: ["dp"], schedule: { ...lib(3, 1).schedule, state: "waitingForFirstReview", dueAt: null, stage: null, method: null } })],
-      { scope: { ...ANY_SCOPE, techniques: ["dp"] } },
+      { scope: { ...ANY_SCOPE, techniques: ["题型/dp"] } },
     );
     expect(r.order).toEqual([1, 3]);
   });

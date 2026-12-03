@@ -115,7 +115,7 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
   it("clearScope 之后候选集 = 全库（验收 #18）", async () => {
     const library = [entry(1, ["二叉树"]), entry(2, ["贪心"]), entry(3, null)];
     await putLibrary(db, library);
-    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["二叉树"] });
+    await setKv(db, "scope", { ...ANY_SCOPE, techniques: ["题型/二叉树"], v: 3 });
 
     const ctx = { today: "2026-12-01" as const, listMembers: null, timezone: "UTC" };
     const narrowed = reviewCandidates(library, ctx.today, (await getKv<Scope>(db, "scope"))!, ctx);
@@ -124,7 +124,7 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
     await handleMessage({ v: 1, type: "clearScope" }, deps());
 
     const scope = (await getKv<Scope>(db, "scope"))!;
-    expect(scope).toEqual(ANY_SCOPE);
+    expect(scope).toEqual({ ...ANY_SCOPE, v: 3 });
     expect(reviewCandidates(library, ctx.today, scope, ctx).map((e) => e.problemId)).toEqual([1, 2, 3]);
   });
 

@@ -44,7 +44,7 @@ const list = (listId: string, title: string, ids: number[], errors: StoredList["
 
 describe("范围的本地取数", () => {
   it("kv 里没有 scope 时就是不限", async () => {
-    expect(await currentScope(await fresh())).toEqual(ANY_SCOPE);
+    expect(await currentScope(await fresh())).toEqual({ ...ANY_SCOPE, v: 3 });
   });
 
   it("选中题单的成员取并集（同组 OR）", async () => {
@@ -85,8 +85,9 @@ describe("ScopeView", () => {
     const db = await fresh();
     await putLibrary(db, [entry(1, ["二叉树"]), entry(2, ["二叉树", "贪心"])]);
     const v = await scopeView(db, "2026-11-30", "UTC");
-    expect(v.options.techniques.values).toEqual(["二叉树", "贪心"]);
-    expect(v.options.techniques.counts).toEqual({ 二叉树: 2, 贪心: 1 });
+    // 分层标签带父级（spec §13）：选「题型」= 整组
+    expect(v.options.techniques.values).toEqual(["题型", "题型/二叉树", "题型/贪心"]);
+    expect(v.options.techniques.counts).toEqual({ 题型: 2, "题型/二叉树": 2, "题型/贪心": 1 });
     expect(v.options.techniques.reason).toBe(null);
     expect(v.matched).toBe(2);
   });
