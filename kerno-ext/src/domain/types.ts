@@ -133,7 +133,8 @@ export interface Coverage {
 
 export interface Journey {
   schemaVersion: number;
-  domain: "leetcode";
+  /** 新连接写 "cards"；旧仓库里的 "leetcode" 照读、原样留着（core-generic §8） */
+  domain?: string;
   contentRoot: string;
   createdAt: string;
   activeWriterId: string | null;

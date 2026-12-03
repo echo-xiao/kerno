@@ -9,22 +9,32 @@ export function metaPathsOf(entries: readonly TreeEntry[]): TreeEntry[] {
   return entries.filter((e) => META.test(e.path));
 }
 
-const LC_CARD = /^cards\/(lc-(\d{4,})-([^/]+))\/card\.md$/;
+const CARD = /^cards\/([^/]+)\/card\.md$/;
+const LC_ID = /^lc-(\d{4,})-(.+)$/;
+
+export interface OrphanCard {
+  dir: string;
+  cardId: string;
+  cardPath: string;
+  /** 文件夹名是 `lc-<题号>-<slug>` 的才有 */
+  lc?: { problemId: number; slug: string };
+}
 
 /**
- * 只放了 card.md、还没有 meta.json 的 LeetCode 卡片（spec §13）。
- * 只认 `lc-<题号>-<slug>`：别的文件夹这一阶段不认（插件内部还以题号为键）。纯函数。
+ * 只放了 card.md、还没有 meta.json 的卡片（spec §13）。
+ * 认所有 `cards/<id>/` 一层文件夹（core-generic §8）；`lc-<题号>-<slug>` 顺带解出题号 / slug。纯函数。
  */
-export function orphanCards(
-  entries: readonly TreeEntry[],
-): Array<{ dir: string; problemId: number; slug: string; cardPath: string }> {
+export function orphanCards(entries: readonly TreeEntry[]): OrphanCard[] {
   const metas = new Set(metaPathsOf(entries).map((e) => e.path));
-  const out: Array<{ dir: string; problemId: number; slug: string; cardPath: string }> = [];
+  const out: OrphanCard[] = [];
   for (const e of entries) {
-    const m = LC_CARD.exec(e.path);
+    const m = CARD.exec(e.path);
     if (!m) continue;
-    if (metas.has(`cards/${m[1]}/meta.json`)) continue;
-    out.push({ dir: `cards/${m[1]}`, problemId: Number(m[2]), slug: m[3]!, cardPath: e.path });
+    const cardId = m[1]!;
+    const dir = `cards/${cardId}`;
+    if (metas.has(`${dir}/meta.json`)) continue;
+    const lc = LC_ID.exec(cardId);
+    out.push(lc ? { dir, cardId, cardPath: e.path, lc: { problemId: Number(lc[1]), slug: lc[2]! } } : { dir, cardId, cardPath: e.path });
   }
   return out;
 }

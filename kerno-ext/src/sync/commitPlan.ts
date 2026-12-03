@@ -137,6 +137,15 @@ export function planCommit(input: CommitInput): {
   let seeded = 0;
   let voidCount = 0;
 
+  /** 这张卡当前的 meta（本 commit 里改过的优先，否则读远端）；op 认不出卡、或远端没有 → null */
+  const metaOf = (op: Parameters<typeof opCardId>[0]): { key: string; base: CardMeta } | null => {
+    const id = opCardId(op);
+    if (id === null) return null;
+    const key = cardMetaPath(id);
+    const base = metas.get(key) ?? readMetaAt(existing[key], key);
+    return base ? { key, base } : null;
+  };
+
   const idsIn = (path: string, field: "submissionId" | "eventId"): Set<string> => {
     const raw = existing[path];
     const ids = new Set<string>();
@@ -311,11 +320,9 @@ export function planCommit(input: CommitInput): {
     if (op.kind === "void") {
       // 照 reschedule 那一支：投影和产生它的事件进同一个 commit（§5.3 b）。
       // 原来那条完成事件**一个字不动** —— 撤销是追加的事实，不是删一行（§8）。
-      const id = opCardId(op);
-      const key = id === null ? null : cardMetaPath(id);
-      const base = key === null ? null : metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
+      const hit = metaOf(op);
       // 远端没有这道题：一次撤销不构成「新建一道题」的理由
-      if (key !== null && base) metas.set(key, { ...base, schedule: op.schedule });
+      if (hit) metas.set(hit.key, { ...hit.base, schedule: op.schedule });
       appendOnce(
         reviewsPath(monthKey(op.event.occurredAt, timezone)),
         "eventId",
@@ -326,11 +333,9 @@ export function planCommit(input: CommitInput): {
       continue;
     }
     if (op.kind === "reschedule") {
-      const id = opCardId(op);
-      const key = id === null ? null : cardMetaPath(id);
-      const base = key === null ? null : metas.get(key) ?? readMetaAt(existing[key], key) ?? null;
+      const hit = metaOf(op);
       // 远端没有这道题：一次改期不构成「新建一道题」的理由
-      if (key !== null && base) metas.set(key, { ...base, schedule: op.schedule });
+      if (hit) metas.set(hit.key, { ...hit.base, schedule: op.schedule });
       // 投影和产生它的事件进同一个 commit —— 分两次推，中间崩一次仓库里就会出现
       // 一个没有来源的 dueAt，或者一条没有生效的事件（§5.3 a 对完成事件同理）。
       appendOnce(

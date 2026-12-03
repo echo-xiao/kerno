@@ -109,6 +109,39 @@ describe("首次连上的回溯默认（onboarding：先迁 3 天，其余后台
   });
 });
 
+describe("journey.domain（core-generic §8）", () => {
+  const journeyOp = async () => {
+    const { dueOutbox } = await import("../../src/store/db.js");
+    const out = await dueOutbox(db, 99_999 as never);
+    const op = out.flatMap((e) => e.ops).find((o) => o.kind === "connect");
+    return op && op.kind === "connect" ? op.journey : undefined;
+  };
+
+  it("新连接（仓库里没有 journey.json）→ 写 \"cards\"", async () => {
+    stubHealthyGithub();
+    expect((await connect(db, now)).ok).toBe(true);
+    expect((await journeyOp())?.domain).toBe("cards");
+  });
+
+  it("仓库里已有 domain: \"leetcode\" → 照读不报错、原样留着（不为这个改写 journey.json）", async () => {
+    const journey = JSON.stringify({ schemaVersion: 1, domain: "leetcode", contentRoot: "cards", createdAt: "x" });
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.includes("/protection/")) return new Response("{}", { status: 404 });
+        if (u.includes("/git/ref/heads/")) return new Response(JSON.stringify({ object: { sha: "h" } }), { status: 200 });
+        if (u.includes("/git/commits/")) return new Response(JSON.stringify({ tree: { sha: "t" } }), { status: 200 });
+        if (u.includes("/git/trees/")) return new Response(JSON.stringify({ truncated: false, tree: [{ path: "journey.json", type: "blob", sha: "j" }] }), { status: 200 });
+        if (u.includes("/git/blobs/j")) return new Response(JSON.stringify({ content: journey, encoding: "utf-8" }), { status: 200 });
+        return new Response("{}", { status: 404 });
+      }),
+    );
+    expect((await connect(db, now)).ok).toBe(true);
+    expect((await journeyOp())?.domain).toBe("leetcode");
+  });
+});
+
 describe("connect 并发复用一个请求（连点「重试」不翻倍打 GitHub）", () => {
   it("两个同时的 connect → 同一个 promise，前置检查只跑一遍", async () => {
     const f = respond(404, { message: "Git Repository is empty." });

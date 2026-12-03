@@ -262,7 +262,8 @@ async function connectOnce(db: KernoDb, now: () => UnixSeconds): Promise<Connect
   const base = JSON.parse(existing["journey.json"] ?? "{}") as Partial<Journey>;
   const journey: Journey = {
     schemaVersion: base.schemaVersion ?? 1,
-    domain: "leetcode",
+    // 仓库里已有的（旧的 "leetcode"）原样留着，不为这个改写；新连接写 "cards"
+    domain: typeof base.domain === "string" ? base.domain : "cards",
     contentRoot: base.contentRoot ?? "cards",
     createdAt: base.createdAt ?? new Date(epoch * 1000).toISOString(),
     activeWriterId: writerId,

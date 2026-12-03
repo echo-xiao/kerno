@@ -215,10 +215,9 @@ export async function flush(deps: FlushDeps): Promise<{
     if (status === "synced") {
       tally.synced += 1;
       for (const op of entry.ops) {
-        const cardId = op.kind === "recap" ? opCardId(op) : null;
-        if (op.kind === "recap" && cardId !== null) {
-          tally.pushedRecaps.push({ cardId, text: op.text });
-        }
+        if (op.kind !== "recap") continue;
+        const cardId = opCardId(op);
+        if (cardId !== null) tally.pushedRecaps.push({ cardId, text: op.text });
       }
     } else if (status === "authRequired") tally.authRequired += 1;
     else if (status === "conflict") tally.conflict += 1;

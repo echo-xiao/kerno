@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listPathsOf, metaPathsOf, staleMetas } from "../../src/library/index.js";
+import { listPathsOf, metaPathsOf, orphanCards, staleMetas } from "../../src/library/index.js";
 
 const e = (path: string, sha: string) => ({ path, sha });
 
@@ -13,6 +13,32 @@ describe("metaPathsOf", () => {
       e("journey.json", "e"),
     ]);
     expect(got.map((x) => x.path)).toEqual(["cards/lc-0001-two-sum/meta.json"]);
+  });
+});
+
+describe("orphanCards（core-generic §8：认所有 cards/<id>/）", () => {
+  it("没 meta 的笔记卡也认；LeetCode 卡带上题号 / slug；有 meta 的不认", () => {
+    const got = orphanCards([
+      e("cards/n-20261203-1200-x/card.md", "a"),
+      e("cards/lc-0022-generate-parentheses/card.md", "b"),
+      e("cards/lc-0001-two-sum/card.md", "c"),
+      e("cards/lc-0001-two-sum/meta.json", "d"),
+      e("cards/deep/nested/card.md", "f"),
+      e("lists/x.md", "g"),
+    ]);
+    expect(got).toEqual([
+      { dir: "cards/n-20261203-1200-x", cardId: "n-20261203-1200-x", cardPath: "cards/n-20261203-1200-x/card.md" },
+      {
+        dir: "cards/lc-0022-generate-parentheses",
+        cardId: "lc-0022-generate-parentheses",
+        cardPath: "cards/lc-0022-generate-parentheses/card.md",
+        lc: { problemId: 22, slug: "generate-parentheses" },
+      },
+    ]);
+  });
+
+  it("metaPathsOf 也认笔记卡的 meta", () => {
+    expect(metaPathsOf([e("cards/n-20261203-1200-x/meta.json", "a")]).map((x) => x.path)).toEqual(["cards/n-20261203-1200-x/meta.json"]);
   });
 });
 

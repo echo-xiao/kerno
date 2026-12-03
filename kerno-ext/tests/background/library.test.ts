@@ -355,7 +355,7 @@ describe("entryFrom", () => {
   });
 });
 
-describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => {
+describe("只放了 card.md 的文件夹：补 meta（spec §13）", () => {
   const card = "# 22. 括号生成\n\n难点在于条件 #组合 #回溯";
   const seedDeps = (paths: string[], read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])))) => ({
     db,
@@ -367,7 +367,7 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     newId: (p: string) => `${p}-1`,
   });
 
-  it("没 meta 的 lc- 卡片补一份进 outbox + 本地索引；有 meta 的、非 lc- 的不碰；排过的不重排", async () => {
+  it("没 meta 的 lc- 卡片补一份进 outbox + 本地索引；有 meta 的不碰；排过的不重排", async () => {
     const { seedOrphanCards } = await import("../../src/background/library.js");
     const { dueOutbox } = await import("../../src/store/db.js");
     const read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, card])));
@@ -375,7 +375,6 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
       "cards/lc-0022-generate-parentheses/card.md",
       "cards/lc-0001-two-sum/card.md",
       "cards/lc-0001-two-sum/meta.json",
-      "cards/react-hooks/card.md",
     ], read);
     expect(await seedOrphanCards(d)).toEqual({ seeded: 1, left: 0 });
     expect(read).toHaveBeenCalledWith("sha1", ["cards/lc-0022-generate-parentheses/card.md"]);
@@ -386,6 +385,33 @@ describe("只放了 card.md 的 lc- 文件夹：补 meta（spec §13）", () => 
     expect(out[0]!.ops[0]).toMatchObject({ kind: "seedCards", cards: [{ problemId: 22, slug: "generate-parentheses" }] });
     expect(await seedOrphanCards(d)).toEqual({ seeded: 0, left: 0 });
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("非 LeetCode 的孤儿卡（core-generic §8）：kind note、题名取 card.md 首行，和 LeetCode 孤儿同一次批量读", async () => {
+    const { seedOrphanCards } = await import("../../src/background/library.js");
+    const { dueOutbox } = await import("../../src/store/db.js");
+    const texts: Record<string, string> = {
+      "cards/n-20261203-1200-x/card.md": "# React hooks 的闭包陷阱\n\n正文 #react",
+      "cards/empty-note/card.md": "\n\n",
+      "cards/lc-0022-generate-parentheses/card.md": card,
+    };
+    const read = vi.fn(async (_s: string, ps: string[]) => Object.fromEntries(ps.map((p) => [p, texts[p]!])));
+    const d = seedDeps(Object.keys(texts), read);
+    expect(await seedOrphanCards(d)).toEqual({ seeded: 3, left: 0 });
+    expect(read).toHaveBeenCalledTimes(1);
+    const lib = await allLibrary(db);
+    const byId = new Map(lib.map((e) => [e.cardId, e]));
+    expect(byId.get("n-20261203-1200-x")).toMatchObject({ kind: "note", title: "React hooks 的闭包陷阱", tags: ["react"], attrs: {} });
+    expect(byId.get("n-20261203-1200-x")!.lc).toBeUndefined();
+    expect(byId.get("empty-note")).toMatchObject({ kind: "note", title: "empty-note" });
+    expect(byId.get("lc-0022-generate-parentheses")).toMatchObject({ kind: "leetcode", lc: { problemId: 22 } });
+    const out = await dueOutbox(db, 2_000_000_000 as never);
+    const op = out[0]!.ops[0]!;
+    expect(op.kind).toBe("seedCards");
+    const seeded = op.kind === "seedCards" ? op.cards : [];
+    const note = seeded.find((c) => c.cardId === "n-20261203-1200-x")!;
+    expect(note.problemId).toBeUndefined();
+    expect(note.meta).toMatchObject({ kind: "note", title: "React hooks 的闭包陷阱" });
   });
 
   it("本机有 leetcode.com 清单 → 题名用英文名、难度一起带上（零请求）", async () => {

@@ -64,7 +64,7 @@ export function nextRoundNumbers(last: Round | null): { number: number; seq: num
 
 /**
  * 开一轮：范围内所有做过的题，**最久没做的先**（用户 2026-12-02 定）。
- * 没有 AC 时间的排最前（最可能忘），并列按题号 —— 全序，重启不会排出另一份。
+ * 没有 AC 时间的排最前（最可能忘），并列按 cardId 字典序 —— 全序，重启不会排出另一份。
  */
 export function startRound(i: StartRoundInput): Round {
   const order = orderFor(i);

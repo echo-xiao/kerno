@@ -220,7 +220,37 @@ export function seedMetaFromCard(
 }
 
 /**
- * 只放了 card.md 的 `cards/lc-…/` 文件夹：读 card.md，补一份 meta 排进 outbox（spec §13）。
+ * 只放了 card.md 的非 LeetCode 卡片补出来的 meta（core-generic §8）：kind note，
+ * 题名取 card.md 第一行非空的（去掉 Markdown 标题的 #），没有就用 cardId。
+ */
+export function seedNoteMetaFromCard(cardId: CardId, md: string, at: UnixSeconds): CardMeta {
+  const first = md.split("\n").map((l) => l.replace(/^\s*#+\s*/, "").trim()).find((l) => l !== "");
+  return {
+    schemaVersion: 4,
+    cardId,
+    kind: "note",
+    title: first ?? cardId,
+    attrs: {},
+    firstCompletedAt: null,
+    lastCompletedAt: null,
+    createdAt: at,
+    updatedAt: at,
+    tags: parseCardTags(md),
+    schedule: {
+      method: null,
+      state: "waitingForFirstReview",
+      stage: null,
+      dueAt: null,
+      lastCompletedAt: null,
+      timezone: null,
+      policyVersion: null,
+      projectionVersion: 1,
+    },
+  };
+}
+
+/**
+ * 只放了 card.md 的 `cards/<id>/` 文件夹：读 card.md，补一份 meta 排进 outbox（spec §13）。
  *
  * - 一次最多 SEED_LIMIT 份，剩下的下次同步再补。
  * - 排过队的记在 kv（seededCards），推上去之前不会重复排；推上去之后树里就有 meta 了。
@@ -241,7 +271,12 @@ export async function seedOrphanCards(
   const byId = new Map(catalog.map((i) => [i.id, i]));
   const cards = batch
     .filter((o) => typeof texts[o.cardPath] === "string")
-    .map((o) => ({ problemId: o.problemId, slug: o.slug, dir: o.dir, meta: seedMetaFromCard(o.problemId, o.slug, texts[o.cardPath]!, at, byId.get(o.problemId)) }));
+    .map((o) => {
+      const md = texts[o.cardPath]!;
+      return o.lc
+        ? { ...o.lc, dir: o.dir, meta: seedMetaFromCard(o.lc.problemId, o.lc.slug, md, at, byId.get(o.lc.problemId)) }
+        : { dir: o.dir, meta: seedNoteMetaFromCard(o.cardId, md, at) };
+    });
   if (cards.length === 0) return { seeded: 0, left: orphans.length };
 
   const entries = cards
@@ -258,7 +293,7 @@ export async function seedOrphanCards(
       ops: [
         {
           kind: "seedCards",
-          cards: cards.map(({ dir, problemId, slug, meta }) => ({ cardId: dir.slice("cards/".length), problemId, slug, meta })),
+          cards: cards.map(({ dir, meta, ...lc }) => ({ cardId: dir.slice("cards/".length), ...lc, meta })),
         },
       ],
       status: "pending",

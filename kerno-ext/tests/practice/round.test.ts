@@ -43,6 +43,12 @@ describe("开一轮", () => {
     expect(r.order).toEqual(cs(9, 1, 2, 3));
   });
 
+  it("并列的兜底是 cardId 字典序：lc-0002 在 lc-0010 前，n-… 在 lc-… 后（core-generic §8）", () => {
+    const note = lib(1, 100, { cardId: "n-20261203-1200-x", kind: "note", lc: undefined });
+    const r = start([note, lib(10, 100), lib(2, 100)], { reviewPlatforms: ["leetcode", "note"] });
+    expect(r.order).toEqual([c(2), c(10), "n-20261203-1200-x"]);
+  });
+
   it("只收范围内的题；待开始池的旧题也收", () => {
     const r = start(
       [lib(1, 100, { attrs: { 题型: ["dp"] } }), lib(2, 100, { attrs: { 题型: ["graph"] } }),

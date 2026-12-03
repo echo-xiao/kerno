@@ -28,7 +28,7 @@ export type DailyPlan = {
   items: PlanItem[];
   /** 今天的顺序被人排过（拖拽 / 加题）：队列按计划顺序显示，不再按逾期分组。只管今天 */
   manualOrder?: true;
-  /** 今天被人从队列里移出的题号：改设置重建时不再补回来。只管今天 */
+  /** 今天被人从队列里移出的卡片（cardId）：改设置重建时不再补回来。只管今天 */
   removed?: CardId[];
 };
 
@@ -67,7 +67,7 @@ export interface PlanInput {
   events: readonly CompletionEvent[];
   mode: PracticeMode;
   limits: Limits;
-  /** 主线题单里的题号，按顺序。没有题单就是空的 —— 那就没有新题可排。 */
+  /** 主线题单里的卡片（cardId），按顺序。没有题单就是空的 —— 那就没有新题可排。 */
   mainList: readonly CardId[];
   scope: Scope;
   /** 选中题单的成员并集。null = 没选题单 = 不限（见 ScopeContext） */

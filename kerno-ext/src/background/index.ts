@@ -806,12 +806,6 @@ async function doFlush(d: KernoDb): Promise<void> {
   }
 }
 
-/**
- * 把题库索引和题单刷到 `head` 这个提交。心跳和轮询共用。
- *
- * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
- * 索引和题单会落在两个不同的提交上。
- */
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
   const cur = shownProblem(await currentProblem(d), await getKv<ShownProblem>(d, "lastProblem"));
@@ -860,6 +854,12 @@ async function drainImportQueue(d: KernoDb): Promise<void> {
   await queueRecapImport(d, items);
 }
 
+/**
+ * 把题库索引和题单刷到 `head` 这个提交。心跳和轮询共用。
+ *
+ * 用调用方已经拿到的那个 HEAD，不再问一次 —— 否则两次调用之间仓库又变了，
+ * 索引和题单会落在两个不同的提交上。
+ */
 async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boolean }> {
   const git = gitFor(d, now);
   const lib = makeLibraryClient({
@@ -1126,7 +1126,7 @@ async function applySettings(
     // 别的键原样留着（scopeRows 等）：这里只更新连接 / 规则那几项
     ...(existing ?? {}),
     schemaVersion: existing?.schemaVersion ?? 1,
-    domain: "leetcode",
+    domain: typeof existing?.domain === "string" ? existing.domain : "cards",
     contentRoot: existing?.contentRoot ?? "cards",
     createdAt: existing?.createdAt ?? new Date(now() * 1000).toISOString(),
     activeWriterId: writerId,

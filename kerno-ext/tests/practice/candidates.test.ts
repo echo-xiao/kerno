@@ -71,6 +71,12 @@ describe("到期题", () => {
     expect(got.map(pid)).toEqual([2, 9]);
   });
 
+  it("同一天到期的兜底按 cardId 字典序：lc-0002 在 lc-0010 前，n-… 在 lc-… 后（core-generic §8）", () => {
+    const note = { ...sched(1, "2026-11-29"), cardId: "n-20261203-1200-x", lc: undefined };
+    const got = dueFirst([note, sched(10, "2026-11-29"), sched(2, "2026-11-29")], "2026-11-29");
+    expect(got.map((x) => x.cardId)).toEqual([cid(2), cid(10), "n-20261203-1200-x"]);
+  });
+
   it("坏投影（scheduled 但 dueAt 为 null）不进候选，也不崩", () => {
     const broken = { ...base(7), schedule: { ...base(7).schedule, state: "scheduled" as const } };
     expect(dueFirst([broken], "2026-11-29")).toEqual([]);

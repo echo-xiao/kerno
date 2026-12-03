@@ -105,7 +105,7 @@ export function matchesScope(entry: LibraryEntry, scope: Scope, ctx: ScopeContex
 /**
  * 已到期的题，逾期最久的在前（§7）。
  *
- * 并列时按题号升序 —— 排序必须是**全序**。留下并列，`Array.sort` 的结果就可能
+ * 并列时按 cardId 字典序（lc-0001-… 的字典序就是题号序）—— 排序必须是**全序**。留下并列，`Array.sort` 的结果就可能
  * 随输入顺序变化，而 §7 要求「前后台重启不重复抽题」：顺序不稳，重启就会抽出
  * 另一份队列。
  */
@@ -126,7 +126,7 @@ export function dueFirst(library: readonly LibraryEntry[], today: CivilDate): Li
 /**
  * 待开始池（§7.4）：做过但从没被排过的题。
  *
- * 按最近实际 AC 时间降序、题号升序。从没 AC 过的排最后 —— 它们最不像「刚学过、
+ * 按最近实际 AC 时间降序、cardId 字典序。从没 AC 过的排最后 —— 它们最不像「刚学过、
  * 该趁热复习」的那一类。
  */
 export function waitingPool(library: readonly LibraryEntry[]): LibraryEntry[] {
