@@ -1281,6 +1281,13 @@
   .sf-pop .picker-search svg { width:12px; height:12px; }
   .sf-pop .picker-option input { width:12px; height:12px; }
   .sf-pop .picker-option input:checked::after { left:3.5px; top:1px; width:3px; height:6px; border-width:0 1.2px 1.2px 0; }
+  /* 同日用户（指着「搜索公司 🔍」那条下划线）：「改成方框」→ 搜索又是一个框：1px --rule 四边、--r1（和值标签 / 勾选框同一家圆角）、--card 底、--h-ctl 高；
+     字 --t-meta 右对齐，放大镜在框里右边；框的右边缘和值标签条 / 勾选框同一条线，左边铺满下拉。下划线去掉。
+     聚焦不另画 outline（用户截图里框上面那条绿线就是全局 input:focus-visible 的 outline）。
+     同日用户（指着紫卡的搜索框）：「不要灰色边」→ 两处都不要灰边：这里白卡上用 --inset 填色的无边框（还是看得出是个框），聚焦只把放大镜加深。 */
+  .sf-pop .picker-search { margin-bottom:var(--s1); padding:0 6px; border:1px solid transparent; border-radius:var(--r1); background:var(--inset); }
+  .sf-pop .picker-search:focus-within { color:var(--ink-2); }
+  .sf-pop .picker-search input, .sf-pop .picker-search input:focus, .sf-pop .picker-search input:focus-visible { outline:none; }
   /* 滚动条：挪到左边那版太显眼（最抢眼的就是它）→ 不画滚动条（不占位，勾选框照样对着 ⌄），
      底边用 .pills 同一种遮罩竖着渐隐，提示下面还有（只在下面真有、还没滚到底时）；black 是透明通道不是颜色。 */
   .sf-pop .picker-options { scrollbar-width:none; }
@@ -1486,7 +1493,7 @@
   .lists.ap-box .ap-add-row .ttl { color:var(--tag-ink); }
   .lists.ap-box .ap-edit { gap:var(--s1); padding:var(--s1) 0 var(--s2) calc(3.5em + var(--s2)); }
 
-  .lists.ap-box .ap-edit .picker-search { height:22px; padding:0 var(--s2); gap:var(--s1); border-radius:var(--r1); background:var(--card); }
+  .lists.ap-box .ap-edit .picker-search { height:22px; padding:0 var(--s2); gap:var(--s1); border-radius:var(--r1); background:var(--card); border-color:transparent; } /* 「不要灰色边」（2026-12-03）：紫卡上白框就够了 */
   .lists.ap-box .ap-edit .picker-search svg { width:12px; height:12px; }
   .lists.ap-box .ap-edit .picker-search input { font-size:var(--t-meta); }
   .lists.ap-box .ap-edit .picker-options { max-height:calc(6 * var(--t-body) * 1.75); }
