@@ -7,7 +7,7 @@ import {
   type Tokens,
 } from "../auth/deviceFlow.js";
 import { loseAuth } from "./auth.js";
-import { LAST_PREFLIGHT_KEY, type ConnectProblem, type LastPreflight } from "./repos.js";
+import { LAST_PREFLIGHT_KEY, changeRepo, type ConnectProblem, type LastPreflight } from "./repos.js";
 import { buildPolicy } from "../practice/policy.js";
 import { commitCapture, getKv, setKv, type KernoDb, type OutboxEntry } from "../store/db.js";
 import { GitError, makeGitClient, type GitClient } from "../sync/gitClient.js";
@@ -223,6 +223,12 @@ async function connectUnshared(
 
 async function recordFailure(db: KernoDb, problem: ConnectProblem, detail: string): Promise<void> {
   console.log(`[kerno] 前置检查没过 -> ${problem}: ${detail}`);
+  // Kerno 没装到这个仓库（或仓库不存在，GitHub 对两种都回 404）：不另出一屏「连不上仓库」，
+  // 直接放下它、回到选仓库那一屏 —— 列表会重新列，那里有「没看到？去安装」（2026-12-02 用户）
+  if (problem === "repoUnreachable") {
+    await changeRepo(db);
+    return;
+  }
   const rec: LastPreflight = { ok: false, problem, detail };
   await setKv(db, LAST_PREFLIGHT_KEY, rec);
 }

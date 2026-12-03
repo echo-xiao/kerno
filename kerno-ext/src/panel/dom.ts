@@ -938,14 +938,7 @@ function connectionCard(c: ConnectionCardView, send: Send): HTMLElement {
     wrap.append(ol);
   }
 
-  // 进度条放在步骤下面：先看要做什么，再看「在等」
-  if (c.wait) {
-    const meter = el("div", "meter wait");
-    meter.setAttribute("role", "progressbar");
-    meter.setAttribute("aria-label", "等仓库出现");
-    meter.append(el("i"));
-    wrap.append(meter);
-  }
+  // 等新仓库时不画进度条（2026-12-02 用户删了）：后台照样在等，出现了就自己往下走
 
   if (!reposSlot) {
     if (c.repos && c.repos.some((r) => r.pressed !== undefined)) {

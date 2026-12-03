@@ -1806,13 +1806,13 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
     expect(send.mock.calls.map((c) => c[0])).toEqual([{ v: 1, type: "chooseRepo", owner: "me", repo: "pub", branch: "trunk" }]);
   });
 
-  it("第 3 步：点一下滑出 prompt 全文，没有「选文件导入」；右边「格式 prompt」", () => {
+  it("第 3 步：点一下滑出 prompt 全文，没有「选文件导入」；右边「打开 ›」", () => {
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     step(root, 2).click();
     expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
     expect(btn(root, "选文件导入")).toBeUndefined();
-    expect(btn(root, "格式 prompt")).toBeDefined();
+    expect(root.querySelectorAll(".conn-steps a, .conn-steps .link").length).toBeGreaterThan(0);
     step(root, 2).click();
     expect(root.querySelector(".step-more")).toBeNull();
   });

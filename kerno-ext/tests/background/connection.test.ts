@@ -27,6 +27,15 @@ describe("connect 记下前置检查的结果（spec §3.4）", () => {
     expect(await getKv(db, "policy")).toBeNull();
   });
 
+  it("Kerno 没装到这个仓库（404）→ 不出「连不上仓库」：放下仓库，回选仓库那一屏（2026-12-02 用户）", async () => {
+    vi.stubGlobal("fetch", respond(404, { message: "Not Found" }));
+    const r = await connect(db, now);
+    expect(r.ok).toBe(false);
+    expect(await getKv(db, "repo")).toBeNull();
+    expect(await getKv(db, LAST_PREFLIGHT_KEY)).toBeNull();
+    expect(await getKv(db, "policy")).toBeNull();
+  });
+
   it("断网之类抛出来的 → 也记下来（problem: unknown），不抛 —— 否则卡在「正在检查」", async () => {
     vi.stubGlobal(
       "fetch",

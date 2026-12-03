@@ -753,8 +753,8 @@ export function repoCard(
     steps: [
       { text: "建仓库", link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
       { text: "装上插件", link: { label: "打开 ›", url: installUrl() } },
-      // 右边「格式 prompt」开数据格式那一页；点这一步滑出 prompt 全文
-      { text: "导入历史笔记", link: { label: "格式 prompt", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
+      // 右边「打开 ›」开数据格式那一页（FORMAT.md）；点这一步滑出 prompt 全文
+      { text: "导入历史笔记", link: { label: "打开 ›", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
       { text: "回到这里", link: null },
     ],
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
