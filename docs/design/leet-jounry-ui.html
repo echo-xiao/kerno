@@ -1959,8 +1959,8 @@
       <h2><span class="kicker">CHROME</span>侧边栏 · 复习是主角</h2>
       <p>
         <strong>这不是三个页面，是同一块面板自己在变。</strong>
-        面板一直开着，不用去点——打开某道题的页面，它自动切到「这道题」；AC 被检测到，本次练习自动记录完成；
-        跳到下一题，内容跟着换。标题栏上那三个入口只是手动兜底，正常流程里一次都不用点。
+        面板一直开着，不用去点——打开题目或任意网页，它自动切到这一页的笔记；LeetCode 题出现新的 AC、网页和自己的笔记保存一次，都自动记录完成；
+        换一页，内容跟着换。标题栏上那三个入口只是手动兜底，正常流程里一次都不用点。
       </p>
     </div>
 
@@ -1980,6 +1980,10 @@
               <a class="q " href="https://leetcode.com/problems/house-robber/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="198. 打家劫舍">198. 打家劫舍</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/climbing-stairs/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="70. 爬楼梯">70. 爬楼梯</b><span class="qsub"><em class="difficulty easy">Easy</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/coin-change/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="322. 零钱兑换">322. 零钱兑换</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
+              <!-- 2026-12-03 任何内容都进同一张今天列表：网页卡点了打开原网页（侧栏切到它的笔记），自己的笔记（来源 = 笔记）没有网址，点了在「笔记」里打开。
+                   难度只是属性之一，哪张卡都能在笔记页改；没设难度这一格就空着。 -->
+              <a class="q " href="https://www.zhihu.com/question/39948290" target="_blank" rel="noopener noreferrer" data-key="zhihu-dp-state"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="如何理解动态规划中的「状态」？">如何理解动态规划中的「状态」？</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
+              <a class="q " href="#card-note" data-key="note-monostack"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="单调栈：什么时候用递增，什么时候用递减">单调栈：什么时候用递增，什么时候用递减</b><span class="qsub"><em class="difficulty none" title="没设难度"></em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/trapping-rain-water/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="42. 接雨水">42. 接雨水</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/product-of-array-except-self/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="238. 除自身以外数组的乘积">238. 除自身以外数组的乘积</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
               <a class="q " href="https://leetcode.com/problems/maximum-subarray/" target="_blank" rel="noopener noreferrer"><span class="flag" title="今天到期" aria-label="今天到期">·</span><div class="qmain"><b title="53. 最大子数组和">53. 最大子数组和</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></a>
@@ -2189,7 +2193,7 @@
            任意网页上，笔记页就是这一页的卡：标签显示域名（来源 = 这页的链接），题名默认取网页标题、可改，正文只有自己写的 —— 不摘原文。
            属性下拉和 02 同一个（data-card 换一份数据）。 -->
       <div class="unit">
-        <div class="cap"><b>02</b> 网页上 <em>· 只存链接 + 自己写的</em></div>
+        <div class="cap" id="card-note"><b>02</b> 网页上 <em>· 只存链接 + 自己写的</em></div>
         <div class="panel">
           <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" class="web-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" class="noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
           <div class="pbody notes-ground">
@@ -2256,7 +2260,7 @@
         <p>注入 DOM 要猜 LeetCode 的 HTML 结构，人家一改版就瞎。side panel 是浏览器给的独立区域，只从 GraphQL 读数据。LeetHub 被 fork 四次就是这么来的。</p>
       </div>
       <div>
-        <h4>完成自动记录，不需要评分</h4><p>队列中的题出现新的 AC 后，自动记录完成。阶梯复习按预设阶梯推进，轮次复习按整轮进度推进；手机阅读不记为完成。</p>
+        <h4>完成自动记录，不需要评分</h4><p>完成按来源的信号算：LeetCode 题出现新的 AC；网页和自己的笔记保存一次笔记。在 LeetCode 卡上写笔记不算完成。网页和笔记到期那天排进了今天、过了一天还没改，就自动升一级。阶梯复习按预设阶梯推进，轮次复习按整轮进度推进；手机阅读不记为完成。</p>
       </div>
       <div>
         <h4>为什么答案默认折叠</h4>
@@ -3427,13 +3431,14 @@
     const demo={'max-consecutive-ones-iii':{来源:'LeetCode',公司:'Google · Meta',题型:'滑动窗口',标签:'#易错',清单:'秋招冲刺'},
       'sliding-window-maximum':{来源:'LeetCode',公司:'Amazon',题型:'单调队列',清单:'秋招冲刺'},'maximum-depth-of-binary-tree':{来源:'LeetCode',题型:'二叉树'},
       'lru-cache':{来源:'LeetCode',公司:'Meta · Amazon',题型:'设计',标签:'#易错'},'coin-change':{来源:'LeetCode',公司:'Google',题型:'动态规划',清单:'NeetCode 250'},
-      '3sum':{来源:'LeetCode',公司:'Meta',题型:'双指针',清单:'NeetCode 250'}};
+      '3sum':{来源:'LeetCode',公司:'Meta',题型:'双指针',清单:'NeetCode 250'},
+      'zhihu-dp-state':{来源:'zhihu.com',题型:'动态规划',课程:'6.006'},'note-monostack':{来源:'笔记',题型:'单调队列',标签:'#易错'}};
     const pick=scope=>document.querySelector(`.attr-show[data-scope="${scope}"] input:checked`)?.value;
     function renderToday(){const k=pick('today');
       $$('.today-reviews .q').forEach(q=>{const sub=q.querySelector('.qsub');if(!sub)return;
         const diff=sub.querySelector('.difficulty');let alt=sub.querySelector('.qattr');
         if(k==='难度'){if(diff)diff.hidden=false;alt?.remove();return;}
-        const slug=(q.getAttribute('href')||'').split('/problems/')[1]?.replace(/\/$/,'');const v=(demo[slug]||{来源:'LeetCode'})[k]||'—';
+        const slug=q.dataset.key||(q.getAttribute('href')||'').split('/problems/')[1]?.replace(/\/$/,'');const v=(demo[slug]||{来源:'LeetCode'})[k]||'—';
         if(diff)diff.hidden=true;if(!alt){alt=document.createElement('em');alt.className='qattr';sub.prepend(alt);}alt.textContent=v;alt.title=v;});}
     $('#today-attrs')?.addEventListener('click',e=>{const b=e.currentTarget;const on=b.getAttribute('aria-pressed')!=='true';
       b.setAttribute('aria-pressed',String(on));b.parentElement.querySelector('.attr-show').hidden=!on;});
@@ -3454,9 +3459,10 @@
       清单:['秋招冲刺','NeetCode 250','Blind 75','LeetCode 75'],课程:['CS61B','6.006','算法导论']};
     const cards={
       lc:{domain:'leetcode.com',label:'1004. 最大连续1的个数 III',show:'来源',v:{来源:['LeetCode'],难度:['中等'],公司:['Google','Meta'],题型:['滑动窗口'],清单:['秋招冲刺'],课程:[]}},
-      web:{domain:'zhihu.com',label:'如何理解动态规划中的「状态」',show:'来源',v:{来源:['zhihu.com'],难度:[],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
+      web:{domain:'zhihu.com',label:'如何理解动态规划中的「状态」',show:'来源',v:{来源:['zhihu.com'],难度:['中等'],公司:[],题型:['动态规划'],清单:[],课程:['6.006']}},
       webnew:{domain:'sspai.com',label:'sspai.com',show:'来源',v:{来源:['sspai.com'],难度:[],公司:[],题型:[],清单:[],课程:[]}}};
-    /* 来源三选一：LeetCode / 网页（这页的域名）/ 笔记 */
+    /* 来源三选一：LeetCode / 网页（这页的域名）/ 笔记。2026-12-03 用户：「来源里，如果选择自己的笔记就是自己的笔记」——
+       不另画「没有网页时」的状态：选「笔记」这张卡就算自己的笔记（复习规则同网页：保存即完成、到期不改自动升一级），source.url 照留。 */
     const optionsOf=(c,k)=>k==='来源'?[['LeetCode',''],[c.domain==='leetcode.com'?'leetcode.com':c.domain,'网页'],['笔记','']]
       :(catalog[k]||[]).map(x=>[x,'']);
     /* 每张卡上每个属性都有一格（新属性 = 空） */
