@@ -1,5 +1,6 @@
 import { BudgetExceeded, type SourceHost } from "../platforms/host.js";
 import type { AdapterJob, JobFacts, PlatformAdapter } from "../platforms/types.js";
+import type { GateSource } from "./tickGate.js";
 
 /**
  * 心跳里跑各来源的 job（spec 2026-12-03-kerno-adapters-pipeline §6）：
@@ -32,6 +33,19 @@ export interface SourceRun {
    * 拆分前每一步要跑了才 `await getWriterId(d)`、读当前轮次 —— 一个都不跑就不碰它们
    */
   host: () => Promise<SourceHost>;
+}
+
+/**
+ * 心跳里要跑的来源：注册表里有 job 的适配器，注册表顺序（现在只有 LeetCode）。
+ * tickGate 的间隔闸和 runSources 用**同一份**（index.ts）—— 原来两处各写死一个 LeetCode
+ */
+export function jobSources(adapters: readonly PlatformAdapter[]): PlatformAdapter[] {
+  return adapters.filter((a) => (a.jobs?.length ?? 0) > 0);
+}
+
+/** 每个来源各占一道间隔闸；urgentReasons 由适配器声明 */
+export function gateSources(adapters: readonly PlatformAdapter[], minGap: number): GateSource[] {
+  return jobSources(adapters).map((a) => ({ platform: a.platform, minGap, urgentReasons: a.urgentReasons ?? [] }));
 }
 
 /** 这一轮能不能跑：`alarmOnly` 由这里判（只在定时心跳），其余是 job 自己的 `allowed` */

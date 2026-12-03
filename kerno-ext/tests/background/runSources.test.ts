@@ -56,6 +56,7 @@ function source(jobs: AdapterJob[], over: Partial<SourceRun> & { platform?: stri
   const adapter: PlatformAdapter = {
     platform: over.platform ?? "src",
     displayName: "Src",
+    kvPrefix: "src:",
     match: () => null,
     cardIdFor: () => null,
     jobs,
@@ -195,5 +196,23 @@ describe("一个来源抛错", () => {
     out.mockRestore();
     expect(errors.map(String)).toEqual(["Error: idb"]);
     expect(ran).toEqual([]);
+  });
+});
+
+describe("来源列表从注册表生成（闸和调度器同一份）", () => {
+  it("有 job 的适配器才进来源列表；现在只有 LeetCode", async () => {
+    const { jobSources, gateSources } = await import("../../src/background/runSources.js");
+    const { ADAPTERS } = await import("../../src/platforms/registry.js");
+    const { leetcode } = await import("../../src/platforms/leetcode/index.js");
+    expect(jobSources(ADAPTERS)).toEqual([leetcode]);
+    expect(gateSources(ADAPTERS, 60)).toEqual([
+      { platform: "leetcode", minGap: 60, urgentReasons: ["lcSubmissionObserved"] },
+    ]);
+  });
+
+  it("适配器的 enabled(host)：LeetCode 读自己的 `enabled`（host 加前缀）；没写过 = 开着", async () => {
+    const { leetcode } = await import("../../src/platforms/leetcode/index.js");
+    expect(await leetcode.enabled!(fakeHost({}))).toBe(true);
+    expect(await leetcode.enabled!(fakeHost({ enabled: false }))).toBe(false);
   });
 });

@@ -4,7 +4,6 @@ import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
 import { normalizeManual, shownKey, shownProblem, tabFor, type ShownProblem } from "./activeProblem.js";
 import { resolveProblem, slugFromUrl } from "../platforms/leetcode/tab.js";
-import { leetcode } from "../platforms/leetcode/index.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
@@ -27,7 +26,7 @@ import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor } from "./search.js";
-import { lcHost } from "./sourceHost.js";
+import { hostFor, lcHost } from "./sourceHost.js";
 import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -66,7 +65,7 @@ import { openPanelOnIconClick } from "./panelBehavior.js";
 import { installFeedbackMenu, onFeedbackMenuClick } from "./feedbackMenu.js";
 import { notifyPanel } from "./notify.js";
 import { makeTickGate } from "./tickGate.js";
-import { runSources } from "./runSources.js";
+import { gateSources, jobSources, runSources } from "./runSources.js";
 import { ADAPTERS } from "../platforms/registry.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
@@ -919,15 +918,9 @@ async function syncLibraryAt(d: KernoDb, head: string): Promise<{ changed: boole
 
 /** 来源的最小间隔（秒）。心跳是 5 分钟，面板打开、切回来都想顺手采一次 —— 一分钟一次足够新 */
 const MIN_CAPTURE_GAP = 60;
-// 有 job 的来源各占一道间隔闸（现在只有 LeetCode）；urgentReasons 由适配器声明
-const tickGate = makeTickGate(
-  now,
-  ADAPTERS.filter((a) => (a.jobs?.length ?? 0) > 0).map((a) => ({
-    platform: a.platform,
-    minGap: MIN_CAPTURE_GAP,
-    urgentReasons: a.urgentReasons ?? [],
-  })),
-);
+// 心跳里的来源（注册表里有 job 的，现在只有 LeetCode）：间隔闸和下面的 runSources 用同一份
+const SOURCES = jobSources(ADAPTERS);
+const tickGate = makeTickGate(now, gateSources(SOURCES, MIN_CAPTURE_GAP));
 
 /** 所有触发源都走这里：同一时刻只跑一轮，每个来源的活受它的最小间隔限制（见 tickGate）。 */
 function tick(reason: string): Promise<void> {
@@ -967,9 +960,14 @@ async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<v
   // 面板那句「仓库还是旧格式，先搬家」来自被挡住的那条 outbox（reasonFor）。
   const legacy = await legacyBlocked(d);
   if (legacy) console.log("[kerno] 仓库还是旧格式：这一轮不采集、不回填");
-  // 设置页 LeetCode 开关关着：采集、公司回填、回溯一个都不跑 —— 不发任何 LeetCode 请求
-  const lcOn = await lcEnabled(lcHost(d));
-  if (!lcOn) console.log("[kerno] LeetCode 关着：这一轮不打 LeetCode");
+  // 设置页的来源开关关着（LeetCode：采集、公司回填、回溯一个都不跑 —— 不发任何 LeetCode 请求）。
+  // 读在这里、在索引同步之前，和拆分前读 lcEnabled 的位置一样
+  const enabled = new Map<string, boolean>();
+  for (const a of SOURCES) {
+    const on = (await a.enabled?.(hostFor(d, a))) ?? true;
+    enabled.set(a.platform, on);
+    if (!on) console.log(`[kerno] ${a.displayName} 关着：这一轮不打 ${a.displayName}`);
+  }
   // 题库索引与题单**先于采集**（2026-12-02 真机：连上之后设置页一片灰、笔记页空着——
   // 首轮采集要翻好几分钟，索引排在它后面）。这一段只读不写，放前面不影响采集。
   //
@@ -1011,14 +1009,13 @@ async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<v
   // 条件照抄原来这里的第 9–12 步（platforms/leetcode/jobs.ts）。放在索引同步之后：刚读进来的那批要先算数。
   // 某个来源抛错只停它自己，下面的核心和 flush 照常；错留到最后再抛（见函数末尾）。
   const sourceErrors = await runSources(
-    [
-      {
-        adapter: leetcode,
-        enabled: lcOn,
-        capture: capture.has(leetcode.platform),
-        local: lcHost(d),
+    SOURCES.map((adapter) => ({
+        adapter,
+        enabled: enabled.get(adapter.platform) ?? true,
+        capture: capture.has(adapter.platform),
+        local: hostFor(d, adapter),
         host: async () =>
-          lcHost(d, {
+          hostFor(d, adapter, {
             now,
             newId: (p) => `${p}-${crypto.randomUUID()}`,
             // 到 intake 时才取：只跑难度清单的一轮不该让 writerId 第一次落盘（拆分前清单的 host 不带它）
@@ -1040,8 +1037,7 @@ async function tickBody(reason: string, capture: ReadonlySet<string>): Promise<v
               round: policy.method === "round" ? await activeRound(d) : null,
             },
           }),
-      },
-    ],
+    })),
     { reason, legacy },
   );
 

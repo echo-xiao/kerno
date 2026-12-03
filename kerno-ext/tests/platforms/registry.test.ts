@@ -4,6 +4,7 @@ import { ADAPTERS, matchUrl } from "../../src/platforms/registry.js";
 import { leetcode } from "../../src/platforms/leetcode/index.js";
 import { lcCardIdOf } from "../../src/platforms/leetcode/cardId.js";
 import type { LocalCard, LocalCtx } from "../../src/platforms/types.js";
+import { makeLocalCtx } from "../../src/background/localCtx.js";
 
 describe("matchUrl", () => {
   it("LeetCode 题目页 → leetcode + slug；后面的 /description/、查询串不影响", () => {
@@ -33,7 +34,8 @@ describe("matchUrl", () => {
 });
 
 const lcCard = (cardId: string, problemId: number, slug: string): LocalCard => ({ cardId, lc: { problemId, slug } });
-const ctx = (library: LocalCard[], kv: Record<string, unknown> = {}): LocalCtx => ({ library, kv: (k) => kv[k] });
+// kv 给的是本机 kv 的真键名（带 `lc:`）；LocalCtx 按适配器前缀读，适配器只写短名
+const ctx = (library: LocalCard[], kv: Record<string, unknown> = {}): LocalCtx => makeLocalCtx(library, kv, leetcode.kvPrefix);
 
 describe("LeetCode：题号 → cardId 只有一条规则（spec §5）", () => {
   it("题库里有同题号的卡 → 那个文件夹名，哪怕 slug 改了", () => {

@@ -5,10 +5,10 @@
  *
  * 都收在 `lc:` 前缀下：以后别的来源各用各的前缀，键名不会撞，也一眼看得出是谁的。
  * 名字只在这里写一次，两种写法：
- * - `LC_KEY`：不带前缀。platforms/leetcode/ 自己经 `SourceHost.kv` 读写用它 —— host.kv 自动加 `lc:`
- *   （spec §4），这里再带前缀就成了 `lc:lc:…`。
+ * - `LC_KEY`：不带前缀。platforms/leetcode/ 自己经 `SourceHost.kv` / `LocalCtx.kv` 读写用它 —— 两者都自动加
+ *   `lc:`（spec §4），这里再带前缀就成了 `lc:lc:…`。
  * - `LC_KV`：带前缀的完整键名，由 LC_KEY 拼出来。background/ 直接用 getKv / setKv 的地方、
- *   `LocalCtx.kv`（原始 kv 读）、store/db.ts 的 allLibrary 用它。
+ *   store/db.ts 的 allLibrary 用它。
  * 旧名（`slugMap`、`lcCatalog`……）只出现在 store/ 的迁移里：IndexedDB v7 把它们搬过来。
  */
 export const LC_PREFIX = "lc:";

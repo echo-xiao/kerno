@@ -3,7 +3,7 @@ import { makeCardIdOf } from "../../domain/cardIdOf.js";
 import { cardIdFor } from "../../domain/paths.js";
 import type { CardId } from "../../domain/types.js";
 import type { LocalCard, LocalCtx, SourceRef } from "../types.js";
-import { LC_KV } from "./keys.js";
+import { LC_KEY } from "./keys.js";
 
 /**
  * LeetCode 题号 / slug → cardId，**只有这一条规则**（spec 2026-12-03 §5）：
@@ -30,7 +30,7 @@ export function lcCardIdFor(ref: SourceRef, ctx: LocalCtx): CardId | null {
   const slug = ref.externalId;
   const problemId =
     ctx.library.find((e) => e.lc?.slug === slug)?.lc?.problemId ??
-    (ctx.kv(LC_KV.slugMap) as Record<string, number> | undefined)?.[slug] ??
-    (ctx.kv(LC_KV.catalog) as { items?: Array<{ id: number; slug: string }> } | undefined)?.items?.find((c) => c.slug === slug)?.id;
+    (ctx.kv(LC_KEY.slugMap) as Record<string, number> | undefined)?.[slug] ??
+    (ctx.kv(LC_KEY.catalog) as { items?: Array<{ id: number; slug: string }> } | undefined)?.items?.find((c) => c.slug === slug)?.id;
   return problemId === undefined ? null : lcCardIdOf(ctx.library)(problemId, slug);
 }

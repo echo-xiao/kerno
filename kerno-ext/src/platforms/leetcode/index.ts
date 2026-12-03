@@ -2,11 +2,15 @@
 import type { PlatformAdapter, SourceRef } from "../types.js";
 import { lcCardIdFor } from "./cardId.js";
 import { LC_JOBS } from "./jobs.js";
+import { LC_PREFIX } from "./keys.js";
+import { lcEnabled } from "./switch.js";
 
 /** LeetCode 适配器。心跳里的四件活见 jobs.ts（spec 2026-12-03-kerno-adapters-pipeline §6） */
 export const leetcode: PlatformAdapter = {
   platform: "leetcode",
   displayName: "LeetCode",
+  kvPrefix: LC_PREFIX,
+  enabled: lcEnabled,
 
   match(url: string): SourceRef | null {
     let parsed: URL;

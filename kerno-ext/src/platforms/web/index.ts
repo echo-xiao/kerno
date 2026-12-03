@@ -9,6 +9,7 @@ import type { PlatformAdapter, SourceRef } from "../types.js";
 export const web: PlatformAdapter = {
   platform: "web",
   displayName: "Web",
+  kvPrefix: "web:",
 
   match(url: string): SourceRef | null {
     let parsed: URL;

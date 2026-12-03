@@ -31,6 +31,10 @@ export interface LocalCard {
 /** 全是本机数据：题库 + kv 读（spec §3）。cardIdFor / search 只能看这些，不发请求 */
 export interface LocalCtx {
   library: readonly LocalCard[];
+  /**
+   * 本适配器自己的 kv。键**不带**前缀，自动加 `kvPrefix`（和 SourceHost.kv 一样：原来这里要全名、
+   * host.kv 要短名，写错只会静默读空 —— 子项目 2 总审查）。生产里由 background/localCtx.ts 建
+   */
   kv: (key: string) => unknown;
 }
 
@@ -78,6 +82,10 @@ export interface PlatformAdapter {
   platform: string;
   /** 默认显示名（改名在子项目 3） */
   displayName: string;
+  /** 本来源在本机 kv 里的前缀（含冒号，LeetCode 是 `lc:`）：SourceHost.kv / LocalCtx.kv 自动加它 */
+  kvPrefix: string;
+  /** 来源开关（设置页）。不给 = 一直开着。只读本机 kv，不发请求 */
+  enabled?(host: SourceHost): Promise<boolean>;
   /** 认得这个链接就给出 SourceRef，否则 null。纯函数，不发请求 */
   match(url: string): SourceRef | null;
   /** 这个来源条目在本机对应哪张卡。纯函数，只查本机；没有 → null */

@@ -1,6 +1,7 @@
 // src/background/sourceHost.ts
 import { LC_PREFIX } from "../platforms/leetcode/keys.js";
 import type { SourceHost } from "../platforms/host.js";
+import type { PlatformAdapter } from "../platforms/types.js";
 import type { CardId, CardMeta, UnixSeconds } from "../domain/types.js";
 import { intake, type IntakeDeps } from "./intake.js";
 import { allLibrary, getKv, knownSubmissionIds, putLibrary, setKv, type KernoDb } from "../store/db.js";
@@ -64,6 +65,11 @@ export function makeSourceHost(d: KernoDb, prefix: string, opts: HostOpts = {}):
     // 每次调用时才取全局 fetch（不是建 host 时）：和原来 makeLcClient() / fetchCatalog() 的默认参数一样
     fetch: (input, init) => fetch(input, init),
   };
+}
+
+/** 某个来源的 host：kv 自动加它的 `kvPrefix` */
+export function hostFor(d: KernoDb, adapter: PlatformAdapter, opts: HostOpts = {}): SourceHost {
+  return makeSourceHost(d, adapter.kvPrefix, opts);
 }
 
 /** LeetCode 的 host：kv 自动加 `lc:` */

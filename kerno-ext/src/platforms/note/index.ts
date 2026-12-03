@@ -5,6 +5,7 @@ import type { PlatformAdapter } from "../types.js";
 export const note: PlatformAdapter = {
   platform: "note",
   displayName: "Note",
+  kvPrefix: "note:",
   match: () => null,
   cardIdFor: () => null,
 };
