@@ -58,7 +58,8 @@ export interface PipelineDeps {
   policy: Policy;
   writerId: string;
   captureEpochStartedAt: UnixSeconds | null;
-  readMeta: (problemId: number, slug: string) => Promise<CardMeta | null>;
+  /** 读这张卡的 meta。cardId 是本轮按 lcCardIdOf 算好的那个，调用方别再自己算（spec §5） */
+  readMeta: (problemId: number, slug: string, cardId: CardId) => Promise<CardMeta | null>;
   firstRun: boolean;
   lookbackDays: number;
   maxPages: number;
@@ -143,15 +144,15 @@ export async function runCapture(deps: PipelineDeps): Promise<RunResult> {
       lc: deps.lc,
       slugMap,
       companies,
+      cardOf,
       readMeta: deps.readMeta,
       now: deps.now,
     });
     if (!got) continue;
-    const { record, meta } = got;
+    const { record, meta, cardId } = got;
     records.push(record);
     const problemId = record.problemId;
     const slug = record.slug;
-    const cardId = problemId === null ? null : cardOf(problemId, slug);
     // 不存代码（2026-12-02 用户定）
     const code: { lang: string; content: string } | null = null;
 

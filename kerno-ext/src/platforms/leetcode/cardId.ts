@@ -21,7 +21,12 @@ export function lcCardIdOf(library: readonly LocalCard[]): (problemId: number, s
   return (problemId, slug) => known(problemId, slug) ?? cardIdFor(problemId, slug);
 }
 
-/** 本机题目清单（background/catalog.ts 的 CATALOG_KEY）里存的形状，只取题号和 slug */
+/**
+ * 本机题目清单的 kv 键，**是 background/catalog.ts 里 CATALOG_KEY 的副本**：
+ * platforms/ 不许反向依赖 background/（spec §3 依赖方向），只能抄一份。
+ * 两处必须同值 —— Task 3 把 LeetCode 的 kv 改成 `lc:` 前缀时**两处一起改**。
+ * 这里只取题号和 slug。
+ */
 const CATALOG_KV = "lcCatalog";
 
 /**

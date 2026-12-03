@@ -53,6 +53,7 @@ describe("resolveItem", () => {
     slugMap: {},
     companies: new Map<number, CompanyUpdate>(),
     readMeta: vi.fn(async () => null),
+    cardOf: (problemId: number, slug: string) => `lc-${String(problemId).padStart(4, "0")}-${slug}`,
     now: () => 1000,
     ...over,
   });
@@ -78,7 +79,8 @@ describe("resolveItem", () => {
       capturedAt: 1000,
     });
     expect(c.slugMap).toEqual({ p42: 42 });
-    expect(c.readMeta).toHaveBeenCalledWith(42, "p42");
+    expect(c.readMeta).toHaveBeenCalledWith(42, "p42", "lc-0042-p42");
+    expect(r?.cardId).toBe("lc-0042-p42");
     // 同一个请求顺带拿到题型和难度（新卡零额外请求）
     expect(c.companies.get(42)).toEqual({
       cardId: "lc-0042-p42", problemId: 42, slug: "p42", companies: ["Google"], techniques: ["Array"], difficulty: "Medium",
@@ -100,11 +102,20 @@ describe("resolveItem", () => {
     expect(withCompanies.lc.questionTags).not.toHaveBeenCalled();
   });
 
+  it("slug 改名：cardId 走 ctx.cardOf（题库老文件夹）—— readMeta 和公司更新都落在它上面", async () => {
+    const c = ctx({ cardOf: () => "lc-0042-old" });
+    const r = await resolveItem(sub("1", "p42", "Accepted", 10), c);
+    expect(r?.cardId).toBe("lc-0042-old");
+    expect(c.readMeta).toHaveBeenCalledWith(42, "p42", "lc-0042-old");
+    expect(c.companies.get(42)?.cardId).toBe("lc-0042-old");
+  });
+
   it("非 AC、没见过 → 题号留 null，不读 meta", async () => {
     const c = ctx();
     const r = await resolveItem(sub("1", "p42", "Wrong Answer", 10), c);
     expect(r?.record.problemId).toBeNull();
     expect(r?.meta).toBeNull();
+    expect(r?.cardId).toBeNull();
     expect(c.readMeta).not.toHaveBeenCalled();
   });
 

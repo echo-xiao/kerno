@@ -1,7 +1,6 @@
 // src/platforms/leetcode/collect.ts
 import { COMPANY_ATTR } from "../../domain/attrNames.js";
-import type { CompanyUpdate, CardMeta, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
-import { cardIdFor } from "../../domain/paths.js";
+import type { CardId, CompanyUpdate, CardMeta, SubmissionRecord, UnixSeconds } from "../../domain/types.js";
 import { advance, startCapture, type CaptureState, type RawSubmission } from "./cursor.js";
 import type { LcClient } from "./lcClient.js";
 
@@ -40,13 +39,22 @@ export interface ResolveCtx {
   slugMap: Record<string, number>;
   /** 原地补：同一轮同一道题只问一次（key 是题号） */
   companies: Map<number, CompanyUpdate>;
-  readMeta: (problemId: number, slug: string) => Promise<CardMeta | null>;
+  /**
+   * 题号 + slug → cardId：调用方给的那一条规则（cardId.ts 的 lcCardIdOf，题库优先）。
+   * 读 meta、公司更新、调用方的事件都用这里算出的同一个值 —— 各算各的会在 slug 改名后
+   * 让公司更新落到没有 meta 的新文件夹、被 commitPlan 静默丢掉，下次 AC 又问一遍（spec §5）。
+   */
+  cardOf: (problemId: number, slug: string) => CardId;
+  /** problemId / slug 只给日志和测试看；读哪个文件以 cardId 为准 */
+  readMeta: (problemId: number, slug: string, cardId: CardId) => Promise<CardMeta | null>;
   now: () => UnixSeconds;
 }
 
 export interface ResolvedItem {
   record: SubmissionRecord;
   meta: CardMeta | null;
+  /** 题号没解析出来 → null */
+  cardId: CardId | null;
 }
 
 /**
@@ -83,18 +91,19 @@ export async function resolveItem(item: RawSubmission, ctx: ResolveCtx): Promise
     capturedAt: ctx.now(),
   };
 
-  const meta = problemId === null ? null : await ctx.readMeta(problemId, slug);
+  const cardId = problemId === null ? null : ctx.cardOf(problemId, slug);
+  const meta = problemId === null || cardId === null ? null : await ctx.readMeta(problemId, slug, cardId);
 
   // 公司标签只在「做出来了、而且这道题还没问过」时问一次（§7 的 companies 三值：
   // null 没问过 / [] 问过了没有 / 数组是真数据）。不做全库刷新 —— 已经是数组的
   // 一律不再问，哪怕它是空的。问失败就留着 null，下次 AC 再碰运气，
   // 但**不能因此丢掉这一条归档**：完成事件比公司标签重要得多。
-  if (accepted && problemId !== null && (meta?.attrs[COMPANY_ATTR] ?? null) === null && !ctx.companies.has(problemId)) {
+  if (accepted && problemId !== null && cardId !== null && (meta?.attrs[COMPANY_ATTR] ?? null) === null && !ctx.companies.has(problemId)) {
     try {
       // 同一个请求顺带拿题型（LeetCode topicTags）和难度：新卡零额外请求（2026-12-03）
       const tags = await ctx.lc.questionTags(slug);
       ctx.companies.set(problemId, {
-        cardId: cardIdFor(problemId, slug),
+        cardId,
         problemId,
         slug,
         companies: tags.companies,
@@ -107,5 +116,5 @@ export async function resolveItem(item: RawSubmission, ctx: ResolveCtx): Promise
     }
   }
 
-  return { record, meta };
+  return { record, meta, cardId };
 }

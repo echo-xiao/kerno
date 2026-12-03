@@ -1010,9 +1010,6 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
     console.log(`[kerno] tick(${reason})：距上次采集不到 ${MIN_CAPTURE_GAP} 秒，这一轮不打 LeetCode`);
   }
   if (reason !== "startup" && capture && !legacy && lcOn) {
-    // 读哪份 meta：LeetCode 那一条规则（spec 2026-12-03 §5）—— slug 改过名的题读题库里的老文件夹，
-    // 不然读不到、当成新题再种一张。题库读一次（本机），每条提交只是查表
-    const cardOf = lcCardIdOf(await allLibrary(d));
     const r = await runCapture({
       db: d,
       lc: leetcode.client(),
@@ -1021,9 +1018,11 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
       policy,
       writerId: await getWriterId(d),
       captureEpochStartedAt: epoch,
-      readMeta: async (problemId, slug) => {
+      // 读哪份 meta：runCapture 按 LeetCode 那一条规则（spec 2026-12-03 §5）算好 cardId 传进来 ——
+      // slug 改过名的题读题库里的老文件夹。这里不再自己算，免得两处算出不同的文件夹
+      readMeta: async (_problemId, _slug, cardId) => {
         const head = await git.getHead();
-        const path = cardMetaPath(cardOf(problemId, slug));
+        const path = cardMetaPath(cardId);
         const got = await git.readPaths(head, [path]);
         const raw = got[path];
         return decodeMeta(raw);

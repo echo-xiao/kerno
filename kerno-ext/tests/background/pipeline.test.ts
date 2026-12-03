@@ -8,7 +8,9 @@ import type { LcClient } from "../../src/platforms/leetcode/lcClient.js";
 import type { CapturedOp, PlanPayload, CardMeta } from "../../src/domain/types.js";
 import type { DailyPlan } from "../../src/practice/planToday.js";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
-import { cardIdFor } from "../../src/domain/paths.js";
+import { cardIdFor, cardMetaPath } from "../../src/domain/paths.js";
+import { decodeMeta, encodeMeta } from "../../src/domain/metaCodec.js";
+import { jsonFile, planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
 
 // 采集到的那道题（fakeLc 的 submissionDetail：1 / two-sum）题库里没有时的 cardId
 const TWO_SUM = cardIdFor(1, "two-sum");
@@ -757,6 +759,41 @@ describe("slug 改名（spec §5：cardId 只有一条规则）", () => {
     expect(cap.cardId).toBe("lc-0001-old");
     expect(cap.event?.cardId).toBe("lc-0001-old");
     expect(cap.metaSeed).toBeNull();
+  });
+
+  it("公司标签也落在老文件夹：问一次、commit 写进 lc-0001-old，再 AC 一次不再问 questionTags", async () => {
+    const OLD = cardMetaPath("lc-0001-old");
+    // 「远端仓库」：只有老文件夹那份 meta，公司没问过
+    const repo: Record<string, string | null> = {
+      [OLD]: jsonFile(encodeMeta({ ...migratedMeta(), cardId: "lc-0001-old", lc: { problemId: 1, slug: "old" } })),
+    };
+    await putLibrary(db, [{
+      kind: "leetcode", lc: { problemId: 1, slug: "old" }, cardId: "lc-0001-old", path: OLD, blobSha: "a",
+      title: "两数之和", attrs: {}, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
+      schedule: migratedMeta().schedule,
+    } satisfies LibraryEntry]);
+    await setKv(db, "slugMap", { new: 1 });
+    const readMeta = async (_p: number, _s: string, cardId: string) => decodeMeta(repo[cardMetaPath(cardId)]);
+
+    const lc1 = fakeLc([[raw("9001", { titleSlug: "new" })], []]);
+    await runCapture(deps(lc1, { readMeta }));
+    expect(lc1.questionTags).toHaveBeenCalledTimes(1);
+    const [entry] = await db.getAll("outbox");
+    const upd = (entry!.ops.find((o) => o.kind === "companies") as { updates: readonly { cardId: string }[] }).updates;
+    expect(upd.map((u) => u.cardId)).toEqual(["lc-0001-old"]);
+
+    // 推上去：公司写进老文件夹那份 meta
+    const existing = Object.fromEntries(requiredPaths(entry!.ops, "UTC").map((p) => [p, repo[p] ?? null]));
+    const { files } = planCommit({ ops: entry!.ops, existing, writerId: "w-1", opId: "op-1", timezone: "UTC", today: "2026-11-29" });
+    for (const f of files) repo[f.path] = f.content;
+    expect(decodeMeta(repo[OLD])?.attrs["公司"]).toEqual(["Google", "Amazon"]);
+    expect(files.some((f) => f.path.startsWith("cards/lc-0001-new/"))).toBe(false);
+
+    // 下一次 AC 同一道题：meta 已有公司，一个 questionTags 都不发
+    await db.clear("outbox");
+    const lc2 = fakeLc([[raw("9002", { titleSlug: "new" })], []]);
+    await runCapture(deps(lc2, { readMeta }));
+    expect(lc2.questionTags).not.toHaveBeenCalled();
   });
 
   it("题号没解析出来 → op 不带 cardId（照旧待分类）", async () => {
