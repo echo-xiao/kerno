@@ -15,7 +15,8 @@ import {
   type KernoDb,
   type LibraryEntry,
 } from "../store/db.js";
-import type { CivilDate, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import { decodeMeta } from "../domain/metaCodec.js";
 import { PREVIOUS_PLAN_KEY } from "./pipeline.js";
 
 export interface LibraryDeps {
@@ -98,13 +99,9 @@ function companiesOf(value: unknown): string[] | null {
 }
 
 export function entryFrom(path: string, sha: string, raw: string): LibraryEntry | null {
-  let meta: ProblemMeta;
-  try {
-    meta = JSON.parse(raw) as ProblemMeta;
-  } catch {
-    return null;
-  }
-  if (typeof meta.problemId !== "number") return null;
+  // v1 / v2 / v3 都读成扁平的（spec §13）
+  const meta = decodeMeta(raw);
+  if (!meta || typeof meta.problemId !== "number") return null;
   return {
     problemId: meta.problemId,
     path,
@@ -116,6 +113,9 @@ export function entryFrom(path: string, sha: string, raw: string): LibraryEntry 
     companies: companiesOf(meta.companies),
     lastAcceptedAt: meta.lastAcceptedAt,
     schedule: meta.schedule,
+    noteTags: meta.noteTags ?? [],
+    createdAt: meta.createdAt ?? null,
+    updatedAt: meta.updatedAt ?? null,
   };
 }
 

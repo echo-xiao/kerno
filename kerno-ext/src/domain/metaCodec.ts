@@ -23,10 +23,34 @@ function uniq(xs: readonly string[]): string[] {
   return [...new Set(xs)];
 }
 
-/** 正文标签 ∪ 题型/… ∪ 公司/…，去重、保序 */
-export function allTags(meta: Pick<ProblemMeta, "noteTags" | "techniques" | "companies">): string[] {
+/**
+ * 正文写短的、插件归组（spec §13，2026-12-02 用户定）：没带 `/` 的标签，名字和已知的
+ * 某个题型 / 公司一样，就归到那一组。known = 叶子名 → 完整路径；归不上的原样返回。
+ */
+export function groupTag(tag: string, known: ReadonlyMap<string, string>): string {
+  if (tag.includes("/")) return tag;
+  return known.get(tag) ?? known.get(tag.toLowerCase()) ?? tag;
+}
+
+/** 一份 meta 自己能归的组：它自己的题型和公司 */
+function ownGroups(meta: Pick<ProblemMeta, "techniques" | "companies">): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const t of meta.techniques ?? []) m.set(t, TECHNIQUE_PREFIX + t);
+  for (const c of strings(meta.companies) ?? []) {
+    m.set(c, COMPANY_PREFIX + c);
+    m.set(c.toLowerCase(), COMPANY_PREFIX + c);
+  }
+  return m;
+}
+
+/** 正文标签（归组后）∪ 题型/… ∪ 公司/…，去重、保序 */
+export function allTags(
+  meta: Pick<ProblemMeta, "noteTags" | "techniques" | "companies">,
+  known?: ReadonlyMap<string, string>,
+): string[] {
+  const groups = known ?? ownGroups(meta);
   return uniq([
-    ...(meta.noteTags ?? []),
+    ...(meta.noteTags ?? []).map((t) => groupTag(t, groups)),
     ...(meta.techniques ?? []).map((t) => TECHNIQUE_PREFIX + t),
     ...(strings(meta.companies) ?? []).map((c) => COMPANY_PREFIX + c),
   ]);
@@ -47,7 +71,8 @@ export function decodeMeta(raw: string | null | undefined): ProblemMeta | null {
     const { leetcode: _drop, tags, ...rest } = m;
     const techniques = strings(l.techniques);
     const companies = l.companiesFetched === false ? null : strings(l.companies);
-    const generated = new Set(allTags({ techniques, companies }));
+    // 生成的（题型/… 公司/…）剥掉；剩下的是正文标签（可能已归过组）
+    const generated = new Set(allTags({ techniques, companies, noteTags: [] }));
     const noteTags = (strings(tags) ?? []).filter((t) => !generated.has(t));
     return {
       ...rest,

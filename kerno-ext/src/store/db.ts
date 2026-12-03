@@ -25,6 +25,10 @@ export interface LibraryEntry {
   companies: string[] | null;
   lastAcceptedAt: UnixSeconds | null;
   schedule: Schedule;
+  /** spec §13。旧索引条目没有这几个键（按 blob SHA 增量，不重读）—— 用的地方要兜 undefined */
+  noteTags?: string[];
+  createdAt?: UnixSeconds | null;
+  updatedAt?: UnixSeconds | null;
 }
 
 export type OpStatus = "pending" | "sending" | "retryWait" | "authRequired" | "conflict" | "synced";

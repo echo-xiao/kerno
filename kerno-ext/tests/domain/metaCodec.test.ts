@@ -55,6 +55,12 @@ describe("metaCodec（spec §13）", () => {
     expect(allTags({ noteTags: ["题型/回溯"], techniques: ["回溯"], companies: null })).toEqual(["题型/回溯"]);
   });
 
+  it("正文写短的 #回溯 / #meta：归到自己的 题型 / 公司 组，不重复", () => {
+    expect(allTags({ noteTags: ["回溯", "meta", "组合"], techniques: ["回溯"], companies: ["Meta"] })).toEqual([
+      "题型/回溯", "公司/Meta", "组合",
+    ]);
+  });
+
   it("坏 JSON → null", () => {
     expect(decodeMeta("{")).toBeNull();
   });

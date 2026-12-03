@@ -69,7 +69,8 @@ import { tabsToReload } from "./githubTabs.js";
 import { runCapture } from "./pipeline.js";
 import { LC_LAST_RUN_KEY, lcEnabled } from "./leetcodeSwitch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
-import type { Journey, Policy, PolicyActivated, ProblemMeta, UnixSeconds } from "../domain/types.js";
+import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
+import { decodeMeta } from "../domain/metaCodec.js";
 import type { PracticeMode } from "../practice/planToday.js";
 
 const now = (): UnixSeconds => Math.floor(Date.now() / 1000);
@@ -844,7 +845,7 @@ async function tickBody(reason: string, capture: boolean): Promise<void> {
         const path = metaPath(problemId, slug);
         const got = await git.readPaths(head, [path]);
         const raw = got[path];
-        return raw ? (JSON.parse(raw) as ProblemMeta) : null;
+        return decodeMeta(raw);
       },
       firstRun: (await getKv<boolean>(d, "firstRunDone")) !== true,
       lookbackDays: CONFIG.lookbackDays,

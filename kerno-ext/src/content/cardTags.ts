@@ -6,7 +6,7 @@
  * - `#` 前面紧挨着字母数字的不算（`C#`、URL 里的锚点 `a#b`）。
  * - 尾部标点去掉：`#回溯，` → 回溯。
  */
-const TAG = /(^|[^\p{L}\p{N}_&/#])#([^\s#]+)/gu;
+const TAG = /(^|[^\p{L}\p{N}_&/#])#([^\s#<>*\[\]()（）"'`]+)/gu;
 const TRAILING = /[，。；、！？,.;:：!?)）\]」』"'`*]+$/u;
 
 export function parseCardTags(md: string): string[] {

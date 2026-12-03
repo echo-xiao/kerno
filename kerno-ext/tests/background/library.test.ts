@@ -294,6 +294,17 @@ describe("companies 收口", () => {
 });
 
 describe("entryFrom", () => {
+  it("v3（leetcode 块 + tags）读得出题号、正文标签、updatedAt（spec §13）", () => {
+    const raw = JSON.stringify({
+      schemaVersion: 3, cardId: "lc-0022-generate-parentheses", kind: "leetcode", title: "括号生成",
+      createdAt: 100, updatedAt: 500, tags: ["组合", "题型/回溯"],
+      schedule: { method: null, state: "waitingForFirstReview", stage: null, dueAt: null, lastCompletedAt: null, timezone: null, policyVersion: null, projectionVersion: 1 },
+      leetcode: { problemId: 22, slug: "generate-parentheses", difficulty: "Medium", firstAcceptedAt: 100, lastAcceptedAt: 300, techniques: ["回溯"], companies: null, companiesFetched: false },
+    });
+    const e = entryFrom("cards/lc-0022-generate-parentheses/meta.json", "s", raw)!;
+    expect(e).toMatchObject({ problemId: 22, slug: "generate-parentheses", techniques: ["回溯"], companies: null, noteTags: ["组合"], updatedAt: 500, lastAcceptedAt: 300 });
+  });
+
   it("没有数字题号的卡片（自建题 / 笔记）本轮不进题库索引", () => {
     const raw = JSON.stringify({ cardId: "n-20261201-1501-堆模板", kind: "note" });
     expect(entryFrom("cards/n-20261201-1501-堆模板/meta.json", "s", raw)).toBeNull();

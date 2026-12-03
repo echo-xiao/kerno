@@ -12,6 +12,9 @@ describe("parseCardTags", () => {
   it("C#、URL 锚点、纯数字不算；尾部标点去掉", () => {
     expect(parseCardTags("C# 和 https://a.com/x#frag 还有 #1 和 #堆，")).toEqual(["堆"]);
   });
+  it("标签紧贴着 **</mark> 也切得开", () => {
+    expect(parseCardTags("<mark>**#擂台模型**</mark> 和 #双指针**</mark>")).toEqual(["擂台模型", "双指针"]);
+  });
   it("mark 里的加粗不受影响", () => {
     expect(parseCardTags("这个是<mark>**路径填充**</mark>的问题 #回溯")).toEqual(["回溯"]);
   });
