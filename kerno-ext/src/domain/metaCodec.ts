@@ -8,7 +8,7 @@ import { cardIdFor } from "./paths.js";
  *   v3（`leetcode` 块 + 一份分层 `tags`）都读成内部扁平的 `ProblemMeta`。
  * - 写：一律 v4（spec any-content §7）：属性在 `groups`（`题型` / `公司` / 用户建的），
  *   `tags` 只放正文标签。v3 的 `题型/…` `公司/…` 读的时候挪进 groups。
- *   存量由 scripts/migrate-meta-v4.ts 一次转完。
+ *   存量已由一次性脚本 migrate-meta-v4 转完（2026-12-03 清理时删除，见 git 历史）。
  *
  * 内部继续扁平，是为了不动 commitPlan / classify / library 里几十处按字段读的代码。
  */
