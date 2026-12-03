@@ -454,6 +454,15 @@ describe("画出来的控件必须真的接着线", () => {
       rows({ ...base, practiceMode }),
     );
 
+  it("禁用的行要么没有 action，要么 action 是真接了线的 —— 不拿假 action 占位", () => {
+    const panelLocal = new Set(["pickMethod", "openFeedback", "copyListPrompt"]);
+    for (const r of everyRow()) {
+      const a = "action" in r && r.action ? r.action : null;
+      if (!r.disabled || a === null || a.startsWith("openPicker:") || panelLocal.has(a)) continue;
+      expect(routerSrc, `${r.title} 禁用且 action ${a} 在 router 里没有分支`).toContain(`case "${a}"`);
+    }
+  });
+
   it("每个可用行的 action 在 router 的 switch 里有分支", () => {
     const missing = everyRow()
       .filter((r) => !r.disabled)

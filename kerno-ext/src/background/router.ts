@@ -325,7 +325,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return deps.state();
     case "setLanguage":
       // 本机偏好，不进仓库（plan 2026-12-03 bilingual：和外观同一条路）
-      if (msg.value !== "system" && msg.value !== "zh" && msg.value !== "en") return { ok: false, reason: "language" };
+      if (msg.value !== "system" && msg.value !== "zh" && msg.value !== "en") return { ok: false, reason: "语言不对" };
       await setKv(d, "language", msg.value);
       return deps.state();
     case "setBackfill": {

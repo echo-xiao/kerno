@@ -282,6 +282,22 @@ describe("外观", () => {
   });
 });
 
+describe("语言", () => {
+  it("setLanguage 落到 kv，并且不碰队列 —— 本机偏好", async () => {
+    const d = deps();
+    const res = await handleMessage({ v: 1, type: "setLanguage", value: "en" }, d);
+    expect(await getKv(db, "language")).toBe("en");
+    expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    expect(res).toEqual({ state: "ok" });
+  });
+  it("值不对 → { ok: false }，kv 不动", async () => {
+    const d = deps();
+    const res = await handleMessage({ v: 1, type: "setLanguage", value: "fr" } as unknown as Msg, d);
+    expect(res).toEqual({ ok: false, reason: "语言不对" });
+    expect(await getKv(db, "language")).toBeNull();
+  });
+});
+
 describe("saveDraft 不回全量状态", () => {
   it("回的是 { ok: true }，而且根本没调 state()", async () => {
     const d = deps();
