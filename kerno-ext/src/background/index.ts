@@ -464,6 +464,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
             text: draft.text,
             baseText: draft.baseText,
             images: draft.pendingImages,
+            savedAt: now(),
           },
         ],
         status: "pending",

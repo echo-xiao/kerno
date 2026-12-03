@@ -1,4 +1,6 @@
 import { monthKey } from "../domain/dates.js";
+import { decodeMeta, encodeMeta } from "../domain/metaCodec.js";
+import { parseCardTags } from "../content/cardTags.js";
 import {
   coveragePath,
   dailyPlanPath,
@@ -59,6 +61,7 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
       for (const u of op.updates) paths.add(metaPath(u.problemId, u.slug));
     } else if (op.kind === "recap") {
       paths.add(recapPath(op.problemId, op.slug));
+      paths.add(metaPath(op.problemId, op.slug));
       // 图的路径也要读 —— 不读就不知道它在不在远端，会重复写一遍
       for (const img of op.images) paths.add(img.path);
     } else if (op.kind === "reschedule" || op.kind === "void") {
@@ -154,7 +157,7 @@ export function planCommit(input: CommitInput): {
     if (record.problemId === null) return;
 
     const key = metaPath(record.problemId, record.slug);
-    const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? op.metaSeed ?? null;
+    const base = metas.get(key) ?? decodeMeta(existing[key]) ?? op.metaSeed ?? null;
     if (!base) return; // 没有既有 meta 也没有种子：这条留给待分类，不凭空造一道题
 
     // 不存代码（2026-12-02 用户定）：不再追加 solutions、不写解法文件。
@@ -163,6 +166,9 @@ export function planCommit(input: CommitInput): {
     if (record.accepted) {
       meta.firstAcceptedAt = minOrNull(meta.firstAcceptedAt, record.submittedAt);
       meta.lastAcceptedAt = maxOrNull(meta.lastAcceptedAt, record.submittedAt);
+      // 笔记层的两个时间（spec §13）：AC 也算一次修改
+      meta.createdAt = minOrNull(meta.createdAt ?? null, record.submittedAt);
+      meta.updatedAt = maxOrNull(meta.updatedAt ?? null, record.submittedAt);
     }
     if (op.schedule) meta.schedule = op.schedule;
     metas.set(key, meta);
@@ -227,6 +233,16 @@ export function planCommit(input: CommitInput): {
       // 两版差在哪 —— 而答案几乎总是「用我正在写的这一版」。
       if ((existing[path] ?? null) !== op.baseText) overwritten.push(path);
       written.set(path, op.text);
+      // 同一个 commit 更新 meta 的正文标签和修改时间（spec §13）。没有 meta 就不造
+      const key = metaPath(op.problemId, op.slug);
+      const base = metas.get(key) ?? decodeMeta(existing[key]);
+      if (base) {
+        metas.set(key, {
+          ...base,
+          noteTags: parseCardTags(op.text),
+          updatedAt: op.savedAt != null ? maxOrNull(base.updatedAt ?? null, op.savedAt) : base.updatedAt ?? null,
+        });
+      }
       // 图和正文进同一个 commit（§8）—— 半推上去的正文配不上图才是垃圾。
       for (const img of op.images) binary.set(img.path, img.base64);
       recapCount += 1;
@@ -247,7 +263,7 @@ export function planCommit(input: CommitInput): {
       // 照 reschedule 那一支：投影和产生它的事件进同一个 commit（§5.3 b）。
       // 原来那条完成事件**一个字不动** —— 撤销是追加的事实，不是删一行（§8）。
       const key = metaPath(op.problemId, op.slug);
-      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题：一次撤销不构成「新建一道题」的理由
       if (base) metas.set(key, { ...base, schedule: op.schedule });
       appendOnce(
@@ -261,7 +277,7 @@ export function planCommit(input: CommitInput): {
     }
     if (op.kind === "reschedule") {
       const key = metaPath(op.problemId, op.slug);
-      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题：一次改期不构成「新建一道题」的理由
       if (base) metas.set(key, { ...base, schedule: op.schedule });
       // 投影和产生它的事件进同一个 commit —— 分两次推，中间崩一次仓库里就会出现
@@ -297,7 +313,7 @@ export function planCommit(input: CommitInput): {
     if (op.kind !== "companies") continue;
     for (const u of op.updates) {
       const key = metaPath(u.problemId, u.slug);
-      const base = metas.get(key) ?? parseJson<ProblemMeta>(existing[key]) ?? null;
+      const base = metas.get(key) ?? decodeMeta(existing[key]) ?? null;
       // 远端没有这道题，这一轮也没有它的种子：公司查询不构成「新建一道题」的理由。
       if (!base) continue;
       metas.set(key, { ...base, companies: [...u.companies] });
@@ -305,7 +321,15 @@ export function planCommit(input: CommitInput): {
     }
   }
 
-  for (const [key, meta] of metas) written.set(key, jsonFile(meta));
+  // 一律写 v3（spec §13）：碰过的 meta 就换新格式
+  // 但**内容没变就不写**：只为换格式而改文件，会让「什么都没变」的重试产生一个 commit。
+  // 存量由迁移脚本一次转完，不靠这里顺手改。
+  for (const [key, meta] of metas) {
+    const body = jsonFile(encodeMeta(meta));
+    const before = decodeMeta(existing[key]);
+    if (before && jsonFile(encodeMeta(before)) === body) continue;
+    written.set(key, body);
+  }
 
   // 和远端一字不差的文件不进计划。重推一条已经到过远端的队列（响应丢了、worker 被杀）
   // 否则会产生一个内容完全相同的空 commit。

@@ -235,6 +235,8 @@ export type OutboxOp =
        */
       baseText: string | null;
       images: Array<{ path: string; base64: string }>;
+      /** 点保存的时间：写进 meta 的 updatedAt（spec §13）。旧队列里的没有 */
+      savedAt?: UnixSeconds;
     }
   | {
       /**

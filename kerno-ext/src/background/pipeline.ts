@@ -404,6 +404,9 @@ export function seedMeta(problemId: number, slug: string, record: SubmissionReco
     companies: null,
     firstAcceptedAt: record.submittedAt,
     lastAcceptedAt: record.submittedAt,
+    createdAt: record.submittedAt,
+    updatedAt: record.submittedAt,
+    noteTags: [],
     schedule: {
       method: null,
       state: "waitingForFirstReview",
