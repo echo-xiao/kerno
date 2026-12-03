@@ -40,6 +40,8 @@ src/
 
 前提不变（记忆 never-risk-rate-limits）：任何新的请求路径都过闸；重构不能让 LeetCode / GitHub 请求变多。
 
+**在途的历史回溯不能断**（2026-12-03 用户：「我现在还有东西没有迁移完怎么办？已迁移 607 / 628 道 · 正在补」）：子项目 1 / 2 搬 `backfill` 和改 kv 键时，必须把本机的回溯状态（`historyBackfill` 的 target / offset / archived / oldestSeen / 退避）原样带过去，不能从头翻、也不能当成已补完。子项目 0 不碰回溯和本机数据。
+
 ## 4. 子项目与顺序
 
 每个子项目单独 spec → plan → 实现，做完再开下一个。
