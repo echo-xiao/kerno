@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseMarkdown } from "../../src/content/markdown.js";
-import { IMPORT_NOTE, importResultText, shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
+import { importNote, importResultText, shareDailyFor, shareRecapFor, viewFor, type PanelState } from "../../src/panel/view.js";
 import { emptyDaily, emptyScope } from "./fixtures.js";
 import type { QueueItem, QueueState } from "../../src/practice/queueView.js";
 import { cardIdFor } from "../../src/domain/paths.js";
@@ -757,8 +757,8 @@ describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
 
 describe("导入题解的文案", () => {
   it("说明只有一行短的", () => {
-    expect(IMPORT_NOTE).not.toContain("\n");
-    expect(IMPORT_NOTE.length).toBeLessThanOrEqual(40);
+    expect(importNote()).not.toContain("\n");
+    expect(importNote().length).toBeLessThanOrEqual(40);
   });
   it("结果：已排队 N 篇，已有笔记的不覆盖（有跳过才说跳过）", () => {
     expect(importResultText(3, 0)).toBe("已排队 3 篇，已有笔记的不覆盖");

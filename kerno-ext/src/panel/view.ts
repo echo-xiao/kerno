@@ -74,6 +74,11 @@ export interface ScopeView {
   mainListProgress?: { done: number };
   /** 属性卡的行 + 编辑属性页的数据（spec 2026-12-03）。旧状态里没有 → 照缺省五行 */
   attrs?: AttrsView;
+  /**
+   * 题型值的英文名（中文存值 → 英文），只有英文界面才有（后台按 LeetCode 标签填）。
+   * 只管显示：消息里送的仍是存的中文值。缺 = 原样显示
+   */
+  topicNames?: Record<string, string>;
   /** 题单解析错误，每份一条。界面要显示（§8.2「保留上次有效版本并显示错误」） */
   listErrors: Array<{ listId: string; text: string }>;
 }
@@ -267,17 +272,43 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "difficult
  * value 是显示位存的名字（只读属性用中文名，公司 / 题型 / 用户属性用键），label 用显示名
  */
 export function slotOptions(attrs?: AttrsView): Array<{ value: string; label: string }> {
-  if (!attrs) return ATTR_SLOTS.map((a) => ({ value: a, label: a }));
+  if (!attrs) return ATTR_SLOTS.map((a) => ({ value: a, label: builtinLabel(a) ?? a }));
   const FIXED: Record<string, string> = { "@platform": "来源", "@difficulty": "难度", "@lists": "清单" };
   return attrs.order
     .filter((k) => !attrs.hidden.includes(k))
-    .map((k) => ({ value: FIXED[k] ?? k, label: FIXED[k] ?? attrs.names[k] ?? k }));
+    .map((k) => {
+      const fixed = FIXED[k];
+      return { value: fixed ?? k, label: fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(k, attrs.names) };
+    });
+}
+
+/** 内置属性的界面名（只有五个；用户建的属性和用户改过的名字是用户内容，不走这里） */
+function builtinLabel(k: string): string | null {
+  switch (k) {
+    case "来源": return t("attr.source");
+    case "难度": return t("attr.difficulty");
+    case "清单": return t("attr.lists");
+    case "公司": return t("attr.company");
+    case "题型": return t("attr.topic");
+    default: return null;
+  }
+}
+
+/**
+ * 属性的显示名。公司 / 题型没改过名（names 里还是键本身）时跟界面语言走；
+ * 用户改过名就原样显示。其余属性是用户内容，不翻译。
+ */
+function attrNameOf(k: string, names?: Record<string, string>): string {
+  const own = names?.[k];
+  if (own !== undefined && own !== k) return own;
+  if (k === "公司" || k === "题型") return builtinLabel(k)!;
+  return own ?? k;
 }
 
 export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOptions()): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const emptyText =
-    recap.empty === "notWritten" ? NOT_WRITTEN : recap.empty === "failed" ? READ_FAILED : null;
+    recap.empty === "notWritten" ? t("recap.notWritten") : recap.empty === "failed" ? t("recap.readFailed") : null;
   // 第一个 heading 是文档标题，摘出来；正文只留其余的块
   const [head, ...rest] = recap.blocks ?? [];
   const heading = head?.kind === "heading" ? head : null;
@@ -296,34 +327,34 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
     // 必须有预选项：一排没有选中项的按钮就是一个问句，那是我们不做的 Anki 打分条
     nextup: recap.nextupDays.map((days) => ({
       days,
-      label: `${days}天`,
+      label: t("recap.days", { n: days }),
       current: days === recap.nextupCurrent,
     })),
     // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
     // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
-    write: { label: "写一条", disabled: blocked !== null, note: blocked },
+    write: { label: t("recap.write"), disabled: blocked !== null, note: blocked },
     // 顺序照稿子：分享 / 编辑 / 跳过（「复制」2026-12-02 用户去掉）
     menu: [
       // 有正文才有卡可分享；没有时原因就是空态那句话
       {
-        label: "分享",
+        label: t("menu.share"),
         action: "shareRecap",
         disabled: recap.blocks === null,
-        note: recap.blocks === null ? (emptyText ?? NOT_WRITTEN) : null,
+        note: recap.blocks === null ? (emptyText ?? t("recap.notWritten")) : null,
       },
-      { label: "编辑", action: "editRecap", disabled: blocked !== null, note: blocked },
+      { label: t("menu.edit"), action: "editRecap", disabled: blocked !== null, note: blocked },
       // 属性（单选）：卡片左上那个标签显示哪个属性（稿子 #recap-attrs-open）
       ...slots.map((a) => ({
         label: a.label, action: "pickNoteAttr" as const, value: a.value, checked: a.value === noteSlot, disabled: false, note: null,
       })),
       // 跳过 = 这张卡不再进复习（meta.review:false），再点一次恢复
       recap.skip === true
-        ? { label: "恢复复习", action: "toggleSkip", disabled: false, note: null }
+        ? { label: t("menu.resume"), action: "toggleSkip", disabled: false, note: null }
         : {
-            label: "跳过",
+            label: t("menu.skip"),
             action: "toggleSkip",
             disabled: recap.skip == null,
-            note: recap.skip == null ? "还没做过的题没有卡片，不用跳过" : null,
+            note: recap.skip == null ? t("menu.skipNoCard") : null,
           },
     ],
     skip: recap.skip ?? null,
@@ -514,25 +545,21 @@ function unsupportedNote(blocks: Block[] | null): string | null {
   if (!raw || raw.kind !== "raw") return null;
   // 指出是哪一段：只说「有不支持的写法」等于让人自己去 414 个目录里找
   const first = raw.text.split("\n")[0] ?? "";
-  return `这条笔记里有编辑器处理不了的写法（${first.slice(0, 20)}）—— 去 GitHub 改`;
+  return t("recap.unsupported", { first: first.slice(0, 20) });
 }
-
-const NOT_WRITTEN = "这页还没有笔记";
-const READ_FAILED = "笔记读不回来 —— 断网的话之前读过的还在，这条没读过。";
-const NO_SUBMISSIONS = "今天还没有提交";
 
 export function shareDailyFor(d: DailyList): ShareDailyView {
   const [y, m, day] = d.date.split("-");
   return {
     name: d.account,
-    dateLabel: `${y}.${m}.${day} · 今天的练习`,
+    dateLabel: t("share.dateLabel", { y: y ?? "", m: m ?? "", d: day ?? "" }),
     rows: d.rows.map((r) => ({
       id: String(r.problemId),
       title: `${r.problemId}. ${r.title}`,
       difficulty: difficultyOf(r.difficulty),
       accepted: r.accepted,
     })),
-    doneText: `今天完成 ${d.done} 道题`,
+    doneText: t("share.doneText", { n: d.done }),
     splitText: `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}`,
     fileName: `kerno-${d.date}.png`,
   };
@@ -557,7 +584,7 @@ export function shareRecapFor(recap: RecapState, account: string | null): ShareR
 function todayMenuFor(d: DailyList, slot = "难度", slots = slotOptions()): MenuItemView[] {
   const none = d.rows.length === 0;
   return [
-    { label: "分享", action: "shareDaily", disabled: none, note: none ? NO_SUBMISSIONS : null },
+    { label: t("menu.share"), action: "shareDaily", disabled: none, note: none ? t("today.noSubmissions") : null },
     // 属性（单选）：每行难度那一格显示哪个属性。只能选、不能改值（改值在 设置 › 属性）
     ...slots.map((a) => ({
       label: a.label, action: "pickAttr" as const, value: a.value, checked: a.value === slot, disabled: false, note: null,
@@ -569,30 +596,12 @@ function todayMenuFor(d: DailyList, slot = "难度", slots = slotOptions()): Men
  * 「转换用的 prompt」：用户把 Notion 等处导出的题解交给**自己的** AI 转成导入格式（spec §9.3）。
  * Kerno 不调用 AI。格式照现在 kerno-data 里的 card.md（README 里有同一段，改一处要改两处）。
  */
-export const LIST_PROMPT = `把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
-1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
-2. 下面只放一张表，不要别的说明文字、不要分小节。
-3. 表头固定是「| 题号 | 题目 | 难度 |」，第二行是「| --- | --- | --- |」。
-4. 每道题一行：题号写 LeetCode 题号，可以写成链接，例如 [22](https://leetcode.com/problems/generate-parentheses/)；题目写题名；难度写 Easy / Medium / Hard。
-5. 行的顺序就是做题顺序；同一道题只出现一次。
+export const listPrompt = (): string => t("prompt.list");
 
-题目：
-<在这里粘贴题目列表，或者给一个题单链接>`;
-
-export const IMPORT_PROMPT = `把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
-1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
-2. 第一行写「题号. 题名」，例如「22. 括号生成」。
-3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
-4. 重点句子用 <mark>**…**</mark> 标出（原文里加粗、高亮、标颜色的地方）。
-5. 代码放进代码块并标语言，例如 \`\`\`python，代码一个字都不要改。
-6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
-7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
-
-笔记：
-<在这里粘贴，或者上传 Notion 导出的文件>`;
+export const importPrompt = (): string => t("prompt.import");
 
 /** 导入题解那一行的说明（规则同 README） */
-export const IMPORT_NOTE = "一条笔记一个 .md，以题号开头；格式不对先复制 prompt 给你的 AI 转";
+export const importNote = (): string => t("import.note");
 
 /**
  * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
@@ -600,14 +609,14 @@ export const IMPORT_NOTE = "一条笔记一个 .md，以题号开头；格式不
  */
 export function importResultText(imported: number, skipped: number, queued = 0): string {
   const parts: string[] = [];
-  if (imported > 0) parts.push(`已排队 ${imported} 篇，已有笔记的不覆盖`);
+  if (imported > 0) parts.push(t("import.queued", { n: imported }));
   // 新用户刚连上时题库是空的：看得出题号的先在本地等，回溯补到那题再写
-  if (queued > 0) parts.push(`${queued} 篇等回溯补到那题再写`);
-  if (imported === 0 && queued === 0) parts.push("导入 0 篇");
-  if (skipped > 0) parts.push(`跳过 ${skipped} 篇`);
+  if (queued > 0) parts.push(t("import.waiting", { n: queued }));
+  if (imported === 0 && queued === 0) parts.push(t("import.zero"));
+  if (skipped > 0) parts.push(t("import.skipped", { n: skipped }));
   // 跳过的多半是格式不对（看不出题号）：顺手指一下 prompt
-  const hint = skipped > 0 ? "。看不出题号的，先用「复制 prompt」转一遍" : "";
-  return parts.join("，") + hint;
+  const hint = skipped > 0 ? t("import.hint") : "";
+  return parts.join(t("import.sep")) + hint;
 }
 
 /**
@@ -810,9 +819,9 @@ const PROBLEM_URL = (slug: string): string => `https://leetcode.com/problems/${s
 /** 剩余时间，按分钟说。不到一分钟就说「马上」—— 说「还剩 0 分钟」像是已经没了 */
 export function minutesLeft(expiresAt: number, now: number): string {
   const s = expiresAt - now;
-  if (s <= 0) return "已经过期";
-  if (s < 60) return "马上过期";
-  return `还剩 ${Math.ceil(s / 60)} 分钟`;
+  if (s <= 0) return t("auth.expired");
+  if (s < 60) return t("auth.expiring");
+  return t("auth.minLeft", { n: Math.ceil(s / 60) });
 }
 
 /**
@@ -860,9 +869,9 @@ const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.
 // 「装上插件」删了（2026-12-02 用户）：第 1 步「打开 ›」2 秒后会自己补开安装页；
 // 已有仓库没列出来的，列表下面有「没看到？去安装」
 // 右边「打开 ›」开数据格式那一页（FORMAT.md）；点这一步滑出 prompt 全文
-const SETUP_STEPS: NonNullable<ConnectionCardView["steps"]> = [
-  { text: "建仓库", link: { label: "打开 ›", url: NEW_REPO_URL }, more: { kind: "repos" } },
-  { text: "导入历史笔记", link: { label: "打开 ›", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
+const setupSteps = (): NonNullable<ConnectionCardView["steps"]> => [
+  { text: t("repo.stepCreate"), link: { label: t("repo.open"), url: NEW_REPO_URL }, more: { kind: "repos" } },
+  { text: t("repo.stepImport"), link: { label: t("repo.open"), url: FORMAT_URL }, more: { kind: "prompt", text: importPrompt() } },
 ];
 
 /**
@@ -871,8 +880,8 @@ const SETUP_STEPS: NonNullable<ConnectionCardView["steps"]> = [
  */
 function enteringCard(text: string, progress: number | null): ConnectionCardView {
   return {
-    title: "去 GitHub 建好仓库", mode: "setup",
-    lines: [], bad: false, code: null, footnote: null, repos: null, steps: SETUP_STEPS, actions: [],
+    title: t("repo.title"), mode: "setup",
+    lines: [], bad: false, code: null, footnote: null, repos: null, steps: setupSteps(), actions: [],
     entering: { text, progress },
   };
 }
@@ -885,12 +894,12 @@ export function repoCard(
     title: "", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null, actions: [],
   };
   // 已有仓库的列表、出错 / 正在列 那句、「用这个」等按钮 —— 都画在第 1 步滑出来的那块里
-  const pick = pickCard(c, local, { ...base, mode: "setup", title: "去 GitHub 建好仓库" });
+  const pick = pickCard(c, local, { ...base, mode: "setup", title: t("repo.title") });
   return {
     ...pick,
     enter: true,
     // 每步只留短标题，小字都删了（2026-12-02 用户）
-    steps: SETUP_STEPS,
+    steps: setupSteps(),
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
     wait: local.watching && c.watching === true,
   };
@@ -903,16 +912,16 @@ function pickCard(
   pick: ConnectionCardView,
 ): ConnectionCardView {
   if (c.listError !== null) {
-    return { ...pick, lines: [c.listError], bad: true, actions: [{ kind: "send", label: "重试", type: "listRepos", primary: true }] };
+    return { ...pick, lines: [c.listError], bad: true, actions: [{ kind: "send", label: t("common.retry"), type: "listRepos", primary: true }] };
   }
-  if (c.repos === null) return { ...pick, lines: ["正在列装了 Kerno 的仓库…"] };
-  const refresh: ConnectionAction = { kind: "send", label: "刷新", type: "listRepos", primary: false };
+  if (c.repos === null) return { ...pick, lines: [t("repo.listing")] };
+  const refresh: ConnectionAction = { kind: "send", label: t("repo.refresh"), type: "listRepos", primary: false };
   if (c.repos.length === 0) {
     // 只列装了 Kerno、你能写的仓库（spec §3.3）。一个都没有 = App 还没装到哪儿
     return {
       ...pick,
-      lines: ["还没有装了 Kerno 的仓库"],
-      actions: [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, refresh],
+      lines: [t("repo.none")],
+      actions: [{ kind: "open", label: t("repo.install"), url: installUrl(), primary: true }, refresh],
     };
   }
   // **不替人预选**，恰好一个也不：选错的代价是往别人的仓库里写东西。点中一行，再点「用这个」。
@@ -930,12 +939,12 @@ function pickCard(
       branch: r.branch,
       label: dupName(r.repo) ? `${r.owner} / ${r.repo}` : r.repo,
       // 公开仓库照列，但要在选之前就知道：题解会被所有人看见
-      tag: r.private ? null : "公开",
+      tag: r.private ? null : t("repo.public"),
       pressed: chosen !== null && repoKey(r) === repoKey(chosen),
     })),
     actions: [
       // 没看到 = Kerno 没装到那个仓库上：去安装页勾上，回来点「刷新」
-      { kind: "open", label: "没看到？去安装", url: installUrl(), primary: false },
+      { kind: "open", label: t("repo.notSeen"), url: installUrl(), primary: false },
       refresh,
     ],
   };
@@ -944,13 +953,13 @@ function pickCard(
 /** spec §五 那张表。connected → null */
 function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | null {
   const shell = (over: Partial<ConnectionCardView>): ConnectionCardView => ({
-    title: "连接 GitHub", lines: [], bad: false, code: null, footnote: null, repos: null, steps: null,
+    title: t("conn.title"), lines: [], bad: false, code: null, footnote: null, repos: null, steps: null,
     actions: [],
     ...over,
   });
   const send = (label: string, type: PanelAction, primary = true): ConnectionAction =>
     ({ kind: "send", label, type, primary });
-  const cancel = send("取消", "cancelAuth", false);
+  const cancel = send(t("conn.cancel"), "cancelAuth", false);
 
   switch (c.kind) {
     case "connected":
@@ -958,41 +967,39 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
     case "needsAuth":
       if (c.reason === "never") {
         return shell({
-          lines: ["连上你的 GitHub 数据仓库，你的笔记都存在那里。"],
-          actions: [send("连接 GitHub", "startAuth")],
+          lines: [t("conn.never")],
+          actions: [send(t("conn.connect"), "startAuth")],
         });
       }
       return shell({
-        title: "GitHub 授权失效了",
-        lines: [
-          `GitHub 授权失效了（${c.reason === "expired" ? "过期了" : "被撤销了"}），重新授权一次，仓库不变。`,
-        ],
+        title: t("conn.lostTitle"),
+        lines: [t("conn.lost", { why: t(c.reason === "expired" ? "conn.why.expired" : "conn.why.revoked") })],
         bad: true,
-        actions: [send("重新授权", "startAuth")],
+        actions: [send(t("conn.reauthorize"), "startAuth")],
       });
     case "authorizing":
       // 码死了就别再摆出来：照着一串死码去输，GitHub 只会说「码不对」
       if (c.error === "expired") {
-        return shell({ lines: ["这串码过期了。"], bad: true, actions: [send("换一串码", "startAuth"), cancel] });
+        return shell({ lines: [t("conn.codeExpired")], bad: true, actions: [send(t("conn.newCode"), "startAuth"), cancel] });
       }
       if (c.error === "denied") {
-        return shell({ lines: ["你在 GitHub 上点了拒绝。"], bad: true, actions: [send("重新开始", "startAuth"), cancel] });
+        return shell({ lines: [t("conn.denied")], bad: true, actions: [send(t("conn.restart"), "startAuth"), cancel] });
       }
       if (c.error === "failed") {
         return shell({
-          lines: ["GitHub 没让这次授权完成，换一串码再试一次。"],
+          lines: [t("conn.authFailed")],
           bad: true,
-          actions: [send("换一串码", "startAuth"), cancel],
+          actions: [send(t("conn.newCode"), "startAuth"), cancel],
         });
       }
       // 码只认这一串（旧授权页输旧码没反应）。「授权后 App 能读你所有公开仓库（GitHub 的规则，
       // 不是我们要的），写只限你选的那一个」—— 这句原先挂在码下面，按「每屏一句话」挪进注释。
       // 「复制」= 写剪贴板 + 开输码页（同一下点击里，见 dom.ts 的 copyOpen）
       return shell({
-        title: "在 GitHub 输入这串码",
-        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now), label: "等待确认…" },
+        title: t("conn.enterCode"),
+        code: { text: c.userCode, expiresAt: c.expiresAt, left: minutesLeft(c.expiresAt, now), label: t("conn.waiting") },
         actions: [
-          { kind: "copyOpen", label: "复制", code: c.userCode, url: c.verificationUri, primary: true },
+          { kind: "copyOpen", label: t("conn.copy"), code: c.userCode, url: c.verificationUri, primary: true },
           cancel,
         ],
       });
@@ -1003,21 +1010,21 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
       // 「换一个仓库」在这里也有（spec §3.4）；「重新检查」是兜底 —— worker 在检查
       // 中途被杀的话，没有它这一态就永远停在「正在检查」
       return shell({
-        title: "正在连接",
-        lines: [`正在检查 ${c.owner}/${c.repo}…`],
-        actions: [send("重新检查", "connect", false), send("换一个仓库", "changeRepo", false)],
+        title: t("conn.connecting"),
+        lines: [t("conn.checking", { repo: `${c.owner}/${c.repo}` })],
+        actions: [send(t("conn.recheck"), "connect", false), send(t("conn.changeRepo"), "changeRepo", false)],
       });
     case "failed": {
       // 授权成功 ≠ 连上：这里不重走 Device Flow。「换一个仓库」一直在（spec §3.4）
-      const retry = send("重试", "connect", c.problem !== "repoUnreachable");
-      const change = send("换一个仓库", "changeRepo", false);
+      const retry = send(t("common.retry"), "connect", c.problem !== "repoUnreachable");
+      const change = send(t("conn.changeRepo"), "changeRepo", false);
       return shell({
-        title: "连不上仓库",
+        title: t("conn.failedTitle"),
         lines: [failedShort(c)],
         bad: true,
         actions:
           c.problem === "repoUnreachable"
-            ? [{ kind: "open", label: "去安装", url: installUrl(), primary: true }, retry, change]
+            ? [{ kind: "open", label: t("repo.install"), url: installUrl(), primary: true }, retry, change]
             : [retry, change],
       });
     }
@@ -1037,15 +1044,15 @@ function connectionCard(c: ConnectionStatus, now: number): ConnectionCardView | 
 function failedShort(c: Extract<ConnectionStatus, { kind: "failed" }>): string {
   switch (c.problem) {
     case "repoUnreachable":
-      return "Kerno 还没装到这个仓库";
+      return t("fail.unreachable");
     case "signedCommitsRequired":
-      return "分支要求签名提交";
+      return t("fail.signed");
     case "emptyRepo":
-      return "仓库是空的，建 README 没成功";
+      return t("fail.empty");
     case "legacyLayout":
-      return "仓库还是旧格式，先搬家";
+      return t("fail.legacy");
     case "unknown":
-      return "检查没做完";
+      return t("fail.unknown");
   }
 }
 
@@ -1058,17 +1065,17 @@ function connectionNote(c: ConnectionStatus): string | null {
   if (c.kind !== "failed") return null;
   switch (c.problem) {
     case "repoUnreachable":
-      return "找不到仓库：App 没装到这个仓库，或者仓库名不对（GitHub 对两种都回 404）";
+      return t("note.unreachable");
     case "emptyRepo":
       // 正文已经说了「仓库是空的」—— 这里只放 GitHub 的原话，截短
       return clip(c.detail, 80);
     case "legacyLayout":
-      return "仓库还是 problems/ 旧格式：先在本机跑 scripts/migrate-to-cards.mjs 搬家，或者换一个仓库";
+      return t("note.legacy");
     case "signedCommitsRequired":
-      return "分支开了强制签名，而扩展写出的 commit 未签名，推不上去";
+      return t("note.signed");
     case "unknown":
       // 检查本身没做完（断网、GitHub 5xx）。把原话带上 —— 编一个原因是在骗人
-      return `检查没做完：${c.detail}`;
+      return t("note.unknown", { detail: c.detail });
   }
 }
 
@@ -1080,7 +1087,7 @@ const DIFFICULTY: Record<string, { label: string; cls: string }> = {
 };
 
 export function difficultyOf(d: string | null): { label: string; cls: string } {
-  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "未知", cls: "unknown" };
+  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: t("difficulty.unknown"), cls: "unknown" };
 }
 
 export { ATTR_SLOTS } from "../practice/queueView.js";
@@ -1113,9 +1120,9 @@ function queueRows(items: readonly QueueItem[], date: string, slot = "难度", p
       // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
       due:
         i.done && i.nextDueAt
-          ? `下次 ${i.nextDueAt.slice(5)}`
+          ? t("today.next", { d: i.nextDueAt.slice(5) })
           : flag === "!"
-            ? `${i.overdueDays} 天`
+            ? t("today.overdueDays", { n: i.overdueDays ?? 0 })
             : i.kind === "new" && !i.done
               ? planName
               : null,
@@ -1151,7 +1158,7 @@ function rowsFor(state: PanelState): RowView[] {
     title: `${a.problemId}. ${a.title}`,
     difficulty: difficultyOf(a.difficulty),
     // 没有日期就不写日期 —— 只归档没产生完成的题，没有「下次」可言。
-    due: a.completed && a.dueAt ? `下次 ${a.dueAt.slice(5)}` : null,
+    due: a.completed && a.dueAt ? t("today.next", { d: a.dueAt.slice(5) }) : null,
     href: PROBLEM_URL(a.slug),
     alt: i % 2 === 1,
   }));
@@ -1162,28 +1169,28 @@ function emptyFor(state: PanelState, rowCount: number): string | null {
   if (rowCount > 0) return null;
 
   if (state.connection.kind !== "connected") {
-    return "还没连上数据仓库 —— 去「设置」连一下，采到的记录才有地方去。";
+    return t("empty.noRepo");
   }
   if (state.capture.kind === "signedOut") {
-    return "LeetCode 没有登录。在浏览器里登录之后，AC 会自动被记下来。";
+    return t("empty.signedOut");
   }
   if (state.capture.kind === "failure") {
-    return "读 LeetCode 没成功。不是没做题，是没读到 —— 稍后自动重试。";
+    return t("empty.readFailed");
   }
   if (state.tab === "problem") {
     return state.currentProblem
-      ? "这道题今天还没有提交记录。"
-      : "打开一道 LeetCode 题目，这里会跟着切过去。";
+      ? t("empty.noneForProblem")
+      : t("empty.openProblem");
   }
   switch (state.queue.kind) {
     case "libraryEmpty":
       // 「我还没读到题库」≠「今天没事做」。两种都显示空列表，但说的不是一件事。
-      return "还在读仓库里的题库。读完之后今天的队列就会出现在这里。";
+      return t("empty.libraryLoading");
     case "notPlanned":
       // §7：不拿旧计划改个日期冒充今天。
-      return "今日计划尚未同步。扩展还没为今天排出队列 —— 可以先去「设置」看调度规则。";
+      return t("empty.notPlanned");
     case "ready":
-      return "今天没有到期的题。想练就直接去 LeetCode，做了照样会被记下来。";
+      return t("empty.nothingDue");
   }
 }
 
@@ -1197,26 +1204,26 @@ function notesFor(state: PanelState): NoteView[] {
   if (authLost) {
     notes.push({
       // 比设置页那句短：这里一行要和按钮挤在 330px 里
-      text: `GitHub 授权失效了（${c.reason === "expired" ? "过期了" : "被撤销了"}），仓库不变。`,
+      text: t("conn.lostShort", { why: t(c.reason === "expired" ? "conn.why.expired" : "conn.why.revoked") }),
       bad: true,
-      actions: [{ label: "去重新授权", type: "reauth" }],
+      actions: [{ label: t("note.reauth"), type: "reauth" }],
     });
   }
 
   switch (state.sync.kind) {
     case "pending":
       // 本地落盘和进 GitHub 是两件事，合成一个「已保存」是在骗人（§1.2 链路 B）。
-      notes.push({ text: `本地已保存 · ${state.sync.count} 条待同步`, bad: false, actions: [] });
+      notes.push({ text: t("note.pending", { n: state.sync.count }), bad: false, actions: [] });
       break;
     case "synced":
-      notes.push({ text: "已同步到 GitHub · 刚刚", bad: false, actions: [] });
+      notes.push({ text: t("note.synced"), bad: false, actions: [] });
       break;
     case "overwroteRemote":
       // 一句话，**没有按钮**（2026-12-01 定：不让人在两版之间选）。
       // 必须说清两件事：覆盖发生了、旧的那版还找得回来 ——
       // 只说前者会让人以为东西没了。
       notes.push({
-        text: "这条笔记在别处也改过，已经用你这一版覆盖了（旧的那版在 git 历史里）。",
+        text: t("note.overwrote"),
         bad: false,
         actions: [],
       });
@@ -1225,14 +1232,14 @@ function notesFor(state: PanelState): NoteView[] {
       // 同一件事不挂两个「去重新授权」：授权丢了那条已经说了
       if (authLost && state.sync.action === "reauth") break;
       notes.push({
-        text: `同步失败：${state.sync.reason}`,
+        text: t("note.syncFailed", { reason: state.sync.reason }),
         bad: true,
         actions: [
           // 「去重新授权」= 切到设置 + 开始授权，**一条消息**（后台的 reauth 做两件事）。
           // 原先是「重新授权」发 startAuth：回来的码被面板扔掉，点了没反应（spec §一）。
           state.sync.action === "reauth"
-            ? { label: "去重新授权", type: "reauth" as const }
-            : { label: "重试", type: "retry" as const },
+            ? { label: t("note.reauth"), type: "reauth" as const }
+            : { label: t("common.retry"), type: "retry" as const },
         ],
       });
       break;
@@ -1241,7 +1248,7 @@ function notesFor(state: PanelState): NoteView[] {
   }
 
   if (state.capture.kind === "incomplete") {
-    notes.push({ text: `更早的历史未采集（${state.capture.reason}）`, bad: false, actions: [] });
+    notes.push({ text: t("note.incomplete", { reason: state.capture.reason }), bad: false, actions: [] });
   }
 
   // 题单读坏了要说出来（§8.2：保留上次有效版本**并显示错误**）。不标 bad ——
@@ -1262,16 +1269,14 @@ function notesFor(state: PanelState): NoteView[] {
  * 空范围单独说 —— 「第 1 轮 0 道，约 0 天过完」读起来像出了错。
  */
 export function roundPreviewText(size: number, cap: number, _number?: number): string {
-  if (size === 0) return "范围里还没有做过的题，这一轮会是空的";
-  return `一轮 ${size} 道，每天 ${cap} 道，约 ${Math.ceil(size / Math.max(cap, 1))} 天过完`;
+  if (size === 0) return t("round.empty");
+  return t("round.preview", { size, cap, days: Math.ceil(size / Math.max(cap, 1)) });
 }
 
-const NOT_CONNECTED = "还没连上数据仓库 —— 改规则要产生一条推得上去的事件";
-
-const TIME_OPTIONS: Array<{ value: string; label: string }> = [
-  { value: "all", label: "不限" },
-  { value: "30", label: "最近 30 天" },
-  { value: "7", label: "最近 7 天" },
+const timeOptions = (): Array<{ value: string; label: string }> => [
+  { value: "all", label: t("set.any") },
+  { value: "30", label: t("set.last30") },
+  { value: "7", label: t("set.last7") },
 ];
 
 
@@ -1300,66 +1305,66 @@ function settingsFor(state: PanelState, now: number): SettingsView {
 
   // 「内容」三档：新 / 旧 / 新+旧（spec any-content §8；值仍是 new / review / learn）
   const mode: SettingRow = {
-    kind: "seg", title: "内容", disabled: !hasLists, note: listsReason,
+    kind: "seg", title: t("set.content"), disabled: !hasLists, note: listsReason,
     current: state.practiceMode, action: "setPracticeMode",
     options: [
       // 「只复习」本身不需要清单，但没有清单时整行都不可动 ——
       // 一行里两档能点一档不能点，比整行灰着更难理解。
-      { value: "new", label: "新", disabled: !hasLists },
-      { value: "review", label: "旧", disabled: !hasLists },
-      { value: "learn", label: "新+旧", disabled: !hasLists },
+      { value: "new", label: t("set.optNew"), disabled: !hasLists },
+      { value: "review", label: t("set.optOld"), disabled: !hasLists },
+      { value: "learn", label: t("set.optBoth"), disabled: !hasLists },
     ],
   };
 
   const platforms = sc.platforms;
-  const PLATFORM_NAME: Record<string, string> = { leetcode: "LeetCode", note: "笔记", web: "网页" };
+  const PLATFORM_NAME: Record<string, string> = { leetcode: "LeetCode", note: t("platform.note"), web: t("platform.web") };
   // 属性卡（新旧共用的筛选，spec any-content §7–§8）：行按 scopeRows（spec 2026-12-03），
   // 隐藏的不出。末尾 重置、属性 编辑 ›
   const attrs = sc.attrs;
-  const nameOf = (k: string): string => attrs?.names[k] ?? k;
+  const nameOf = (k: string): string => attrNameOf(k, attrs?.names);
   const hasGroup = (g: string): boolean => sc.options.techniques.values.some((t) => t.startsWith(`${g}/`));
   const picked = (g: string): string[] => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map((t) => t.slice(g.length + 1));
   // × = 筛选里去掉这一个值，别的原样（setScope 是整组替换）
   const dropTech = (raw: string) => ({ v: 1, type: "setScope", dimension: "techniques", values: sc.techniques.filter((t) => t !== raw) });
   const pickedRemoves = (g: string) => sc.techniques.filter((t) => t.startsWith(`${g}/`)).map(dropTech);
-  const UNLIMITED = "不限";
+  const UNLIMITED = t("set.any");
   const rowFor = (key: string): SettingRow | null => {
     switch (key) {
       case "@platform":
         // 常显示（2026-12-03 用户：自建的内容总会有，照稿子）。旧状态里没有 platforms 才不出
         return platforms
-          ? { kind: "tags", title: "来源", disabled: false, note: null, tip: "这张卡从哪来，按链接自动认出；勾上的才进复习",
+          ? { kind: "tags", title: t("attr.source"), disabled: false, note: null, tip: t("attr.sourceTip"),
               tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => PLATFORM_NAME[p] ?? p),
               removes: platforms.selected.filter((p) => platforms.options.values.includes(p))
                 .map((p) => ({ v: 1, type: "setReviewPlatforms", values: platforms.selected.filter((x) => x !== p) })),
               empty: UNLIMITED,
-              label: "选择 ›", action: "openPicker:platforms" }
+              label: t("set.choose"), action: "openPicker:platforms" }
           : null;
       case "公司":
         return { kind: "tags", title: nameOf("公司"), disabled: !hasGroup("公司"),
           note: sc.options.companies.reason?.startsWith("正在补") ? sc.options.companies.reason
             : hasGroup("公司") ? null : sc.options.companies.reason,
-          tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, label: "选择 ›", action: "openPicker:companies" };
+          tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:companies" };
       case "题型":
         return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.techniques.reason,
-          tags: picked("题型"), removes: pickedRemoves("题型"), empty: UNLIMITED, label: "选择 ›", action: "openPicker:techniques" };
+          tags: picked("题型").map((v) => sc.topicNames?.[v] ?? v), removes: pickedRemoves("题型"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:techniques" };
       // 难度：只读属性（存原值，界面按 Easy / Med. / Hard 显示），只能拿来筛
       case "@difficulty":
         return sc.difficultyOptions
-          ? { kind: "tags", title: "难度", disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
+          ? { kind: "tags", title: t("attr.difficulty"), disabled: sc.difficultyOptions.reason !== null, note: sc.difficultyOptions.reason,
               tags: (sc.difficulties ?? []).map((d) => difficultyOf(d).label),
               removes: (sc.difficulties ?? []).map((d) => ({ v: 1, type: "setScope", dimension: "difficulties", values: (sc.difficulties ?? []).filter((x) => x !== d) })),
-              empty: UNLIMITED, label: "选择 ›", action: "openPicker:difficulties" }
+              empty: UNLIMITED, label: t("set.choose"), action: "openPicker:difficulties" }
           : null;
       case "@lists":
-        return { kind: "tags", title: "清单", disabled: !hasLists, note: listsReason,
+        return { kind: "tags", title: t("attr.lists"), disabled: !hasLists, note: listsReason,
           tags: sc.lists.map((l) => l.title),
           removes: sc.lists.map((l) => ({ v: 1, type: "setScope", dimension: "lists", values: sc.lists.filter((x) => x.listId !== l.listId).map((x) => x.listId) })),
-          empty: UNLIMITED, label: "选择 ›", action: "openPicker:lists" };
+          empty: UNLIMITED, label: t("set.choose"), action: "openPicker:lists" };
       default:
         // 用户建的属性：和公司 / 题型同一套（筛选按「属性/值」）。还没有值的新属性也出，灰着
-        return { kind: "tags", title: key, disabled: !hasGroup(key), note: hasGroup(key) ? null : "还没有笔记有这个属性",
-          tags: picked(key), removes: pickedRemoves(key), empty: UNLIMITED, label: "选择 ›", action: `openPicker:attr:${key}` };
+        return { kind: "tags", title: key, disabled: !hasGroup(key), note: hasGroup(key) ? null : t("set.noAttrNotes"),
+          tags: picked(key), removes: pickedRemoves(key), empty: UNLIMITED, label: t("set.choose"), action: `openPicker:attr:${key}` };
     }
   };
   const order = attrs?.order ?? ["@platform", "公司", "题型", "@difficulty", "@lists"];
@@ -1371,22 +1376,22 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         return r ? [{ ...r, rowKey: k }] : [];
       }),
     // 「重置」清空属性和标签两张卡（稿子）
-    { kind: "link", title: "重置", disabled: false, note: null, label: "清空", action: "clearScope" },
+    { kind: "link", title: t("set.reset"), disabled: false, note: null, label: t("set.clear"), action: "clearScope" },
     ...(attrs
-      ? [{ kind: "link", title: "属性", disabled: false, note: null, label: "编辑 ›", action: "openPicker:attrEditor",
-           tip: "卡片固有的信息，如来源、公司、难度；可改名、隐藏、新增" } as SettingRow]
+      ? [{ kind: "link", title: t("set.attrs"), disabled: false, note: null, label: t("set.editArrow"), action: "openPicker:attrEditor",
+           tip: t("set.attrsTip") } as SettingRow]
       : []),
   ];
   // 标签卡：只有正文里的 #标签。属性（公司 / 题型 / 用户建的）的值不算（spec any-content §7）
   const attrKeys = new Set(["公司", "题型", ...order.filter((k) => !k.startsWith("@"))]);
   const isAttr = (t: string): boolean => attrKeys.has(t.split("/")[0]!);
   const tagRows: SettingRow[] = [
-    { kind: "tags", title: "标签", disabled: !sc.options.techniques.values.some((t) => !isAttr(t)),
-      note: sc.options.techniques.values.some((t) => !isAttr(t)) ? null : "正文里还没有 #标签",
+    { kind: "tags", title: t("set.tags"), disabled: !sc.options.techniques.values.some((t) => !isAttr(t)),
+      note: sc.options.techniques.values.some((t) => !isAttr(t)) ? null : t("set.noTags"),
       // 稿子：标签带 #（正文里就是这么写的），和属性的值区分开
       tags: sc.techniques.filter((t) => !isAttr(t)).map((t) => `#${t}`),
       removes: sc.techniques.filter((t) => !isAttr(t)).map(dropTech),
-      empty: UNLIMITED, label: "选择 ›", action: "openPicker:tags" },
+      empty: UNLIMITED, label: t("set.choose"), action: "openPicker:tags" },
   ];
 
   // 复习卡 = 这条队列的整条管道：范围（从题库里挑哪些）→ 额度（今天几道）
@@ -1396,36 +1401,36 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   // 「管全局」，而新题只按题单顺序取，根本不受范围约束。
   // 旧（复习）卡：时间（只对复习有意义）→ 额度 → 节奏。清单挪进了属性卡（稿子）
   const reviewRows: SettingRow[] = [
-    { kind: "select", title: "时间", rowKey: "time", disabled: false, note: null, tip: "只复习这段时间里做过的",
+    { kind: "select", title: t("set.time"), rowKey: "time", disabled: false, note: null, tip: t("set.timeTip"),
       value: sc.time.kind === "all" ? "all" : String(sc.time.days),
-      options: TIME_OPTIONS, action: "setScopeTime" },
-    { kind: "num", title: "每日上限", rowKey: "cap", disabled: false, note: null,
-      value: state.policy.dailyCap, unit: "条", action: "setDailyCap" },
+      options: timeOptions(), action: "setScopeTime" },
+    { kind: "num", title: t("set.cap"), rowKey: "cap", disabled: false, note: null,
+      value: state.policy.dailyCap, unit: t("set.unit"), action: "setDailyCap" },
     // 切方式要产生一条推得上去的 PolicyActivated —— 没连仓库就和间隔阶梯一样整行禁用
-    { kind: "seg", title: "复习方式", rowKey: "method", disabled: !connected, note: connected ? null : NOT_CONNECTED,
-      tip: "阶梯按间隔到期；轮次全部过一遍算一轮",
+    { kind: "seg", title: t("set.method"), rowKey: "method", disabled: !connected, note: connected ? null : t("set.notConnected"),
+      tip: t("set.methodTip"),
       current: state.policy.method, action: "pickMethod",
       apply: { intervals: state.policy.intervals, dailyCap: state.policy.dailyCap,
                timezone: state.policy.timezone, roundSize: state.policy.roundSize,
                nextNumber: state.policy.nextRoundNumber ?? (state.round?.number ?? 0) + 1 },
       options: [
-        { value: "interval", label: "阶梯复习", disabled: false },
-        { value: "round", label: "轮次复习", disabled: false },
+        { value: "interval", label: t("set.ladder"), disabled: false },
+        { value: "round", label: t("set.rounds"), disabled: false },
       ] },
     // 间隔阶梯属于阶梯复习，轮次进度属于轮次复习 —— 两行**互斥**，
     // 稿子第 2116 行：`$('#interval-settings').hidden=rounds`。
     ...(state.policy.method === "round"
       ? ([
           // 只有进度，不写第几轮；改范围立刻生效，所以也没有「开新一轮」（用户 2026-12-02）
-          { kind: "text", title: "本轮进度", rowKey: "ladder", disabled: false,
-            note: state.round && state.round.missing > 0 ? `${state.round.missing} 道读不到` : null,
+          { kind: "text", title: t("set.roundProgress"), rowKey: "ladder", disabled: false,
+            note: state.round && state.round.missing > 0 ? t("set.unreadable", { n: state.round.missing }) : null,
             value: state.round
               ? `${state.round.done} / ${state.round.total}`
-              : "这一轮做完了，明天从头再来",
+              : t("set.roundDone"),
             dot: null },
         ] as SettingRow[])
-      : [{ kind: "pills", title: "间隔阶梯", rowKey: "ladder", disabled: !connected, tip: "每完成一次升一级，点一下开关这一档",
-           note: connected ? null : NOT_CONNECTED,
+      : [{ kind: "pills", title: t("set.interval"), rowKey: "ladder", disabled: !connected, tip: t("set.intervalTip"),
+           note: connected ? null : t("set.notConnected"),
            current: state.policy.intervals,
            apply: { dailyCap: state.policy.dailyCap, timezone: state.policy.timezone },
          } as SettingRow]),
@@ -1436,11 +1441,11 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const freshRows: SettingRow[] = [
     // 2026-12-02 用户：下拉框改成「选择 ›」+ 选择题单页（可搜、单选、「不选」、最后一行「新建题单」）。
     // 没有题单也能点进去：那页底下就是「新建题单」
-    { kind: "tags", title: "学习计划", rowKey: "plan", disabled: false, note: listsReason, tip: "按清单顺序取新内容，跳过做过的",
+    { kind: "tags", title: t("set.plan"), rowKey: "plan", disabled: false, note: listsReason, tip: t("set.planTip"),
       tags: sc.mainListId ? [planLabel(sc, sc.mainListId)] : [],
-      label: "选择 ›", action: "openPicker:mainList" },
-    { kind: "num", title: "每日新增", rowKey: "newCap", disabled: !hasLists, note: listsReason,
-      value: state.newGoal, unit: "条", action: "setNewGoal" },
+      label: t("set.choose"), action: "openPicker:mainList" },
+    { kind: "num", title: t("set.dailyNew"), rowKey: "newCap", disabled: !hasLists, note: listsReason,
+      value: state.newGoal, unit: t("set.unit"), action: "setNewGoal" },
   ];
 
   const prefs: SettingRow[] = [
@@ -1448,25 +1453,25 @@ function settingsFor(state: PanelState, now: number): SettingsView {
       action: "setLanguage",
       options: [
         { value: "system", label: t("settings.followSystem"), disabled: false },
-        { value: "zh", label: "中文", disabled: false },
+        { value: "zh", label: "中文", disabled: false }, // 语言名用本族语，两种界面下都一样
         { value: "en", label: "EN", disabled: false },
       ] },
-    { kind: "seg", title: "外观", disabled: false, note: null, current: state.appearance,
+    { kind: "seg", title: t("set.appearance"), disabled: false, note: null, current: state.appearance,
       action: "setAppearance",
       options: [
-        { value: "system", label: "跟随系统", disabled: false },
-        { value: "light", label: "白天", disabled: false },
-        { value: "dark", label: "黑夜", disabled: false },
+        { value: "system", label: t("settings.followSystem"), disabled: false },
+        { value: "light", label: t("set.light"), disabled: false },
+        { value: "dark", label: t("set.dark"), disabled: false },
       ] },
   ];
 
   const repo: SettingRow[] = [
-    { kind: "text", title: "GitHub 仓库", disabled: false, note: null,
+    { kind: "text", title: t("set.repo"), disabled: false, note: null,
       value: connected && state.connection.kind === "connected"
         ? `${state.connection.owner} / ${state.connection.repo}`
-        : "还没连上",
+        : t("set.notConnectedShort"),
       dot: null },
-    { kind: "text", title: "同步状态", disabled: false, note: null,
+    { kind: "text", title: t("set.sync"), disabled: false, note: null,
       value: syncLabel(state.sync), dot: state.sync.kind === "failed" ? "bad" : "ok" },
   ];
 
@@ -1474,25 +1479,25 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   const lc = state.leetcode ?? { on: true, account: null, lastRunAt: null };
   const leetcode: SettingRow[] = [
     { kind: "switch", title: "LeetCode", disabled: false, on: lc.on, action: "setLeetcode",
-      tip: "每 5 分钟拉一次 AC，自动建卡、排复习",
-      note: lc.on ? null : LEETCODE_OFF_NOTE },
+      tip: t("lc.tip"),
+      note: lc.on ? null : leetcodeOffNote() },
   ];
   if (lc.on) {
     const signedOut = state.capture.kind === "signedOut";
     leetcode.push(
-      { kind: "text", title: "账号", disabled: false, note: null,
-        value: signedOut ? "没登录 LeetCode" : lcAccountLabel(lc.account, lc.lastRunAt, now),
+      { kind: "text", title: t("lc.account"), disabled: false, note: null,
+        value: signedOut ? t("lc.signedOut") : lcAccountLabel(lc.account, lc.lastRunAt, now),
         dot: signedOut || state.capture.kind === "failure" ? "bad" : null },
       // 回溯：首次只采最近 3 天，这里往回补（3天 = 不补）。进度写在下面那行小字里，
       // 不另起「迁移历史」行、没有暂停（2026-12-02 新稿：选「3天」就是停）
-      { kind: "seg", title: "回溯", disabled: !connected, tip: "往回补的 LeetCode 提交，每 5 分钟一页",
+      { kind: "seg", title: t("lc.backfill"), disabled: !connected, tip: t("lc.backfillTip"),
         note: connected ? backfillNote(state.backfill, state.firstCapture ?? null) : null,
         current: state.backfill?.target ?? "off", action: "setBackfill",
         options: [
-          { value: "off", label: "3天", disabled: !connected },
-          { value: "30", label: "30天", disabled: !connected },
-          { value: "90", label: "90天", disabled: !connected },
-          { value: "all", label: "全部", disabled: !connected },
+          { value: "off", label: t("lc.d3"), disabled: !connected },
+          { value: "30", label: t("lc.d30"), disabled: !connected },
+          { value: "90", label: t("lc.d90"), disabled: !connected },
+          { value: "all", label: t("lc.all"), disabled: !connected },
         ] },
     );
   }
@@ -1513,7 +1518,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     // 反馈放设置最底下（用户 2026-12-02 定）：低频，不在标题栏占位。没连仓库也能用
     prefs: [{ rows: prefs }, { rows: repo }, { rows: leetcode }, { rows: [
       // 「导入题解」+「复制 prompt」不是设置项（2026-12-02 用户定）：连上之后最上面那张卡（importOffer）
-      { kind: "link", title: "反馈", disabled: false, note: null, label: "写反馈 ›", action: "openFeedback" },
+      { kind: "link", title: t("set.feedback"), disabled: false, note: null, label: t("set.writeFeedback"), action: "openFeedback" },
     ] }],
     scope: sc,
     // 编辑属性要写仓库：没连上时只能看
@@ -1534,12 +1539,12 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
   // 「进入」之后先把笔记导完再进去（2026-12-02 用户）：整屏一张卡，带进度
   const loading = state.libraryLoading;
   if (loading) {
-    const text = loading.total > 0 ? `正在导入你的笔记… ${loading.done} / ${loading.total}` : "正在导入你的笔记…";
+    const text = loading.total > 0 ? t("onb.importingN", { done: loading.done, total: loading.total }) : t("onb.importing");
     return { connection: enteringCard(text, loading.total > 0 ? loading.done / loading.total : null), repoChoice: null };
   }
   // 新用户点了「进入」、后台在检查仓库：也留在这一屏
   if (!state.connectedBefore && state.connection.kind === "needsConnect") {
-    return { connection: enteringCard("正在连接…", null), repoChoice: null };
+    return { connection: enteringCard(t("onb.connecting"), null), repoChoice: null };
   }
   // 连上过的人：授权失效 / 重连失败不是「引导」，留在主界面（今天的队列还在本机）
   const connection = state.connectedBefore ? null : connectionCard(state.connection, now);
@@ -1556,41 +1561,41 @@ function onboardingFor(state: PanelState, now: number): PanelView["onboarding"] 
  */
 function backfillNote(bf: PanelState["backfill"], first: PanelState["firstCapture"] | null): string {
   // 首次采集（最近 3 天）还在跑：先说它（连上就到设置页，看的就是这一行）
-  if (first && !first.finished && first.total > 0) return `正在迁移最近 3 天 · ${first.done} / ${first.total} 道`;
+  if (first && !first.finished && first.total > 0) return t("bf.first", { done: first.done, total: first.total });
   const x = bf?.inRepo ?? 0;
   const total = bf?.solvedTotal ?? null;
-  if (bf?.status === "done") return `已迁移 ${x} 道 · 已补完`;
-  const head = total !== null ? `已迁移 ${x} / ${total} 道` : `已迁移 ${x} 道`;
-  if ((bf?.target ?? "off") === "off") return `${head} · 已停`;
+  if (bf?.status === "done") return t("bf.done", { x });
+  const head = total !== null ? t("bf.headN", { x, total }) : t("bf.head", { x });
+  if ((bf?.target ?? "off") === "off") return t("bf.stopped", { head });
   const last = bf?.label.split(" · ").pop() ?? "";
   if (bf?.status === "paused" && last.startsWith("暂停到")) return `${head} · ${last}`;
-  return `${head} · 正在补`;
+  return t("bf.running", { head });
 }
 
-export const LEETCODE_OFF_NOTE = "关着不发 LeetCode 请求，已有的题照常复习";
+export const leetcodeOffNote = (): string => t("lc.offNote");
 
 /** 「echo · 3 分钟前同步」。没采到过就只写名字；名字也没有写「还没同步过」 */
 export function lcAccountLabel(account: string | null, lastRunAt: number | null, now: number): string {
   const when = lastRunAt === null ? null : agoLabel(now - lastRunAt);
-  if (account && when) return `${account} · ${when}同步`;
+  if (account && when) return t("lc.accountSynced", { account, when });
   if (account) return account;
-  return when ? `${when}同步` : "还没同步过";
+  return when ? t("lc.synced", { when }) : t("lc.never");
 }
 
 function agoLabel(sec: number): string {
-  if (sec < 60) return "刚刚";
-  if (sec < 3600) return `${Math.floor(sec / 60)} 分钟前`;
-  if (sec < 86400) return `${Math.floor(sec / 3600)} 小时前`;
-  return `${Math.floor(sec / 86400)} 天前`;
+  if (sec < 60) return t("ago.now");
+  if (sec < 3600) return t("ago.min", { n: Math.floor(sec / 60) });
+  if (sec < 86400) return t("ago.hour", { n: Math.floor(sec / 3600) });
+  return t("ago.day", { n: Math.floor(sec / 86400) });
 }
 
 function syncLabel(sync: PanelState["sync"]): string {
   switch (sync.kind) {
-    case "synced": return "已同步";
-    case "pending": return `待同步 ${sync.count} 条`;
+    case "synced": return t("sync.synced");
+    case "pending": return t("sync.pending", { n: sync.count });
     case "failed": return sync.reason;
-    case "overwroteRemote": return "已用你这一版覆盖";
-    case "never": return "还没同步过";
+    case "overwroteRemote": return t("sync.overwrote");
+    case "never": return t("sync.never");
   }
 }
 
@@ -1616,7 +1621,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
       !(state.tab === "problem" && state.recap) &&
       rows.length === 0 &&
       state.connection.kind !== "connected"
-        ? { label: "去设置", type: "setTab", payload: { tab: "settings" } }
+        ? { label: t("empty.goSettings"), type: "setTab", payload: { tab: "settings" } }
         : null,
     notes: notesFor(state),
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
@@ -1634,12 +1639,12 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
   };
 }
 
-const TOOLS: Array<{ md: ToolMark; label: string; title: string }> = [
-  { md: "bold", label: "B", title: "粗体 ⌘B" },
-  { md: "ul", label: "☰", title: "无序列表" },
-  { md: "ol", label: "1.", title: "有序列表" },
-  { md: "hl", label: "A", title: "高亮 ⌘E" },
-  { md: "code", label: "</>", title: "代码（选中一段 → 行内；空行或多行 → 代码块）" },
+const tools = (): Array<{ md: ToolMark; label: string; title: string }> => [
+  { md: "bold", label: "B", title: t("ed.bold") },
+  { md: "ul", label: "☰", title: t("ed.ul") },
+  { md: "ol", label: "1.", title: t("ed.ol") },
+  { md: "hl", label: "A", title: t("ed.hl") },
+  { md: "code", label: "</>", title: t("ed.code") },
 ];
 
 export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
@@ -1652,11 +1657,11 @@ export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
     // 稿子的三段文案，逐字
     stateText:
       editor.state === "fresh"
-        ? "草稿自动保存"
+        ? t("ed.fresh")
         : editor.state === "saving"
-          ? "保存中"
-          : "草稿已保存",
-    tools: TOOLS,
+          ? t("ed.saving")
+          : t("ed.saved"),
+    tools: tools(),
   };
 }
 

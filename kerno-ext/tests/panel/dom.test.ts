@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
 import {
-  IMPORT_PROMPT,
+  importPrompt,
   NEW_REPO_URL,
   REPO_LOCAL_DEFAULT,
   installUrl,
@@ -1958,7 +1958,7 @@ describe("引导：选仓库一屏四步（面板本地的 ui.repo / ui.stepOpen
     const root = document.createElement("div");
     renderPanel(root, at(two), () => {});
     step(root, 1).click();
-    expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(IMPORT_PROMPT);
+    expect(root.querySelector(".step-more .prompt-text")!.textContent).toBe(importPrompt());
     expect(btn(root, "选文件导入")).toBeUndefined();
     expect(root.querySelectorAll(".conn-steps a, .conn-steps .link").length).toBeGreaterThan(0);
     step(root, 1).click();

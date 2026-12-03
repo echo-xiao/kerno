@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   installUrl,
   FORMAT_URL,
-  IMPORT_PROMPT,
-  LEETCODE_OFF_NOTE,
+  importPrompt,
+  leetcodeOffNote,
   NEW_REPO_URL,
   REPO_LOCAL_DEFAULT,
   repoCard,
@@ -628,7 +628,7 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
     expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "导入历史笔记"]);
     expect(c.enter).toBe(true);
     expect(c.steps![0]!.more).toEqual({ kind: "repos" });
-    expect(c.steps![1]!.more).toEqual({ kind: "prompt", text: IMPORT_PROMPT });
+    expect(c.steps![1]!.more).toEqual({ kind: "prompt", text: importPrompt() });
     expect(c.steps![1]!.link).toEqual({ label: "打开 ›", url: FORMAT_URL });
     expect(c.steps!.every((s) => s.sub === undefined)).toBe(true);
     expect(c.steps!.map((s) => (s.link && "url" in s.link ? s.link.url : null))).toEqual([NEW_REPO_URL, FORMAT_URL]);
@@ -758,6 +758,6 @@ describe("LeetCode 一组（2026-12-02）", () => {
   it("关着：只剩开关和一句说明", () => {
     const rows = lcGroup({ ...base, leetcode: { on: false, account: "echo", lastRunAt: null } }, 0);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ kind: "switch", on: false, note: LEETCODE_OFF_NOTE });
+    expect(rows[0]).toMatchObject({ kind: "switch", on: false, note: leetcodeOffNote() });
   });
 });

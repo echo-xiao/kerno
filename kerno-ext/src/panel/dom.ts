@@ -4,8 +4,8 @@ import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, FEEDBACK_TEM
 import {
   difficultyOf,
   importResultText,
-  IMPORT_PROMPT,
-  LIST_PROMPT,
+  importPrompt,
+  listPrompt,
   installUrl,
   minutesLeft,
   NEW_REPO_URL,
@@ -444,7 +444,7 @@ function control(r: SettingRow, send: Send): HTMLElement {
       const b = el("button", "link", r.label);
       b.disabled = r.disabled;
       // 「新建题单 · 复制」：面板里直接写剪贴板（剪贴板要用户手势，不能绕后台）
-      if (!r.disabled && r.action === "copyListPrompt") b.addEventListener("click", () => copyText(b, r.label, LIST_PROMPT));
+      if (!r.disabled && r.action === "copyListPrompt") b.addEventListener("click", () => copyText(b, r.label, listPrompt()));
       else if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
       return b;
     }
@@ -1023,7 +1023,7 @@ function onboardingCards(
 
 /** 「复制 prompt」：成功按钮写「已复制」1.5 秒，失败写「没复制上」 */
 function copyPrompt(b: HTMLButtonElement, label: string): void {
-  copyText(b, label, IMPORT_PROMPT);
+  copyText(b, label, importPrompt());
 }
 
 /** 点了把字放进剪贴板，按钮上「已复制」/「没复制上」1.5 秒再换回 label */
