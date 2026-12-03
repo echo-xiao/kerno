@@ -1018,3 +1018,4 @@ mark { background: var(--hl); color: inherit; }
 /* 第 1 步滑出来那块里的「没看到？去安装 · 刷新」：和步骤右边的链接一样小，靠左对齐列表 */
 .conn-steps li.step-more .conn-links { justify-content: flex-start; gap: var(--s4); }
 .conn-steps li.step-more .conn-links .link { font-size: var(--t-meta); }
+a.link { text-decoration: none; }

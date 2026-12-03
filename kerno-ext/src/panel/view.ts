@@ -735,7 +735,7 @@ const repoKey = (r: { owner: string; repo: string }): string => `${r.owner}/${r.
  * 以及连上之后的「有以前的笔记吗？」）。
  *
  * ① 建仓库：右边「打开 ›」开建仓页并开始等；点这一步，已有仓库的列表滑出来，选一个点「用这个」。
- * ② 装上插件。③ 导入历史笔记（可选）：点开是 prompt +「选文件导入」，右边「复制」。④ 回到这里。
+ * ② 装上插件。③ 导入历史笔记（可选）：点开是 prompt +「选文件导入」，右边「复制」。④ 进入插件。
  * 解释都在注释里，不上界面。
  */
 export function repoCard(
@@ -755,7 +755,7 @@ export function repoCard(
       { text: "装上插件", link: { label: "打开 ›", url: installUrl() } },
       // 右边「打开 ›」开数据格式那一页（FORMAT.md）；点这一步滑出 prompt 全文
       { text: "导入历史笔记", link: { label: "打开 ›", url: FORMAT_URL }, more: { kind: "prompt", text: IMPORT_PROMPT } },
-      { text: "回到这里", link: null },
+      { text: "进入插件", link: null },
     ],
     // 只有点过「打开 ›」、后台真在等时才有那条来回走的进度条
     wait: local.watching && c.watching === true,

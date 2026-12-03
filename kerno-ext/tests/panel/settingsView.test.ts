@@ -516,11 +516,11 @@ describe("引导：选仓库一屏四步（2026-12-02）", () => {
     expect(NEW_REPO_URL).toBe("https://github.com/new?name=kerno-data&visibility=private");
   });
 
-  it("一屏四步（2026-12-02）：建仓库（打开 › + 点开选已有的）/ 装上插件 / 导入历史笔记（复制 + 点开 prompt）/ 回到这里", () => {
+  it("一屏四步（2026-12-02）：建仓库（打开 › + 点开选已有的）/ 装上插件 / 导入历史笔记（复制 + 点开 prompt）/ 进入插件", () => {
     const c = repoCard(two, local());
     expect(c.mode).toBe("setup");
     expect(c.title).toBe("去 GitHub 建好仓库");
-    expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上插件", "导入历史笔记", "回到这里"]);
+    expect(c.steps!.map((s) => s.text)).toEqual(["建仓库", "装上插件", "导入历史笔记", "进入插件"]);
     expect(c.steps![0]!.more).toEqual({ kind: "repos" });
     expect(c.steps![2]!.more).toEqual({ kind: "prompt", text: IMPORT_PROMPT });
     expect(c.steps![2]!.link).toEqual({ label: "打开 ›", url: FORMAT_URL });

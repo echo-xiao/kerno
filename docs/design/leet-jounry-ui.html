@@ -1003,6 +1003,7 @@
      「已选的筛选值」是同一套视觉，读起来是一类东西：都是「这个被选中了」。 */
   .mode-control button[aria-pressed="true"] { background:var(--accent-soft); color:var(--ink); box-shadow:none; }
   .row-link { color:inherit; text-decoration:none; }
+  a.text-button, #list-picker .new-list p a { text-decoration:none; }
   .text-button { border:0; background:none; color:var(--tag-ink); padding:4px 0; font-size:var(--t-meta); font-weight:400; white-space:nowrap; } /* 2026-12-02 用户：蓝字按钮 11 号、不加粗，和插件 .link 一致 */
   .phead .text-button { margin-left:auto; }
   input[type="checkbox"] { accent-color:var(--accent); }
@@ -1230,18 +1231,19 @@
   #scope-picker { display:flex; flex-direction:column; gap:0; min-height:440px; }
   .picker-head { display:flex; align-items:center; gap:15px; padding-bottom:18px; }
   /* 选择题单页（2026-12-02 讨论稿） */
-  .list-pick { display:flex; flex-direction:column; gap:var(--s4); padding:var(--s4); }
-  .list-pick .picker-head { padding-bottom:0; }
-  .list-pick .pick { display:flex; flex-direction:column; gap:var(--s2); }
-  .list-pick .pick button { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); color:var(--ink); font:inherit; font-size:var(--t-body); text-align:left; }
-  .list-pick .pick button[aria-pressed="true"] { border-color:var(--accent); }
-  .list-pick .pick small { color:var(--ink-3); font-size:var(--t-meta); }
-  .list-pick .new-list { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); border-radius:var(--r3); background:var(--card); }
-  .list-pick .new-list-head { display:flex; align-items:center; justify-content:space-between; }
-  .list-pick .new-list-head b { font-size:var(--t-body); }
-  .list-pick .new-list p a { color:var(--tag-ink); text-decoration:none; }
-  .list-pick .new-list p { margin:0; font-size:var(--t-meta); color:var(--ink-3); line-height:1.5; }
-  .list-pick .new-list pre { margin:0; padding:var(--s3); border-radius:var(--r2); background:var(--inset); font-family:var(--mono); font-size:var(--t-meta); line-height:1.6; color:var(--ink-2); white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; }
+  #list-picker:not([hidden]) { display:flex; flex-direction:column; gap:var(--s3); }
+  #list-picker .picker-head { padding-bottom:0; }
+  .list-options { display:flex; flex-direction:column; max-height:260px; overflow-y:auto; }
+  .list-options button { display:flex; align-items:center; gap:10px; min-height:45px; padding:10px 7px; border:0; border-bottom:1px solid var(--rule); background:none; color:var(--ink); font:inherit; font-size:var(--t-body); text-align:left; cursor:pointer; }
+  .list-options button span { flex:1; }
+  .list-options button small { font-size:var(--t-meta); color:var(--ink-3); }
+  .list-options button[aria-pressed="true"] span::after { content:" ✓"; color:var(--accent); }
+  #list-picker .new-list { display:flex; flex-direction:column; gap:var(--s2); padding:var(--s3); border-radius:var(--r3); background:var(--card); }
+  #list-picker .new-list-head { display:flex; align-items:center; justify-content:space-between; }
+  #list-picker .new-list-head b { font-size:var(--t-body); }
+  #list-picker .new-list p a { color:var(--tag-ink); text-decoration:none; }
+  #list-picker .new-list p { margin:0; font-size:var(--t-meta); color:var(--ink-3); line-height:1.5; }
+  #list-picker .new-list pre { margin:0; padding:var(--s3); border-radius:var(--r2); background:var(--inset); font-family:var(--mono); font-size:var(--t-meta); line-height:1.6; color:var(--ink-2); white-space:pre-wrap; word-break:break-word; max-height:220px; overflow:auto; }
   .picker-head h3 { font:600 var(--t-meta) var(--sans); color:var(--ink); margin:0; }
   /* 2026-12-02 真机：picker 底和 --inset 几乎同色，框看不见 —— 白卡底 + 细边框，放大镜和标题栏同款 */
   .picker-search { display:flex; align-items:center; gap:8px; border:1px solid var(--rule); border-radius:var(--r3); background:var(--card); padding:9px 12px; color:var(--ink-3); }
@@ -1657,7 +1659,7 @@
 
 笔记：
 &lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre></li>
-              <li><i>4</i><span><b>回到这里</b></span></li>
+              <li><i>4</i><span><b>进入插件</b></span></li>
             </ol>
           </div></div>
       </div>
@@ -1794,8 +1796,8 @@
           <section class="qbox" id="box-new">
             <div class="qbox-body">
               <div class="lists">
-                <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了进「选择题单」页（右边 03b），那页底下有新建题单的 prompt -->
-                <div class="row keep"><span class="ttl">题单</span><span class="selected-tags"><span class="selected-tag">NeetCode 250</span></span><button class="text-button picker-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
+                <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
+                <div class="row keep"><span class="ttl">题单</span><span class="selected-tags"><span class="selected-tag">NeetCode 250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">每天新题</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
               </div>
               <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
@@ -1838,25 +1840,17 @@
             <p id="picker-no-results" class="aside" hidden>没有匹配项，试试其他关键词。</p>
             <div class="picker-footer"><button class="text-button" id="picker-clear">清空</button><button class="cta" id="picker-done">完成（0）</button></div>
           </section>
-        </div></div>
-      </div>
-
-      <!-- 2026-12-02 讨论稿：「选择题单」页。设置 → 新题卡「题单 · 选择 ›」进来，‹ 设置 回去。
-           单选：点一行就选中并回设置（主线题单只有一份）。「不选」= 今天不排新题。
-           底下「新建题单」：说一句放哪 +「格式说明 ›」（开 kerno-feedback/FORMAT.md）+ prompt 全文 +「复制」。 -->
-      <div class="unit">
-        <div class="cap"><b>03b</b> 选择题单 <em>· 设置 → 题单 · 选择 ›</em></div>
-        <div class="panel"><div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div>
-          <div class="pbody list-pick">
-            <div class="picker-head"><button class="text-button" type="button">‹ 设置</button><h3>选择题单</h3></div>
-            <div class="pick">
-              <button type="button" aria-pressed="true">NeetCode 250<small>250 道</small></button>
-              <button type="button" aria-pressed="false">秋招冲刺<small>40 道</small></button>
-              <button type="button" aria-pressed="false">不选<small>今天不排新题</small></button>
-            </div>
+          <!-- 2026-12-02 讨论稿：选择题单。设置 → 新题卡「题单 · 选择 ›」进来，同一个面板里换页（和复习范围的选择页一样）。
+               可搜索、单选：点一行就选中并回设置。「不选」= 今天不排新题。
+               底下「新建题单」：放哪 + 仓库 README「打开 ›」（格式写在那里）+ prompt 全文 +「复制」。 -->
+          <section id="list-picker" role="dialog" aria-modal="true" aria-labelledby="list-picker-title" hidden>
+            <div class="picker-head"><button class="text-button" id="list-picker-back" type="button">‹ 设置</button><h3 id="list-picker-title">选择题单</h3></div>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="list-picker-query" type="search" placeholder="搜索题单" aria-label="搜索题单" autocomplete="off"></label>
+            <div id="list-picker-options" class="list-options"></div>
+            <p id="list-picker-none" class="aside" hidden>没有这个题单，可以在下面新建。</p>
             <div class="new-list">
-              <div class="new-list-head"><b>新建题单</b><button class="text-button" type="button">复制</button></div>
-              <p>复制 prompt 给 AI 排成表格，放进 kerno-data 的 lists/ 目录，推上去这里就有。<a href="https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md" target="_blank" rel="noopener noreferrer">格式说明 ›</a></p>
+              <div class="new-list-head"><b>新建题单</b><button class="text-button" type="button" id="list-prompt-copy">复制</button></div>
+              <p>复制 prompt 给 AI 排成表格，放进仓库的 lists/ 目录，推上去这里就有。格式见仓库 README <a href="https://github.com/echo-xiao/kerno-data/blob/main/README.md" target="_blank" rel="noopener noreferrer">打开 ›</a></p>
               <pre>把下面的题目整理成 Kerno 能读的题单，输出一个 Markdown 文件。规则：
 1. 第一行写「# 题单名」，例如「# 秋招冲刺」。
 2. 下面只放一张表，不要别的说明文字、不要分小节。
@@ -1867,8 +1861,8 @@
 题目：
 &lt;在这里粘贴题目列表，或者给一个题单链接&gt;</pre>
             </div>
-          </div>
-        </div>
+          </section>
+        </div></div>
       </div>
     </div>
 
@@ -2378,7 +2372,35 @@
     const stableTrigger=$('.picker-open[data-dimension="'+pickerDimension+'"]');
     (pickerTrigger&&pickerTrigger.isConnected?pickerTrigger:stableTrigger).focus();pickerDimension=null;
   }
-  $$('.picker-open').forEach(button=>button.addEventListener('click',()=>openPicker(button.dataset.dimension,button)));
+  $$('.picker-open[data-dimension]').forEach(button=>button.addEventListener('click',()=>openPicker(button.dataset.dimension,button)));
+  /* 选择题单：单选、可搜，点一行就回设置 */
+  (function(){
+    const lists=[['NeetCode 250','250 道'],['秋招冲刺','40 道'],['Blind 75','75 道']];
+    let current='NeetCode 250';
+    const row=$('#main-list-open').closest('.row');
+    function render(){
+      const q=$('#list-picker-query').value.trim().toLowerCase();
+      const box=$('#list-picker-options');box.innerHTML='';
+      const shown=lists.filter(([n])=>!q||n.toLowerCase().includes(q));
+      [...shown,...(q?[]:[['不选','今天不排新题']])].forEach(([n,meta])=>{
+        const b=document.createElement('button');b.type='button';b.setAttribute('aria-pressed',String(n===current||(n==='不选'&&current===null)));
+        const t=document.createElement('span');t.textContent=n;const m=document.createElement('small');m.textContent=meta;b.append(t,m);
+        b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});box.appendChild(b);
+      });
+      $('#list-picker-none').hidden=shown.length>0||!q;
+    }
+    function open(){$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
+    function close(){
+      const tags=row.querySelector('.selected-tags');tags.innerHTML='';
+      if(current){const t=document.createElement('span');t.className='selected-tag';t.textContent=current;tags.appendChild(t);}
+      $('#list-picker').hidden=true;$('#scope-overview').hidden=false;$('#main-list-open').focus();
+    }
+    $('#main-list-open').addEventListener('click',open);
+    $('#list-picker-back').addEventListener('click',close);
+    $('#list-picker-query').addEventListener('input',render);
+    $('#list-picker').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();}});
+    $('#list-prompt-copy').addEventListener('click',()=>{const b=$('#list-prompt-copy');navigator.clipboard&&navigator.clipboard.writeText($('#list-picker pre').textContent);b.textContent='已复制';setTimeout(()=>b.textContent='复制',1200);});
+  })();
   $('#picker-query').addEventListener('input',renderPicker);
   $('#picker-clear').addEventListener('click',()=>{pickerDraft.clear();renderPicker();});
   $('#picker-done').addEventListener('click',()=>closePicker(true));
