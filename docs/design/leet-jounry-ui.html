@@ -1803,17 +1803,19 @@
                 <div class="row"><span class="ttl">题型</span><span class="selected-tags" id="selected-technique"></span><button class="text-button picker-open" data-dimension="technique" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">难度</span><span class="selected-tags" id="selected-difficulty"></span><button class="text-button picker-open" data-dimension="difficulty" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">标签</span><span class="selected-tags" id="selected-tag"></span><button class="text-button picker-open" data-dimension="tag" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row"><span class="ttl">清单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
                 <div class="row"><span class="ttl">重置筛选</span><button class="text-button" id="clear-scope">清空</button></div>
                 <div class="row"><span class="ttl">属性</span><button class="text-button" id="attr-open" type="button" aria-haspopup="dialog">编辑属性 ›</button></div>
               </div>
+              <!-- 2026-12-02：属性对新、旧都是筛选。新题还没有卡片，公司 / 题型 / 标签要请求 LeetCode 才知道（限流风险），所以对新不生效 -->
+              <p class="qbox-note">旧：全部都筛。新：和学习计划取交集，只按平台、难度、清单筛。</p>
             </div>
           </section>
 
-          <!-- 旧（复习）框：范围里只剩题单 / 时间（只对复习有意义），然后额度 → 节奏。 -->
+          <!-- 旧（复习）框：时间（只对复习有意义）→ 额度 → 节奏。清单挪进了属性卡（2026-12-02）。 -->
           <section class="qbox" id="box-review">
             <div class="qbox-body">
               <div class="lists">
-                <div class="row"><span class="ttl">题单</span><span class="selected-tags" id="selected-list"></span><button class="text-button picker-open" data-dimension="list" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">时间</span><select id="scope-time"><option value="all">不限</option><option value="30">最近 30 天</option><option value="7">最近 7 天</option></select></label>
                 <label class="row keep"><span class="ttl">每日上限</span><span class="capfield"><input id="daily-cap" class="cap" type="number" min="1" max="200" step="1" value="20" inputmode="numeric" aria-label="每日复习上限，单位：道"><em>道</em></span></label>
                 <div class="row"><span class="ttl">复习方式</span><div class="schedule-control" role="group" aria-label="复习方式"><button data-review-policy="interval" aria-pressed="true">阶梯复习</button><button data-review-policy="round" aria-pressed="false">轮次复习</button></div></div>
@@ -1829,10 +1831,10 @@
             <div class="qbox-body">
               <div class="lists">
                 <!-- 2026-12-02 用户：题单改成「选择 ›」，和复习卡的公司 / 标签同一套；点了在同一面板里换到「选择题单」（可搜、单选），那页底下有新建题单的 prompt -->
-                <div class="row keep"><span class="ttl">题单</span><span class="selected-tags"><span class="selected-tag">NeetCode 250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
+                <div class="row keep"><span class="ttl">学习计划</span><span class="selected-tags"><span class="selected-tag">NeetCode 250 · 63/250</span></span><button class="text-button" id="main-list-open" type="button" aria-haspopup="dialog">选择 ›</button></div>
                 <label class="row"><span class="ttl">每日新增</span><span class="capfield"><input id="new-goal" class="cap" type="number" min="1" max="50" step="1" value="3" inputmode="numeric" aria-label="每天新题数量，单位：道"><em>道</em></span></label>
               </div>
-              <p class="qbox-note">按题单顺序往下取，跳过已经做过的。</p>
+              <p class="qbox-note">按学习计划的顺序往下取，跳过已经有卡片的。</p>
             </div>
           </section>
 
@@ -1884,10 +1886,10 @@
                可搜索、单选：点一行就选中并回设置。「不选」= 今天不排新题。
                列表最后一行「新建题单」和题单并列：点了新标签页打开 kerno-feedback/FORMAT.md（格式 + 建题单 prompt 都在那里）。 -->
           <section id="list-picker" role="dialog" aria-modal="true" aria-labelledby="list-picker-title" hidden>
-            <div class="picker-head"><button class="text-button" id="list-picker-back" type="button">‹ 设置</button><h3 id="list-picker-title">选择题单</h3></div>
-            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="list-picker-query" type="search" placeholder="搜索题单" aria-label="搜索题单" autocomplete="off"></label>
+            <div class="picker-head"><button class="text-button" id="list-picker-back" type="button">‹ 设置</button><h3 id="list-picker-title">选择学习计划</h3></div>
+            <label class="picker-search"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg><input id="list-picker-query" type="search" placeholder="搜索清单" aria-label="搜索清单" autocomplete="off"></label>
             <div id="list-picker-options" class="list-options"></div>
-            <p id="list-picker-none" class="aside" hidden>没有这个题单，可以点「新建题单」。</p>
+            <p id="list-picker-none" class="aside" hidden>没有这个清单，可以点「新建清单」。</p>
           </section>
         </div></div>
       </div>
@@ -2352,7 +2354,7 @@
     tag:['易错','组合','路径填充','面试','面试/字节','面试/字节/二面'],
     list:['秋招冲刺','基础巩固','面试高频','二刷计划','本周练习']
   };
-  const dimensionNames={platform:'平台',company:'公司',technique:'题型',difficulty:'难度',tag:'标签',list:'题单'};
+  const dimensionNames={platform:'平台',company:'公司',technique:'题型',difficulty:'难度',tag:'标签',list:'清单'};
   let pickerDimension=null,pickerDraft=new Set(),pickerTrigger=null,pickerPrefix='';
   const parentOf=v=>v.includes('/')?v.slice(0,v.lastIndexOf('/')):'';
   function updateScope() {
@@ -2446,7 +2448,7 @@
   $$('.picker-open[data-dimension]').forEach(button=>button.addEventListener('click',()=>openPicker(button.dataset.dimension,button)));
   /* 选择题单：单选、可搜，点一行就回设置 */
   (function(){
-    const lists=[['NeetCode 250','250 道'],['秋招冲刺','40 道'],['Blind 75','75 道']];
+    const lists=[['NeetCode 250','63/250'],['秋招冲刺','12/40'],['Blind 75','38/75']];
     let current='NeetCode 250';
     const row=$('#main-list-open').closest('.row');
     function render(){
@@ -2459,13 +2461,13 @@
         b.addEventListener('click',()=>{current=n==='不选'?null:n;close();});box.appendChild(b);
       });
       const add=document.createElement('a');add.className='list-new';add.href='https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md';add.target='_blank';add.rel='noopener noreferrer';
-      const at=document.createElement('span');at.textContent='新建题单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
+      const at=document.createElement('span');at.textContent='新建清单';const am=document.createElement('small');am.textContent='按格式建 ›';add.append(at,am);box.appendChild(add);
       $('#list-picker-none').hidden=shown.length>0||!q;
     }
     function open(){$('#scope-overview').hidden=true;$('#list-picker').hidden=false;$('#list-picker-query').value='';render();$('#list-picker-query').focus();}
     function close(){
       const tags=row.querySelector('.selected-tags');tags.innerHTML='';
-      if(current){const t=document.createElement('span');t.className='selected-tag';t.textContent=current;tags.appendChild(t);}
+      if(current){const t=document.createElement('span');t.className='selected-tag';t.textContent=current+' · '+lists.find(([n])=>n===current)[1];tags.appendChild(t);}
       $('#list-picker').hidden=true;$('#scope-overview').hidden=false;$('#main-list-open').focus();
     }
     $('#main-list-open').addEventListener('click',open);
@@ -2480,6 +2482,7 @@
       {key:'company',name:'公司',on:true},
       {key:'technique',name:'题型',on:true},
       {key:'difficulty',name:'难度',ro:'LeetCode 题自带',on:true},
+      {key:'list',name:'清单',ro:'由 lists/ 决定',on:true},
       {key:'source',name:'来源',on:false,values:{'课程':['Attention 实现'],'书':['322. 零钱兑换'],'面经':[]}}
     ];
     let open=null,openValue=null;
