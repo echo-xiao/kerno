@@ -134,17 +134,12 @@ export async function createCard(
   }
 
   const now = deps.now();
-  // 放弃掉的撞号 id 也算占用：同一分钟再建同名的，不会又落回别人那张卡上（远端那张要等下次同步才进题库）
-  const ids = new Set([...library.map((e) => e.cardId), ...Object.keys((await getKv<Record<string, IdTakenDraft>>(d, ID_TAKEN_DRAFTS_KEY)) ?? {})]);
+  const ids = await takenCardIds(d, library);
   const cardId = noteCardId(title, now, deps.timezone, (id) => ids.has(id));
-  const sha = await gitBlobSha(input.text);
-  const platform = url !== null ? "web" : "note";
-  // 种子和插件给手建笔记补的那份同一个函数；cardSha 不放进种子 —— noteEdited 写它
-  // （种子里已经有这个 sha 的话，planCommit 会当成「另一台记过了」把 noteEdited 整条丢掉）
-  const { cardSha: _sha, ...seed } = seedNoteMetaFromCard(cardId, input.text, now, sha);
-  const meta = { ...seed, kind: platform, title, ...(url !== null ? { source: { url, platform } } : {}) };
-  const entry = entryFrom(cardMetaPath(cardId), "", JSON.stringify(encodeMeta(meta)));
-  if (!entry) return { ok: false, reason: t("bg.badCard") };
+  // cardSha 不放进种子 —— noteEdited 写它（种子里已经有这个 sha 的话，planCommit 会当成「另一台记过了」把 noteEdited 整条丢掉）
+  const seeded = await seedOfNewCard(cardId, title, input.text, now, url, false);
+  if (!seeded) return { ok: false, reason: t("bg.badCard") };
+  const { entry, meta, sha } = seeded;
 
   const images = input.images.map((img) => ({ path: `${cardDir(cardId)}/${img.path}`, base64: img.base64 }));
   const lead: OutboxOp[] = [
@@ -184,6 +179,75 @@ export async function createCard(
     else await adoptNewDraft(d, now, url, cardId);
   }
   return { ok: true, cardId, created: true };
+}
+
+/** 建卡要避开的 cardId：题库里有的 + 放弃掉的撞号 id（同一分钟再建同名的，不会又落回别人那张卡上；远端那张要等下次同步才进题库） */
+async function takenCardIds(d: KernoDb, library: ReadonlyArray<LibraryEntry>): Promise<Set<string>> {
+  return new Set([...library.map((e) => e.cardId), ...Object.keys(await idTakenDrafts(d))]);
+}
+
+/**
+ * 新卡的 meta 种子 + 本地题库那一条（createCard 和导入共用）。种子和插件给手建笔记补的那份同一个函数。
+ * withSha：种子里带不带 cardSha。建卡不带（noteEdited 写它）；导入带 —— 导入不记 noteEdited，
+ * 不带的话推上去之后同步会把它当成「从没记过 cardSha」再排一条（多一个 commit）。
+ */
+async function seedOfNewCard(
+  cardId: CardId,
+  title: string,
+  text: string,
+  now: UnixSeconds,
+  url: string | null,
+  withSha: boolean,
+): Promise<{ meta: CardMeta; entry: LibraryEntry; sha: string } | null> {
+  const sha = await gitBlobSha(text);
+  const platform = url !== null ? "web" : "note";
+  const { cardSha: _sha, ...seed } = seedNoteMetaFromCard(cardId, text, now, sha);
+  const meta: CardMeta = { ...seed, ...(withSha ? { cardSha: sha } : {}), kind: platform, title, ...(url !== null ? { source: { url, platform } } : {}) };
+  const entry = entryFrom(cardMetaPath(cardId), "", JSON.stringify(encodeMeta(meta)));
+  return entry ? { meta, entry, sha } : null;
+}
+
+/** 导入：一条 outbox（= 一个 commit）最多放几张新卡（spec 2026-12-03-kerno-onboarding-import-daily §4.2） */
+export const IMPORT_BATCH = 50;
+
+/**
+ * 导入看不出题号的笔记：每篇建一张自己的笔记卡（kind note，没有 source.url）。spec §4.1.2 / §4.2。
+ *
+ * 和 createCard 同一套：cardId 生成（导入时刻 + 标题，撞名加后缀）、seedCards(fromCreate) + recap ——
+ * 所以撞号保护照样生效（远端已是别的卡 → 整条隔离，不覆盖）。
+ * 和 createCard 不同：**不算完成** —— 导入的是旧笔记，不记完成事件、不碰今天的计划和本轮进度、没有 noteEdited。
+ * 每 IMPORT_BATCH 张一条 outbox；不发请求（推送由调用方 flushNow，outbox 串行一条一条推）。返回建了几张。
+ */
+export async function importNoteCards(deps: CardDeps, notes: ReadonlyArray<{ title: string; text: string }>): Promise<number> {
+  const d = deps.db;
+  const library = await allLibrary(d);
+  const ids = await takenCardIds(d, library);
+  const now = deps.now();
+  let made = 0;
+  for (let i = 0; i < notes.length; i += IMPORT_BATCH) {
+    const seeds: Array<{ cardId: CardId; meta: CardMeta; fromCreate: true }> = [];
+    const recaps: OutboxOp[] = [];
+    const entries: LibraryEntry[] = [];
+    const kv: Record<string, unknown> = {};
+    for (const note of notes.slice(i, i + IMPORT_BATCH)) {
+      const title = cleanTitle(note.title);
+      if (!title || typeof note.text !== "string") continue;
+      const cardId = noteCardId(title, now, deps.timezone, (id) => ids.has(id));
+      const seeded = await seedOfNewCard(cardId, title, note.text, now, null, true);
+      if (!seeded) continue;
+      ids.add(cardId);
+      seeds.push({ cardId, meta: seeded.meta, fromCreate: true });
+      recaps.push({ kind: "recap", cardId, text: note.text, baseText: null, images: [], savedAt: now });
+      entries.push({ ...seeded.entry, cardSha: seeded.sha });
+      // 阅读态马上是这份正文（同 createCard；推上去之前远端刷新不会冲掉它），也不用为它读 GitHub
+      kv[recapKey(cardId)] = { ...(await cachedRecap(d, cardId)), recap: note.text, recapSha: null, readAt: now };
+    }
+    if (seeds.length === 0) continue;
+    await putLibrary(d, entries);
+    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "seedCards", cards: seeds }, ...recaps]), kv });
+    made += seeds.length;
+  }
+  return made;
 }
 
 /**

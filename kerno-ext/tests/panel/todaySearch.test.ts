@@ -58,7 +58,7 @@ describe("搜索框", () => {
     expect(root.querySelector(".plogo")).toBeNull();
     expect(root.querySelector(".barsearch")).toBeNull();
     openSearch();
-    expect(input().placeholder).toBe("搜题号或题名，加到今天");
+    expect(input().placeholder).toBe("搜标题、标签或题号，加到今天");
     expect(root.querySelector(".pnav")).toBeNull();
   });
 
@@ -141,9 +141,11 @@ describe("搜索框", () => {
     expect(sent.at(-1)).toEqual({ v: 1, type: "showCard", cardId: "note-20261203-0900-dp" });
   });
 
-  it("搜索框文案照稿子：放大镜「搜题，加到今天」", () => {
+  it("搜索框文案照稿子：放大镜「搜笔记，加到今天」（spec 2026-12-03 onboarding-import §1）", () => {
     mount();
-    expect(root.querySelector(".mag")!.getAttribute("aria-label") ?? root.querySelector(".mag")!.getAttribute("title")).toBe("搜题，加到今天");
+    expect(root.querySelector(".mag")!.getAttribute("aria-label") ?? root.querySelector(".mag")!.getAttribute("title")).toBe("搜笔记，加到今天");
+    openSearch();
+    expect(input().getAttribute("aria-label")).toBe("搜笔记，加到今天");
   });
 
   it("没清单时的说明照出；没结果说没找到", () => {

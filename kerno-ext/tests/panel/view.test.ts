@@ -816,17 +816,18 @@ describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
 });
 
 describe("导入题解的文案", () => {
-  it("说明只有一行短的", () => {
+  it("说明只有一行：LeetCode 题第一行写题号，其他笔记第一行写标题（spec 2026-12-03 onboarding-import §4.3）", () => {
     expect(importNote()).not.toContain("\n");
-    expect(importNote().length).toBeLessThanOrEqual(40);
+    expect(importNote()).toBe("一条笔记一个 .md。LeetCode 题第一行写题号，其他笔记第一行写标题；格式不对先复制 prompt 给你的 AI 转");
   });
-  it("结果：已排队 N 篇，已有笔记的不覆盖（有跳过才说跳过）", () => {
-    expect(importResultText(3, 0)).toBe("已排队 3 篇，已有笔记的不覆盖");
-    expect(importResultText(3, 2)).toBe("已排队 3 篇，已有笔记的不覆盖，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
-    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇。看不出题号的，先用「复制 prompt」转一遍");
+  it("结果分开说：写进题卡 a 篇 · 新建笔记 b 张；跳过 / 等回溯照旧；没有「看不出题号」的提示了", () => {
+    expect(importResultText(3, 0)).toBe("写进题卡 3 篇");
+    expect(importResultText(0, 0, 0, 5)).toBe("新建笔记 5 张");
+    expect(importResultText(3, 2, 0, 5)).toBe("写进题卡 3 篇 · 新建笔记 5 张，跳过 2 篇");
+    expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇");
     // 新用户题库还空：看得出题号的在本地等
     expect(importResultText(0, 0, 4)).toBe("4 篇等回溯补到那题再写");
-    expect(importResultText(2, 1, 4)).toBe("已排队 2 篇，已有笔记的不覆盖，4 篇等回溯补到那题再写，跳过 1 篇。看不出题号的，先用「复制 prompt」转一遍");
+    expect(importResultText(2, 1, 4, 1)).toBe("写进题卡 2 篇 · 新建笔记 1 张，4 篇等回溯补到那题再写，跳过 1 篇");
   });
 });
 

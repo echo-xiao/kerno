@@ -163,7 +163,7 @@ const send: Send = (msg) => {
         return;
       }
       if (res && typeof res === "object" && (res as { kind?: unknown }).kind === "importResult") {
-        acceptImportResult(res as { imported: number; skipped: number; queued?: number });
+        acceptImportResult(res as { imported: number; skipped: number; queued?: number; notes?: number });
         return;
       }
       // 编辑属性被拒（重名、值里有 / …）：原因显示在编辑页底

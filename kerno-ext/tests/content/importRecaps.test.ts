@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { IMPORT_MAX_BYTES, IMPORT_MAX_TOTAL_BYTES, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
-import { drainPending, mergePending, recapIds } from "../../src/content/importRecaps.js";
+import { drainPending, mergePending, noteFromFile, recapIds } from "../../src/content/importRecaps.js";
 
 const known = new Map([[347, "top-k-frequent-elements"], [1, "two-sum"]]);
 
@@ -60,7 +60,9 @@ describe("pickImportFiles / buildImport", () => {
       known,
     );
     expect(r.items).toEqual([{ problemId: 1, slug: "two-sum", text: "A\r\n" }]);
-    expect(r.skipped).toBe(2);
+    // 看不出题号的 foo.md 现在建成笔记（spec 2026-12-03 onboarding-import §4.1），不算跳过
+    expect(r.notes).toEqual([{ title: "x", text: "" }]);
+    expect(r.skipped).toBe(1);
   });
 });
 
@@ -91,7 +93,8 @@ describe("等题库补到再写（新用户刚连上，题库是空的）", () =
     const r = buildImport([{ fileName: "22.md", text: "# 22. 括号生成" }, { fileName: "笔记.md", text: "随便写写" }], new Map());
     expect(r.items).toEqual([]);
     expect(r.pending).toEqual([{ ids: [22], text: "# 22. 括号生成" }]);
-    expect(r.skipped).toBe(1);
+    expect(r.notes).toEqual([{ title: "随便写写", text: "" }]);
+    expect(r.skipped).toBe(0);
   });
 
   it("recapIds：文件名优先，标题其次，去重", () => {
@@ -115,5 +118,47 @@ describe("第一行不带 #（2026-12-02 prompt 改成「22. 括号生成」）"
   it("「22. 括号生成」认出 22；日期行不当题号", () => {
     expect(recapIds("note.md", "22. 括号生成\n正文")).toEqual([22]);
     expect(recapIds("note.md", "2024-11-02 复习\n正文")).toEqual([]);
+  });
+});
+
+describe("看不出题号 → 自己的笔记（spec 2026-12-03 onboarding-import §4.1）", () => {
+  it("标题 = 第一行去掉开头的 # 和空白；正文 = 去掉标题那一行（和紧跟的空行）后的原文", () => {
+    expect(noteFromFile("x.md", "# 间隔重复怎么做\n\n正文 **一** 句\n\n#学习\n")).toEqual({ title: "间隔重复怎么做", text: "正文 **一** 句\n\n#学习\n" });
+    expect(noteFromFile("x.md", "\uFEFF##   读书笔记  \r\n第二行")).toEqual({ title: "读书笔记", text: "第二行" });
+  });
+  it("第一行空或超过 200 字 → 用文件名（去 .md、去路径），正文是全文", () => {
+    expect(noteFromFile("dir/间隔 重复.md", "\n正文")).toEqual({ title: "间隔 重复", text: "正文" });
+    const long = "长".repeat(201);
+    expect(noteFromFile("短标题.MD", `${long}\n下一行`)).toEqual({ title: "短标题", text: `${long}\n下一行` });
+    expect(noteFromFile("x.md", `# ${"长".repeat(200)}`)?.title).toBe("长".repeat(200));
+  });
+  it("第一行和文件名都不行 → null（跳过）", () => {
+    expect(noteFromFile(".md", "\n正文")).toBeNull();
+    expect(noteFromFile(`${"a".repeat(201)}.md`, "#\n正文")).toBeNull();
+  });
+  it("buildImport：有题号照旧、没有题号建笔记；本机已有同标题的笔记卡 → 跳过", () => {
+    const r = buildImport(
+      [
+        { fileName: "1.md", text: "# 1. Two Sum" },
+        { fileName: "a.md", text: "# 已经有了\n旧的" },
+        { fileName: "b.md", text: "# 新的一篇\n正文" },
+        { fileName: "c.md", text: "# 新的一篇\n同一批同名的照建（cardId 加后缀）" },
+      ],
+      known,
+      new Set(["已经有了"]),
+    );
+    expect(r.items.map((i) => i.problemId)).toEqual([1]);
+    expect(r.notes).toEqual([
+      { title: "新的一篇", text: "正文" },
+      { title: "新的一篇", text: "同一批同名的照建（cardId 加后缀）" },
+    ]);
+    expect(r.skipped).toBe(1);
+  });
+  it("笔记也算进总量上限", () => {
+    const big = "a".repeat(150 * 1024);
+    const files = Array.from({ length: 50 }, (_, i) => ({ fileName: `n${i}.md`, text: `# t${i}\n${big}` }));
+    const r = buildImport(files, known);
+    expect(r.notes.length).toBe(Math.floor(IMPORT_MAX_TOTAL_BYTES / (big.length + 5)));
+    expect(r.skipped).toBe(50 - r.notes.length);
   });
 });

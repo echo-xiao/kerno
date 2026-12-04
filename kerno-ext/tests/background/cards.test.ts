@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { adoptNewDraft, adoptPendingAppend, createCard, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
+import { IMPORT_BATCH, adoptNewDraft, adoptPendingAppend, createCard, importNoteCards, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
 import { recordNoteEdits, NOTE_SYNC_KEY } from "../../src/background/noteEdits.js";
 import { entryFrom } from "../../src/background/library.js";
 import { cachedRecap } from "../../src/background/content.js";
@@ -512,5 +512,66 @@ describe("fix round 2：✓ 之后、建成之前又打的字", () => {
     expect([draft?.text, draft?.baseText]).toEqual(["写完了\n\n又补一句", "写完了"]);
     expect(await getNewDraft(db, url)).toBeNull();
     expect(await getKv(db, "editing")).toEqual({ cardId: r.cardId });
+  });
+});
+
+describe("importNoteCards：导入看不出题号的笔记（spec 2026-12-03-kerno-onboarding-import-daily §4）", () => {
+  const notes = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `笔记 ${i}`, text: `正文 ${i}\n\n#导入\n` }));
+
+  it("一批最多 50 张 = 一条 outbox：120 篇 → 3 条（50 / 50 / 20），每条 seedCards(fromCreate) + 每张一个 recap", async () => {
+    expect(IMPORT_BATCH).toBe(50);
+    expect(await importNoteCards(deps(), notes(120))).toBe(120);
+    const entries = (await db.getAll("outbox")).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+    expect(entries).toHaveLength(3);
+    expect(entries.map((e) => (e.ops[0] as Extract<OutboxOp, { kind: "seedCards" }>).cards.length)).toEqual([50, 50, 20]);
+    for (const e of entries) {
+      const seed = e.ops[0] as Extract<OutboxOp, { kind: "seedCards" }>;
+      expect(seed.cards.every((c) => c.fromCreate === true)).toBe(true);
+      expect(e.ops.slice(1).map((o) => o.kind)).toEqual(seed.cards.map(() => "recap"));
+    }
+  });
+
+  it("cardId 和建卡同一个生成函数（导入时刻 + 标题），同一批撞名的加后缀；本机已有的 id 也避开", async () => {
+    await putLibrary(db, [entryFrom("cards/n-20261210-1234-a/meta.json", "s", JSON.stringify({ schemaVersion: 4, cardId: "n-20261210-1234-a", kind: "note", title: "a" }))!]);
+    await importNoteCards(deps(), [{ title: "A", text: "1" }, { title: "a!", text: "2" }, { title: "堆 / 模板", text: "3" }]);
+    const ids = (await allLibrary(db)).map((e) => e.cardId).sort();
+    expect(ids).toEqual(["n-20261210-1234-a", "n-20261210-1234-a-2", "n-20261210-1234-a-3", "n-20261210-1234-堆-模板"]);
+  });
+
+  it("不算完成：不记完成事件、不排计划 / 轮次 / noteEdited；种子里带上 cardSha，同步时也不会当成一次修改", async () => {
+    await importNoteCards(deps(), [{ title: "旧笔记", text: "原文 **照写**\n" }]);
+    expect(await db.getAll("events")).toEqual([]);
+    expect(await db.getAll("advances")).toEqual([]);
+    const ops = (await outboxOps()).flat();
+    expect(ops.map((o) => o.kind)).toEqual(["seedCards", "recap"]);
+    const [entry] = await allLibrary(db);
+    const sha = await gitBlobSha("原文 **照写**\n");
+    expect(entry).toMatchObject({ kind: "note", title: "旧笔记", cardSha: sha });
+    expect(entry!.source).toBeUndefined();
+    expect(seedOf(ops)).toMatchObject({ kind: "note", title: "旧笔记", cardSha: sha });
+    // 写出去的文件：card.md 原文、meta 是 note 卡；没有 reviews / plans
+    const plan = planCommit({ ops, existing: Object.fromEntries(requiredPaths(ops, "UTC").map((p) => [p, null])), writerId: "w", opId: "op", timezone: "UTC", today: "2026-12-10" });
+    const paths = plan.files.map((f) => f.path).sort();
+    expect(paths).toEqual([`cards/${entry!.cardId}/card.md`, `cards/${entry!.cardId}/meta.json`]);
+    expect(plan.files.find((f) => f.path.endsWith("card.md"))!.content).toBe("原文 **照写**\n");
+    // 阅读态马上是这份正文（不用为它读 GitHub）
+    expect((await cachedRecap(db, entry!.cardId)).recap).toBe("原文 **照写**\n");
+  });
+
+  it("撞号保护照样生效：远端这个 cardId 已是别的卡 → 整条不写（idCollisions）", async () => {
+    await importNoteCards(deps(), [{ title: "x", text: "我的" }]);
+    const [e] = await db.getAll("outbox");
+    const id = "n-20261210-1234-x";
+    const existing: Record<string, string | null> = Object.fromEntries(requiredPaths(e!.ops, "UTC").map((p) => [p, null]));
+    existing[`cards/${id}/meta.json`] = JSON.stringify({ schemaVersion: 4, cardId: id, kind: "note", title: "别人的", createdAt: 5 });
+    existing[`cards/${id}/card.md`] = "别人的";
+    const plan = planCommit({ ops: e!.ops, existing, writerId: "w", opId: "op", timezone: "UTC", today: "2026-12-10" });
+    expect(plan.idCollisions).toEqual([id]);
+    expect(plan.files).toEqual([]);
+  });
+
+  it("没有要建的 → 不排 outbox", async () => {
+    expect(await importNoteCards(deps(), [])).toBe(0);
+    expect(await db.getAll("outbox")).toEqual([]);
   });
 });

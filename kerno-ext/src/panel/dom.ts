@@ -1716,10 +1716,10 @@ async function importFiles(all: File[], send: Send): Promise<void> {
   send({ v: 1, type: "importRecaps", files });
 }
 
-export function acceptImportResult(res: { imported: number; skipped: number; queued?: number }): void {
+export function acceptImportResult(res: { imported: number; skipped: number; queued?: number; notes?: number }): void {
   const skipped = res.skipped + ui.importPendingSkipped;
   ui.importPendingSkipped = 0;
-  ui.importNote = importResultText(res.imported, skipped, res.queued ?? 0);
+  ui.importNote = importResultText(res.imported, skipped, res.queued ?? 0, res.notes ?? 0);
   repaintLatest();
 }
 

@@ -798,18 +798,21 @@ export const importNote = (): string => t("import.note");
 
 /**
  * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
- * 这里报不出来：说「已排队」，不夸大成「导入 N 篇」。
+ * 这里报不出来：说「写进题卡 N 篇」，不夸大成「导入 N 篇」。
+ * 写进题卡的和新建的笔记分开说（spec 2026-12-03-kerno-onboarding-import-daily §4.3）
  */
-export function importResultText(imported: number, skipped: number, queued = 0): string {
+export function importResultText(imported: number, skipped: number, queued = 0, notes = 0): string {
   const parts: string[] = [];
-  if (imported > 0) parts.push(t("import.queued", { n: imported }));
+  const made = [
+    ...(imported > 0 ? [t("import.queued", { n: imported })] : []),
+    ...(notes > 0 ? [t("import.notes", { n: notes })] : []),
+  ];
+  if (made.length > 0) parts.push(made.join(" · "));
   // 新用户刚连上时题库是空的：看得出题号的先在本地等，回溯补到那题再写
   if (queued > 0) parts.push(t("import.waiting", { n: queued }));
-  if (imported === 0 && queued === 0) parts.push(t("import.zero"));
+  if (made.length === 0 && queued === 0) parts.push(t("import.zero"));
   if (skipped > 0) parts.push(t("import.skipped", { n: skipped }));
-  // 跳过的多半是格式不对（看不出题号）：顺手指一下 prompt
-  const hint = skipped > 0 ? t("import.hint") : "";
-  return parts.join(t("import.sep")) + hint;
+  return parts.join(t("import.sep"));
 }
 
 /**

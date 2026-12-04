@@ -88,7 +88,7 @@ describe("英文界面", () => {
     setLang("en");
     expect(cjk(repoCard({ kind: "needsRepo", repos: [], listError: null }, REPO_LOCAL_DEFAULT))).toEqual([]);
     expect(cjk([importNote(), importPrompt(), listPrompt(), leetcodeOffNote()])).toEqual([]);
-    expect(cjk([importResultText(3, 2, 4), importResultText(0, 0), minutesLeft(5, 10), minutesLeft(10, 5), minutesLeft(100, 10), roundPreviewText(0, 20), roundPreviewText(61, 20)])).toEqual([]);
+    expect(cjk([importResultText(3, 2, 4, 2), importResultText(0, 0), minutesLeft(5, 10), minutesLeft(10, 5), minutesLeft(100, 10), roundPreviewText(0, 20), roundPreviewText(61, 20)])).toEqual([]);
     expect(cjk([lcAccountLabel("echo", NOW - 30, NOW), lcAccountLabel(null, NOW - 4000, NOW), lcAccountLabel(null, null, NOW)])).toEqual([]);
   });
 

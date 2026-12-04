@@ -2,8 +2,9 @@
  * 导入题解：Notion 导出的 Markdown → 某道题的 card.md。
  *
  * 纯函数。文件怎么读（File.text()）在面板，写进仓库在 commitPlan。
- * 只写「题库里已经有的题」，**绝不新建卡片**。看得出题号、但题库里还没有的
+ * 看得出题号的：只写「题库里已经有的题」，不为它新建 LeetCode 卡。题库里还没有的
  * （新用户刚连上，回溯还没补到）进本地等待队列，回溯补到那题时再写（drainPending）。
+ * 看不出题号的：建成自己的笔记卡（spec 2026-12-03-kerno-onboarding-import-daily §4.1，noteFromFile）。
  */
 
 /** 一次导入的上限。防的是误选一整个文件夹 / 一个几十 MB 的东西。 */
@@ -113,18 +114,54 @@ export function pickImportFiles(files: ReadonlyArray<{ name: string; size: numbe
   return { accepted, skipped: files.length - accepted.length };
 }
 
-/** 后台再认一遍：匹配、同一题只取第一份。文本原样不动。 */
+/** 笔记标题的上限：和建卡（background/cards.ts TITLE_MAX）同一个数 */
+const NOTE_TITLE_MAX = 200;
+
+/** 一篇看不出题号的笔记：建成 note 卡的标题和正文 */
+export interface NoteImport {
+  title: string;
+  text: string;
+}
+
+const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
+
+/**
+ * 看不出题号的一篇 → 自己的笔记（spec §4.1.2）。
+ * 标题 = 第一行去掉开头的 # 和空白；第一行空或超过 200 字 → 文件名（去路径、去 .md）；再不行 null（跳过）。
+ * 正文 = 去掉标题那一行后的原文（紧跟着的空行一起去掉，其余一字不改）；标题取自文件名时正文是全文。
+ */
+export function noteFromFile(fileName: string, text: string): NoteImport | null {
+  const body = text.replace(/^\uFEFF/, "");
+  const nl = body.indexOf("\n");
+  const first = oneLine((nl < 0 ? body : body.slice(0, nl)).replace(/^[#\s]+/, ""));
+  const dropBlank = (s: string): string => s.replace(/^(?:[ \t]*\r?\n)+/, "");
+  if (first !== "" && first.length <= NOTE_TITLE_MAX) {
+    return { title: first, text: nl < 0 ? "" : dropBlank(body.slice(nl + 1)) };
+  }
+  const name = oneLine(fileName.replace(/^.*[\\/]/, "").replace(/\.md$/i, ""));
+  if (name === "" || name.length > NOTE_TITLE_MAX) return null;
+  return { title: name, text: first === "" ? dropBlank(body) : body };
+}
+
+/**
+ * 后台再认一遍：匹配、同一题只取第一份。文本原样不动。
+ * 看不出题号的建笔记（notes）；本机已有同标题的笔记卡（noteTitles）→ 跳过，防的是同一份导出导两次（§4.1.3）。
+ */
 export function buildImport(
   files: ReadonlyArray<{ fileName: string; text: string }>,
   known: ReadonlyMap<number, string>,
+  noteTitles: ReadonlySet<string> = new Set(),
 ): {
   items: Array<{ problemId: number; slug: string; text: string }>;
   /** 看得出题号、题库里还没有：等回溯补到再写 */
   pending: PendingRecap[];
+  /** 看不出题号：新建自己的笔记卡 */
+  notes: NoteImport[];
   skipped: number;
 } {
   const items: Array<{ problemId: number; slug: string; text: string }> = [];
   const pending: PendingRecap[] = [];
+  const notes: NoteImport[] = [];
   const seen = new Set<number>();
   let total = 0;
   for (const f of files.slice(0, IMPORT_MAX_FILES)) {
@@ -139,6 +176,12 @@ export function buildImport(
         ids.forEach((id) => seen.add(id));
         total += bytes;
         pending.push({ ids, text: f.text });
+      } else if (ids.length === 0) {
+        const note = noteFromFile(String(f.fileName), f.text);
+        if (note && !noteTitles.has(note.title)) {
+          total += bytes;
+          notes.push(note);
+        }
       }
       continue;
     }
@@ -147,5 +190,5 @@ export function buildImport(
     total += bytes;
     items.push({ ...m, text: f.text });
   }
-  return { items, pending, skipped: files.length - items.length - pending.length };
+  return { items, pending, notes, skipped: files.length - items.length - pending.length - notes.length };
 }

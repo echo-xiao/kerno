@@ -235,7 +235,7 @@ export interface RouterDeps {
   saveRecap: (cardId: string, text?: string) => Promise<void>;
   importRecaps: (
     files: Array<{ fileName: string; text: string }>,
-  ) => Promise<{ kind: "importResult"; imported: number; queued: number; skipped: number }>;
+  ) => Promise<{ kind: "importResult"; imported: number; notes: number; queued: number; skipped: number }>;
   /** 引导里「有以前的笔记吗？」点了跳过 */
   dismissImportOffer: () => Promise<void>;
   /** 放弃草稿 */

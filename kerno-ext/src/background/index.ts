@@ -7,7 +7,7 @@ import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
-import { createCard, heldCard, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
+import { createCard, heldCard, importNoteCards, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
   allLibrary,
@@ -564,20 +564,27 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   },
 
   // 匹配放在后台：面板没有题库，而题库就在这里的 IndexedDB。
-  // 一次导入 = 一条 outbox = 一个 commit；已有 card.md 的题在 planCommit 里按远端树判，
-  // 所以这里不发任何 GitHub 请求（推送走原来的 flush）。
+  // 写进题卡的那几篇 = 一条 outbox = 一个 commit；已有 card.md 的题在 planCommit 里按远端树判。
+  // 看不出题号的建笔记卡：每 50 张一条 outbox（cards.importNoteCards，spec 2026-12-03-kerno-onboarding-import-daily §4.2）。
+  // 这里不发任何请求；最后推一次（flush 串行，一条推完再推下一条）
   importRecaps: async (files) => {
-    const known = new Map(lcEntries(await allLibrary(d)).map((e) => [e.lc.problemId, e.lc.slug]));
-    const { items, pending, skipped } = buildImport(files, known);
-    if (items.length > 0) await queueRecapImport(d, items);
+    const library = await allLibrary(d);
+    const known = new Map(lcEntries(library).map((e) => [e.lc.problemId, e.lc.slug]));
+    // 本机已有同标题的笔记卡 → 跳过（同一份导出导两次，§4.1.3）
+    const noteTitles = new Set(library.filter((e) => e.kind === "note").map((e) => e.title));
+    const { items, pending, notes: noteFiles, skipped } = buildImport(files, known, noteTitles);
+    if (items.length > 0) await queueRecapImport(d, items, false);
+    const notes = noteFiles.length > 0 ? await importNoteCards(await cardDepsFor(d), noteFiles) : 0;
     // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
     const merged = mergePending((await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [], pending);
     await setKv(d, PENDING_KEY, merged.pending);
+    if (items.length > 0 || notes > 0) void flushNow(d).then(() => notifyPanel(chrome.runtime));
     return {
       kind: "importResult" as const,
       imported: items.length,
+      notes,
       queued: pending.length - merged.dropped,
-      skipped: skipped + merged.dropped,
+      skipped: skipped + merged.dropped + (noteFiles.length - notes),
     };
   },
 
@@ -924,6 +931,8 @@ async function shownCard(d: KernoDb): Promise<string | null> {
 async function queueRecapImport(
   d: KernoDb,
   items: Array<{ problemId: number; slug: string; text: string }>,
+  /** 导入时同一次还要排笔记卡：由调用方排完一起推（false） */
+  flush = true,
 ): Promise<void> {
   const cardIdOf = await cardIdResolver(d);
   const withIds = items.map((i) => ({ ...i, cardId: cardIdOf(i.problemId, i.slug) ?? cardIdFor(i.problemId, i.slug) }));
@@ -942,7 +951,7 @@ async function queueRecapImport(
       createdAt: now(),
     },
   });
-  void flushNow(d).then(() => notifyPanel(chrome.runtime));
+  if (flush) void flushNow(d).then(() => notifyPanel(chrome.runtime));
 }
 
 /** 等题库补到再写的导入（新用户刚连上时题库是空的） */
