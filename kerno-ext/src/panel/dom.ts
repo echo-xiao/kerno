@@ -24,6 +24,7 @@ import type {
   ConnectionCardView,
   MenuAction,
   MenuItemView,
+  NewCardView,
   PanelView,
   RecapEditorView,
   ToolMark,
@@ -1395,7 +1396,10 @@ const ui: {
   /** 导入题解后那一行短结果（面板本地） */
   importNote: string | null;
   importPendingSkipped: number;
+  /** 还没卡的网页上点了「写一条」：那一页的网址（有草稿的页直接是编辑区，不靠它） */
+  newCardWrite: string | null;
 } = {
+  newCardWrite: null,
   importPendingSkipped: 0,
   importNote: null,
   ladderDraft: null, ladderScroll: 0, shareOpen: null, methodDraft: null,
@@ -1476,6 +1480,7 @@ const sameLadder = (a: number[], b: number[]): boolean =>
  * 没有「上一个用例留下的草稿」这种事；但在一个进程里连跑几十个用例就有。
  */
 export function resetUiState(): void {
+  ui.newCardWrite = null;
   ui.importNote = null;
   ui.importPendingSkipped = 0;
   ui.ladderDraft = null;
@@ -1549,9 +1554,35 @@ function cleanHtml(html: string): string {
  *
  * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
  */
-function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
+interface EditorOpts {
+  /** 存草稿（停字 500ms / 粘图 / Esc）。images = 这一下新粘的。缺省 = 这张卡的 saveDraft */
+  draft?: (text: string, images: Array<{ path: string; base64: string }>) => void;
+  /** 保存（✓ / ⌘Enter）。root = 编辑区（建卡要从里面取图）。缺省 = 这张卡的 saveRecap */
+  save?: (text: string, root: HTMLElement) => void;
+  /** 粘图的路径前缀。题解草稿是 `<卡片目录>/`；建卡之前没有目录 → ""（createCard 要 `assets/…`） */
+  imagePrefix?: string;
+  /** 编辑区空着时那句灰字（稿子 data-ph「写点自己的…」） */
+  placeholder?: string;
+  label?: string;
+  /** 卡片顶上那一行（芯片）。网页 / 笔记卡才有 —— LeetCode 的编辑态和原来一样只有编辑区 */
+  top?: HTMLElement;
+  /** 编辑区上面、同一个 .note-card 里的东西（标题框、来源链接）。有它才套 .note-card */
+  lead?: HTMLElement[];
+  /** 编辑器建好之后把「记一笔草稿」交出去（标题框改了也要落盘，和正文同一个防抖） */
+  onReady?: (api: { dirty: () => void }) => void;
+}
+
+function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {}): HTMLElement {
   const card = el("section", "recap");
   const wrapEl = el("div", "recap-editor");
+  const draft =
+    opts.draft ?? ((text: string, images: Array<{ path: string; base64: string }>) =>
+      send({ v: 1, type: "saveDraft", cardId: view.cardId, text, images }));
+  const saveNow = (): void => {
+    if (opts.save) opts.save(md(), ta);
+    else send({ v: 1, type: "saveRecap", cardId: view.cardId });
+  };
+  const imagePrefix = opts.imagePrefix ?? `${view.dir}/`;
   /**
    * 所见即所得：编辑区就是**渲染后的样子**，和阅读态同一套渲染
    * （`renderBlocks(parseMarkdown(...))`）。
@@ -1568,7 +1599,8 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
   ta.spellcheck = false;
   ta.setAttribute("role", "textbox");
   ta.setAttribute("aria-multiline", "true");
-  ta.setAttribute("aria-label", t("ed.edit"));
+  ta.setAttribute("aria-label", opts.label ?? t("ed.edit"));
+  if (opts.placeholder) ta.dataset.ph = opts.placeholder;
   ta.append(renderBlocks(parseMarkdown(view.text), view.images, { tags: false }));
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
@@ -1606,10 +1638,11 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       } else {
         stateEl.textContent = t("ed.saved");
       }
-      send({ v: 1, type: "saveDraft", cardId: view.cardId, text: md(), images: [] });
+      draft(md(), []);
     }, 500);
   };
   ta.addEventListener("input", dirty);
+  opts.onReady?.({ dirty });
 
   /** 用一个标签把选中的那段包起来。没有原生命令的那两个（mark / code）走这条。 */
   const wrapSelection = (tag: "mark" | "code"): void => {
@@ -1621,6 +1654,8 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     // **编辑器不可见时一律不生效。** 稿子注释点名过这个坑：「看不见的 textarea ——
     // 用户点了没反应，而数据已经被改了」。
     if (!ta.isConnected || wrapEl.hidden) return;
+    // 链接要问地址：选区在 focus / 对话框之前先拿下来（focus 之后有的环境会把它收起）
+    const picked = mark === "link" ? takeSelection() : null;
     ta.focus();
     // 不置这一下，浏览器出的是 `<span style="font-weight:bold">` 而不是 `<b>`
     document.execCommand("styleWithCSS", false, "false");
@@ -1640,6 +1675,10 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       case "code":
         // 跨行 / 空行 → 代码块；选中一段字 → 行内代码（照旧）
         if (!codeButton(ta)) wrapSelection("code");
+        break;
+      case "link":
+        // 取消了就什么都没改：不记草稿
+        if (!insertLink(ta, picked!)) return;
         break;
     }
     dirty();
@@ -1751,19 +1790,27 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     b.type = "button";
     b.title = t.title;
     b.dataset.md = t.md;
+    // 链接是图标按钮（稿子 2043）：没字，读屏读 title
+    if (t.md === "link") {
+      b.append(linkIcon());
+      b.setAttribute("aria-label", t.title);
+    }
     b.addEventListener("click", () => runTool(t.md));
     tools.append(b);
   }
 
-  save.addEventListener("click", () =>
-    send({ v: 1, type: "saveRecap", cardId: view.cardId }),
-  );
+  save.addEventListener("click", saveNow);
 
   ta.addEventListener("keydown", (e) => {
     const mod = e.metaKey || e.ctrlKey;
     if (mod && e.key === "Enter") {
       e.preventDefault();
-      send({ v: 1, type: "saveRecap", cardId: view.cardId });
+      saveNow();
+      return;
+    }
+    if (mod && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      runTool("link");
       return;
     }
     if (mod && e.key.toLowerCase() === "b") {
@@ -1779,7 +1826,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     if (e.key === "Escape") {
       // 关掉编辑器，**但不丢草稿**（§6.3：离开不静默丢失未保存内容）
       e.preventDefault();
-      send({ v: 1, type: "saveDraft", cardId: view.cardId, text: md(), images: [] });
+      draft(md(), []);
     }
   });
 
@@ -1802,7 +1849,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
       for (const b of bytes) bin += String.fromCharCode(b);
       const rel = `assets/${hash}${ext}`;
       const base64 = btoa(bin);
-      images.push({ path: `${view.dir}/${rel}`, base64 });
+      images.push({ path: `${imagePrefix}${rel}`, base64 });
       // alt 留空：文件名是时间戳，当图注是纯噪音（稿子注释）。
       // 所见即所得了，所以插的是**一张真的图**，不是一行 `![](…)`。
       //
@@ -1818,7 +1865,7 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
     }
     if (images.length > 0) {
       countEl.textContent = t("ed.chars", { n: countChars(ta.textContent ?? "") });
-      send({ v: 1, type: "saveDraft", cardId: view.cardId, text: md(), images });
+      draft(md(), images);
     }
   };
 
@@ -1863,14 +1910,64 @@ function recapEditorCard(view: RecapEditorView, send: Send): HTMLElement {
 
   foot.append(tools, stateEl, countEl, save);
   wrapEl.append(ta, menu, foot);
-  card.append(wrapEl);
+  if (opts.top) card.append(opts.top);
+  if (opts.lead) {
+    const noteCard = el("div", "note-card");
+    noteCard.append(...opts.lead, wrapEl);
+    card.append(noteCard);
+  } else {
+    card.append(wrapEl);
+  }
   return card;
+}
+
+/** 属性值里的引号也要转：链接地址放进 href="…" */
+function escapeAttr(text: string): string {
+  return escapeHtml(text).replace(/"/g, "&quot;");
+}
+
+/**
+ * 「链接 ⌘K」（稿子 2043）：选中的字变成链接。选中的本身是个网址 → 链到它自己；否则问一次地址。
+ * 地址过同一条白名单（SAFE_HREF，渲染和粘贴两侧用的那条）—— javascript: 之类不进正文。
+ * 返回 false = 没插（取消了 / 地址不合格）。
+ */
+function takeSelection(): { text: string; range: Range | null } {
+  const sel = window.getSelection();
+  return { text: sel?.toString() ?? "", range: sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null };
+}
+
+function insertLink(ta: HTMLElement, { text: picked, range }: { text: string; range: Range | null }): boolean {
+  const own = picked.trim();
+  const href = SAFE_HREF.test(own) && !/\s/.test(own) ? own : (window.prompt(t("ed.linkPrompt"), "https://") ?? "").trim();
+  if (!href || href === "https://" || !SAFE_HREF.test(href)) return false;
+  // 问地址那一下焦点去了对话框：把选区放回去再插
+  ta.focus();
+  const sel = window.getSelection();
+  if (sel && range) {
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  document.execCommand("insertHTML", false, `<a href="${escapeAttr(href)}">${escapeHtml(picked || href)}</a>`);
+  return true;
+}
+
+/** 链接按钮的图标，path 抄稿子 2043 */
+function linkIcon(): SVGSVGElement {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  for (const [k, v] of [["width", "14"], ["height", "14"], ["viewBox", "0 0 16 16"], ["fill", "none"], ["stroke", "currentColor"],
+    ["stroke-width", "1.6"], ["stroke-linecap", "round"], ["aria-hidden", "true"]]) svg.setAttribute(k!, v!);
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1");
+  svg.append(path);
+  return svg;
 }
 
 /**
  * 题解卡（稿子 02 屏）的阅读态。
  */
 function recapCard(recap: RecapView, send: Send): HTMLElement {
+  if (recap.note) return noteRecapCard(recap, recap.note, send);
   const card = el("section", "recap");
 
   const head = el("div", "recap-head");
@@ -1923,6 +2020,170 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   return card;
 }
 
+/** 左上那个芯片（属性显示位）。Task 5 才变成按钮；现在和 LeetCode 卡同一个 span */
+function chipHead(text: string): HTMLElement {
+  const head = el("div", "recap-head");
+  if (text) {
+    const chip = el("span", "chip", text);
+    chip.id = "recap-chip";
+    chip.title = text;
+    head.append(chip);
+  }
+  return head;
+}
+
+/**
+ * 网页 / 自己笔记的标题框（稿子 input.note-title）。**改了只在离开框或回车时提交一次**（setTitle）——
+ * 每次提交都是一个 commit，不能跟着按键发。空的 / 没变的不发；Esc 放弃改动。
+ * 后台最新的标题记在 data-base 上（updateNoteRecap 改它），比对用它，不用建框那一刻的闭包。
+ */
+function noteTitleInput(cardId: string, title: string, label: string, send: Send): HTMLInputElement {
+  const input = el("input", "note-title");
+  input.type = "text";
+  input.value = title;
+  input.dataset.base = title;
+  input.setAttribute("aria-label", label);
+  input.addEventListener("blur", () => {
+    const base = input.dataset.base ?? "";
+    const next = input.value.replace(/\s+/g, " ").trim();
+    if (next === "" || next === base) {
+      input.value = base;
+      return;
+    }
+    send({ v: 1, type: "setTitle", cardId, title: next });
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      input.blur();
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      input.value = input.dataset.base ?? "";
+      input.blur();
+    }
+  });
+  return input;
+}
+
+/** 来源链接（稿子 a.note-src）：保存过的那个网址，新标签页打开 */
+function noteSrc(src: { href: string; label: string }): HTMLAnchorElement {
+  const a = el("a", "note-src", src.label);
+  a.href = src.href;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.title = src.href;
+  return a;
+}
+
+/**
+ * 网页卡 / 自己的笔记（稿子 2195–2215）：域名芯片、标题框、保存过的链接、正文，**没有**下一档的胶囊。
+ * 编辑走原来那套（··· › 编辑 → openEditor，编辑态见 bodyBlocks）。
+ */
+function noteRecapCard(recap: RecapView, note: NonNullable<RecapView["note"]>, send: Send): HTMLElement {
+  const card = el("section", "recap");
+  card.append(chipHead(recap.chip ?? ""));
+  const body = el("div", "note-card");
+  body.append(noteTitleInput(recap.cardId, note.title, note.titleLabel, send));
+  if (note.src) body.append(noteSrc(note.src));
+  if (recap.heading) body.append(renderBlocks([recap.heading], recap.images));
+  if (recap.blocks) {
+    const text = el("div", "recap-body web-body");
+    text.append(renderBlocks(recap.blocks, recap.images));
+    body.append(text);
+  } else if (recap.emptyText) {
+    const empty = el("div", "empty note-empty");
+    empty.append(el("p", "", recap.emptyText));
+    const write = el("button", "cta", recap.write.label);
+    write.disabled = recap.write.disabled;
+    if (recap.write.note) write.title = recap.write.note;
+    if (!recap.write.disabled) write.addEventListener("click", () => send({ v: 1, type: "openEditor", cardId: recap.cardId }));
+    empty.append(write);
+    body.append(empty);
+  }
+  card.append(body);
+  return card;
+}
+
+/**
+ * 网页卡的重画：别的照旧整块换新，**标题框留着原来那个**（人可能正在改，光标 / 输入法组合在它身上）。
+ * 只把后台的新标题记到 data-base；框没在用时顺手把字也换成新的。
+ */
+function updateNoteRecap(node: HTMLElement, recap: RecapView, send: Send): void {
+  const fresh = recapCard(recap, send);
+  const old = node.querySelector<HTMLInputElement>("input.note-title");
+  const neu = fresh.querySelector<HTMLInputElement>("input.note-title");
+  if (old && neu && recap.note) {
+    old.dataset.base = recap.note.title;
+    if (document.activeElement !== old) old.value = recap.note.title;
+    neu.replaceWith(old);
+  }
+  node.replaceChildren(...fresh.childNodes);
+}
+
+/**
+ * 还没卡的网页（稿子 #web-empty / #web-new，2218–2242）。没写过：一句话 +「写一条」+ 小字来源；
+ * 点了（或这页已有草稿）：芯片 + 标题框 + 链接 + 编辑器。草稿按这一页的网址落盘（saveNewDraft），
+ * 保存 = createCard（来源 = 这一页，图是编辑区里那几张的 `assets/…`）。
+ */
+function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
+  if (!nc.started && ui.newCardWrite !== nc.url) {
+    const empty = el("div", "note-card note-empty");
+    empty.id = "web-empty";
+    empty.append(el("p", undefined, nc.emptyText));
+    const write = el("button", "text-button link", nc.write);
+    write.type = "button";
+    write.id = "web-write";
+    write.addEventListener("click", () => {
+      ui.newCardWrite = nc.url;
+      repaintLatest();
+      document.querySelector<HTMLElement>("#web-draft")?.focus();
+    });
+    empty.append(write, el("small", undefined, nc.hint));
+    return empty;
+  }
+  const title = el("input", "note-title");
+  title.type = "text";
+  title.value = nc.title;
+  title.setAttribute("aria-label", nc.titleLabel);
+  let dirty: (() => void) | null = null;
+  // 标题也是草稿的一部分：和正文同一个防抖落盘
+  title.addEventListener("input", () => dirty?.());
+  const card = recapEditorCard(nc.editor, send, {
+    imagePrefix: "",
+    placeholder: nc.placeholder,
+    label: t("note.writeLabel"),
+    top: chipHead(nc.chip),
+    lead: [title, noteSrc(nc.src)],
+    onReady: (api) => {
+      dirty = api.dirty;
+    },
+    draft: (text, images) =>
+      send({ v: 1, type: "saveNewDraft", url: nc.url, title: title.value, text, images }),
+    save: (text, root) => {
+      // 编辑区里还在的图（粘了又删的不带）：src 是 data URL，data-src 是 createCard 要的 assets/… 路径
+      const images = [...root.querySelectorAll<HTMLImageElement>("img[data-src]")]
+        .map((img) => ({ path: img.dataset.src ?? "", src: img.getAttribute("src") ?? "" }))
+        .filter((x) => x.path.startsWith("assets/") && x.src.startsWith("data:") && x.src.includes(","))
+        .map((x) => ({ path: x.path, base64: x.src.slice(x.src.indexOf(",") + 1) }))
+        .filter((x, i, all) => all.findIndex((y) => y.path === x.path) === i);
+      // 什么都没写不建卡（稿子 #web-save：空的不存）
+      if (text.trim() === "" && images.length === 0) return;
+      send({
+        v: 1,
+        type: "createCard",
+        url: nc.url,
+        title: title.value.replace(/\s+/g, " ").trim() || nc.title,
+        text,
+        images,
+      });
+    },
+  });
+  card.id = "web-new";
+  card.querySelector<HTMLElement>(".recap-input")!.id = "web-draft";
+  return card;
+}
+
 /**
  * 菜单项的线性图标。path 逐字抄自稿子（`leet-jounry-ui.html` 的 .recap-actions）。
  *
@@ -1938,7 +2199,6 @@ const ICON_PATH: Record<MenuAction | "saveRecap", string> = {
   editRecap: "m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18",
   // 稿子 #recap-noreview：一个圈 + 一道斜线
   toggleSkip: "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18ZM5.6 5.6l12.8 12.8",
-  pickNoteAttr: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3Z",
   // 稿子 #today-attrs：一个标签
   pickAttr: "M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9ZM8 6.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 1 0 0-3Z",
 };
@@ -2149,9 +2409,6 @@ function updateActionMenu(wrap: HTMLElement, items: MenuItemView[], handlers: Me
 /** 题解菜单的处理器。「跳过」↔「恢复复习」发 setSkip；没有卡片时（skip 为 null）不发 */
 function recapHandlers(recap: RecapView, send: Send): MenuHandlers {
   return {
-    pickNoteAttr: (value) => {
-      if (value) send({ v: 1, type: "setAttrSlot", value, where: "note" });
-    },
     toggleSkip:
       recap.skip == null ? undefined : () => send({ v: 1, type: "setSkip", cardId: recap.cardId, skip: !recap.skip }),
     editRecap: () => send({ v: 1, type: "openEditor", cardId: recap.cardId }),
@@ -2324,16 +2581,39 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
   // 阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释）
   const editor = view.recapEditor;
   const recap = view.recap;
+  const newCard = view.newCard ?? null;
+  if (!newCard) ui.newCardWrite = null;
+  else if (ui.newCardWrite !== null && ui.newCardWrite !== newCard.url) ui.newCardWrite = null;
   if (editor) {
+    // 网页 / 笔记卡的编辑态：芯片、标题框、链接留在编辑区上面（稿子 web-edit：正文就地可改，标题照旧）
+    const note = recap && recap.cardId === editor.cardId ? (recap.note ?? null) : null;
     out.push({
       key: `editor:${editor.cardId}`,
-      build: () => recapEditorCard(editor, send),
+      build: () =>
+        note
+          ? recapEditorCard(editor, send, {
+              top: chipHead(recap?.chip ?? ""),
+              lead: [noteTitleInput(editor.cardId, note.title, note.titleLabel, send), ...(note.src ? [noteSrc(note.src)] : [])],
+            })
+          : recapEditorCard(editor, send),
       update: (node) => updateEditorFoot(node, editor),
     });
+  } else if (recap?.note) {
+    // 网页卡有一个瞬时状态：标题框（人可能正在改）。它以外照旧整块换新（updateNoteRecap）
+    out.push({ key: `recap:${recap.cardId}`, build: () => recapCard(recap, send), update: (node) => updateNoteRecap(node, recap, send) });
   } else if (recap) {
     // 题解卡**没有瞬时状态**：菜单在 bar 里，药丸是 aria-pressed，
     // 正文是渲染出来的。所以不声明 update，照旧重建。
     out.push({ key: `recap:${recap.cardId}`, build: () => recapCard(recap, send) });
+  } else if (newCard) {
+    // 写了之后编辑区有瞬时状态（光标、输入法、撤销栈）：key 带上「写没写」，换态整块重建，
+    // 写着的时候只更新脚注（同题解编辑器）。没写的那一屏没有瞬时状态，照旧重建
+    const started = newCard.started || ui.newCardWrite === newCard.url;
+    out.push({
+      key: `new:${newCard.url}:${started ? "edit" : "empty"}`,
+      build: () => newCardBlock(newCard, send),
+      ...(started ? { update: (node: HTMLElement) => updateEditorFoot(node, newCard.editor) } : {}),
+    });
   }
 
   if (ui.feedbackOpen) {

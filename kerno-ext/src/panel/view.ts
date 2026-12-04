@@ -274,7 +274,11 @@ export type PanelAction =
   | "saveDraft"
   | "saveRecap"
   | "discardDraft"
-  | "openedFromQueue";
+  | "openedFromQueue"
+  | "createCard"
+  | "setTitle"
+  | "saveNewDraft"
+  | "resolveIdTaken";
 
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
@@ -327,8 +331,14 @@ export function attrNameOf(k: string, names?: Record<string, string>): string {
   return own ?? k;
 }
 
-export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOptions()): RecapView {
+/** 来源链接那一行的字：去掉协议和 www.（稿子 zhihu.com/question/39948290） */
+export function srcLabel(url: string): string {
+  return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^www\./, "");
+}
+
+export function recapFor(recap: RecapState, noteSlot = "来源"): RecapView {
   const blocked = unsupportedNote(recap.blocks);
+  const isLc = (recap.platform ?? "leetcode") === "leetcode";
   const emptyText =
     recap.empty === "notWritten" ? t("recap.notWritten") : recap.empty === "failed" ? t("recap.readFailed") : null;
   // 第一个 heading 是文档标题，摘出来；正文只留其余的块
@@ -345,11 +355,17 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
     blocks: body,
     emptyText,
     // 必须有预选项：一排没有选中项的按钮就是一个问句，那是我们不做的 Anki 打分条
-    nextup: recap.nextupDays.map((days) => ({
+    // 网页 / 笔记没有下一档的胶囊（稿子 2195–2242；spec §3.2）
+    nextup: isLc ? recap.nextupDays.map((days) => ({
       days,
       label: t("recap.days", { n: days }),
       current: days === recap.nextupCurrent,
-    })),
+    })) : [],
+    note: isLc ? null : {
+      title: recap.title,
+      titleLabel: t("note.titleLabel"),
+      src: recap.sourceUrl ? { href: recap.sourceUrl, label: srcLabel(recap.sourceUrl) } : null,
+    },
     // 2C-2 解禁：点了真的打开编辑器。所见即所得之后多一道闸：
     // 编辑器画的是渲染后的样子，而渲染不出来的东西它也写不回去。
     write: { label: t("recap.write"), disabled: blocked !== null, note: blocked },
@@ -363,10 +379,7 @@ export function recapFor(recap: RecapState, noteSlot = "来源", slots = slotOpt
         note: recap.blocks === null ? (emptyText ?? t("recap.notWritten")) : null,
       },
       { label: t("menu.edit"), action: "editRecap", disabled: blocked !== null, note: blocked },
-      // 属性（单选）：卡片左上那个标签显示哪个属性（稿子 #recap-attrs-open）
-      ...slots.map((a) => ({
-        label: a.label, action: "pickNoteAttr" as const, value: a.value, checked: a.value === noteSlot, disabled: false, note: null,
-      })),
+      // 稿子 2026-12-03：菜单只剩 分享 / 编辑 / 跳过 —— 「属性」单选挪到属性行的图钉（spec §3.3）
       // 跳过 = 这张卡不再进复习（meta.review:false），再点一次恢复
       recap.skip === true
         ? { label: t("menu.resume"), action: "toggleSkip", disabled: false, note: null }
@@ -466,14 +479,35 @@ export interface RecapEditorView {
   tools: Array<{ md: ToolMark; label: string; title: string }>;
 }
 
-/** 工具条上那五个。`md` 是这个按钮的身份，dom.ts 按它选 execCommand */
-export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code";
+/** 还没卡的网页那一屏（稿子 2218–2242）。面板只照着画；「写一条」点没点过是面板本地的事（有草稿就直接是编辑区） */
+export interface NewCardView {
+  url: string;
+  /** 左上那个芯片：域名（稿子 sspai.com） */
+  chip: string;
+  src: { href: string; label: string };
+  emptyText: string;
+  write: string;
+  /** 「来源记成这页的链接 · sspai.com/post/56789」 */
+  hint: string;
+  /** 标题框：草稿里的，没有就是网页标题 */
+  title: string;
+  titleLabel: string;
+  placeholder: string;
+  /** 有草稿 = 写过，直接画编辑区 */
+  started: boolean;
+  /** 编辑区（同一个编辑器；cardId / dir 为空 —— 建卡之前没有） */
+  editor: RecapEditorView;
+  saveLabel: string;
+}
+
+/** 工具条上那六个。`md` 是这个按钮的身份，dom.ts 按它选 execCommand */
+export type ToolMark = "bold" | "ul" | "ol" | "hl" | "code" | "link";
 
 /** `···` 菜单里的三项。复制是本地动作，另外两项等后续片。 */
 export type RecapAction = "toggleSkip" | "shareRecap" | "editRecap";
 
 /** 标题栏 `···` 菜单里能出现的动作。题解那三项，加「今天」的分享。 */
-export type MenuAction = RecapAction | "shareDaily" | "pickAttr" | "pickNoteAttr";
+export type MenuAction = RecapAction | "shareDaily" | "pickAttr";
 
 export interface MenuItemView {
   label: string;
@@ -518,6 +552,11 @@ export interface ShareRecapView {
 
 export interface RecapView {
   cardId: string;
+  /**
+   * 网页 / 自己的笔记（spec §3.2）：标题框（改了只改 meta.title）+ 保存过的链接。
+   * LeetCode 卡没有（题名照原文、不改；它的 DOM 和原来一样）。src null = 没有链接（没网址的笔记）
+   */
+  note?: { title: string; titleLabel: string; src: { href: string; label: string } | null } | null;
   /** 卡片左上那个标签（属性显示位）。空串 = 这张卡没有这个属性，不画。旧夹具没有 = 「LeetCode」 */
   chip?: string;
   /** meta.review === false（···「跳过」按下）。null = 题库里还没有这张卡。旧夹具没有 */
@@ -819,6 +858,8 @@ export interface PanelView {
   recap: RecapView | null;
   /** 编辑态。阅读态和编辑态共用同一张卡，只换中间那一块（稿子注释） */
   recapEditor: RecapEditorView | null;
+  /** 还没卡的网页：「这页还没有笔记」+「写一条」→ 标题框 + 编辑区 + 保存（稿子 #web-empty / #web-new）。可选：老夹具没有 */
+  newCard?: NewCardView | null;
   /** 「今天」标题栏右边的 `···`。其它 tab 上是 null；可选是为了老夹具不用改 */
   todayMenu?: MenuItemView[] | null;
   /** 每日清单卡。今天没有提交、或不在「今天」tab 时是 null */
@@ -1183,6 +1224,8 @@ function rowsFor(state: PanelState): RowView[] {
   // 有题解卡时不列：这一行是 2A「本题最小版」的占位（三 tab spec 第 6 条），
   // 题解卡出来之后它只是重复上面那张卡，还显示成 slug + 「未知」（2026-12-02 真机）。
   if (state.recap) return [];
+  // 还没卡的网页：那一屏是「这页还没有笔记」+「写一条」，不列提交
+  if (state.newCard) return [];
 
   // 当前卡是 LeetCode 题：只列它今天的提交。别的页（网页的样子在 Task 4）照旧列全部
   const cur = state.currentCard?.platform === "leetcode" ? state.currentCard : null;
@@ -1271,6 +1314,8 @@ function notesFor(state: PanelState): NoteView[] {
     case "failed":
       // 同一件事不挂两个「去重新授权」：授权丢了那条已经说了
       if (authLost && state.sync.action === "reauth") break;
+      // 笔记页上撞号由下面那条带按钮的说（idTakenNote），这里不重复
+      if (state.sync.action === "idTaken" && state.tab === "problem" && state.idTaken) break;
       notes.push({
         text: t("note.syncFailed", { reason: state.sync.reason }),
         bad: true,
@@ -1288,6 +1333,9 @@ function notesFor(state: PanelState): NoteView[] {
       break;
   }
 
+  // 建卡撞号的出口（Task 2 的 resolveIdTaken）：只在笔记页给按钮 —— 这是那张卡的事
+  if (state.tab === "problem" && state.idTaken) notes.push(idTakenNote(state.idTaken));
+
   // 「更早的历史未采集（首次只回溯了 N 天）」不再出提示（2026-12-03 用户：删掉）——
   // 回溯范围和补到哪了，设置 › LeetCode 的「回溯」行已经写着，这条和它重复、而且不跟着设置变。
 
@@ -1302,6 +1350,21 @@ function notesFor(state: PanelState): NoteView[] {
     notes.push({ text: state.notice.text, bad: state.notice.bad, actions: [] });
   }
   return notes;
+}
+
+/**
+ * 撞号那张卡：隔离中（推不上去）或放弃后留下的那份，两个出口。
+ * 「丢弃」= 本机这张连同写的一起扔；「重新建一张」= 换个 cardId 再建（同名带后缀，远端那张不碰）。都是一条消息
+ */
+function idTakenNote(x: NonNullable<PanelState["idTaken"]>): NoteView {
+  return {
+    text: t(x.quarantined ? "idTaken.quarantined" : "idTaken.kept", { title: x.title }),
+    bad: true,
+    actions: [
+      { label: t("idTaken.drop"), type: "resolveIdTaken", payload: { cardId: x.cardId, action: "drop" } },
+      { label: t("idTaken.recreate"), type: "resolveIdTaken", payload: { cardId: x.cardId, action: "recreate" } },
+    ],
+  };
 }
 
 /**
@@ -1658,12 +1721,12 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     // 真扩展里 LeetCode 的 currentCard 和 recap 总是一起有/一起没有，但视图模型不该允许
     // 这个组合存在（真机截图上它就同时出现了）。
     empty:
-      state.tab === "settings" || (state.tab === "problem" && state.recap)
+      state.tab === "settings" || (state.tab === "problem" && (state.recap || state.newCard))
         ? null
         : emptyFor(state, rows.length),
     emptyAction:
       state.tab !== "settings" &&
-      !(state.tab === "problem" && state.recap) &&
+      !(state.tab === "problem" && (state.recap || state.newCard)) &&
       rows.length === 0 &&
       state.connection.kind !== "connected"
         ? { label: t("empty.goSettings"), type: "setTab", payload: { tab: "settings" } }
@@ -1672,10 +1735,11 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap:
       state.tab === "problem" && state.recap
-        ? recapFor(state.recap, state.attrSlotNote, slotOptions(state.scope.attrs))
+        ? recapFor(state.recap, state.attrSlotNote)
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
+    newCard: state.tab === "problem" && !state.recap && state.newCard ? newCardFor(state.newCard) : null,
     todayMenu: state.tab === "today" ? todayMenuFor(state.daily, state.attrSlot, slotOptions(state.scope.attrs)) : null,
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
@@ -1690,7 +1754,36 @@ const tools = (): Array<{ md: ToolMark; label: string; title: string }> => [
   { md: "ol", label: "1.", title: t("ed.ol") },
   { md: "hl", label: "A", title: t("ed.hl") },
   { md: "code", label: "</>", title: t("ed.code") },
+  // 稿子 2043：图标按钮（dom.ts 画 svg），label 空
+  { md: "link", label: "", title: t("ed.link") },
 ];
+
+export function newCardFor(c: NonNullable<PanelState["newCard"]>): NewCardView {
+  const draft = c.draft;
+  const label = srcLabel(c.url);
+  return {
+    url: c.url,
+    chip: platformLabel("web", { url: c.url }),
+    src: { href: c.url, label },
+    emptyText: t("recap.notWritten"),
+    write: t("recap.write"),
+    hint: t("note.srcHint", { src: label }),
+    title: draft?.title || c.title,
+    titleLabel: t("note.titleLabel"),
+    placeholder: t("note.placeholder"),
+    started: draft !== null,
+    editor: {
+      cardId: "",
+      dir: "",
+      images: draft?.images ?? {},
+      text: draft?.text ?? "",
+      count: countChars(draft?.text ?? ""),
+      stateText: draft ? t("ed.saved") : t("ed.fresh"),
+      tools: tools(),
+    },
+    saveLabel: t("note.save"),
+  };
+}
 
 export function recapEditorFor(editor: RecapEditorState): RecapEditorView {
   return {

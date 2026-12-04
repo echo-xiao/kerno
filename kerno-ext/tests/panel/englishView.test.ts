@@ -26,7 +26,7 @@ const cjk = (v: unknown, path = ""): string[] => {
   if (Array.isArray(v)) return v.flatMap((x, i) => cjk(x, `${path}[${i}]`));
   if (v && typeof v === "object") {
     const o = v as Record<string, unknown>;
-    const slot = o.action === "pickAttr" || o.action === "pickNoteAttr";
+    const slot = o.action === "pickAttr";
     return Object.entries(o).flatMap(([k, x]) => (IDENTITY_KEYS.has(k) || (slot && k === "value") ? [] : cjk(x, `${path}.${k}`)));
   }
   return [];

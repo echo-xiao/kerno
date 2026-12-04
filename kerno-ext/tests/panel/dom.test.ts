@@ -987,12 +987,16 @@ describe("题解卡渲染（稿子 02 屏）", () => {
     expect(sent).toEqual([{ v: 1, type: "setSkip", cardId: cardIdFor(33, "p33"), skip: true }]);
   });
 
-  it("··· › 属性（稿子）：先只有「属性」一行，点开露出勾选框；选一个发 setAttrSlot，菜单一关又收回", () => {
+  // 笔记页的 ··· 不再有「属性」（稿子 2026-12-03：挪到属性行的图钉）；「今天」的 ··· 还有，同一套菜单机制
+  it("「今天」··· › 属性（稿子）：先只有「属性」一行，点开露出勾选框；选一个发 setAttrSlot，菜单一关又收回", () => {
     const sent: Record<string, unknown>[] = [];
     const opt = (label: string, checked: boolean) =>
-      ({ label, action: "pickNoteAttr" as const, value: label, checked, disabled: false, note: null });
-    const host = mountRecap(
-      { menu: [{ label: "编辑", action: "editRecap", disabled: false, note: null }, opt("来源", true), opt("公司", false)] },
+      ({ label, action: "pickAttr" as const, value: label, checked, disabled: false, note: null });
+    const host = document.createElement("div");
+    renderPanel(
+      host,
+      { tab: "today", appearance: "system", rows: [], empty: null, notes: [], settings: null, recap: null, recapEditor: null,
+        todayMenu: [{ label: "分享", action: "shareDaily", disabled: false, note: null }, opt("来源", true), opt("公司", false)] },
       (m) => sent.push(m),
     );
     (host.querySelector(".recap-menu") as HTMLButtonElement).click();
@@ -1007,7 +1011,7 @@ describe("题解卡渲染（稿子 02 屏）", () => {
       ["公司", false, "false"],
     ]);
     opts()[1]!.click();
-    expect(sent).toEqual([{ v: 1, type: "setAttrSlot", value: "公司", where: "note" }]);
+    expect(sent).toEqual([{ v: 1, type: "setAttrSlot", value: "公司" }]);
     (host.querySelector(".recap-menu") as HTMLButtonElement).click();
     expect(opts().every((o) => o.hidden)).toBe(true);
   });

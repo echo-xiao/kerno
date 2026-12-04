@@ -426,10 +426,10 @@ describe("题解卡（稿子 02 屏）", () => {
     );
   });
 
-  it("··· 菜单：有题解、题库里有卡时都能点，顺序 分享 / 编辑 / 属性（单选）/ 跳过", () => {
+  it("··· 菜单：有题解、题库里有卡时都能点，只剩 分享 / 编辑 / 跳过（稿子 2026-12-03：属性单选挪到图钉）", () => {
     const v = viewFor(withRecap({ skip: false })).recap!;
-    expect(v.menu.map((m) => m.action)).toEqual(["shareRecap", "editRecap", ...Array(5).fill("pickNoteAttr"), "toggleSkip"]);
-    expect(v.menu.filter((m) => m.checked).map((m) => m.value)).toEqual(["来源"]);
+    expect(v.menu.map((m) => m.action)).toEqual(["shareRecap", "editRecap", "toggleSkip"]);
+    expect(v.menu.some((m) => m.checked !== undefined)).toBe(false);
     for (const a of ["shareRecap", "toggleSkip", "editRecap"] as const) {
       expect(v.menu.find((m) => m.action === a)!.disabled, a).toBe(false);
     }

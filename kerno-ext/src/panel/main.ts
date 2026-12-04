@@ -62,7 +62,19 @@ function failed(err: unknown): void {
  * 不列在这里的话，`send` 看回应里没有 `tab` 就退回去拉一次 —— 那比回全量
  * 更糟（又一次全量 + 一次重画）。而轮询会把这件事乘上 12 次/分钟。
  */
-const QUIET = new Set(["saveDraft", "pollRemote", "openedFromQueue", "pollAuth", "openUrl"]);
+const QUIET = new Set(["saveDraft", "saveNewDraft", "pollRemote", "openedFromQueue", "pollAuth", "openUrl"]);
+
+/**
+ * 笔记页这几条被后台拒了（标题空、不是网页、撞号那张已经处理过…）：原因要说出来，
+ * 不能退回去重拉一次状态就当没事 —— 那就是「点了没反应」。
+ */
+const SAY_REFUSAL = new Set(["createCard", "setTitle", "resolveIdTaken"]);
+
+function refused(reason: string): void {
+  if (!lastState) return void paint();
+  const view = viewFor(lastState);
+  renderPanel(root, { ...view, notes: [...view.notes, { text: reason, bad: true, actions: [] }] }, send);
+}
 
 /**
  * 授权中按 interval 问一次（spec §3.2）。每跳一下顺带把卡上「还剩 N 分钟」原地改掉 ——
@@ -127,6 +139,16 @@ const send: Send = (msg) => {
       }
       if (res && typeof res === "object" && "tab" in res) {
         show(res as PanelState);
+        return;
+      }
+      // createCard 回 { state, cardId, created }（router）：状态在 state 里
+      const inner = res && typeof res === "object" ? (res as { state?: unknown }).state : undefined;
+      if (inner && typeof inner === "object" && "tab" in inner) {
+        show(inner as PanelState);
+        return;
+      }
+      if (SAY_REFUSAL.has(String(msg.type)) && res && typeof res === "object" && (res as { ok?: unknown }).ok === false) {
+        refused(String((res as { reason?: unknown }).reason ?? t("main.noChange")));
         return;
       }
       // 搜索框的结果不是状态：交给面板本地那一份，只重画搜索那一块

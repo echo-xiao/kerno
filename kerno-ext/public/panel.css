@@ -220,6 +220,8 @@ body {
    这一屏没有卡 —— 题解直接坐在内容区上，所以内容区的底色就是卡的底色。
    设置页不能这样：那里底色要露出 --ground 当卡与卡之间的沟，间距也是 17。 */
 .pbody:has(> .recap) { background: var(--card); gap: var(--s2); }
+/* 网页还没卡（稿子 #web-empty）也在笔记页的白底上 */
+.pbody:has(> .note-card.note-empty) { background: var(--card); gap: var(--s2); }
 
 /* ---- 列表：行与行贴合、斑马纹分隔、不描圆角 ---- */
 .qlist { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--s4)); }
@@ -683,6 +685,10 @@ mark { background: var(--hl); color: inherit; }
 .recap > h1, .recap > h2, .recap > h3 {
   margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
 }
+/* 网页 / 笔记卡的文档标题在 .note-card 里（标题框、链接下面），同一条 */
+.note-card > h1, .note-card > h2, .note-card > h3 {
+  margin: 0; font-size: var(--t-body); font-weight: var(--w-semi); color: var(--ink);
+}
 .recap-body > :first-child { margin-top: 0; }
 .recap-body p { margin: 0 0 var(--s2); line-height: var(--lh-body); }
 /* 题解里的标题**和正文一样大，只加粗** —— 三个层级都一样，不另起字阶。
@@ -704,6 +710,27 @@ mark { background: var(--hl); color: inherit; }
 .recap-body img { max-width: 100%; border-radius: var(--r1); cursor: pointer; }
 .recap-body img[data-src] { cursor: default; }
 .recap-more { align-self: flex-start; }
+
+/* ---- 网页 / 自己的笔记（稿子 1430、1526–1534）：只存链接 + 自己写的。
+       题名默认取网页标题，输入框不描边，悬停 / 聚焦才出边；下面那行是保存过的链接，不是摘录 ---- */
+.note-card { display: flex; flex-direction: column; gap: var(--s2); }
+.note-title {
+  width: calc(100% + 12px); margin: 0 -6px; padding: 2px 6px;
+  border: 1px solid transparent; border-radius: var(--r1); background: transparent;
+  font: var(--w-semi) var(--t-body) var(--sans); color: var(--ink);
+}
+.note-title:hover, .note-title:focus { border-color: var(--rule); outline: none; }
+.note-src {
+  margin-top: -6px; font-size: var(--t-meta); color: var(--ink-3); text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.note-src:hover { color: var(--tag-ink); }
+.recap-input:empty::before { content: attr(data-ph); color: var(--ink-3); }
+/* 「这页还没有笔记」：一句话 + 蓝字「写一条」+ 小字来源。只管网页那一种（.note-card）——
+   LeetCode 的空态（.empty.note-empty，居中 + 整宽主按钮）不动 */
+.note-card.note-empty { align-items: flex-start; gap: 2px; }
+.note-card.note-empty p { margin: 0; font-size: var(--t-body); color: var(--ink-2); }
+.note-card.note-empty small { font-size: var(--t-meta); color: var(--ink-3); }
 
 /* ··· 菜单。它占的是标题栏右槽，位置固定 —— 否则切 tab 时导航会跳。 */
 .recap-menu-wrap { margin-left: auto; position: relative; }

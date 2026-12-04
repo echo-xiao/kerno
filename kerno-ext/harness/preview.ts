@@ -199,6 +199,27 @@ const state: PanelState = {
   },
 };
 
+/**
+ * 笔记页三种状态（稿子 2195–2242）：?tab=problem&note=web（网页已有卡）/ note（自己的笔记）/ new（网页还没卡）/ newedit（点了写一条）
+ */
+const noteParam = new URLSearchParams(location.search).get("note");
+if (noteParam === "web" || noteParam === "note") {
+  const src = "状态 = 「走到这一步时，后面怎么走只取决于哪些信息」。==先写出 dp[i] 的中文含义再写转移==，写不出来说明状态没定义对。";
+  state.recap = {
+    ...state.recap!,
+    cardId: "n-20261203-1000-dp", title: "如何理解动态规划中的「状态」？", url: "https://www.zhihu.com/question/39948290",
+    blocks: parseMarkdown(src), source: src, difficulty: null,
+    platform: noteParam, sourceUrl: noteParam === "web" ? "https://www.zhihu.com/question/39948290" : null,
+    attrs: { 来源: [noteParam === "web" ? "zhihu.com" : "笔记"] },
+  };
+} else if (noteParam === "new" || noteParam === "newedit") {
+  state.recap = null;
+  state.newCard = {
+    url: "https://sspai.com/post/56789", title: "间隔重复：从 Anki 到自己的复习系统",
+    draft: noteParam === "newedit" ? { title: "间隔重复：从 Anki 到自己的复习系统", text: "", images: {} } : null,
+  };
+}
+
 const root = document.querySelector("#root") as HTMLElement;
 renderPanel(root, viewFor(state, NOW), () => {});
 

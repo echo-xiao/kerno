@@ -365,4 +365,16 @@ export const zh = {
   "bg.bf.waiting": "等第一页 · 每 5 分钟补一页，第一页最多等 5 分钟",
   "bg.noAuthYet": "还没授权",
   "bg.authLostDetail": "GitHub 授权失效了（{reason}）: {code}",
+  // 笔记页三种状态（spec 2026-12-03-kerno-generic-ui §3.2；稿子 2195–2242）
+  "note.titleLabel": "题名（默认取网页标题）",
+  "note.srcHint": "来源记成这页的链接 · {src}",
+  "note.placeholder": "写点自己的…",
+  "note.writeLabel": "写笔记",
+  "note.save": "保存",
+  "ed.link": "链接 ⌘K",
+  "ed.linkPrompt": "链接地址",
+  "idTaken.quarantined": "「{title}」没建成：另一台电脑同一分钟建了同名的卡",
+  "idTaken.kept": "「{title}」没建成，写的内容还留着",
+  "idTaken.drop": "丢弃",
+  "idTaken.recreate": "重新建一张",
 } as const;
