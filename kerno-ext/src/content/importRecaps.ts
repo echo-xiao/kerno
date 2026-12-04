@@ -13,24 +13,51 @@ export const IMPORT_MAX_BYTES = 200 * 1024;
 /** 面板→后台一条消息的总量上限（也是 tree 请求体的大小：文本内联进一次 POST /git/trees） */
 export const IMPORT_MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 
-// 题号后面不能再接数字 / 字母（347abc、34712345 不算），其余都行：空白、. 、 : ： 中文、行尾
-const NAME_NUMBER = /^\s*(\d{1,5})(?![\dA-Za-z_])/;
+// 题号只认两种写法（2026-12-03 修：「2024 回顾」不能写进 LeetCode 2024 的卡）：
+//   第一行「22. 题名」「22、题名」「22：题名」「22．题名」，可带开头的 #；
+//   文件名（去目录、去 .md）只有题号「22」，或题号后紧跟同一组分隔符「22. 题名」。
+// 只用空格隔开的（「2024 回顾」「# 2024 回顾」）不算 —— 除非题库里有这题、后面就是它的英文题名（looseIds）。
+const SEP = "[.．、:：](?!\\d)"; // 后面紧跟数字的不算：2024.11.02 是日期
 /** 只看第一个非空行（调用方切好）；不带 m 标志，# 后的空白不跨行 */
-// 第一行「22. 括号生成」或「# 22. 括号生成」都认（2026-12-02：prompt 不再要求 #）
-// 不带 # 时题号后面必须紧跟 . 、 : —— 免得「2024-11-02」这种日期行被当成题号
-const TITLE_NUMBER = /^(?:#[^\S\n]*(\d{1,5})(?![\dA-Za-z_])|(\d{1,5})[.．、:：])/;
+const TITLE_NUMBER = new RegExp(`^(?:#+[^\\S\\n]*)?(\\d{1,5})${SEP}`);
+const NAME_NUMBER = new RegExp(`^\\s*(\\d{1,5})(?:\\s*$|${SEP})`);
+/** 空格隔开的候选：题号 + 空白 + 其余（要对上题库的 slug 才算） */
+const TITLE_LOOSE = /^(?:#+[^\S\n]*)?(\d{1,5})[^\S\n]+(\S.*)$/;
+const NAME_LOOSE = /^\s*(\d{1,5})\s+(\S.*)$/;
 /** 日期型文件名（2024-05-01 …、20240501 …）开头的数字不是题号 */
 const DATE_NAME = /^(\d{4}-\d{2}|\d{8}(?!\d))/;
 
+const baseName = (fileName: string): string => fileName.replace(/^.*[\\/]/, "").replace(/\.md$/i, "");
+const firstLineOf = (text: string): string =>
+  (text.replace(/^\uFEFF/, "").split("\n").find((l) => l.trim() !== "") ?? "").trimEnd();
+
 /** 看得出来的题号候选，按优先级：文件名，其次第一行标题。不查题库。 */
 export function recapIds(fileName: string, text: string): number[] {
-  const base = fileName.replace(/^.*[\\/]/, "");
-  const firstLine = text.replace(/^\uFEFF/, "").split("\n").find((l) => l.trim() !== "") ?? "";
+  const base = baseName(fileName);
   const ids = [
     DATE_NAME.test(base) ? undefined : NAME_NUMBER.exec(base)?.[1],
-    ((m) => m?.[1] ?? m?.[2])(TITLE_NUMBER.exec(firstLine.trimEnd())),
+    TITLE_NUMBER.exec(firstLineOf(text))?.[1],
   ];
   return [...new Set(ids.filter((x): x is string => x !== undefined).map(Number))];
+}
+
+const slugOf = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+/**
+ * 「22 Generate Parentheses 1a2b3c.md」这种只用空格隔开的（Notion 导出：页面标题 + 可能的 id）：
+ * 题号在题库里、其余部分转成 slug 后就是这题的 slug（或以它开头）才认。中文题名对不上英文 slug → 不认。
+ */
+function looseIds(fileName: string, text: string, known: ReadonlyMap<number, string>): number[] {
+  const base = baseName(fileName);
+  const out: number[] = [];
+  for (const m of [DATE_NAME.test(base) ? null : NAME_LOOSE.exec(base), TITLE_LOOSE.exec(firstLineOf(text))]) {
+    if (!m) continue;
+    const id = Number(m[1]);
+    const slug = known.get(id);
+    const rest = slugOf(m[2]!);
+    if (slug !== undefined && (rest === slug || rest.startsWith(`${slug}-`))) out.push(id);
+  }
+  return out;
 }
 
 /** 先看文件名（对不上题库再看第一行标题）；题号必须在题库里（known），否则 null。 */
@@ -39,7 +66,7 @@ export function matchRecap(
   text: string,
   known: ReadonlyMap<number, string>,
 ): { problemId: number; slug: string } | null {
-  for (const id of recapIds(fileName, text)) {
+  for (const id of [...recapIds(fileName, text), ...looseIds(fileName, text, known)]) {
     const slug = known.get(id);
     if (slug !== undefined) return { problemId: id, slug };
   }
