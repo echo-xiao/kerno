@@ -5,8 +5,8 @@
 修订：2026-11-17（二），产品更名 Kerno 果核；全文对齐 HTML 设计稿的现行实现（分享卡收到两张、
 队列滚动模型、已选项横向滚动、维度选中态、阅读几何、展开行为），删除设计稿里不存在的导出能力描述。  
 状态：当前主规格，供用户审阅；不代表业务实现已开始。  
-**UI 以设计稿为准**：[HTML 设计稿](design/leet-jounry-ui.html)（中文稿为准，
-[英文稿](design/leet-jounry-ui.en.html)跟随）。本文件与设计稿冲突时，一律以设计稿为准，
+**UI 以设计稿为准**：[HTML 设计稿](design/kerno-ui.html)（中文稿为准，
+[英文稿](design/kerno-ui.en.html)跟随）。本文件与设计稿冲突时，一律以设计稿为准，
 本文件负责改。数值与 token 见 [Kerno 设计系统](2026-11-17-kerno-design-system.md)；
 数据流向、用户旅程、组件契约与格式兼容见
 [数据流、用户旅程与组件契约](2026-11-17-kerno-data-flow-and-contracts.md)。

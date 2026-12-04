@@ -6,7 +6,7 @@
   §2 范围与阅读、**§6.3 题解与撤销**（这一片的主要依据）、§8 文件与所有权、
   §10.1 远端快照与本地待同步叠加、§10.2 队列恢复与提交
 - 数据流与契约 `docs/2026-11-17-kerno-data-flow-and-contracts.md` §4.3、§5.1、D7
-- 设计稿 `docs/design/leet-jounry-ui.html` 的 **02 屏编辑态**（`#recap-editor`），
+- 设计稿 `docs/design/kerno-ui.html` 的 **02 屏编辑态**（`#recap-editor`），
   以及它旁边那几段注释 —— 它们是这一片最密的一份行为规格
 - 设计系统 `docs/2026-11-17-kerno-design-system.md`
 - 前序：2C-1（`2026-12-01-kerno-recap-card-design.md`）

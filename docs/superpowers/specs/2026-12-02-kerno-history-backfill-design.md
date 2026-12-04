@@ -59,7 +59,7 @@ interface BackfillState {
 | 后台 | `background/index.ts` | 心跳里在公司回填之后调；`pipeline.ts` 导出 `seedMeta` |
 | 后台 | `router.ts`、`state.ts` | 消息 `setBackfill`；状态里带 `backfill` 进度 |
 | 面板 | `panel/view.ts` | 「数据」那张卡加两行：「回溯」下拉、进度文字 |
-| 设计稿 | `docs/design/leet-jounry-ui.html` | 设置屏「数据」卡加这两行 |
+| 设计稿 | `docs/design/kerno-ui.html` | 设置屏「数据」卡加这两行 |
 
 ## 怎么验
 

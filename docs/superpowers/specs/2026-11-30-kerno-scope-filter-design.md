@@ -8,7 +8,7 @@
 - `docs/2026-11-17-kerno-data-flow-and-contracts.md` —— §4.3 界面状态归谁翻译、§5.1 依赖方向、
   §5.2 `planToday(scope, mode, limits)`、§6.5 题单的容错、§6.6 schemaVersion 向前兼容
 - `docs/2026-11-17-kerno-design-system.md` —— 四档字号、三档高度、行高/字重令牌、颜色只在两处主题赋值
-- `docs/design/leet-jounry-ui.html` —— 03 屏（设置）与 `#scope-picker`。**像素级照它来**
+- `docs/design/kerno-ui.html` —— 03 屏（设置）与 `#scope-picker`。**像素级照它来**
 - 前序：`2026-11-29-kerno-today-queue-design.md`（2B 总规格）、
   `2026-11-29-kerno-queue-ui-design.md`（2B-2）
 

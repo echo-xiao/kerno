@@ -65,7 +65,7 @@
 | 后台 | `router.ts`、`index.ts` | 三条新消息 |
 | 面板 | `panel/view.ts`、`panel/dom.ts`、`panel/main.ts` | 搜索框、结果列表、拖拽 |
 | 样式 | `public/panel.css` | 搜索框、结果行的「+」、插入线 —— 全用 token |
-| 设计稿 | `docs/design/leet-jounry-ui.html` | 「今天」屏加搜索框和一个结果态 |
+| 设计稿 | `docs/design/kerno-ui.html` | 「今天」屏加搜索框和一个结果态 |
 
 ## 网络
 

@@ -4,7 +4,7 @@
 **上游**：
 - 架构规格 `docs/2026-11-16-leet-jounry-architecture-spec.md` §12（统计与两种分享图）、§13（日夜主题）
 - `docs/superpowers/specs/2026-12-01-kerno-chrome-tail-design.md` 第四节（分享图要定的那件事）
-- 设计稿 `docs/design/leet-jounry-ui.html`：CHROME 节 01 屏（「今天」标题栏）、分享节 02 卡
+- 设计稿 `docs/design/kerno-ui.html`：CHROME 节 01 屏（「今天」标题栏）、分享节 02 卡
 
 **代码**：`kerno-ext`
 

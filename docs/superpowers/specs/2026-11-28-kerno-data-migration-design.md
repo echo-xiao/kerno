@@ -5,7 +5,7 @@
 上游：[架构与行为规格](../../2026-11-16-leet-jounry-architecture-spec.md)、
 [数据流与组件契约](../../2026-11-17-kerno-data-flow-and-contracts.md)、
 [设计系统](../../2026-11-17-kerno-design-system.md)、
-[HTML 设计稿](../../design/leet-jounry-ui.html)（UI 唯一权威）。
+[HTML 设计稿](../../design/kerno-ui.html)（UI 唯一权威）。
 
 ---
 
@@ -62,8 +62,8 @@
 
 | 文件 | `伪代码`/`pseudocode` | `四层` 真要改 | `四层` 误报 |
 |---|---|---|---|
-| `docs/design/leet-jounry-ui.html`（权威） | 11 | 2 | 1 |
-| `docs/design/leet-jounry-ui.en.html`（跟随） | 11 | 2 | 1 |
+| `docs/design/kerno-ui.html`（权威） | 11 | 2 | 1 |
+| `docs/design/kerno-ui.en.html`（跟随） | 11 | 2 | 1 |
 | `docs/2026-11-16-...-architecture-spec.md` | 6 | 5 | 0 |
 | `docs/2026-11-17-kerno-data-flow-and-contracts.md` | 7 | 4 | 3 |
 | `docs/2026-11-17-kerno-design-system.md` | 0 | **0** | 1 |

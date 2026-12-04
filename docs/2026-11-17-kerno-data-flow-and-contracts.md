@@ -4,7 +4,7 @@
 状态：供审阅。**不是实施授权**，不代表任何代码已经开始写。  
 上游：[架构与行为规格](2026-11-16-leet-jounry-architecture-spec.md)（行为与数据所有权）、
 [设计系统](2026-11-17-kerno-design-system.md)（数值与 token）、
-[HTML 设计稿](design/leet-jounry-ui.html)（**UI 唯一权威**）。
+[HTML 设计稿](design/kerno-ui.html)（**UI 唯一权威**）。
 
 ## 0. 这份文档补什么
 

@@ -2,7 +2,7 @@
 
 **日期**：2026-11-29
 **上游**：
-- 设计稿 `docs/design/leet-jounry-ui.html`（CHROME 那一节的 01/02/03 三屏，以及「开始」节里的连接四屏）
+- 设计稿 `docs/design/kerno-ui.html`（CHROME 那一节的 01/02/03 三屏，以及「开始」节里的连接四屏）
 - 设计系统 `docs/2026-11-17-kerno-design-system.md`（§3 字阶、§4 间距、§5 圆角、§6 尺寸、§10 已知偏离）
 - 架构规格 `docs/2026-11-16-leet-jounry-architecture-spec.md`（§2 范围、§5 两个设置维度、§6 完成、§7 队列与额度、§8 文件与所有权、§10 写队列、§13 交互状态）
 - 数据流与契约 `docs/2026-11-17-kerno-data-flow-and-contracts.md`（§1.3 触发表、§4.3 状态归属、§5.1 依赖方向、§5.2 字段级契约、§5.3 三条时序、D7、D9）

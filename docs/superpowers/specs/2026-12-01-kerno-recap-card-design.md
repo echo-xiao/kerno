@@ -6,7 +6,7 @@
   §2 范围与阅读、§6.3 题解与撤销、§9 GitHub 读取与缓存、§13 交互状态
 - 数据流与契约 `docs/2026-11-17-kerno-data-flow-and-contracts.md`
   §4.3 状态归属、§5.1 依赖方向、D7（面板不发网络请求）
-- 设计稿 `docs/design/leet-jounry-ui.html` 的 CHROME 节 **02 屏**
+- 设计稿 `docs/design/kerno-ui.html` 的 CHROME 节 **02 屏**
 - 前序：2B 全片（1/2/3/4 + 收尾）
 
 **代码**：`kerno-ext`
@@ -41,7 +41,7 @@
 ## 稿子说了什么：面板里**没有**三层阅读
 
 三 tab 那份 spec 写的 2C 是「三层阅读（题意 / 题解 / 我的代码）」。**实测稿子，
-那是 iOS 的事，不是面板的。** 在 `leet-jounry-ui.html` 里数一遍：
+那是 iOS 的事，不是面板的。** 在 `kerno-ui.html` 里数一遍：
 
 | 词 | CHROME 节（面板） | 全文 |
 |---|---|---|

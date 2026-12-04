@@ -7,7 +7,7 @@
   §7 今日队列与面板滚动、§7.1 每日额度与重建、§7.2 跨午夜、§7.4 没有调度历史的旧题、§13 状态
 - `docs/2026-11-17-kerno-data-flow-and-contracts.md` —— §2.1 I3/I4、§4.3 界面状态归谁翻译
 - `docs/2026-11-17-kerno-design-system.md` —— 四档字号、三档高度、行高/字重令牌、颜色只在两处主题赋值
-- `docs/design/leet-jounry-ui.html` —— 01 屏（今天）、03 屏（设置）。**像素级照它来**
+- `docs/design/kerno-ui.html` —— 01 屏（今天）、03 屏（设置）。**像素级照它来**
 - 前序：`2026-11-29-kerno-today-queue-design.md`（2B 总规格，本片是其中的 2B-2）
 
 ---

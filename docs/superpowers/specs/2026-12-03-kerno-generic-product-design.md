@@ -1,6 +1,6 @@
 # Kerno 通用产品 —— 总体设计
 
-> 2026-12-03 子项目 4：设计稿改名 `docs/design/leet-jounry-ui.html` → `kerno-ui.html`（英文稿 `leet-jounry-ui.en.html` → `kerno-ui.en.html`）。12-03 之前的历史文档里仍写旧名，指的是同一份稿子。
+> 2026-12-03 子项目 4：设计稿由 `docs/design/leet-jounry-ui.html` 改名为 `kerno-ui.html`（英文稿 `leet-jounry-ui.en.html` → `kerno-ui.en.html`）；各文档里指向设计稿的链接已一并改成新名。
 
 日期：2026-12-03 · 状态：总体方向已定；按 §10 拆成子项目，各自 spec → plan → 实现 · 上一阶段：`2026-12-02-kerno-any-content-review-design.md`（任何内容都能复习）· 界面稿：`docs/design/kerno-ui.html`
 

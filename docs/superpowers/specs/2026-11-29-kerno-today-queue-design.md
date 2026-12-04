@@ -7,7 +7,7 @@
   §7 复习范围与今日队列、§7.1 每日额度与重建、§7.2 跨午夜、§7.4 没有调度历史的旧题、§8 文件与所有权
 - 数据流与契约 `docs/2026-11-17-kerno-data-flow-and-contracts.md`
   §1.2 链路 A/B、§4.3 状态归属、§5.1 依赖方向、§5.2 `planToday(scope, mode, limits)`、§5.3 三条时序
-- 设计稿 `docs/design/leet-jounry-ui.html` CHROME 节 01 屏（队列四类与符号）
+- 设计稿 `docs/design/kerno-ui.html` CHROME 节 01 屏（队列四类与符号）
 - 已完成：第一片（采集→分类→commit）、2A（面板骨架与设置）
 
 **代码**：`kerno-ext`

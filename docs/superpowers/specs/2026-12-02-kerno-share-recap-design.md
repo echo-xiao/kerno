@@ -2,7 +2,7 @@
 
 日期：2026-12-02 · 状态：用户已定（对话里逐条拍板），待实现
 上一片：`2026-12-02-kerno-share-daily-design.md`（每日卡 + PNG 管线）
-设计稿：`docs/design/leet-jounry-ui.html` 的「分享」节（01 单题、02 每日），已按本文改好
+设计稿：`docs/design/kerno-ui.html` 的「分享」节（01 单题、02 每日），已按本文改好
 
 ---
 
