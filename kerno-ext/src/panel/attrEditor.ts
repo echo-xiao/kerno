@@ -165,11 +165,25 @@ export function renderAttrEditor(
         tags.append(chip);
       }
       if (tags.children.length === 0) tags.append(el("span", "scope-unlimited", t("ae.noValues")));
-      const pick = el("button", "link", t("set.choose"));
-      pick.type = "button";
-      pick.setAttribute("aria-label", t("ae.open", { name: nameOf(a, key) }));
-      pick.addEventListener("click", () => nav(() => Object.assign(ui, { open: key, openValue: null, adding: false, query: "", pending: [] })));
-      row.append(chk, el("span", "ttl", nameOf(a, key)), tags, pick);
+      // 稿子的编辑属性行没有「选择 ›」：整行可点（点 / Enter / 空格），行尾一个 ›（同设置页 .sf-row）。
+      // 点在勾选框、值的 × 上只做它们自己的事
+      const openIt = (): void => nav(() => Object.assign(ui, { open: key, openValue: null, adding: false, query: "", pending: [] }));
+      row.classList.add("sf-row");
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", t("ae.open", { name: nameOf(a, key) }));
+      row.addEventListener("click", (e) => {
+        if ((e.target as HTMLElement).closest("input, button")) return;
+        openIt();
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.target !== row || (e.key !== "Enter" && e.key !== " ")) return;
+        e.preventDefault();
+        openIt();
+      });
+      const chev = el("span", "sf-chev", "›");
+      chev.setAttribute("aria-hidden", "true");
+      row.append(chk, el("span", "ttl", nameOf(a, key)), tags, chev);
       g1.append(row);
     }
     const g2 = el("div", "lists");

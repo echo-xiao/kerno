@@ -2,8 +2,9 @@ import { getKv, setKv, type KernoDb } from "../store/db.js";
 import { setBackfillTarget } from "../platforms/leetcode/history.js";
 import { setLcEnabled } from "../platforms/leetcode/switch.js";
 import { lcHost } from "./sourceHost.js";
-import { ANY_SCOPE, type Scope, type ScopeTarget } from "../practice/candidates.js";
-import { clearAttrScope, currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
+import { ANY_SCOPE, DEFAULT_REVIEW_PLATFORMS, type Scope, type ScopeTarget } from "../practice/candidates.js";
+import { clearAttrScope, currentScope, REVIEW_PLATFORMS_KEY, reviewPlatformsOf, samePlatforms, sameScope } from "./scope.js";
+import { serial } from "./attrDraft.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
 import type { AttrChange, AttrResult } from "./attrDraft.js";
 import { changeRepo, chooseRepo } from "./repos.js";
@@ -294,8 +295,14 @@ export function isGithubUrl(url: unknown): boolean {
 export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown> {
   const d = deps.db;
   setLang(await currentLang(d));
-  /** 改范围的三条路由共用：整组替换，最后重建。 */
+  /**
+   * 改范围的三条路由共用：整组替换，最后重建。
+   *
+   * **和存着的一样就什么都不做**：重建会排一版新计划进 outbox，停手 5 秒后就是一个 commit。
+   * 勾了又取消、整组原样再发一遍都不该推（spec 2026-12-03-kerno-generic-ui §5 fix round 1）。
+   */
   const putScope = async (next: Scope): Promise<unknown> => {
+    if (sameScope(next, await currentScope(d))) return deps.state();
     await setKv(d, "scope", { ...next, v: 5 });
     await deps.applyAndRebuild();
     return deps.state();
@@ -450,9 +457,14 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       if (!Array.isArray(msg.values) || !msg.values.every((v) => typeof v === "string" && /^[a-z0-9-]{1,32}$/.test(v))) {
         return { ok: false, reason: t("bg.badSource") };
       }
-      await setKv(d, REVIEW_PLATFORMS_KEY, [...new Set(msg.values)]);
-      await deps.applyAndRebuild();
-      return deps.state();
+      const values = msg.values;
+      // 和范围同一队、同一道闸：没变（勾了又取消）就不写、不重建、不推
+      return serial(async () => {
+        if (samePlatforms(values, (await reviewPlatformsOf(d)) ?? DEFAULT_REVIEW_PLATFORMS)) return deps.state();
+        await setKv(d, REVIEW_PLATFORMS_KEY, [...new Set(values)]);
+        await deps.applyAndRebuild();
+        return deps.state();
+      });
     }
     case "setAttrSlot": {
       // 五个内置的 + 用户建的属性（名字规则同 nameError：不含 /、不以 @ 开头）
@@ -486,32 +498,42 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       await deps.applyAndRebuild();
       return deps.state();
     }
+    // 改范围是「读 → 改 → 写」：两条连着到的消息交错的话后写的盖掉先写的。
+    // 和 attrChange 排同一队（serial），也就和属性草稿的读写排在一起。
     case "setScope": {
       const target = scopeTargetOf(msg.target);
-      if (!target || !isStrs(msg.values)) return { ok: false, reason: t("bg.badScope") };
-      const scope = await currentScope(d);
-      // 整组替换：picker 点「完成」时一次提交（§7：点完成才提交）
-      if (target.kind === "tags") return putScope({ ...scope, tags: msg.values });
-      if (target.kind === "lists") return putScope({ ...scope, lists: msg.values });
-      // 空 = 不限 = 不留这个键（和 scopeV5 一致）
-      const { [target.attr]: _old, ...rest } = scope.attrs;
-      return putScope({ ...scope, attrs: msg.values.length > 0 ? { ...rest, [target.attr]: msg.values } : rest });
+      const values = msg.values;
+      if (!target || !isStrs(values)) return { ok: false, reason: t("bg.badScope") };
+      return serial(async () => {
+        const scope = await currentScope(d);
+        // 整组替换：选择页关的时候一次提交（面板攒着，见 dom.ts stagePicker）
+        if (target.kind === "tags") return putScope({ ...scope, tags: values });
+        if (target.kind === "lists") return putScope({ ...scope, lists: values });
+        // 空 = 不限 = 不留这个键（和 scopeV5 一致）
+        const { [target.attr]: _old, ...rest } = scope.attrs;
+        return putScope({ ...scope, attrs: values.length > 0 ? { ...rest, [target.attr]: values } : rest });
+      });
     }
     case "setScopeTime": {
-      const scope = await currentScope(d);
-      const time =
-        msg.value === "all"
-          ? ({ kind: "all" } as const)
-          : ({ kind: "recentDays", days: Number(msg.value) } as const);
-      return putScope({ ...scope, time });
+      const value = msg.value;
+      return serial(async () => {
+        const scope = await currentScope(d);
+        const time =
+          value === "all"
+            ? ({ kind: "all" } as const)
+            : ({ kind: "recentDays", days: Number(value) } as const);
+        return putScope({ ...scope, time });
+      });
     }
     case "clearScope": {
       if (msg.attrs === true) {
         // 本来就全是「不限」：不重建，免得白排一版计划（spec 2026-12-03-kerno-generic-ui §5）
-        if (await clearAttrScope(d)) await deps.applyAndRebuild();
-        return deps.state();
+        return serial(async () => {
+          if (await clearAttrScope(d)) await deps.applyAndRebuild();
+          return deps.state();
+        });
       }
-      return putScope(ANY_SCOPE);
+      return serial(() => putScope(ANY_SCOPE));
     }
     case "setNextDue": {
       // 轮次方式下也能改（2026-12-02 用户定）：阶梯日期在轮次里本来就照常推进

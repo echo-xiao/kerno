@@ -86,6 +86,8 @@ function nav(view: PanelView, send: Send): HTMLElement {
       ui.feedbackOpen = false;
       ui.searchOpen = false;
       ui.search = { q: "", results: null };
+      // 选择页开着就切走 = 关页：攒着的选择先发
+      flushPicker();
       send({ v: 1, type: "setTab", tab: tb.id });
     });
     n.append(b);
@@ -146,6 +148,7 @@ function magButton(view: PanelView, send: Send): HTMLElement {
   b.addEventListener("click", () => {
     ui.searchOpen = true;
     ui.feedbackOpen = false;
+    flushPicker();
     if (view.tab !== "today") send({ v: 1, type: "setTab", tab: "today" });
     else repaintLatest();
   });
@@ -538,9 +541,53 @@ function syncAllBox(box: HTMLInputElement, count: HTMLElement, visible: readonly
 }
 
 /**
+ * 选择页勾了还没发的那一条（setScope / setReviewPlatforms）。
+ *
+ * **勾一下只改选择页自己，关页时才发一条**（spec 2026-12-03-kerno-generic-ui §5，fix round 1）：
+ * 后台每收一条都重排一版计划、停手 5 秒推一个 commit —— 勾得慢一点就是一勾一个 commit，
+ * 勾了又取消也照推。所以攒着，到这几个时候发：返回 / Esc、切 tab、侧栏藏起来或关掉
+ * （pagehide / hidden），以及开着不动 30 秒（兜底：人走开了，选择总得落下）。
+ * 发之前比一次：和打开时（或上次发的）一样就不发 —— 勾了又取消零消息；后台 putScope 再挡一道。
+ *
+ * 关页前「今天」不跟着变：选择页盖住整个面板，看得见的反馈是每行的勾、全选框和「N 张」
+ * （稿子 updateScope 每勾一下改的也只是被盖住的设置行和 ↻ 的灰态）。
+ */
+let pickerStaged: (() => void) | null = null;
+let pickerIdle: ReturnType<typeof setTimeout> | null = null;
+export const PICKER_IDLE_MS = 30_000;
+
+/** 攒着的那一条现在发（没有就什么都不做） */
+export function flushPicker(): void {
+  if (pickerIdle !== null) clearTimeout(pickerIdle);
+  pickerIdle = null;
+  const f = pickerStaged;
+  pickerStaged = null;
+  f?.();
+}
+
+/** 记下「关页时发什么」；开着不动 30 秒也发 */
+function stagePicker(f: () => void): void {
+  pickerStaged = f;
+  watchPageHide();
+  if (pickerIdle !== null) clearTimeout(pickerIdle);
+  pickerIdle = setTimeout(flushPicker, PICKER_IDLE_MS);
+}
+
+/** 只在值真变了时发：比的是上次发出去（或打开时）的那一组 */
+function changedOnly(initial: readonly string[], send: (values: string[]) => void): (values: string[]) => void {
+  let sent = JSON.stringify(initial);
+  return (values) => {
+    const key = JSON.stringify(values);
+    if (key === sent) return;
+    sent = key;
+    send(values);
+  };
+}
+
+/**
  * 属性卡「来源」的选择页（spec any-content §9、2026-12-03-kerno-generic-ui §5）：勾上 = 进复习。
  * 选项按题库里实际有的来源生成；固定的一维，不能新建、不能删。
- * 勾一下立刻生效（发 setReviewPlatforms），没有「完成」。点名字的字就地改名：只改显示名，
+ * 没有「完成」：勾选攒着，关页时发一条 setReviewPlatforms（见 stagePicker）。点名字的字就地改名：只改显示名，
  * 存 journey.json 的 platformNames（attrChange platformName，和属性排列同一条草稿路），点行别处才是勾选。
  */
 function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void): HTMLElement {
@@ -554,7 +601,10 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
   const head = el("div", "picker-head");
   const back = el("button", "link", t("picker.back"));
   back.id = "picker-back";
-  back.addEventListener("click", onClose);
+  back.addEventListener("click", () => {
+    flushPicker();
+    onClose();
+  });
   head.append(back, el("h3", undefined, t("picker.sourceTitle")));
 
   const search = el("label", "picker-search");
@@ -572,12 +622,17 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
   const empty = el("p", "picker-none", t("picker.noMatch"));
   empty.id = "picker-no-results";
   empty.hidden = true;
+  const nameError = el("p", "picker-none");
+  nameError.id = "picker-name-error";
+  nameError.setAttribute("role", "alert");
+  nameError.hidden = true;
 
-  const commit = (): void => {
-    // 顺序照选项顺序，不照勾选顺序（同 renderPicker）；不在题库里的旧选择原样留着
-    const keep = p.selected.filter((v) => !p.options.values.includes(v));
-    send({ v: 1, type: "setReviewPlatforms", values: [...keep, ...p.options.values.filter((v) => picked.has(v))] });
-  };
+  // 顺序照选项顺序，不照勾选顺序（同 renderPicker）；不在题库里的旧选择原样留着
+  const keep = p.selected.filter((v) => !p.options.values.includes(v));
+  const valuesNow = (): string[] => [...keep, ...p.options.values.filter((v) => picked.has(v))];
+  const sendIfChanged = changedOnly(valuesNow(), (values) => send({ v: 1, type: "setReviewPlatforms", values }));
+  /** 勾了只记下，关页时发（见 stagePicker） */
+  const commit = (): void => stagePicker(() => sendIfChanged(valuesNow()));
 
   /** 名字那几个字：点了换成输入框；Enter / 离开 = 存，Esc = 不存。空 = 恢复默认 */
   const nameSpan = (v: string): HTMLElement => {
@@ -603,8 +658,15 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
         if (done) return;
         done = true;
         const next = input.value.trim();
+        // 和别的来源现在的名字撞了就不改（后台同一条规则，bg.platformNameTaken）：不然两行同名分不出
+        const taken =
+          next !== "" &&
+          next !== platformLabel(v) &&
+          p.options.values.some((o) => o !== v && platformLabel(o, { names }).toLocaleLowerCase() === next.toLocaleLowerCase());
+        nameError.textContent = taken ? t("bg.platformNameTaken") : "";
+        nameError.hidden = !taken;
         // 改了才发：原样回车 / 点开又走开都不发（后台也会再比一次，不变不写）
-        if (save && next !== was) {
+        if (save && next !== was && !taken) {
           send({ v: 1, type: "attrChange", change: { op: "platformName", platform: v, name: next } });
           if (next === "" || next === platformLabel(v)) delete names[v];
           else names[v] = next;
@@ -672,10 +734,12 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
   };
   query.addEventListener("input", paint);
   section.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") onClose();
+    if (e.key !== "Escape") return;
+    flushPicker();
+    onClose();
   });
   paint();
-  section.append(head, search, options, empty);
+  section.append(head, search, options, empty, nameError);
   return section;
 }
 
@@ -753,8 +817,8 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
 /**
  * 面板内的搜索多选页（§7，2026-12-03-kerno-generic-ui §5 改）。
  *
- * - **勾一下立刻生效**，没有「完成」：每次勾选发一条 setScope（整组替换）。后台改设置
- *   停手 5 秒才推（index.ts SETTLE_MS），连勾几下不会多出 commit。
+ * - 没有「完成」：勾一下只改这一页，关页（返回 / Esc / 切 tab / 侧栏关掉，或开着不动 30 秒）
+ *   时发一条 setScope（整组替换），没变就不发 —— 见 stagePicker（Task 6 fix round 1）。
  * - 最上面一行「全选」（有半选态）；每行「N 张」。
  * - 返回 / Esc 只是回设置；在分层标签的下一层里，返回先回上一层。
  * - **列表自身滚动。** 这是 §7 给 picker 的明确例外 —— 它盖住整个 .pbody，
@@ -819,7 +883,10 @@ export function renderPicker(
   let prefix = "";
   const layered = tagRow;
   back.addEventListener("click", () => {
-    if (prefix === "") return onClose();
+    if (prefix === "") {
+      flushPicker();
+      return onClose();
+    }
     prefix = prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "";
     paint();
   });
@@ -848,17 +915,13 @@ export function renderPicker(
   );
 
   /**
-   * 勾选立刻生效：发整组。顺序照 ordered，不照勾选顺序 —— 同一组选择每次提交出同一个数组，
-   * 否则 kv 里的 scope 会因为点击顺序不同而「变了」，白白触发一次重建。
+   * 勾选只改这一页，关页时发整组（见 stagePicker）。顺序照 ordered，不照勾选顺序 ——
+   * 同一组选择每次提交出同一个数组，勾了又取消就和打开时一模一样、不发。
    */
-  const commit = (): void => {
-    send({
-      v: 1,
-      type: "setScope",
-      target: tagRow ? { kind: "tags" } : dimension === "difficulties" ? { kind: "attr", attr: DIFFICULTY_ATTR } : { kind: "lists" },
-      values: [...keep, ...ordered.map(valueOf).filter((v) => picked.has(v))],
-    });
-  };
+  const valuesNow = (): string[] => [...keep, ...ordered.map(valueOf).filter((v) => picked.has(v))];
+  const target = tagRow ? { kind: "tags" } : dimension === "difficulties" ? { kind: "attr", attr: DIFFICULTY_ATTR } : { kind: "lists" };
+  const sendIfChanged = changedOnly(valuesNow(), (values) => send({ v: 1, type: "setScope", target, values }));
+  const commit = (): void => stagePicker(() => sendIfChanged(valuesNow()));
 
   /**
    * 重画选项列表。**只在搜索词 / 层变化时调**，不在勾选时调。
@@ -936,7 +999,9 @@ export function renderPicker(
 
   query.addEventListener("input", paint);
   section.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") onClose();
+    if (e.key !== "Escape") return;
+    flushPicker();
+    onClose();
   });
 
   paint();
@@ -1685,6 +1750,10 @@ export function resetUiState(): void {
   clearInstallTimer();
   dragging = null;
   openPicker = null;
+  // 重置是丢掉面板本地状态，不是关页：攒着的不发
+  pickerStaged = null;
+  if (pickerIdle !== null) clearTimeout(pickerIdle);
+  pickerIdle = null;
 }
 
 function ladderOf(current: number[]): number[] {
@@ -1752,6 +1821,8 @@ const pendingDrafts = new Set<() => void>();
 let pageHideWatched = false;
 export function flushPendingDrafts(): void {
   for (const flush of [...pendingDrafts]) flush();
+  // 选择页攒着的选择同理：侧栏一关就没人点「返回」了
+  flushPicker();
 }
 function watchPageHide(): void {
   if (pageHideWatched) return;
@@ -2817,6 +2888,8 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
       },
     ];
   }
+  // 这一轮不画选择页（切走了、后台换了页）：攒着的选择不能留到下次打开
+  if (!(openPicker && openPicker !== "attrEditor" && view.settings)) flushPicker();
   if (openPicker && view.settings) {
     const dim = openPicker;
     const scope = view.settings.scope;
@@ -2829,7 +2902,7 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
             repaint();
           }),
         // **什么都不做。** 搜索词、在哪一层、滚动位置只活在 DOM 里，重画一次就丢了
-        // （勾选立刻发给后台，后台推回的状态不必重画这一页）。声明空 update = 「这一块我自己管」,
+        // （勾选由这一页自己记着、关页时发，后台推回的状态不必重画这一页）。声明空 update = 「这一块我自己管」,
         // 它换掉的是 renderPanel 原先那条 `pickerNode?.isConnected` 早退，
         // 和 main.ts 那条 `#scope-picker` 存在就不重画的豁免。
         update: () => {},

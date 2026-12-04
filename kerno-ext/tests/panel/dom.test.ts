@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
+import { flushPicker, PICKER_IDLE_MS, renderPanel, renderPicker, resetUiState, tickCountdowns, type Send } from "../../src/panel/dom.js";
 import {
   importPrompt,
   NEW_REPO_URL,
@@ -340,6 +340,14 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     box.checked = !box.checked;
     box.dispatchEvent(new Event("change", { bubbles: true }));
   };
+  /**
+   * 勾一个、再当它关页（发攒着的那一条）。下面多数用例测的是「发出去的是哪一组」；
+   * 什么时候发由「关页时才发」那几条专门测。
+   */
+  const tickSend = (box: HTMLInputElement) => {
+    tick(box);
+    flushPicker();
+  };
 
   it("选择题单页：单选，点一行就发 setMainList 并关；「不选」发空串；最后一行「新建题单」开 FORMAT.md", () => {
     const sent: Array<Record<string, unknown>> = [];
@@ -381,7 +389,7 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     host.append(renderPicker("difficulties", diffScope, (m) => sent.push(m), () => {}));
     const boxes = [...host.querySelectorAll<HTMLInputElement>(".picker-option:not(.po-all) input[type=checkbox]")];
     expect(boxes.map((b) => [b.value, b.checked])).toEqual([["Hard", true], ["Easy", false], ["Medium", false]]);
-    tick(boxes[1]!);
+    tickSend(boxes[1]!);
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "attr", attr: "难度" }, values: ["Hard", "Easy"] });
   });
 
@@ -404,7 +412,7 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     q.value = "二";
     q.dispatchEvent(new Event("input"));
     expect(labels()).toEqual(["二叉树"]);
-    tick(boxes(host)[0]!);
+    tickSend(boxes(host)[0]!);
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["公司/Meta", "题型/回溯", "题型/二叉树"] });
 
     host.replaceChildren(renderPicker("tags", tagScope, (m) => sent.push(m), () => {}));
@@ -414,7 +422,7 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     expect(labels()).toEqual(["字节"]);
     host.querySelector<HTMLButtonElement>("#picker-back")!.click();
     expect(labels()).toEqual(["面试", "组合"]);
-    tick(boxes(host).find((b) => b.value === "组合")!);
+    tickSend(boxes(host).find((b) => b.value === "组合")!);
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["公司/Meta", "题型/回溯", "组合"] });
 
     host.replaceChildren(renderPicker("companies", tagScope, (m) => sent.push(m), () => {}));
@@ -422,33 +430,82 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     expect(host.querySelector("h3")!.textContent).toBe("选择公司");
     // 全选是半选（Meta 勾着）→ 点一下全勾；再点全清。另外两份原样带上
     expect(allBox(host).indeterminate).toBe(true);
-    tick(allBox(host));
+    tickSend(allBox(host));
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/回溯", "公司/Meta", "公司/Google"] });
-    tick(allBox(host));
+    tickSend(allBox(host));
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/回溯"] });
   });
 
-  it("勾一下立刻发一条 setScope，整组替换；没有「完成」", () => {
+  it("勾一下只改这一页、不发；关页（返回）时发一条整组；没有「完成」（Task 6 fix round 1：一勾一个 commit）", () => {
     const sent: Array<Record<string, unknown>> = [];
-    const host = mount("tags", (m) => sent.push(m));
+    let closed = 0;
+    const host = document.createElement("div");
+    host.append(renderPicker("tags", scope, (m) => sent.push(m), () => { closed += 1; }));
     expect(host.querySelector("#picker-done, .picker-footer, .cta")).toBeNull();
     tick(boxes(host)[1]!);
-    expect(sent).toEqual([
-      { v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树", "贪心"] },
-    ]);
     tick(boxes(host)[0]!);
-    expect(sent.at(-1)).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["贪心"] });
+    expect(boxes(host).map((b) => b.checked)).toEqual([false, true, false]);
+    expect(sent).toEqual([]);
+    (host.querySelector("#picker-back") as HTMLButtonElement).click();
+    expect(sent).toEqual([{ v: 1, type: "setScope", target: { kind: "tags" }, values: ["贪心"] }]);
+    expect(closed).toBe(1);
   });
 
-  it("Esc / 返回只是回设置，什么都不发", () => {
+  it("勾了又取消再关：一条都不发；没勾就关也不发", () => {
     const sent: unknown[] = [];
     let closed = 0;
     const host = document.createElement("div");
     host.append(renderPicker("tags", scope, (m) => sent.push(m), () => { closed += 1; }));
+    tick(boxes(host)[1]!);
+    tick(boxes(host)[1]!);
+    // 全选三下：全勾 → 全清 → 全勾；再把后两个取消，回到打开时的「二叉树」
+    tick(allBox(host));
+    tick(allBox(host));
+    tick(allBox(host));
+    tick(boxes(host)[1]!);
+    tick(boxes(host)[2]!);
     host.querySelector("#scope-picker")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toEqual([]);
     (host.querySelector("#picker-back") as HTMLButtonElement).click();
     expect(sent).toEqual([]);
     expect(closed).toBe(2);
+  });
+
+  it("Esc 关页也发；开着不动 30 秒兜底发一次，之后没再改就不再发", () => {
+    vi.useFakeTimers();
+    try {
+      const sent: Array<Record<string, unknown>> = [];
+      const host = document.createElement("div");
+      host.append(renderPicker("tags", scope, (m) => sent.push(m), () => {}));
+      // 隔 6 秒勾一下，勾十下：每一下都把 30 秒重新算，一条不发
+      for (let i = 0; i < 10; i++) {
+        tick(boxes(host)[i % 3]!);
+        vi.advanceTimersByTime(6000);
+      }
+      expect(sent).toEqual([]);
+      vi.advanceTimersByTime(PICKER_IDLE_MS);
+      expect(sent).toHaveLength(1);
+      host.querySelector("#scope-picker")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(sent).toHaveLength(1);
+      tick(boxes(host)[0]!);
+      host.querySelector("#scope-picker")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(sent).toHaveLength(2);
+      vi.advanceTimersByTime(PICKER_IDLE_MS * 2);
+      expect(sent).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("侧栏关掉（pagehide）：攒着的那一条发出去，只发一次", () => {
+    const sent: unknown[] = [];
+    const host = document.createElement("div");
+    host.append(renderPicker("tags", scope, (m) => sent.push(m), () => {}));
+    tick(boxes(host)[2]!);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toHaveLength(1);
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toHaveLength(1);
   });
 
   it("全选行：一个没勾 = 空，勾了一部分 = 半选，全勾 = 勾；搜着时叫「全选搜索结果」、只管搜出来的", () => {
@@ -457,19 +514,19 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     expect(host.querySelector(".po-all .po-label")!.textContent).toBe("全选");
     expect(host.querySelector(".po-all .po-count")!.textContent).toBe("3 项");
     expect([allBox(host).checked, allBox(host).indeterminate]).toEqual([false, true]);
-    tick(allBox(host));
+    tickSend(allBox(host));
     expect(sent.pop()!.values).toEqual(["二叉树", "贪心", "滑动窗口"]);
     expect(boxes(host).every((b) => b.checked)).toBe(true);
     expect([allBox(host).checked, allBox(host).indeterminate]).toEqual([true, false]);
     // 单勾一个回到半选
-    tick(boxes(host)[2]!);
+    tickSend(boxes(host)[2]!);
     expect(allBox(host).indeterminate).toBe(true);
     const q = host.querySelector("#picker-query") as HTMLInputElement;
     q.value = "贪";
     q.dispatchEvent(new Event("input", { bubbles: true }));
     expect(host.querySelector(".po-all .po-label")!.textContent).toBe("全选搜索结果");
     expect(allBox(host).checked).toBe(true);
-    tick(allBox(host));
+    tickSend(allBox(host));
     expect(sent.pop()!.values).toEqual(["二叉树"]);
   });
 
@@ -530,7 +587,7 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     const host = document.createElement("div");
     host.append(renderPicker("lists", withLists, (m) => sent.push(m), () => {}));
     expect(host.querySelector(".picker-option:not(.po-all) .po-label")!.textContent).toBe("秋招冲刺");
-    tick(boxes(host)[0]!);
+    tickSend(boxes(host)[0]!);
     expect(sent[0]!.values).toEqual(["lists/fall.md"]);
   });
 
@@ -547,10 +604,10 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     expect([...host.querySelectorAll(".picker-option:not(.po-all) .po-count")].map((x) => x.textContent)).toEqual(["3 张", "2 张", "1 张"]);
     expect(host.querySelector("#picker-done, .cta")).toBeNull();
     const web = boxes(host).find((b) => b.value === "web")!;
-    tick(web);
+    tickSend(web);
     expect(sent).toEqual([{ v: 1, type: "setReviewPlatforms", values: ["gone", "leetcode", "web"] }]);
     expect(allBox(host).indeterminate).toBe(true);
-    tick(allBox(host));
+    tickSend(allBox(host));
     expect(sent.pop()).toEqual({ v: 1, type: "setReviewPlatforms", values: ["gone", "leetcode", "note", "web"] });
   });
 
@@ -584,6 +641,54 @@ describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效�
     expect(sent.pop()).toEqual({ v: 1, type: "attrChange", change: { op: "platformName", platform: "note", name: "" } });
     expect(nameOf("note").textContent).toBe("笔记");
     host.remove();
+  });
+
+  it("来源改名和别的来源现在的名字撞了：不发、名字不变、页上说原因", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const withPlatforms: ScopeView = {
+      ...scope,
+      platforms: { selected: ["leetcode"], options: { values: ["leetcode", "note", "web"], counts: {}, reason: null }, names: { note: "读书" } },
+    };
+    host.append(renderPicker("platforms", withPlatforms, (m) => sent.push(m), () => {}));
+    const nameOf = (v: string) => boxes(host).find((b) => b.value === v)!.closest("label")!.querySelector<HTMLElement>(".po-name")!;
+    const rename = (v: string, text: string) => {
+      nameOf(v).click();
+      const input = host.querySelector<HTMLInputElement>(".po-name-input")!;
+      input.value = text;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    };
+    rename("web", "读书");
+    rename("web", "leetcode");
+    expect(sent).toEqual([]);
+    expect(nameOf("web").textContent).toBe("网页");
+    const err = host.querySelector<HTMLElement>("#picker-name-error")!;
+    expect(err.hidden).toBe(false);
+    expect(err.textContent).toBe("已经有来源叫这个名字了");
+    rename("web", "文章");
+    expect(sent).toEqual([{ v: 1, type: "attrChange", change: { op: "platformName", platform: "web", name: "文章" } }]);
+    expect(err.hidden).toBe(true);
+    host.remove();
+  });
+
+  it("选择来源页：勾了又取消再关一条不发；改了关页时发一条", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = document.createElement("div");
+    const withPlatforms: ScopeView = {
+      ...scope,
+      platforms: { selected: ["leetcode"], options: { values: ["leetcode", "note"], counts: {}, reason: null } },
+    };
+    host.append(renderPicker("platforms", withPlatforms, (m) => sent.push(m), () => {}));
+    const note = boxes(host).find((b) => b.value === "note")!;
+    tick(note);
+    tick(note);
+    host.querySelector<HTMLButtonElement>("#picker-back")!.click();
+    expect(sent).toEqual([]);
+    tick(note);
+    expect(sent).toEqual([]);
+    host.querySelector("#scope-picker")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(sent).toEqual([{ v: 1, type: "setReviewPlatforms", values: ["leetcode", "note"] }]);
   });
 
 
@@ -2367,5 +2472,20 @@ describe("设置页属性卡：整行可点、右下角 ✎ / ↻（spec 2026-12
     expect(root.querySelector("#scope-picker")).toBeNull();
     row("techniques").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(root.querySelector("#scope-picker h3")!.textContent).toBe("选择题型");
+  });
+
+  it("选择页开着就切 tab：先发攒着的选择，再切", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    const state = withAttrs({ options: { ...settingsBase().scope.options, tags: { values: ["题型", "题型/回溯"], counts: {}, reason: null } } });
+    renderPanel(root, viewFor(state, 1000), send);
+    root.querySelector<HTMLElement>('.sf-row[data-dimension="techniques"]')!.click();
+    const box = root.querySelector<HTMLInputElement>('#scope-picker input[value="题型/回溯"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(send).not.toHaveBeenCalled();
+    root.querySelectorAll<HTMLButtonElement>(".pnav button")[0]!.click();
+    expect(send.mock.calls.map((c) => c[0].type)).toEqual(["setScope", "setTab"]);
+    expect(send.mock.calls[0]![0]).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/回溯"] });
   });
 });

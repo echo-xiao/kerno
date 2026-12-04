@@ -54,6 +54,31 @@ export async function currentScope(d: KernoDb): Promise<Scope> {
 }
 
 /**
+ * 两份范围是不是同一个筛选。各组都是「同组取或」的集合，顺序没有意义（选择页按选项顺序发，
+ * × 删值按原顺序发，两条路给出的顺序可能不同）；attrs 里空数组 = 不限 = 没这个键。
+ * 用来挡「勾了又取消」这种没变的 setScope：不重建，不进 outbox，不推（spec 2026-12-03-kerno-generic-ui §5 fix round 1）。
+ */
+export function sameScope(a: Scope, b: Scope): boolean {
+  const set = (xs: readonly string[]): string => JSON.stringify([...new Set(xs)].sort());
+  const attrs = (s: Scope): string =>
+    JSON.stringify(
+      Object.keys(s.attrs)
+        .filter((k) => (s.attrs[k] ?? []).length > 0)
+        .sort()
+        .map((k) => [k, set(s.attrs[k]!)]),
+    );
+  const time = (s: Scope): string => (s.time.kind === "all" ? "all" : `d${s.time.days}`);
+  return set(a.tags) === set(b.tags) && set(a.lists) === set(b.lists) && attrs(a) === attrs(b) && time(a) === time(b);
+}
+
+/** 两份「复习哪些来源」是不是同一组（顺序、重复都不算） */
+export function samePlatforms(a: readonly string[], b: readonly string[]): boolean {
+  const sa = new Set(a);
+  const sb = new Set(b);
+  return sa.size === sb.size && [...sa].every((x) => sb.has(x));
+}
+
+/**
  * 进复习的来源（设置 › 属性 › 来源，存 journey.json 的 reviewPlatforms；spec any-content §6）。
  * 没写过 → 缺省（只有 LeetCode）。
  */

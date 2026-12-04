@@ -175,9 +175,76 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
   });
 
   it("清空也要重建 —— 不然队列还停在被筛窄的那一版", async () => {
+    await setKv(db, "scope", { ...ANY_SCOPE, tags: ["题型/二叉树"] });
     const d = deps();
     await handleMessage({ v: 1, type: "clearScope" }, d);
     expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+
+  it("和存着的一样（顺序不同、重复、空属性）：不写、不重建 —— 重建就是一版计划、一个 commit（Task 6 fix round 1）", async () => {
+    const stored: Scope = { ...ANY_SCOPE, tags: ["二叉树", "贪心"], attrs: { 难度: ["Hard", "Easy"] }, lists: ["lists/a.md"] };
+    await setKv(db, "scope", stored);
+    const same: Msg[] = [
+      { v: 1, type: "setScope", target: { kind: "tags" }, values: ["贪心", "二叉树"] },
+      { v: 1, type: "setScope", target: { kind: "tags" }, values: ["贪心", "二叉树", "贪心"] },
+      { v: 1, type: "setScope", target: { kind: "attr", attr: "难度" }, values: ["Easy", "Hard"] },
+      { v: 1, type: "setScope", target: { kind: "attr", attr: "公司" }, values: [] },
+      { v: 1, type: "setScope", target: { kind: "lists" }, values: ["lists/a.md"] },
+      { v: 1, type: "setScopeTime", value: "all" },
+    ];
+    for (const msg of same) {
+      const d = deps();
+      expect(await handleMessage(msg, d)).toEqual({ state: "ok" });
+      expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    }
+    expect(await getKv<Scope>(db, "scope")).toEqual(stored);
+    // 真变了照常
+    const d = deps();
+    await handleMessage({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["贪心"] }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+    // 已经是「不限」再清空：也不重建
+    await setKv(db, "scope", ANY_SCOPE);
+    const d2 = deps();
+    await handleMessage({ v: 1, type: "clearScope" }, d2);
+    expect(d2.applyAndRebuild).not.toHaveBeenCalled();
+  });
+
+  it("setReviewPlatforms 同一组（顺序 / 重复不同、等于缺省）：不写、不重建", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["leetcode"] }, d);
+    expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    expect(await getKv(db, "reviewPlatforms")).toBeNull();
+    await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["note", "leetcode"] }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+    await handleMessage({ v: 1, type: "setReviewPlatforms", values: ["leetcode", "note", "note"] }, d);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+
+  it("并发的 setScope 排成一队：后到的读到先到的写，不会两条交错、后写盖掉先写", async () => {
+    await setKv(db, "scope", ANY_SCOPE);
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let calls = 0;
+    const d = deps({
+      applyAndRebuild: vi.fn(async () => {
+        calls += 1;
+        order.push(`rebuild${calls}:start`);
+        // 第一条卡在重建里：第二条要等它，不能先读到旧的 scope
+        if (calls === 1) await gate;
+        order.push(`rebuild${calls}:end`);
+      }),
+    });
+    const a = handleMessage({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树"] }, d);
+    const b = handleMessage({ v: 1, type: "setScope", target: { kind: "attr", attr: "难度" }, values: ["Hard"] }, d);
+    const c = handleMessage({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树"] }, d);
+    for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+    expect(order).toEqual(["rebuild1:start"]);
+    release();
+    await Promise.all([a, b, c]);
+    expect(order).toEqual(["rebuild1:start", "rebuild1:end", "rebuild2:start", "rebuild2:end"]);
+    // 两维都在（没有一条读到旧值盖掉另一条）；第三条和存着的一样，没重建
+    expect(await getKv<Scope>(db, "scope")).toMatchObject({ tags: ["二叉树"], attrs: { 难度: ["Hard"] } });
   });
 });
 
@@ -235,6 +302,8 @@ describe("轮次方式下改范围：照常保存，下轮生效（用户 2026-1
   for (const msg of scopeMsgs) {
     it(`${msg.type} 在轮次方式下放行：存范围 + 重建（重建用的是冻结的那一轮）`, async () => {
       await setKv(db, "policy", { method: "round" });
+      // 先筛窄一点：和存着的一样的范围不重建（Task 6 fix round 1），这里测的是「变了」
+      await setKv(db, "scope", { ...ANY_SCOPE, lists: ["lists/a.md"] });
       const d = deps();
       await handleMessage(msg, d);
       expect(d.applyAndRebuild).toHaveBeenCalledOnce();

@@ -84,7 +84,17 @@ describe("列表", () => {
 });
 
 describe("详情", () => {
-  const open = (name: string) => button(rowOf(name), "选择 ›").click();
+  const open = (name: string) => rowOf(name).click();
+
+  it("列表行整行可点（稿子没有「选择 ›」）：点 / Enter 进详情，行尾 ›；点勾选框不进", () => {
+    expect(qa("#attr-list .attr-row button.link")).toEqual([]);
+    expect(rowOf("课程").getAttribute("role")).toBe("button");
+    expect(rowOf("课程").querySelector(".sf-chev")!.textContent).toBe("›");
+    rowOf("课程").querySelector<HTMLInputElement>(".attr-check")!.click();
+    expect(q("#attr-title").textContent).not.toBe("课程");
+    rowOf("课程").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(q("#attr-title").textContent).toBe("课程");
+  });
 
   it("用户属性：名称是输入框，改了发 rename；返回先回列表", () => {
     open("课程");

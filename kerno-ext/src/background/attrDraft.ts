@@ -12,6 +12,7 @@ import { allLibrary, commitCapture, getKv, putLibrary, setKv, type KernoDb, type
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, difficultyEditOk, difficultyValueOk, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
+import { DEFAULT_REVIEW_PLATFORMS, platformOf } from "../practice/candidates.js";
 import { t } from "../i18n/index.js";
 import { platformLabel, platformNamesOf, type PlatformNames } from "../practice/platformLabel.js";
 
@@ -305,7 +306,16 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       const name = c.name.trim();
       // 空、或写回了默认名（LeetCode / 笔记 / 网页）= 恢复默认：不留这个键
       if (name === "" || name === platformLabel(c.platform)) delete next[c.platform];
-      else next[c.platform] = name;
+      else {
+        // 和别的来源现在的名字撞了：选择页、属性卡上就分不出是哪一个（不分大小写）
+        const others = new Set([...DEFAULT_REVIEW_PLATFORMS, "note", "web", ...Object.keys(was), ...library.map(platformOf)]);
+        others.delete(c.platform);
+        const key = name.toLocaleLowerCase();
+        if ([...others].some((p) => platformLabel(p, { names: was }).toLocaleLowerCase() === key)) {
+          return { ok: false, reason: t("bg.platformNameTaken") };
+        }
+        next[c.platform] = name;
+      }
       if (sameNames(was, next)) return { ok: true, scopeChanged: false };
       await applyLayout(d, { platformNames: next }, now);
       return { ok: true, scopeChanged: false };

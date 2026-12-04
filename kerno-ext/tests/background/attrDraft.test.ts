@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { t } from "../../src/i18n/index.js";
 import {
   applyAttrEdits, applyAttrRename, applyLayout, attrDraft, attrDraftDue, commitAttrDraft, mergeEdit, removeAttrValue, serial,
 } from "../../src/background/attrDraft.js";
@@ -267,5 +268,19 @@ describe("来源改名 → journey.json.platformNames（spec 2026-12-03-kerno-ge
     expect(await getKv(db, "attrDraft")).toBeNull();
     expect(await commitAttrDraft(db, "w", NOW + 10)).toBe(false);
     expect(await outbox()).toHaveLength(0);
+  });
+
+  it("和别的来源现在的名字撞了（不分大小写；含改过的名字）：拒绝，不写", async () => {
+    await setKv(db, "journey", { platformNames: { note: "读书" } });
+    for (const c of [
+      { platform: "note", name: "leetcode" },
+      { platform: "web", name: "读书" },
+      { platform: "web", name: "LEETCODE" },
+    ]) {
+      expect(await applyAttrChange(db, { op: "platformName", ...c }, NOW)).toEqual({ ok: false, reason: t("bg.platformNameTaken") });
+    }
+    // note 原来的默认名「笔记」现在没人用了：web 可以叫它
+    expect(await applyAttrChange(db, { op: "platformName", platform: "web", name: "笔记" }, NOW)).toEqual({ ok: true, scopeChanged: false });
+    expect((await getKv<{ platformNames: unknown }>(db, "journey"))!.platformNames).toEqual({ note: "读书", web: "笔记" });
   });
 });

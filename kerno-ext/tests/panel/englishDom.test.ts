@@ -124,6 +124,9 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     expect(labels).toEqual(expect.arrayContaining(["动态规划", "二叉树"]));
     el.querySelector<HTMLInputElement>('input[value="题型/二叉树"]')!.click();
     expect(el.querySelector(".po-all")!.textContent).toContain("Select all");
+    // 勾了不发，关页时发（Task 6 fix round 1）
+    expect(msgs).toEqual([]);
+    el.querySelector<HTMLButtonElement>("#picker-back")!.click();
     expect(msgs).toEqual([{ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/动态规划", "题型/二叉树"] }]);
   });
 
@@ -159,7 +162,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
       setLang("en");
       paint();
       const open = [...root.querySelectorAll<HTMLElement>(".attr-row")].find((r) => r.querySelector(".ttl")?.textContent === "Topic")!;
-      (open.querySelector("button.link") as HTMLElement).click();
+      open.click();
       expect(bad(root)).toEqual([]);
       expect(root.querySelector("h3")!.textContent).toBe("Topic");
       click("button.attr-row", "动态规划");
@@ -175,7 +178,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
       setLang("en");
       paint();
       const open = [...root.querySelectorAll<HTMLElement>(".attr-row")].find((r) => r.querySelector(".ttl")?.textContent === "课程")!;
-      (open.querySelector("button.link") as HTMLElement).click();
+      open.click();
       const inp = root.querySelector<HTMLInputElement>("input[placeholder]")!;
       inp.value = "a/b";
       inp.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));

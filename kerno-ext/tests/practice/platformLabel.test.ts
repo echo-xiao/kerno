@@ -33,5 +33,7 @@ describe("来源标签一处算（spec 2026-12-03-kerno-generic-ui §2、§5）"
     expect(platformNamesOf({})).toEqual({});
     expect(platformNamesOf({ platformNames: ["x"] })).toEqual({});
     expect(platformNamesOf({ platformNames: { leetcode: " 力扣 ", note: "", web: 3 } })).toEqual({ leetcode: "力扣" });
+    // 别处改的 journey.json 不过 router 那道 40 字的闸：读的时候也截
+    expect(platformNamesOf({ platformNames: { note: "长".repeat(60) } })).toEqual({ note: "长".repeat(40) });
   });
 });

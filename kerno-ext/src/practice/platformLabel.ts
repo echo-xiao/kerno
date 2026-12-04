@@ -3,12 +3,12 @@ import { t } from "../i18n/index.js";
 /** journey.json 的 `platformNames`（spec 2026-12-03-kerno-generic-ui §5）：平台键 → 用户改的显示名 */
 export type PlatformNames = Readonly<Record<string, string>>;
 
-/** 从 journey 里取 platformNames。只收非空字串；没有 / 坏的就是空表（= 全用缺省名） */
+/** 从 journey 里取 platformNames。只收非空字串，截到 40 字（同 router 写入的上限：别处改的 journey.json 不受那道闸）；没有 / 坏的就是空表（= 全用缺省名） */
 export function platformNamesOf(journey: unknown): PlatformNames {
   const raw = (journey as { platformNames?: unknown } | null | undefined)?.platformNames;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};
-  for (const [k, v] of Object.entries(raw)) if (typeof v === "string" && v.trim() !== "") out[k] = v.trim();
+  for (const [k, v] of Object.entries(raw)) if (typeof v === "string" && v.trim() !== "") out[k] = v.trim().slice(0, 40);
   return out;
 }
 
