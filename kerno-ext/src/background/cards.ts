@@ -5,7 +5,7 @@ import { encodeMeta } from "../domain/metaCodec.js";
 import { createdNoteEdit } from "../practice/noteEdits.js";
 import { platformOf } from "../practice/candidates.js";
 import { detectTab } from "../platforms/registry.js";
-import { allLibrary, amendCreateSeed, commitCapture, getKv, lastAdvanceDay, putLibrary, setKv, type KernoDb } from "../store/db.js";
+import { allLibrary, amendCreateSeed, amendPendingCardInfo, commitCapture, getKv, lastAdvanceDay, putLibrary, setKv, type KernoDb } from "../store/db.js";
 import { t } from "../i18n/index.js";
 import type { ShownCard } from "./activeProblem.js";
 import { cachedRecap, recapKey } from "./content.js";
@@ -369,10 +369,12 @@ export async function setTitle(deps: CardDeps, cardId: CardId, title: unknown): 
 
 /**
  * 建卡那条还没推上去：直接改它的种子（db.amendCreateSeed，一个 commit，也不会被先推的 cardInfo
- * 当成「远端没有」丢掉）；推上去了、或者正在推 → 另排一条 cardInfo（flush 让它等那条种子，outbox.waitsForSeed）。
+ * 当成「远端没有」丢掉）；推上去了、或者正在推 → 另排一条 cardInfo（flush 让它等那条种子，outbox.waitsForSeed）——
+ * 已经排着一条没领走的 cardInfo 就并进那条（db.amendPendingCardInfo），来回点不一下一条。
  */
 async function queueCardInfo(deps: CardDeps, op: Extract<OutboxOp, { kind: "cardInfo" }>, patch: (m: CardMeta) => CardMeta): Promise<void> {
   if (await amendCreateSeed(deps.db, op.cardId, patch)) return;
+  if (await amendPendingCardInfo(deps.db, op)) return;
   await commitCapture(deps.db, { records: [], events: [], advances: [], entry: outboxEntry(deps, [op]) });
 }
 

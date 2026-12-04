@@ -6,6 +6,7 @@ import { viewFor, type PanelState } from "../../src/panel/view.js";
 import { fullFixture } from "./fixtures.js";
 import { parseMarkdown } from "../../src/content/markdown.js";
 import { setLang } from "../../src/i18n/index.js";
+import { attrPopRefused } from "../../src/panel/attrPop.js";
 
 const ZHIHU = "https://www.zhihu.com/question/39948290";
 const zh = { lang: "zh" as const, language: "zh" as const };
@@ -312,6 +313,22 @@ describe("网页 / 笔记卡", () => {
     key(inp2, "Enter");
     expect(sent).toEqual([]);
     expect(root.querySelector('.ap-edit[data-k="公司"]')).not.toBeNull();
+  });
+
+  it("后台拒了 op:new（重名 / 斜杠…）：不再开着那个不存在的属性，「＋ 属性」列表回来（Task 9）", () => {
+    paint(webState());
+    chip().click();
+    root.querySelector<HTMLButtonElement>(".ap-add-row")!.click();
+    const inp = root.querySelector<HTMLInputElement>(".ap-add-input")!;
+    inp.value = "a/b";
+    key(inp, "Enter");
+    expect(sent).toEqual([{ v: 1, type: "attrChange", change: { op: "new", name: "a/b" } }]);
+    attrPopRefused(sent[0]!.change);
+    paint(webState());
+    expect(root.querySelector('.ap-edit[data-k="a/b"]')).toBeNull();
+    expect(rowKeys()).not.toContain("a/b");
+    expect(root.querySelector(".ap-add-row")!.classList.contains("is-open")).toBe(true);
+    expect(root.querySelector(".ap-add-list")).not.toBeNull();
   });
 
   it("设置里没勾的属性不出", () => {

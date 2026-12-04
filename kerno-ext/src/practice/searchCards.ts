@@ -28,6 +28,8 @@ export function searchCards<E extends Pick<LibraryEntry, "cardId" | "title" | "l
     if (label.includes(q)) return 1;
     if (e.tags.some((t) => t.toLowerCase().includes(q))) return 2;
     if (e.source?.url && normalizeUrl(e.source.url).toLowerCase().includes(qUrl)) return 3;
+    // 旧的 LeetCode 卡可能没存 source.url：网址这一档也认 slug（敲 slug，或贴题目页链接 /problems/<slug>/…）
+    if (e.lc && (e.lc.slug.toLowerCase().includes(q) || lcProblemUrl(qUrl, e.lc.slug))) return 3;
     return -1;
   };
   return library
@@ -39,6 +41,14 @@ export function searchCards<E extends Pick<LibraryEntry, "cardId" | "title" | "l
     .sort((a, b) => a.r - b.r || a.label.localeCompare(b.label) || (a.e.cardId < b.e.cardId ? -1 : 1))
     .slice(0, limit)
     .map((x) => x.e);
+}
+
+function lcProblemUrl(qUrl: string, slug: string): boolean {
+  const i = qUrl.indexOf(`/problems/${slug.toLowerCase()}`);
+  if (i < 0) return false;
+  const next = qUrl[i + "/problems/".length + slug.length];
+  // 后面紧跟 / ? 或到头：two-sum 不认 two-sum-ii 的链接
+  return next === undefined || next === "/" || next === "?";
 }
 
 function looksLikeUrl(q: string): boolean {

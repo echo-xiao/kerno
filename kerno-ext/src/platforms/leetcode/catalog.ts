@@ -39,19 +39,27 @@ export async function ensureCatalog(
 
   inflight ??= (async () => {
     try {
-      const { items, solvedCount } = await fetchImpl();
-      await host.kv.put(LC_KEY.catalog, { fetchedAt: host.now(), items } satisfies StoredCatalog);
-      // 同一个响应里的「已做题数」：设置页「回溯」下面「已迁移 x / 总数 道」的总数。不另发请求
-      // 这次没带回来（null）就留着上次那个数，不盖成 null
-      if (solvedCount !== null) await host.kv.put(LC_KEY.solvedCount, solvedCount);
-      await host.kv.put(LC_KEY.catalogFailedAt, null);
-      return items;
-    } catch (err) {
-      // 超预算是调度器的闸（host.ts）：穿出去停掉这一轮；不是「拉失败」，不记 24 小时停
-      if (err instanceof BudgetExceeded) throw err;
-      console.log("[kerno] 题目清单没拉到（24 小时内不再试）:", String(err));
-      await host.kv.put(LC_KEY.catalogFailedAt, host.now());
-      return stored?.items ?? null;
+      // 上面两次读是在单飞之外 await 的：读完之后、走到这里之前，前一次可能刚拉完（或刚记下失败）
+      // 并清掉了单飞 —— 照着手里那份旧判断再开一次就是两次请求。进了单飞再读一遍本机，闸照旧
+      const fresh = await host.kv.get<StoredCatalog>(LC_KEY.catalog);
+      if (fresh && host.now() - fresh.fetchedAt < WEEK) return fresh.items;
+      const failed = await host.kv.get<UnixSeconds>(LC_KEY.catalogFailedAt);
+      if (failed !== null && host.now() - failed < DAY) return fresh?.items ?? null;
+      try {
+        const { items, solvedCount } = await fetchImpl();
+        await host.kv.put(LC_KEY.catalog, { fetchedAt: host.now(), items } satisfies StoredCatalog);
+        // 同一个响应里的「已做题数」：设置页「回溯」下面「已迁移 x / 总数 道」的总数。不另发请求
+        // 这次没带回来（null）就留着上次那个数，不盖成 null
+        if (solvedCount !== null) await host.kv.put(LC_KEY.solvedCount, solvedCount);
+        await host.kv.put(LC_KEY.catalogFailedAt, null);
+        return items;
+      } catch (err) {
+        // 超预算是调度器的闸（host.ts）：穿出去停掉这一轮；不是「拉失败」，不记 24 小时停
+        if (err instanceof BudgetExceeded) throw err;
+        console.log("[kerno] 题目清单没拉到（24 小时内不再试）:", String(err));
+        await host.kv.put(LC_KEY.catalogFailedAt, host.now());
+        return fresh?.items ?? null;
+      }
     } finally {
       inflight = null;
     }

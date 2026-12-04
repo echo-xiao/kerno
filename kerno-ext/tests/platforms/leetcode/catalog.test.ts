@@ -5,7 +5,7 @@ import {
   _resetCatalogInflight,
 } from "../../../src/platforms/leetcode/catalog.js";
 import { BudgetExceeded } from "../../../src/platforms/host.js";
-import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
+import { LC_KEY, LC_KV } from "../../../src/platforms/leetcode/keys.js";
 import { lcHost } from "../../../src/background/sourceHost.js";
 import type { ParsedCatalog } from "../../../src/platforms/leetcode/lcCatalog.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../../src/store/db.js";
@@ -73,6 +73,60 @@ describe("ensureCatalog（每 7 天最多一次，失败 24 小时不再试，�
     const over = vi.fn(async (): Promise<ParsedCatalog> => { throw new BudgetExceeded("leetcode.catalog", 1); });
     await expect(ensureCatalog(db, () => NOW, over)).rejects.toBeInstanceOf(BudgetExceeded);
     expect(await getKv(db, LC_KV.catalogFailedAt)).toBeNull();
+  });
+
+  // Task 9：第二个调用读完「没有清单」、还没读到 failedAt 时，第一个那次拉完、单飞清掉了 ——
+  // 它若照着手里那份旧判断再开一次，就是两次请求。单飞里重读一遍本机，新鲜 / 24 小时停就不拉
+  it("单飞清掉之后才进来的那个：重读本机，清单已新鲜 → 不再拉第二次", async () => {
+    const kv = new Map<string, unknown>();
+    let releaseB!: () => void;
+    const holdB = new Promise<void>((r) => (releaseB = r));
+    let finishA!: (v: ParsedCatalog) => void;
+    const first = new Promise<ParsedCatalog>((r) => (finishA = r));
+    const f = vi.fn((): Promise<ParsedCatalog> => (f.mock.calls.length === 1 ? first : Promise.resolve({ items, solvedCount: null })));
+    let held = false;
+    const host = {
+      now: () => NOW,
+      kv: {
+        get: async (k: string) => {
+          // 第一个已经在拉（f 调过了）：第二个读 failedAt 时停住，等第一个拉完、单飞清掉
+          if (k === LC_KEY.catalogFailedAt && f.mock.calls.length > 0 && !held) {
+            held = true;
+            await holdB;
+          }
+          return kv.get(k) ?? null;
+        },
+        put: async (k: string, v: unknown) => void kv.set(k, v),
+      },
+    } as unknown as Parameters<typeof ensure>[0];
+    const a = ensure(host, f);
+    await vi.waitFor(() => expect(f).toHaveBeenCalledOnce());
+    const b = ensure(host, f);
+    await vi.waitFor(() => expect(held).toBe(true));
+    finishA({ items, solvedCount: null });
+    expect(await a).toEqual(items);
+    releaseB();
+    expect(await b).toEqual(items);
+    expect(f).toHaveBeenCalledOnce();
+  });
+
+  it("单飞里重读：别处刚记下失败（24 小时停）→ 不拉，回旧清单", async () => {
+    const kv = new Map<string, unknown>([[LC_KEY.catalog, { fetchedAt: NOW - 8 * DAY, items }]]);
+    const host = {
+      now: () => NOW,
+      kv: {
+        get: async (k: string) => {
+          const v = kv.get(k) ?? null;
+          // 外面那次读完 failedAt（null）之后，别的路径记下了失败
+          if (k === LC_KEY.catalogFailedAt) kv.set(k, NOW - 60);
+          return v;
+        },
+        put: async (k: string, v: unknown) => void kv.set(k, v),
+      },
+    } as unknown as Parameters<typeof ensure>[0];
+    const f = fetcher();
+    expect(await ensure(host, f)).toEqual(items);
+    expect(f).not.toHaveBeenCalled();
   });
 
   it("没有清单又拉失败 → null", async () => {

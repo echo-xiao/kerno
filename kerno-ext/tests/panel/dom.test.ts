@@ -1450,6 +1450,22 @@ describe("编辑态（稿子 #recap-editor）", () => {
     vi.useRealTimers();
   });
 
+  it("防抖刚落盘（saveDraft 还在路上）就 ⌘Enter：全文照样跟着 saveRecap 走（Task 9）", () => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const root = mount((m) => sent.push(m), { text: "写了" });
+    (ta(root).querySelector("p") ?? ta(root)).append(document.createTextNode("一半"));
+    ta(root).dispatchEvent(new Event("input", { bubbles: true }));
+    vi.advanceTimersByTime(500);
+    ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+    expect(sent).toEqual([
+      { v: 1, type: "saveDraft", cardId: "lc-0033-p33", text: "写了一半", images: [] },
+      { v: 1, type: "saveRecap", cardId: "lc-0033-p33", text: "写了一半" },
+    ]);
+    root.remove();
+    vi.useRealTimers();
+  });
+
   it("点那个绿勾也发 saveRecap", () => {
     const sent: Record<string, unknown>[] = [];
     const root = mount((m) => sent.push(m));

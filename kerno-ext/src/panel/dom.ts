@@ -53,7 +53,8 @@ import {
 } from "./slashCommands.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { DETACH, reconcile, type Block } from "./reconcile.js";
-import { attrChip, renderAttrEditor, resetAttrEditor, resetAttrPop } from "./attrEditor.js";
+import { renderAttrEditor, resetAttrEditor } from "./attrEditor.js";
+import { attrChip, resetAttrPop } from "./attrPop.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
@@ -1862,10 +1863,11 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
     // 又落一份旧的回去（fix round 1）。题解那条（saveRecap）后台从草稿里取正文，不撤，照旧
     if (opts.save) {
       if (opts.save(md(), ta)) cancelDraft();
-    } else if (timer !== undefined) {
+    } else if (timer !== undefined || md() !== opened) {
       // 500ms 防抖里还有没落盘的字：撤掉那一下，全文跟着 saveRecap 一起走（后台先换草稿再推）。
       // 不能先 flush 再发 —— saveDraft / saveRecap 是两条并发消息，后台不保证先写完草稿。
-      // 子项目 3 之前（✓ 和 ⌘Enter 都只发 saveRecap）就丢最后半秒的字（Task 4 审查）
+      // 子项目 3 之前（✓ 和 ⌘Enter 都只发 saveRecap）就丢最后半秒的字（Task 4 审查）。
+      // 防抖**刚**落过也一样（Task 9）：那条 saveDraft 可能还在路上 —— 只要字和打开时后台给的那份不同，就带上全文
       cancelDraft();
       send({ v: 1, type: "saveRecap", cardId: view.cardId, text: md() });
     } else {
@@ -1895,6 +1897,8 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
 
   /** 当前内容的 markdown。存的是它，不是 DOM。 */
   const md = (): string => domToMarkdown(ta);
+  /** 打开时后台给的那份（按同一个 md() 算，免得渲染往返的差异被当成改过）。字和它不同，保存就带全文 */
+  const opened = md();
 
   const foot = el("div", "editor-foot");
   const tools = el("div", "editor-tools");

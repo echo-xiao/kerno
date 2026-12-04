@@ -225,6 +225,25 @@ describe("setSource", () => {
     expect(await setSource(deps(), cardId, "note")).toEqual({ ok: true });
     expect(await db.count("outbox")).toBe(1);
   });
+  it("网页 ↔ 笔记来回点：还没领走的那条 cardInfo 就地合并，不一下一条；正在推的不碰，另排（Task 9）", async () => {
+    const r = await createCard(deps(), { url: "https://example.com/a", title: "t", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const [seed] = await db.getAll("outbox");
+    await patchOutbox(db, seed!.opId, { status: "synced" });
+    for (const k of ["note", "web", "note", "web"] as const) expect(await setSource(deps(), cardId, k)).toEqual({ ok: true });
+    expect(await setTitle(deps(), cardId, "新")).toEqual({ ok: true });
+    const pending = (await db.getAll("outbox")).filter((e) => e.status !== "synced");
+    expect(pending.map((e) => e.ops)).toEqual([[{ kind: "cardInfo", cardId, platform: "web", title: "新" }]]);
+    // 那条被领走（sending）：不改它，另排一条
+    await patchOutbox(db, pending[0]!.opId, { status: "sending" });
+    expect(await setSource(deps(), cardId, "note")).toEqual({ ok: true });
+    const after = (await db.getAll("outbox")).filter((e) => e.status !== "synced");
+    expect(after.map((e) => e.ops)).toEqual(expect.arrayContaining([
+      [{ kind: "cardInfo", cardId, platform: "web", title: "新" }],
+      [{ kind: "cardInfo", cardId, platform: "note" }],
+    ]));
+    expect(after).toHaveLength(2);
+  });
 });
 
 describe("showCard / pinnedCard", () => {

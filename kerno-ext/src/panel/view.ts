@@ -392,7 +392,7 @@ export function attrPanelFor(recap: RecapState, attrs: AttrsView, noteSlot: stri
         return {
           ...base, kind: "single", editable: true,
           // LeetCode 卡的难度只能换不能清（domain/attrNames.difficultyEditOk）
-          values: own.map((v) => ({ value: v, label: DIFFICULTY[v]?.label ?? v, removable: !isLc })),
+          values: own.map((v) => ({ value: v, label: difficultyLabel(v), removable: !isLc })),
           options: DIFF_ORDER.map((v) => ({ value: v, label: t(`diff.${v.toLowerCase()}` as "diff.easy"), checked: own.includes(v) })),
         };
       }
@@ -480,7 +480,7 @@ function chipFor(recap: RecapState, noteSlot: string, attrs?: AttrsView): { chip
   const hidden = attrs?.hidden.includes(key) ?? false;
   const own = hidden ? [] : cardValues(recap, key);
   const [slot, vs] = own.length > 0 ? [noteSlot, own] : ["来源", recap.attrs?.["来源"] ?? []];
-  const labels = slot === "难度" ? vs.map((v) => DIFFICULTY[v]?.label ?? v) : vs;
+  const labels = slot === "难度" ? vs.map(difficultyLabel) : vs;
   const name = attrs ? attrDisplayName(attrs, attrs.order.find((k) => slotOf(k) === slot) ?? slot) : (builtinLabel(slot) ?? slot);
   return { chip: labels.join(" · "), chipTip: labels.length > 0 ? `${name}：${labels.join("、")}` : "" };
 }
@@ -1285,6 +1285,11 @@ const DIFFICULTY: Record<string, { label: string; cls: string }> = {
   Medium: { label: "Med.", cls: "medium" },
   Hard: { label: "Hard", cls: "hard" },
 };
+
+/** 难度存储值 → 短写（Easy / Med. / Hard）；不认得的原样。全面板就这一张表（编辑属性页、笔记页属性面板、芯片） */
+export function difficultyLabel(v: string): string {
+  return DIFFICULTY[v]?.label ?? v;
+}
 
 export function difficultyOf(d: string | null): { label: string; cls: string } {
   return (d === null ? undefined : DIFFICULTY[d]) ?? { label: t("difficulty.unknown"), cls: "unknown" };

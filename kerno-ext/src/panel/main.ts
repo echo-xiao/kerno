@@ -1,5 +1,6 @@
 import { acceptImportResult, acceptSearchResults, openFeedback, renderPanel, tickCountdowns, type SearchResultsView, type Send } from "./dom.js";
 import { attrEditorError } from "./attrEditor.js";
+import { attrPopRefused } from "./attrPop.js";
 import { viewFor, type PanelState } from "./view.js";
 import { t } from "../i18n/index.js";
 import { FEEDBACK_REQUEST, OPEN_FEEDBACK, PANEL_PORT, STATE_CHANGED } from "../domain/messages.js";
@@ -152,6 +153,7 @@ const send: Send = (msg) => {
       // 属性改动在笔记页的属性面板里被拒（值里有 /、难度不能清…）：那里没有编辑属性页的页底，同上说出来
       const onNotePage = msg.type === "attrChange" && lastState?.tab === "problem";
       if ((SAY_REFUSAL.has(String(msg.type)) || onNotePage) && res && typeof res === "object" && (res as { ok?: unknown }).ok === false) {
+        if (onNotePage) attrPopRefused(msg.change);
         refused(String((res as { reason?: unknown }).reason ?? t("main.noChange")));
         return;
       }

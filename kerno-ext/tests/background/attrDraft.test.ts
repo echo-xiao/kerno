@@ -202,7 +202,7 @@ describe("笔记页属性面板的一阵改动（spec 2026-12-03-kerno-generic-u
   it("勾、取消、新建值、换难度、新建属性再给它值：都进同一份草稿，停手后只入队一个 outbox 条目", async () => {
     const { applyAttrChange } = await import("../../src/background/attrDraft.js");
     await putLibrary(db, [card(1, { 公司: ["Google"] }), card(2, { 公司: ["Meta"] })]);
-    // 面板发的就是这几条（attrEditor.ts 的 attrChip：× / 勾选 / 新建「…」/ 难度单选 / 新建属性…）
+    // 面板发的就是这几条（attrPop.ts 的 attrChip：× / 勾选 / 新建「…」/ 难度单选 / 新建属性…）
     const burst = [
       { op: "edit", cardId: "n-1", group: "公司", add: ["Meta"], remove: [] },
       { op: "edit", cardId: "n-1", group: "公司", add: [], remove: ["Google"] },

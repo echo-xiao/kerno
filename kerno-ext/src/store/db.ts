@@ -383,6 +383,28 @@ export async function amendCreateSeed(
   return ok;
 }
 
+/**
+ * 网页 ↔ 笔记来回点、连着改名（spec 2026-12-03-kerno-generic-ui §3.4）：同一张卡还有一条没领走（pending）的
+ * cardInfo，就把这次改动并进那条（后来的字段盖前面的），不一下一条。来回点回原样也只剩这一条 ——
+ * commitPlan 照远端那份改，没变就不写。
+ *
+ * 规矩同 amendCreateSeed：读状态和改写在同一个 outbox 事务里，和 claimOutbox 串行 —— 已经 sending 的不碰，
+ * 只认整条就是这一个 cardInfo 的（queueCardInfo 排的那种）。没有可并的 → false，调用方照旧另排一条。
+ */
+export async function amendPendingCardInfo(
+  db: KernoDb,
+  op: Extract<OutboxOp, { kind: "cardInfo" }>,
+): Promise<boolean> {
+  const tx = db.transaction("outbox", "readwrite");
+  const hits = ((await tx.store.getAll()) as OutboxEntry[])
+    .filter((e) => e.status === "pending" && e.ops.length === 1 && e.ops[0]!.kind === "cardInfo" && e.ops[0]!.cardId === op.cardId)
+    .sort((a, b) => a.createdAt - b.createdAt || (a.seq ?? 0) - (b.seq ?? 0));
+  const last = hits[hits.length - 1];
+  if (last) await tx.store.put({ ...last, ops: [{ ...last.ops[0]!, ...op }] });
+  await tx.done;
+  return last !== undefined;
+}
+
 export async function getKv<T>(db: KernoDb, key: string): Promise<T | null> {
   return ((await db.get("kv", key))?.value as T | undefined) ?? null;
 }
