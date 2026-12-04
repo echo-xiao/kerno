@@ -1,10 +1,10 @@
 # kerno-ext
 
-Kerno 的写端：Chrome 扩展。把 LeetCode 的 AC 采集下来，记成一次复习完成，
-用一个 commit 写进你自己的私有数据仓库（`kerno-data`）。
+Kerno 的写端：Chrome 扩展（侧栏）。把 LeetCode 题、网页和自己的笔记都做成卡片，按时间复习，
+写进你自己的私有数据仓库（`kerno-data`）。LeetCode 是其中一个来源：它的 AC 记成一次复习完成。
 
-设计见 `leetcode-journey/docs/superpowers/specs/2026-11-29-kerno-extension-capture-to-commit-design.md`，
-实现计划见同目录 `plans/2026-11-29-kerno-ext-capture-to-commit.md`。
+最初的设计见仓库根下 `docs/superpowers/specs/2026-11-29-kerno-extension-capture-to-commit-design.md`；
+通用化以后的总体设计见同目录 `2026-12-03-kerno-generic-product-design.md`。
 
 ## 构建与加载
 

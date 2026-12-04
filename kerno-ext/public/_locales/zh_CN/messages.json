@@ -3,7 +3,7 @@
     "message": "Kerno"
   },
   "extDescription": {
-    "message": "把 LeetCode 的 AC 记成一次复习完成，写进你自己的私有仓库。"
+    "message": "把 LeetCode 题、网页和自己的笔记做成按时间复习的卡片，存进你自己的私有 GitHub 仓库。"
   },
   "feedbackMenu": {
     "message": "反馈…"

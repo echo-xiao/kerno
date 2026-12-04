@@ -1,9 +1,30 @@
-# leetcode-journey
+# Kerno
 
-My LeetCode practice log. Day-to-day work now lives in the **Kerno Chrome extension**
-(`kerno-ext/`): it captures accepted submissions, fills in company tags, schedules
-reviews, and keeps each problem's recap as `card.md` in a separate data repository
-(`kerno-data`). See `kerno-ext/README.md`.
+Kerno turns things you want to remember into cards and brings them back on a spaced
+schedule. It is a Chrome side-panel extension (`kerno-ext/`). Cards come from three
+sources:
+
+- **LeetCode.** Accepted submissions are picked up automatically (every 5 minutes, and
+  older ones by backfill); each AC creates the problem's card or counts as a review of it.
+- **Web pages.** On any http(s) page, write a note about it; the card keeps the link and
+  what you wrote, not the page's text.
+- **Your own notes.** A card with no link at all.
+
+LeetCode is one source adapter (`kerno-ext/src/platforms/leetcode/`) next to `web` and
+`note`; turn it off in Settings and the rest still works. A LeetCode card is completed by
+an AC; a web or note card is completed by editing its note once it is due. Which sources
+go into review is chosen in Settings; by default only LeetCode does.
+
+The panel has three tabs: **Today** (what's due, plus new items from a study list, within
+a daily cap), **Notes** (the card for the current tab, edited in place, with its
+attributes), and **Settings** (GitHub repo, sources, review rules, filters by attribute,
+tag and time, import). The interface is in Chinese or English.
+
+Everything is stored in a GitHub repository of your own choosing (the data repository,
+`kerno-data`): one folder per card under `cards/<cardId>/` holding `meta.json`
+(attributes and schedule) and `card.md` (your note). Kerno does not call any AI service.
+
+Build, load and configure it: see `kerno-ext/README.md`.
 
 ## What changed on 2026-12-02: the Python pipeline is retired
 
@@ -91,8 +112,7 @@ xcodebuild test -scheme LCReview -destination 'platform=iOS Simulator,name=iPhon
 ## Tests
 
 ```bash
-cd kerno-ext && npm test                                 # the extension
-python3 -m pytest tests/                                 # doc/mock wording invariants
+cd kerno-ext && npm test && npm run typecheck
 ```
 
 ## Layout
@@ -102,6 +122,5 @@ kerno-ext/            the Chrome extension (TypeScript); see kerno-ext/README.md
 app/ios/              the iOS reader (SwiftUI), reads the frozen app/content.json
 app/content.json      frozen
 Problems/             frozen, one folder per problem
-tests/                doc/mock wording checks (pytest)
-docs/                 architecture spec, design system, specs
+docs/                 architecture spec, design system, specs; UI design in docs/design/kerno-ui.html
 ```

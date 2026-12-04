@@ -3,7 +3,7 @@
     "message": "Kerno"
   },
   "extDescription": {
-    "message": "Turns each LeetCode AC into a finished review and saves it to your own private repo."
+    "message": "Turn LeetCode problems, web pages and your own notes into spaced-review cards, saved to your own private GitHub repo."
   },
   "feedbackMenu": {
     "message": "Feedback…"
