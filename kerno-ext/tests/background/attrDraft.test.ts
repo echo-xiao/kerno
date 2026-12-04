@@ -196,3 +196,39 @@ describe("没变就不记", async () => {
     expect(await getKv(db, "attrDraft")).toBeNull();
   });
 });
+
+describe("笔记页属性面板的一阵改动（spec 2026-12-03-kerno-generic-ui §3.3）", () => {
+  it("勾、取消、新建值、换难度、新建属性再给它值：都进同一份草稿，停手后只入队一个 outbox 条目", async () => {
+    const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+    await putLibrary(db, [card(1, { 公司: ["Google"] }), card(2, { 公司: ["Meta"] })]);
+    // 面板发的就是这几条（attrEditor.ts 的 attrChip：× / 勾选 / 新建「…」/ 难度单选 / 新建属性…）
+    const burst = [
+      { op: "edit", cardId: "n-1", group: "公司", add: ["Meta"], remove: [] },
+      { op: "edit", cardId: "n-1", group: "公司", add: [], remove: ["Google"] },
+      { op: "edit", cardId: "n-1", group: "公司", add: ["Stripe"], remove: [] },
+      { op: "edit", cardId: "n-1", group: "难度", add: ["Easy"], remove: [] },
+      { op: "edit", cardId: "n-1", group: "难度", add: ["Hard"], remove: [] },
+      { op: "new", name: "课程" },
+      { op: "edit", cardId: "n-1", group: "课程", add: ["6.006"], remove: [] },
+    ] as const;
+    for (const [i, c] of burst.entries()) {
+      expect(await serial(() => applyAttrChange(db, c as never, NOW + i))).toMatchObject({ ok: true });
+      // 改动之间都不到 3 秒：心跳不会中途交
+      expect(await attrDraftDue(db, NOW + i + 1)).toBe(false);
+    }
+    expect(await outbox()).toHaveLength(0);
+    expect((await byId("n-1")).attrs).toEqual({ 公司: ["Meta", "Stripe"], 难度: ["Hard"], 课程: ["6.006"] });
+    expect(await attrDraftDue(db, NOW + burst.length - 1 + 3)).toBe(true);
+    expect(await commitAttrDraft(db, "w", NOW + 10)).toBe(true);
+    const all = await outbox();
+    expect(all).toHaveLength(1);
+    expect(all[0]!.ops.map((o) => o.kind)).toEqual(["attrEdit", "journeyKeys"]);
+    expect((all[0]!.ops[0] as unknown as { edits: unknown[] }).edits).toEqual([
+      { cardId: "n-1", group: "公司", add: ["Meta", "Stripe"], remove: ["Google"] },
+      { cardId: "n-1", group: "难度", add: ["Hard"], remove: [] },
+      { cardId: "n-1", group: "课程", add: ["6.006"], remove: [] },
+    ]);
+    // 第二张卡没动
+    expect((await byId("n-2")).attrs).toEqual({ 公司: ["Meta"] });
+  });
+});

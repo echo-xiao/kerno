@@ -69,7 +69,8 @@ const QUIET = new Set(["saveDraft", "saveNewDraft", "pollRemote", "openedFromQue
  * 不能退回去重拉一次状态就当没事 —— 那就是「点了没反应」。
  */
 // saveNewDraft 只在图超上限时被拒（字照存了）：也要说，不然人以为图存进去了
-const SAY_REFUSAL = new Set(["createCard", "setTitle", "resolveIdTaken", "saveNewDraft"]);
+// setSource / setAttrSlot：笔记页属性面板的来源行、图钉（spec 2026-12-03-kerno-generic-ui §3.3）
+const SAY_REFUSAL = new Set(["createCard", "setTitle", "resolveIdTaken", "saveNewDraft", "setSource", "setAttrSlot"]);
 
 function refused(reason: string): void {
   if (!lastState) return void paint();
@@ -148,7 +149,9 @@ const send: Send = (msg) => {
         show(inner as PanelState);
         return;
       }
-      if (SAY_REFUSAL.has(String(msg.type)) && res && typeof res === "object" && (res as { ok?: unknown }).ok === false) {
+      // 属性改动在笔记页的属性面板里被拒（值里有 /、难度不能清…）：那里没有编辑属性页的页底，同上说出来
+      const onNotePage = msg.type === "attrChange" && lastState?.tab === "problem";
+      if ((SAY_REFUSAL.has(String(msg.type)) || onNotePage) && res && typeof res === "object" && (res as { ok?: unknown }).ok === false) {
         refused(String((res as { reason?: unknown }).reason ?? t("main.noChange")));
         return;
       }

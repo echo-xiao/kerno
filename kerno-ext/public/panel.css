@@ -1189,3 +1189,85 @@ button.row.attr-add { color: var(--tag-ink); }
 .selected-tag .chip-x:hover:not(:disabled) { color: var(--ink); }
 .selected-tag .chip-x:disabled { cursor: default; }
 .scope-unlimited { color: var(--ink-3); font-size: var(--t-meta); }
+
+/* ── 笔记页：芯片展开的属性面板（spec 2026-12-03-kerno-generic-ui §3.3；照抄稿子 1405–1524） ──
+   芯片是按钮，点了在它下面滑开一段（不是浮层：没有阴影、不盖正文，把正文往下推），再点 / Esc 收起。
+   滑动用 grid-template-rows 0fr → 1fr（不用量高度）；减少动态效果时直接开合。 */
+button.attr-chip { gap: 3px; max-width: 160px; border: 0; cursor: pointer; font-family: inherit; }
+.attr-chip .ac-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attr-chip .ac-caret { flex: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.attr-chip[aria-expanded="true"] .ac-caret { transform: rotate(180deg); }
+.attr-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 收起时占 0 高，-8px 抵掉 .recap 的 gap，正文位置和没有这段时一样 */
+.attr-pop { display: grid; grid-template-rows: 0fr; margin-top: -8px; transition: grid-template-rows .22s ease, margin-top .22s ease; }
+.attr-pop.is-open { grid-template-rows: 1fr; margin-top: 0; }
+.ap-inner { min-height: 0; overflow: hidden; }
+.ap-edit { display: flex; flex-direction: column; gap: var(--s1); padding: 0 0 var(--s2); }
+/* 悬停 / 聚焦一行才露出 ＋ 和图钉（位置一直占着）；钉住的那一行一直显示实心图钉 */
+.ap-plus, .ap-pin { opacity: 0; pointer-events: none; transition: opacity .12s; }
+.ap-box .row:hover :is(.ap-plus, .ap-pin), .ap-box .row:focus-within :is(.ap-plus, .ap-pin),
+.ap-pin[aria-pressed="true"] { opacity: 1; pointer-events: auto; }
+@media (prefers-reduced-motion: reduce) { .ap-plus, .ap-pin { transition: none; } }
+/* × = 设置 .selected-tag 的 ×（.chip-x）原样，可点区用伪元素撑到 28 高 */
+.ap-box .selected-tag > .ap-x {
+  position: relative; border: 0; background: none; color: var(--ink-2); padding: 0 1px; margin: 0;
+  font: inherit; font-size: var(--t-body); cursor: pointer;
+}
+.ap-box .selected-tag > .ap-x:hover { color: var(--ink); }
+.ap-x::after { content: ""; position: absolute; inset: -5px -3px; }
+.ap-plus { position: relative; border: 0; padding: 0 6px; border-radius: var(--r1); font: inherit; cursor: pointer; }
+.ap-plus::after { content: ""; position: absolute; inset: -5px; }
+.ap-pin { position: relative; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: var(--r1); background: none; color: var(--ink-3); cursor: pointer; }
+.ap-pin svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ap-pin:hover, .ap-pin[aria-pressed="true"] { color: var(--ink); }
+.ap-pin[aria-pressed="true"] svg { fill: currentColor; }
+button.ap-add-row { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+/* 「＋ 属性」平时高度 0；悬停 / 聚焦这块、或它的列表开着时滑出一行 */
+.lists.ap-box .row.ap-add-row { min-height: 0; max-height: 0; overflow: hidden; opacity: 0; transition: max-height .16s var(--ease), min-height .16s var(--ease), opacity .12s; }
+.lists.ap-box:hover .row.ap-add-row, .lists.ap-box:focus-within .row.ap-add-row, .lists.ap-box .row.ap-add-row.is-open {
+  min-height: calc(var(--t-body) * 1.75); max-height: calc(var(--t-body) * 1.75); opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .lists.ap-box .row.ap-add-row { transition: none; } }
+.ap-box .ttl, .ap-box .selected-tag > span { cursor: pointer; }
+.ap-edit .picker-options { height: auto; max-height: calc(4 * var(--h-row)); }
+.ap-edit .picker-option { border-bottom: 0; }
+button.picker-option.ap-new { width: 100%; border: 0; background: none; font: inherit; font-size: var(--t-body); color: var(--tag-ink); text-align: left; }
+button.picker-option.ap-new:disabled { color: var(--ink-3); cursor: default; }
+.ap-add-input { flex: 1; min-width: 0; height: var(--h-ctl); padding: 0 var(--s2); border: 1px solid var(--rule); border-radius: var(--r1); background: var(--card); color: var(--ink); font: inherit; font-size: var(--t-body); }
+.ap-add-input:focus { outline: none; border-color: var(--accent); }
+/* 属性块 = 一张和胶囊同色的卡：--tag-bg 底、--r2、上下 --s2 左右 --s3；里面全是 --t-meta。
+   行高跟正文的节奏走（正文字号 × 1.75），不是 --h-row —— 稿子注释：用户明确要的例外（2026-12-03） */
+.lists.ap-box { display: flex; flex-direction: column; background: var(--tag-bg); border-radius: var(--r2); padding: var(--s2) var(--s3); font-size: var(--t-meta); }
+.lists.ap-box .row { min-height: calc(var(--t-body) * 1.75); padding: 0; gap: var(--s2); background: none; border: 0; border-radius: 0; }
+.lists.ap-box .row:hover { background: none; }
+.lists.ap-box .row .ttl { font-size: var(--t-meta); color: var(--tag-ink); }
+.lists.ap-box .row .selected-tags { gap: var(--s1); }
+.lists.ap-box .row .selected-tags > * { min-height: 18px; display: inline-flex; align-items: center; }
+.lists.ap-box .selected-tag { height: 18px; padding: 0 6px; background: var(--card); color: var(--ink); font-size: var(--t-meta); border-radius: var(--r1); }
+/* 名字一列定宽，值标签从同一个 x 开始；＋ 跟在最后一个值后面，图钉在最右；展开的挑值缩进到值那一列 */
+.lists.ap-box .row .ttl { flex: none; width: 3.5em; overflow: hidden; text-overflow: ellipsis; }
+.lists.ap-box .ap-add-row .ttl { width: auto; }
+.lists.ap-box .row .selected-tags { flex: 1 1 auto; min-width: 0; }
+.lists.ap-box .ap-plus { flex: none; }
+.lists.ap-box .row .ap-pin { margin-left: auto; }
+.lists.ap-box .ap-plus { min-height: 18px; height: 18px; padding: 0 6px; background: var(--card); color: var(--tag-ink); }
+.lists.ap-box .ap-pin { width: 18px; height: 18px; }
+.lists.ap-box .ap-pin::after { content: ""; position: absolute; inset: -5px; }
+.lists.ap-box .ap-pin svg { width: 12px; height: 12px; }
+.lists.ap-box .ap-add-input { height: 18px; font-size: var(--t-meta); }
+.lists.ap-box .ap-add-row .ttl { color: var(--tag-ink); }
+.lists.ap-box .ap-edit { gap: var(--s1); padding: var(--s1) 0 var(--s2) calc(3.5em + var(--s2)); }
+/* 紫卡上白框就够了：不要灰边（稿子 1508） */
+.lists.ap-box .ap-edit .picker-search { height: 22px; padding: 0 var(--s2); gap: var(--s1); border-radius: var(--r1); background: var(--card); border-color: transparent; }
+.lists.ap-box .ap-edit .picker-search svg { width: 12px; height: 12px; }
+.lists.ap-box .ap-edit .picker-search input { font-size: var(--t-meta); }
+.lists.ap-box .ap-edit .picker-options { max-height: calc(6 * var(--t-body) * 1.75); }
+/* 挑值列表不画滚动条；下面还有、没滚到底时底边渐隐（black 是透明通道不是颜色） */
+.lists.ap-box .picker-options { scrollbar-width: none; }
+.lists.ap-box .picker-options::-webkit-scrollbar { display: none; }
+.lists.ap-box .picker-options.is-more { mask-image: linear-gradient(to bottom, black calc(100% - var(--s4)), transparent); }
+.lists.ap-box .ap-edit .picker-option { min-height: calc(var(--t-body) * 1.75); padding: 0; gap: var(--s2); font-size: var(--t-meta); color: var(--ink); }
+.lists.ap-box .ap-edit .picker-option small { font-size: var(--t-meta); color: var(--ink-3); }
+.lists.ap-box .ap-edit .picker-option input { width: 14px; height: 14px; }
+.lists.ap-box button.picker-option.ap-new { font-size: var(--t-meta); }
+.lists.ap-box button.picker-option.ap-attr-opt { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition: none; } }

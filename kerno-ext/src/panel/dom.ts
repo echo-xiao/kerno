@@ -53,7 +53,7 @@ import {
 } from "./slashCommands.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { DETACH, reconcile, type Block } from "./reconcile.js";
-import { renderAttrEditor, resetAttrEditor } from "./attrEditor.js";
+import { attrChip, renderAttrEditor, resetAttrEditor, resetAttrPop } from "./attrEditor.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
 
 export type Send = (msg: Record<string, unknown>) => void;
@@ -1481,6 +1481,7 @@ const sameLadder = (a: number[], b: number[]): boolean =>
  */
 export function resetUiState(): void {
   ui.newCardWrite = null;
+  resetAttrPop();
   ui.importNote = null;
   ui.importPendingSkipped = 0;
   ui.ladderDraft = null;
@@ -1582,8 +1583,8 @@ interface EditorOpts {
   /** 编辑区空着时那句灰字（稿子 data-ph「写点自己的…」） */
   placeholder?: string;
   label?: string;
-  /** 卡片顶上那一行（芯片）。网页 / 笔记卡才有 —— LeetCode 的编辑态和原来一样只有编辑区 */
-  top?: HTMLElement;
+  /** 卡片顶上那一行（芯片，展开的属性面板跟在它后面）。网页 / 笔记卡才有 —— LeetCode 的编辑态和原来一样只有编辑区 */
+  top?: HTMLElement[];
   /** 编辑区上面、同一个 .note-card 里的东西（标题框、来源链接）。有它才套 .note-card */
   lead?: HTMLElement[];
   /** 编辑器建好之后把「记一笔草稿」交出去（标题框改了也要落盘，和正文同一个防抖） */
@@ -1956,7 +1957,7 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
 
   foot.append(tools, stateEl, countEl, save);
   wrapEl.append(ta, menu, foot);
-  if (opts.top) card.append(opts.top);
+  if (opts.top) card.append(...opts.top);
   if (opts.lead) {
     const noteCard = el("div", "note-card");
     noteCard.append(...opts.lead, wrapEl);
@@ -2017,8 +2018,8 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   const card = el("section", "recap");
 
   // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
-  // 卡片左上的属性显示位（··· › 属性，缺省来源）。这张卡没有这个属性就不画
-  const head = chipHead(recap.chip ?? "LeetCode");
+  // 卡片左上的属性显示位（图钉选，缺省来源）；点开就地改属性（spec §3.3）
+  const [head, ...pop] = attrHead(recap, send, "LeetCode");
   // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
   // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
   const nextup = el("span", "val pills nextup");
@@ -2030,8 +2031,8 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
     );
     nextup.append(b);
   }
-  if (recap.nextup.length > 0) head.append(nextup);
-  card.append(head);
+  if (recap.nextup.length > 0) head!.append(nextup);
+  card.append(head!, ...pop);
 
   // 文档标题在正文**外面**：留在里面会把收起的三行吃掉大半（§6.3 收的是正文）
   if (recap.heading) card.append(renderBlocks([recap.heading], recap.images));
@@ -2059,7 +2060,32 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   return card;
 }
 
-/** 左上那个芯片（属性显示位）。Task 5 才变成按钮。LeetCode 卡、网页 / 笔记卡、两种编辑态都用这一个 */
+/**
+ * 左上芯片 + 它展开的属性面板（spec §3.3；稿子 2016–2025）：[.recap-head, .attr-pop]。
+ * 题库里还没这张卡（attrPanel 缺）→ 只有一个不能点的芯片（chipHead），和原来一样
+ */
+function attrHead(recap: RecapView, send: Send, fallback = ""): HTMLElement[] {
+  const text = recap.chip ?? fallback;
+  if (!recap.attrPanel || !text) return [chipHead(text)];
+  const head = el("div", "recap-head");
+  const { chip, region } = attrChip(recap.attrPanel, text, recap.chipTip ?? "", send);
+  head.append(chip);
+  return [head, region];
+}
+
+/**
+ * 编辑态的卡（块有 update，不整块重建）：芯片和属性面板跟着后台的新状态换掉，编辑区不动。
+ * 只换卡的直接子节点 .recap-head / .attr-pop
+ */
+function refreshAttrHead(node: HTMLElement, recap: RecapView, send: Send): void {
+  const fresh = attrHead(recap, send);
+  const old = [...node.children].filter((c) => c.classList.contains("recap-head") || c.classList.contains("attr-pop"));
+  if (old.length === 0) return;
+  old[0]!.before(...fresh);
+  for (const o of old) o.remove();
+}
+
+/** 不能点的芯片：还没卡的网页（「写一条」那一屏）、题库里还没这张卡 */
 function chipHead(text: string): HTMLElement {
   const head = el("div", "recap-head");
   if (text) {
@@ -2129,7 +2155,7 @@ function noteSrc(src: { href: string; label: string }): HTMLAnchorElement {
  */
 function noteRecapCard(recap: RecapView, note: NonNullable<RecapView["note"]>, send: Send): HTMLElement {
   const card = el("section", "recap");
-  card.append(chipHead(recap.chip ?? ""));
+  card.append(...attrHead(recap, send));
   const body = el("div", "note-card");
   body.append(noteTitleInput(recap.cardId, note.title, note.titleLabel, send));
   if (note.src) body.append(noteSrc(note.src));
@@ -2160,12 +2186,19 @@ function updateNoteRecap(node: HTMLElement, recap: RecapView, send: Send): void 
   const fresh = recapCard(recap, send);
   const old = node.querySelector<HTMLInputElement>("input.note-title");
   const neu = fresh.querySelector<HTMLInputElement>("input.note-title");
+  // 挪节点会让它失焦：正在改的框挪完把焦点和光标放回去
+  const typing = old !== null && document.activeElement === old;
+  const caret = typing ? [old.selectionStart, old.selectionEnd] as const : null;
   if (old && neu && recap.note) {
     old.dataset.base = recap.note.title;
-    if (document.activeElement !== old) old.value = recap.note.title;
+    if (!typing) old.value = recap.note.title;
     neu.replaceWith(old);
   }
   node.replaceChildren(...fresh.childNodes);
+  if (typing && old.isConnected && document.activeElement !== old) {
+    old.focus();
+    if (caret) old.setSelectionRange(caret[0], caret[1]);
+  }
 }
 
 /**
@@ -2200,7 +2233,7 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
     imagePrefix: "",
     placeholder: nc.placeholder,
     label: t("note.writeLabel"),
-    top: chipHead(nc.chip),
+    top: [chipHead(nc.chip)],
     lead: [title, noteSrc(nc.src)],
     onReady: (api) => {
       dirty = api.dirty;
@@ -2641,11 +2674,15 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
       build: () =>
         note
           ? recapEditorCard(editor, send, {
-              top: chipHead(recap?.chip ?? ""),
+              top: recap ? attrHead(recap, send) : [chipHead("")],
               lead: [noteTitleInput(editor.cardId, note.title, note.titleLabel, send), ...(note.src ? [noteSrc(note.src)] : [])],
             })
           : recapEditorCard(editor, send),
-      update: (node) => updateEditorFoot(node, editor),
+      update: (node) => {
+        updateEditorFoot(node, editor);
+        // 网页 / 笔记卡编辑时芯片和属性面板也在卡上：属性改了要跟着变（编辑区本身不动）
+        if (note && recap) refreshAttrHead(node, recap, send);
+      },
     });
   } else if (recap?.note) {
     // 网页卡有一个瞬时状态：标题框（人可能正在改）。它以外照旧整块换新（updateNoteRecap）
