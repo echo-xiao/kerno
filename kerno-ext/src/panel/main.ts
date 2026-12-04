@@ -133,8 +133,8 @@ const send: Send = (msg) => {
   // 真机上的表现是「切 tab 有点卡」。
   // 少数几条消息回的不是状态（previewPolicy、被拒时的 { ok: false, reason }…），
   // 那时候退回去拉一次。
-  void chrome.runtime
-    .sendMessage(msg)
+  const reply: Promise<unknown> = chrome.runtime.sendMessage(msg);
+  void reply
     .then((res: unknown) => {
       if (res && typeof res === "object" && "error" in res) {
         failed((res as { error: unknown }).error);
@@ -174,6 +174,8 @@ const send: Send = (msg) => {
       return paint();
     })
     .catch(disconnected);
+  // 回应交给要看它的调用方（建卡：被拒时编辑器把等着的草稿照落）。没送到也算被拒
+  return reply.catch(() => ({ ok: false }));
 };
 
 /**

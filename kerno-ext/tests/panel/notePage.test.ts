@@ -421,6 +421,31 @@ describe("编辑器「链接 ⌘K」（稿子 2043）", () => {
   });
 });
 
+describe("建卡被拒：等着的防抖草稿不撤（只在建成时撤）", () => {
+  const typeAndSave = async (reply: unknown): Promise<string[]> => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const root = mount(newPage({ title: "T", text: "", images: {} }), (m) => {
+      sent.push(m);
+      return m.type === "createCard" ? Promise.resolve(reply) : undefined;
+    });
+    const box = root.querySelector<HTMLElement>("#web-draft")!;
+    box.textContent = "最后半秒打的字";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    (root.querySelector("#web-save") as HTMLButtonElement).click();
+    await vi.runAllTimersAsync();
+    return sent.map((m) => `${String(m.type)}${m.type === "saveNewDraft" ? `:${String(m.text)}` : ""}`);
+  };
+
+  it("后台拒了（{ ok: false }）：那半秒的字照样落进草稿", async () => {
+    expect(await typeAndSave({ ok: false, reason: "标题不对" })).toEqual(["createCard", "saveNewDraft:最后半秒打的字"]);
+  });
+
+  it("建成了：不再落一份旧的", async () => {
+    expect(await typeAndSave({ state: {}, cardId: "n-1", created: true })).toEqual(["createCard"]);
+  });
+});
+
 describe("fix round 1（Task 4）", () => {
   it("保存那一下把等着的防抖草稿撤掉：建卡后不会再冒出一份旧的 saveNewDraft", () => {
     vi.useFakeTimers();

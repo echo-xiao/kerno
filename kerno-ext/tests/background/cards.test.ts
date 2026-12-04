@@ -63,6 +63,13 @@ describe("gitBlobSha", () => {
 });
 
 describe("createCard", () => {
+  it("标题（缺省是网页标题）超过 200 字：截到 200，不拒", async () => {
+    const r = await createCard(deps(), { url: "https://example.com/long", title: `${"长".repeat(250)}  `, text: "x", images: [] });
+    expect(r).toMatchObject({ ok: true, created: true });
+    const entry = (await allLibrary(db)).find((e) => e.cardId === (r.ok ? r.cardId : ""));
+    expect(entry?.title).toBe("长".repeat(200));
+  });
+
   it("建成网页卡就清掉这一页「写一条」的草稿（按归一化网址存的那份）；被拒的不清", async () => {
     const url = "https://www.example.com/post/1";
     await saveNewDraft(db, { url, title: "T", text: "写了一半", images: [] }, NOW);

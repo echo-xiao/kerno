@@ -57,7 +57,15 @@ import { renderAttrEditor, resetAttrEditor } from "./attrEditor.js";
 import { attrChip, resetAttrPop } from "./attrPop.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
 
-export type Send = (msg: Record<string, unknown>) => void;
+/**
+ * 发一条消息给后台。面板的 send（main.ts）回后台的回应（Promise）；多数调用方不看它。
+ * 要看的（建卡：建成了才撤等着的草稿）拿到 undefined 就当送达了（测试里的 send 不回东西）
+ */
+export type Send = (msg: Record<string, unknown>) => unknown;
+
+/** 后台回的是「被拒」（{ ok: false, reason }） */
+const refusedReply = (res: unknown): boolean =>
+  res !== null && typeof res === "object" && (res as { ok?: unknown }).ok === false;
 
 const tabs = (): Array<{ id: Tab; label: string }> => [
   { id: "today", label: t("tab.today") },
@@ -1837,8 +1845,11 @@ function watchPageHide(): void {
 interface EditorOpts {
   /** 存草稿（停字 500ms / 粘图 / Esc）。images = 这一下新粘的。缺省 = 这张卡的 saveDraft */
   draft?: (text: string, images: Array<{ path: string; base64: string }>) => void;
-  /** 保存（✓ / ⌘Enter）。root = 编辑区（建卡要从里面取图）。返回 true = 真发出去了。缺省 = 这张卡的 saveRecap */
-  save?: (text: string, root: HTMLElement) => boolean;
+  /**
+   * 保存（✓ / ⌘Enter）。root = 编辑区（建卡要从里面取图）。false = 没发；发了回后台的回应（或 true）——
+   * 回应是「被拒」时等着的草稿照落。缺省 = 这张卡的 saveRecap
+   */
+  save?: (text: string, root: HTMLElement) => unknown;
   /** 粘图的路径前缀。题解草稿是 `<卡片目录>/`；建卡之前没有目录 → ""（createCard 要 `assets/…`） */
   imagePrefix?: string;
   /** 编辑区空着时那句灰字（稿子 data-ph「写点自己的…」） */
@@ -1862,7 +1873,17 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
     // 建卡带的是编辑区里的全文：等着的那一下防抖草稿撤掉 —— 不然它在 createCard 清掉 newDraft 之后
     // 又落一份旧的回去（fix round 1）。题解那条（saveRecap）后台从草稿里取正文，不撤，照旧
     if (opts.save) {
-      if (opts.save(md(), ta)) cancelDraft();
+      const sent = opts.save(md(), ta);
+      if (sent === false) return;
+      // 等着的那一下先压住（不在建卡途中又落一份），**建成了才撤**：被拒（标题不对、不是网页…）的话
+      // 那半秒的字还得落进草稿 —— 不然侧栏一关就没了
+      const held = timer !== undefined;
+      clearTimeout(timer);
+      timer = undefined;
+      void Promise.resolve(sent).then((res) => {
+        if (!refusedReply(res)) cancelDraft();
+        else if (held) fire();
+      });
     } else if (timer !== undefined || md() !== opened) {
       // 500ms 防抖里还有没落盘的字：撤掉那一下，全文跟着 saveRecap 一起走（后台先换草稿再推）。
       // 不能先 flush 再发 —— saveDraft / saveRecap 是两条并发消息，后台不保证先写完草稿。
@@ -2520,15 +2541,16 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
         .filter((x, i, all) => all.findIndex((y) => y.path === x.path) === i);
       // 什么都没写不建卡（稿子 #web-save：空的不存）
       if (text.trim() === "" && images.length === 0) return false;
-      send({
-        v: 1,
-        type: "createCard",
-        url: nc.url,
-        title: title.value.replace(/\s+/g, " ").trim() || nc.title,
-        text,
-        images,
-      });
-      return true;
+      return (
+        send({
+          v: 1,
+          type: "createCard",
+          url: nc.url,
+          title: title.value.replace(/\s+/g, " ").trim() || nc.title,
+          text,
+          images,
+        }) ?? true
+      );
     },
   });
   card.id = "web-new";

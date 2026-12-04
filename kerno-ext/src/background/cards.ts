@@ -65,6 +65,18 @@ const cleanTitle = (title: unknown): string | null => {
   return s.length > 0 && s.length <= TITLE_MAX ? s : null;
 };
 
+/** 截到 TITLE_MAX 个 UTF-16 单元（cleanTitle 按它数），不从一个字中间截断（emoji 是两个单元） */
+function capTitle(title: string): string {
+  const s = title.replace(/\s+/g, " ").trim();
+  if (s.length <= TITLE_MAX) return s;
+  let out = "";
+  for (const ch of s) {
+    if (out.length + ch.length > TITLE_MAX) break;
+    out += ch;
+  }
+  return out.trim();
+}
+
 /**
  * 写一条 = 建卡。有 url → `web` 卡（source = 归一化网址）；没有 → `note` 卡。cardId 按建卡时刻 + 标题。
  * 同一归一化网址已有卡 → 不建，返回那张（any-content §5「同一网址再写 → 打开已有那张」）。
@@ -87,7 +99,9 @@ export async function createCard(
   at: TabContext = NOWHERE,
 ): Promise<{ ok: true; cardId: CardId; created: boolean } | { ok: false; reason: string }> {
   const d = deps.db;
-  const title = cleanTitle(input.title);
+  // 标题缺省是网页标题（面板标题框没改就带它）：网页标题可以很长，截到上限而不是拒 —— 拒了人就卡在「写一条」上。
+  // 改标题（setTitle）是人自己打的字，超了照旧拒
+  const title = cleanTitle(typeof input.title === "string" ? capTitle(input.title) : input.title);
   if (!title) return { ok: false, reason: t("bg.badTitle") };
   if (typeof input.text !== "string") return { ok: false, reason: t("bg.badCard") };
   if (!input.images.every((img) => ASSET.test(img.path) && typeof img.base64 === "string")) return { ok: false, reason: t("bg.badCard") };
