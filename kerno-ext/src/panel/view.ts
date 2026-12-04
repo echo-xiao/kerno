@@ -299,13 +299,31 @@ export type PickerAction = `openPicker:${"companies" | "techniques" | "difficult
  */
 export function slotOptions(attrs?: AttrsView): Array<{ value: string; label: string }> {
   if (!attrs) return ATTR_SLOTS.map((a) => ({ value: a, label: builtinLabel(a) ?? a }));
-  const FIXED: Record<string, string> = { "@platform": "来源", [DIFFICULTY_ATTR]: "难度", "@lists": "清单" };
   return attrs.order
     .filter((k) => !attrs.hidden.includes(k))
-    .map((k) => {
-      const fixed = FIXED[k];
-      return { value: fixed ?? k, label: fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(k, attrs.names) };
-    });
+    .map((k) => ({ value: slotOf(k), label: attrDisplayName(attrs, k) }));
+}
+
+/** 只读属性 / 难度的行键 → 显示位存的名字（中文名）；公司 / 题型 / 用户属性的键就是它自己 */
+const FIXED_SLOT: Record<string, string> = { "@platform": "来源", [DIFFICULTY_ATTR]: "难度", "@lists": "清单" };
+export const slotOf = (key: string): string => FIXED_SLOT[key] ?? key;
+
+/** 属性的显示名：内置的跟界面语言（公司 / 题型改过名的原样），用户建的属性是用户内容。设置 › 编辑属性和笔记页共用 */
+export function attrDisplayName(a: Pick<AttrsView, "names">, key: string): string {
+  const fixed = FIXED_SLOT[key];
+  return fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(key, a.names);
+}
+
+const DIFF_ORDER = ["Easy", "Medium", "Hard"];
+/**
+ * 一个属性已有的值（题库里用过的），按笔记数从多到少（稿子）；难度按 Easy → Hard。
+ * 设置 › 编辑属性的值列表和笔记页挑值的候选是同一份（spec §3.3「顺序同设置」）
+ */
+export function attrValuesSorted(a: Pick<AttrsView, "values">, key: string): Array<[string, string[]]> {
+  return Object.entries(a.values[key] ?? {}).sort((x, y) =>
+    key === DIFFICULTY_ATTR
+      ? DIFF_ORDER.indexOf(x[0]) - DIFF_ORDER.indexOf(y[0])
+      : y[1].length - x[1].length || x[0].localeCompare(y[0]));
 }
 
 /** 内置属性的界面名（只有五个；用户建的属性和用户改过的名字是用户内容，不走这里） */
@@ -336,7 +354,64 @@ export function srcLabel(url: string): string {
   return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^www\./, "");
 }
 
-export function recapFor(recap: RecapState, noteSlot = "来源"): RecapView {
+/** 这张卡在某个属性（行键）上的值。来源 / 清单是显示位那份；难度 LeetCode 卡老状态里只在 difficulty 上 */
+function cardValues(recap: RecapState, key: string): string[] {
+  const slot = slotOf(key);
+  const got = recap.attrs?.[slot] ?? [];
+  if (key === DIFFICULTY_ATTR && got.length === 0 && recap.difficulty && (recap.platform ?? "leetcode") === "leetcode") return [recap.difficulty];
+  return got;
+}
+
+/**
+ * 笔记页的属性面板（spec 2026-12-03-kerno-generic-ui §3.3；稿子 3447–3591）。
+ * 行 = 设置 › 编辑属性的顺序（attrs.order），设置里没勾的不出；没值的行由面板收进「＋ 属性」。
+ * 题库里还没有这张卡（skip null，没做过的题）不给：属性改动只落在题库里有的卡上（attrDraft.applyAttrEdits）
+ */
+export function attrPanelFor(recap: RecapState, attrs: AttrsView, noteSlot: string, names?: Record<string, string>): AttrPanelView {
+  const platform = recap.platform ?? "leetcode";
+  const isLc = platform === "leetcode";
+  const rows = attrs.order
+    .filter((k) => !attrs.hidden.includes(k))
+    .map((key): AttrPanelRow => {
+      const base = { key, name: attrDisplayName(attrs, key), slot: slotOf(key), pinned: slotOf(key) === noteSlot };
+      const own = cardValues(recap, key);
+      if (key === "@platform") {
+        // 来源只能换、没有 ×；LeetCode 卡的身份来自题号，不能改（setSource 也拒）
+        const options: Array<Omit<AttrPanelRow["options"][number], "checked">> = [
+          { value: "leetcode", label: platformLabel("leetcode", { names }), disabled: true },
+          ...(recap.sourceUrl ? [{ value: "web", label: platformLabel("web", { url: recap.sourceUrl, names }), hint: t("platform.web") }] : []),
+          { value: "note", label: platformLabel("note", { names }) },
+        ];
+        return {
+          ...base, kind: "source", editable: !isLc,
+          values: own.map((v) => ({ value: platform, label: v, removable: false })),
+          options: options.map((o) => ({ ...o, checked: o.value === platform })),
+        };
+      }
+      if (key === DIFFICULTY_ATTR) {
+        return {
+          ...base, kind: "single", editable: true,
+          // LeetCode 卡的难度只能换不能清（domain/attrNames.difficultyEditOk）
+          values: own.map((v) => ({ value: v, label: DIFFICULTY[v]?.label ?? v, removable: !isLc })),
+          options: DIFF_ORDER.map((v) => ({ value: v, label: t(`diff.${v.toLowerCase()}` as "diff.easy"), checked: own.includes(v) })),
+        };
+      }
+      if (key.startsWith("@")) {
+        // 清单：只读（题单文件说了算），不画 × / ＋
+        return { ...base, kind: "readonly", editable: false, values: own.map((v) => ({ value: v, label: v, removable: false })), options: [] };
+      }
+      const catalog = attrValuesSorted(attrs, key).map(([v]) => v);
+      for (const v of own) if (!catalog.includes(v)) catalog.push(v);
+      return {
+        ...base, kind: "multi", editable: true,
+        values: own.map((v) => ({ value: v, label: v, removable: true })),
+        options: catalog.map((v) => ({ value: v, label: v, checked: own.includes(v) })),
+      };
+    });
+  return { cardId: recap.cardId, rows };
+}
+
+export function recapFor(recap: RecapState, noteSlot = "来源", attrs?: AttrsView, names?: Record<string, string>): RecapView {
   const blocked = unsupportedNote(recap.blocks);
   const isLc = (recap.platform ?? "leetcode") === "leetcode";
   const emptyText =
@@ -391,8 +466,45 @@ export function recapFor(recap: RecapState, noteSlot = "来源"): RecapView {
           },
     ],
     skip: recap.skip ?? null,
-    chip: noteSlot === "难度" ? (recap.difficulty ? difficultyOf(recap.difficulty).label : "") : (recap.attrs?.[noteSlot]?.join(" · ") ?? ""),
+    ...chipFor(recap, noteSlot, attrs),
+    attrPanel: attrs && recap.skip != null ? attrPanelFor(recap, attrs, noteSlot, names) : null,
   };
+}
+
+/**
+ * 左上芯片：钉住的那个属性的值并排；这张卡上没值（或设置里藏了）→ 退回来源（稿子 chipText：来源必有）。
+ * 难度显示 Easy / Med. / Hard（存的是 Easy / Medium / Hard）
+ */
+function chipFor(recap: RecapState, noteSlot: string, attrs?: AttrsView): { chip: string; chipTip: string } {
+  const key = attrs?.order.find((k) => slotOf(k) === noteSlot) ?? (noteSlot === "难度" ? DIFFICULTY_ATTR : noteSlot);
+  const hidden = attrs?.hidden.includes(key) ?? false;
+  const own = hidden ? [] : cardValues(recap, key);
+  const [slot, vs] = own.length > 0 ? [noteSlot, own] : ["来源", recap.attrs?.["来源"] ?? []];
+  const labels = slot === "难度" ? vs.map((v) => DIFFICULTY[v]?.label ?? v) : vs;
+  const name = attrs ? attrDisplayName(attrs, attrs.order.find((k) => slotOf(k) === slot) ?? slot) : (builtinLabel(slot) ?? slot);
+  return { chip: labels.join(" · "), chipTip: labels.length > 0 ? `${name}：${labels.join("、")}` : "" };
+}
+
+/** 笔记页属性面板（spec §3.3）。行 = 所有在设置里勾着的属性（没值的面板收进「＋ 属性」） */
+export interface AttrPanelView {
+  cardId: string;
+  rows: AttrPanelRow[];
+}
+
+export interface AttrPanelRow {
+  /** 行键（attrs.order 里的：@platform / 难度 / @lists / 公司 / 题型 / 用户属性） */
+  key: string;
+  name: string;
+  /** 图钉发的 setAttrSlot 值 */
+  slot: string;
+  pinned: boolean;
+  /** source：来源三选一（setSource）；single：难度单选；multi：多选、能新建值；readonly：只列（清单） */
+  kind: "source" | "single" | "multi" | "readonly";
+  /** 能不能点开挑值（LeetCode 卡的来源、清单不能） */
+  editable: boolean;
+  values: Array<{ value: string; label: string; removable: boolean }>;
+  /** 挑值的候选（题库里用过的值）；checked = 这张卡有 */
+  options: Array<{ value: string; label: string; hint?: string; checked: boolean; disabled?: boolean }>;
 }
 
 /** 「本题」那一屏要的东西。后台算好，面板只渲染（数据流 §4.3）。 */
@@ -556,8 +668,12 @@ export interface RecapView {
    * LeetCode 卡没有（题名照原文、不改；它的 DOM 和原来一样）。src null = 没有链接（没网址的笔记）
    */
   note?: { title: string; titleLabel: string; src: { href: string; label: string } | null } | null;
-  /** 卡片左上那个标签（属性显示位）。空串 = 这张卡没有这个属性，不画。旧夹具没有 = 「LeetCode」 */
+  /** 卡片左上那个标签（属性显示位）。钉住的属性没值就退回来源；空串 = 连来源都没有（老夹具），不画。旧夹具没有 = 「LeetCode」 */
   chip?: string;
+  /** 芯片悬停看全：「公司：Google、Meta」 */
+  chipTip?: string;
+  /** 芯片展开的属性面板（spec §3.3）。null / 缺 = 芯片不是按钮（题库里还没这张卡、老状态没有属性数据） */
+  attrPanel?: AttrPanelView | null;
   /** meta.review === false（···「跳过」按下）。null = 题库里还没有这张卡。旧夹具没有 */
   skip?: boolean | null;
   /** 原文，给「复制」用 */
@@ -1734,7 +1850,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     settings: state.tab === "settings" ? settingsFor(state, now) : null,
     recap:
       state.tab === "problem" && state.recap
-        ? recapFor(state.recap, state.attrSlotNote)
+        ? recapFor(state.recap, state.attrSlotNote, state.scope.attrs, state.scope.platforms?.names)
         : null,
     recapEditor:
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,

@@ -462,3 +462,57 @@ describe("fix round 1（Task 4）", () => {
     expect(root.querySelector("#web-new .save-dot")!.id).toBe("web-save");
   });
 });
+
+describe("视图：属性面板（spec §3.3）", () => {
+  const attrs = (hidden: string[] = []): NonNullable<PanelState["scope"]["attrs"]> => ({
+    order: ["@platform", "难度", "公司", "@lists", "课程"],
+    hidden,
+    names: { 公司: "公司" },
+    values: { 公司: { Meta: ["a"], Google: ["a", "b"] }, 课程: {} },
+    titles: {},
+  });
+  const withAttrs = (s: PanelState, hidden: string[] = []): PanelState => ({ ...s, scope: { ...s.scope, attrs: attrs(hidden) } });
+
+  it("网页卡：行 = 设置的顺序（藏了的不出）；来源三选一（LeetCode 不能选）、难度能清、清单只读、公司候选按笔记数", () => {
+    const p = viewFor(withAttrs(webCard({ attrs: { 来源: ["zhihu.com"], 难度: ["Medium"], 公司: ["Meta"] } }), ["课程"])).recap!.attrPanel!;
+    expect(p.cardId).toBe("n-20261203-1000-dp");
+    expect(p.rows.map((r) => [r.key, r.name, r.slot, r.kind, r.editable, r.pinned])).toEqual([
+      ["@platform", "来源", "来源", "source", true, true],
+      ["难度", "难度", "难度", "single", true, false],
+      ["公司", "公司", "公司", "multi", true, false],
+      ["@lists", "清单", "清单", "readonly", false, false],
+    ]);
+    const [src, diff, co] = p.rows;
+    expect(src!.values).toEqual([{ value: "web", label: "zhihu.com", removable: false }]);
+    expect(src!.options).toEqual([
+      { value: "leetcode", label: "LeetCode", disabled: true, checked: false },
+      { value: "web", label: "zhihu.com", hint: "网页", checked: true },
+      { value: "note", label: "笔记", checked: false },
+    ]);
+    expect(diff!.values).toEqual([{ value: "Medium", label: "Med.", removable: true }]);
+    expect(diff!.options.map((o) => [o.value, o.label, o.checked])).toEqual([["Easy", "简单", false], ["Medium", "中等", true], ["Hard", "困难", false]]);
+    expect(co!.options.map((o) => [o.value, o.checked])).toEqual([["Google", false], ["Meta", true]]);
+  });
+
+  it("LeetCode 卡：来源不能改、难度不能清；老状态没有 attrs.难度 时用 difficulty", () => {
+    const s = withAttrs(webCard({ platform: "leetcode", sourceUrl: null, difficulty: "Hard", attrs: { 来源: ["LeetCode"] } }));
+    const p = viewFor(s).recap!.attrPanel!;
+    expect(p.rows[0]).toMatchObject({ kind: "source", editable: false, values: [{ value: "leetcode", label: "LeetCode", removable: false }] });
+    expect(p.rows[1]!.values).toEqual([{ value: "Hard", label: "Hard", removable: false }]);
+  });
+
+  it("没网址的笔记：来源里没有网页那一项；题库里还没这张卡（skip null）不给面板", () => {
+    const p = viewFor(withAttrs(webCard({ platform: "note", sourceUrl: null, attrs: { 来源: ["笔记"] } }))).recap!.attrPanel!;
+    expect(p.rows[0]!.options.map((o) => o.value)).toEqual(["leetcode", "note"]);
+    expect(viewFor(withAttrs(webCard({ skip: null }))).recap!.attrPanel).toBeNull();
+  });
+
+  it("钉住的属性：pinned 跟着 attrSlotNote；芯片在它有值时显示它，藏了 / 没值退回来源", () => {
+    const s = { ...withAttrs(webCard({ attrs: { 来源: ["zhihu.com"], 公司: ["Meta", "Google"] } })), attrSlotNote: "公司" };
+    const v = viewFor(s).recap!;
+    expect(v.attrPanel!.rows.find((r) => r.pinned)!.key).toBe("公司");
+    expect(v).toMatchObject({ chip: "Meta · Google", chipTip: "公司：Meta、Google" });
+    expect(viewFor({ ...s, scope: { ...s.scope, attrs: attrs(["公司"]) } }).recap!.chip).toBe("zhihu.com");
+    expect(viewFor({ ...s, attrSlotNote: "课程" }).recap!).toMatchObject({ chip: "zhihu.com", chipTip: "来源：zhihu.com" });
+  });
+});

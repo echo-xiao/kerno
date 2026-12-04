@@ -137,7 +137,7 @@ describe("面板状态", () => {
   it("网页、已有卡：笔记页显示那张网页卡（来源、链接带下来），自动切到笔记", async () => {
     const db = await fresh();
     const card: LibraryEntry = {
-      ...entry(1), cardId: "n-20261203-1000-dp", kind: "web", title: "如何理解 DP", attrs: {},
+      ...entry(1), cardId: "n-20261203-1000-dp", kind: "web", title: "如何理解 DP", attrs: { 难度: ["Easy"] },
       source: { url: "https://www.zhihu.com/question/39948290", platform: "web" },
     };
     delete card.lc;
@@ -147,6 +147,9 @@ describe("面板状态", () => {
     expect(s.tab).toBe("problem");
     expect(s.recap).toMatchObject({ cardId: card.cardId, title: "如何理解 DP", platform: "web", sourceUrl: "https://www.zhihu.com/question/39948290" });
     expect(s.recap?.attrs?.["来源"]).toEqual(["zhihu.com"]);
+    // 网页卡自己的难度：difficulty 只给 LeetCode 卡，属性面板从 attrs 里拿（spec §3.3）
+    expect(s.recap?.difficulty).toBeNull();
+    expect(s.recap?.attrs?.["难度"]).toEqual(["Easy"]);
     expect(s.newCard).toBeNull();
   });
 

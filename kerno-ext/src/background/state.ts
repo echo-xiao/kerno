@@ -1,5 +1,6 @@
 import { LC_KV } from "../platforms/leetcode/keys.js";
-import { difficultyOf } from "../practice/attrs.js";
+import { difficultyOf, valuesOf } from "../practice/attrs.js";
+import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { attrsOf } from "../practice/queueView.js";
 import { platformNamesOf } from "../practice/platformLabel.js";
 import { listsByCard } from "./queue.js";
@@ -403,10 +404,17 @@ async function recapState(
     // 笔记页按种类画（spec §3.2）：LeetCode 照旧；网页 / 笔记有标题框、来源链接、没有下一档的胶囊
     platform: entry ? platformOf(entry) : problem.platform,
     sourceUrl: entry?.source?.url ?? null,
-    // 卡片左上那个显示位（··· › 属性）要的值；难度另给（difficulty）
-    attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true, platformNamesOf(await getKv(d, "journey"))),
+    // 卡片左上那个显示位要的值 + 属性面板每行的值（spec 2026-12-03-kerno-generic-ui §3.3）。
+    // 难度也放进来：difficulty 只给 LeetCode 卡（分享页脚），网页 / 笔记卡自己的难度在 attrs 里
+    attrs: withDifficulty(
+      attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true, platformNamesOf(await getKv(d, "journey"))),
+      entry ? valuesOf(entry, DIFFICULTY_ATTR) : [],
+    ),
   };
 }
+
+const withDifficulty = (attrs: Record<string, string[]>, diff: string[]): Record<string, string[]> =>
+  diff.length > 0 ? { ...attrs, [DIFFICULTY_ATTR]: diff } : attrs;
 
 /** 设置页「回溯」那一行的数据：目标、已迁题数、总数、状态（进度写在它下面那行小字里）。纯本地 */
 async function backfillView(d: KernoDb, now: UnixSeconds, tz: string): Promise<NonNullable<PanelState["backfill"]>> {

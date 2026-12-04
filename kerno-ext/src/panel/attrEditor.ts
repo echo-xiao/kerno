@@ -13,11 +13,11 @@
 import { t } from "../i18n/index.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { isReadonlyAttr } from "../practice/attrs.js";
-import { attrNameOf, builtinLabel, type AttrsView, type ScopeView } from "./view.js";
+import { attrDisplayName, attrValuesSorted, type AttrsView, type ScopeView } from "./view.js";
 
 type Send = (msg: Record<string, unknown>) => void;
 
-/** 只读属性的存的名字（身份）；显示名走 builtinLabel */
+/** 只读属性的存的名字（身份）；显示名走 builtinLabel（view.attrDisplayName） */
 const FIXED: Record<string, string> = { "@platform": "来源", [DIFFICULTY_ATTR]: "难度", "@lists": "清单" };
 const DIFF_LABEL: Record<string, string> = { Easy: "Easy", Medium: "Med.", Hard: "Hard" };
 
@@ -60,23 +60,16 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
   return node;
 }
 
-/** 显示名：内置的跟界面语言（改过名的原样），用户建的属性是用户内容 */
-const nameOf = (a: AttrsView, key: string): string => {
-  const fixed = FIXED[key];
-  return fixed ? (builtinLabel(fixed) ?? fixed) : attrNameOf(key, a.names);
-};
+/** 显示名：内置的跟界面语言（改过名的原样），用户建的属性是用户内容（笔记页属性面板同一份） */
+const nameOf = attrDisplayName;
 const readonly = isReadonlyAttr;
 /** 值的显示名：难度按界面语言，其余（含题型）是用户内容，原样 */
 const valueLabel = (key: string, v: string): string => (key === DIFFICULTY_ATTR ? (DIFF_LABEL[v] ?? v) : v);
-/** 值按笔记数从多到少（稿子） */
-const DIFF_ORDER = ["Easy", "Medium", "Hard"];
-const valuesSorted = (a: AttrsView, key: string): Array<[string, string[]]> =>
-  Object.entries(a.values[key] ?? {}).sort((x, y) =>
-    key === DIFFICULTY_ATTR
-      ? DIFF_ORDER.indexOf(x[0]) - DIFF_ORDER.indexOf(y[0]) // 难度按 Easy → Hard，不按条数
-      : y[1].length - x[1].length || x[0].localeCompare(y[0]));
+/** 值按笔记数从多到少（稿子）；难度按 Easy → Hard。笔记页挑值的候选是同一份（view.attrValuesSorted） */
+const valuesSorted = attrValuesSorted;
 
-function valueError(v: string): string | null {
+/** 新值名字的规矩（后台 valueErrorCode 也查）：设置 › 编辑属性的「＋ 新值」和笔记页的新建「…」共用 */
+export function valueError(v: string): string | null {
   const s = v.trim();
   if (!s) return t("ae.errEmpty");
   if (s.includes("/")) return t("ae.errSlash");
@@ -349,3 +342,4 @@ function addNotes(
   });
   return wrap;
 }
+

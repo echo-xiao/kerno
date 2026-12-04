@@ -435,11 +435,11 @@ describe("题解卡（稿子 02 屏）", () => {
     }
   });
 
-  it("「笔记」左上属性显示位：缺省来源；选了公司就并排公司；这张卡没有就不画（空串）", () => {
+  it("「笔记」左上属性显示位：缺省来源；选了公司就并排公司；这张卡没有就退回来源（稿子 chipText：来源必有）", () => {
     const attrs = { 来源: ["LeetCode"], 公司: ["Google", "Meta"] };
     expect(viewFor(withRecap({ attrs })).recap!.chip).toBe("LeetCode");
-    expect(viewFor({ ...withRecap({ attrs }), attrSlotNote: "公司" }).recap!.chip).toBe("Google · Meta");
-    expect(viewFor({ ...withRecap({ attrs }), attrSlotNote: "题型" }).recap!.chip).toBe("");
+    expect(viewFor({ ...withRecap({ attrs }), attrSlotNote: "公司" }).recap!).toMatchObject({ chip: "Google · Meta", chipTip: "公司：Google、Meta" });
+    expect(viewFor({ ...withRecap({ attrs }), attrSlotNote: "题型" }).recap!.chip).toBe("LeetCode");
   });
 
   it("没题解 / 读失败：分享禁用，原因就是空态那句话", () => {
