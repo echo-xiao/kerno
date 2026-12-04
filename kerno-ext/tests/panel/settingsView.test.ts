@@ -74,14 +74,14 @@ describe("设置页照着设计稿的形状", () => {
     expect(v.prefs.map((g) => g.rows[0]!.title)).toEqual(["语言", "GitHub 仓库", "LeetCode", "反馈"]);
   });
 
-  it("行顺序 = 属性（公司 / 题型 / 清单 / 重置）→ 标签 → 旧卡：时间 → 额度 → 节奏", () => {
+  it("行顺序 = 属性（公司 / 题型 / 清单 / ✎↻）→ 标签 → 旧卡：时间 → 额度 → 节奏", () => {
     expect(titles(base)).toEqual([
       "内容",
-      // 属性卡：一维分层标签拆成 公司 / 题型 两行，加清单和重置
+      // 属性卡：一维分层标签拆成 公司 / 题型 两行，加清单和右下角 ↻ 那一条（稿子 2092）
       "公司",
       "题型",
       "清单",
-      "重置",
+      "属性",
       // 标签卡
       "标签",
       // 旧卡：时间
@@ -339,7 +339,7 @@ describe("2B-3 的解禁判据", () => {
     expect(row(s, "公司").note).toBe("正在补公司标签，还剩 3 题");
   });
 
-  it("时间和重置无条件解禁，时间三档照稿子", () => {
+  it("时间无条件解禁，时间三档照稿子；↻ 什么都没选时灰着", () => {
     const s = withScope({});
     const r = row(s, "时间");
     expect(r.disabled).toBe(false);
@@ -348,8 +348,8 @@ describe("2B-3 的解禁判据", () => {
       "最近 30 天",
       "最近 7 天",
     ]);
-    expect(row(s, "重置").disabled).toBe(false);
-    expect(row(s, "重置")).toMatchObject({ kind: "link", label: "清空", action: "clearScope" });
+    // 旧状态没有 attrs：没有 ✎（编辑属性页要 attrs）
+    expect(row(s, "属性")).toMatchObject({ kind: "tools", edit: null, clearDisabled: true });
   });
 
   it("来源常显示（2026-12-03 用户：照稿子），排在属性卡第一行，显示已勾的来源名", () => {
@@ -359,7 +359,7 @@ describe("2B-3 的解禁判据", () => {
       platforms: { selected: ["leetcode", "note"], options: { values: ["leetcode", "note", "web"], counts: {}, reason: null } },
     });
     const v = viewFor(many).settings!;
-    expect(v.attrs!.rows.map((r) => r.title)).toEqual(["来源", "公司", "题型", "清单", "重置"]);
+    expect(v.attrs!.rows.map((r) => r.title)).toEqual(["来源", "公司", "题型", "清单", "属性"]);
     const r = v.attrs!.rows[0]!;
     expect(r.kind === "tags" && r.tags).toEqual(["LeetCode", "笔记"]);
     expect(r.kind === "tags" && r.action).toBe("openPicker:platforms");

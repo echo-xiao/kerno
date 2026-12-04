@@ -123,7 +123,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     const labels = [...el.querySelectorAll(".po-label")].map((e) => e.textContent);
     expect(labels).toEqual(expect.arrayContaining(["动态规划", "二叉树"]));
     el.querySelector<HTMLInputElement>('input[value="题型/二叉树"]')!.click();
-    el.querySelector<HTMLElement>("#picker-done")!.click();
+    expect(el.querySelector(".po-all")!.textContent).toContain("Select all");
     expect(msgs).toEqual([{ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/动态规划", "题型/二叉树"] }]);
   });
 

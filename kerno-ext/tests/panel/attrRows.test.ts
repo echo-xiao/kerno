@@ -24,10 +24,23 @@ const rows = (s: PanelState) => viewFor(s).settings!.attrs!.rows;
 const tagRow = (s: PanelState) => viewFor(s).settings!.tags!.rows[0]!;
 
 describe("属性卡按 scopeRows（spec 2026-12-03）", () => {
-  it("顺序照 order；隐藏的不出；末尾 重置、属性 编辑 ›", () => {
+  it("顺序照 order；隐藏的不出；末尾一条 ✎ / ↻（替换原来的「重置」「属性 编辑 ›」两行）", () => {
     const r = rows(state({ order: ["@lists", "题型", "课程", "公司"], hidden: ["公司"] }, ["课程/书"]));
-    expect(r.map((x) => x.title)).toEqual(["清单", "题型", "课程", "重置", "属性"]);
-    expect(r.at(-1)).toMatchObject({ label: "编辑 ›", action: "openPicker:attrEditor" });
+    expect(r.map((x) => x.title)).toEqual(["清单", "题型", "课程", "属性"]);
+    expect(r.at(-1)).toMatchObject({ kind: "tools", edit: "openPicker:attrEditor", clearDisabled: true });
+    expect(r.some((x) => x.kind === "link")).toBe(false);
+  });
+
+  it("↻ 只看属性卡那几维：选了属性值 / 难度 / 清单 / 非缺省来源才能点；只选了正文标签照旧灰着", () => {
+    const tools = (s: PanelState) => rows(s).at(-1)!;
+    expect(tools(state({ order: ["课程"] }, ["课程/书", "易错"], ["易错"]))).toMatchObject({ clearDisabled: true });
+    expect(tools(state({ order: ["课程"] }, ["课程/书", "易错"], ["课程/书"]))).toMatchObject({ clearDisabled: false });
+    const s = state({ order: [] });
+    expect(tools({ ...s, scope: { ...s.scope, byAttr: { 难度: ["Hard"] } } })).toMatchObject({ clearDisabled: false });
+    expect(tools({ ...s, scope: { ...s.scope, lists: [{ listId: "a", title: "A" }] } })).toMatchObject({ clearDisabled: false });
+    const plat = (selected: string[]) => ({ ...s, scope: { ...s.scope, platforms: { selected, options: { values: ["leetcode", "note"], counts: {}, reason: null } } } });
+    expect(tools(plat(["leetcode"]))).toMatchObject({ clearDisabled: true });
+    expect(tools(plat(["leetcode", "note"]))).toMatchObject({ clearDisabled: false });
   });
 
   it("用户属性一行：已选值去掉前缀，选择页是 attr:<名>；没值灰着", () => {
@@ -45,9 +58,10 @@ describe("属性卡按 scopeRows（spec 2026-12-03）", () => {
     expect(rows(state({ order: ["公司"], names: { 公司: "雇主" } }, ["公司/Meta"]))[0]!.title).toBe("雇主");
   });
 
-  it("旧状态（没有 attrs）：照缺省顺序，没有「编辑 ›」", () => {
+  it("旧状态（没有 attrs）：照缺省顺序，没有 ✎", () => {
     const r = rows(state(undefined));
-    expect(r.map((x) => x.title)).toEqual(["公司", "题型", "清单", "重置"]);
+    expect(r.map((x) => x.title)).toEqual(["公司", "题型", "清单", "属性"]);
+    expect(r.at(-1)).toMatchObject({ kind: "tools", edit: null });
   });
 });
 

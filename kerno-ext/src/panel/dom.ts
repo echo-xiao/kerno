@@ -429,8 +429,7 @@ function control(r: SettingRow, send: Send): HTMLElement {
     case "tags": {
       // 已选项**全部**渲染；放不下时这一行横向滚动（CSS 里的 .selected-tags），
       // 不折叠成 +N —— 被折进计数里的恰好是「我这次筛了什么」（§7）。
-      // 稿子里「选择 ›」是 .selected-tags 的**兄弟节点**，不在它里面。
-      // 放进去的后果真机上见过：容器是横向滚动的，标签一多按钮就跟着滚没了。
+      // 行尾的 › 是 .selected-tags 的**兄弟节点**，不在它里面（横向滚动时会被滚没）。
       const wrap = el("span", "val tags-cell");
       const tags = el("span", "selected-tags");
       r.tags.forEach((tag, i) => {
@@ -450,16 +449,11 @@ function control(r: SettingRow, send: Send): HTMLElement {
       });
       if (r.tags.length === 0 && r.empty) tags.append(el("span", "scope-unlimited", r.empty));
       wrap.append(tags);
-      const b = el("button", "link picker-open", r.label);
-      b.disabled = r.disabled;
-      b.setAttribute("aria-haspopup", "dialog");
-      // 哪一维写在 DOM 上（稿子也这么写）：比对脚本要能精确点开某一维，
-      // 而「第一个 picker-open」是公司 —— 它常常因为没有数据而禁用。
-      b.dataset.dimension = r.action.replace("openPicker:", "");
-      if (!r.disabled) b.addEventListener("click", () => send({ v: 1, type: r.action }));
-      wrap.append(b);
+      // 「选择 ›」没了（稿子 2077、2128）：整行可点，见 card() 的 openRow
       return wrap;
     }
+    case "tools":
+      return toolsRow(r, send);
     case "link": {
       const b = el("button", "link", r.label);
       b.disabled = r.disabled;
@@ -518,13 +512,41 @@ const pickerNames = (): Record<Exclude<PickerDimension, `attr:${string}`>, strin
   mainList: t("set.plan"),
 });
 
+/** 「N 张」：这一项有几张卡。数是后台从本机题库算好的（scopeView），零请求 */
+const cardsText = (n: number | undefined): string => t("picker.cards", { n: n ?? 0 });
+
 /**
- * 属性卡「来源 选择 ›」（spec any-content §9）：勾上 = 进复习。选项按题库里实际有的来源生成。
- * 点「完成」才提交（同别的选择页），Esc / 返回放弃。
+ * 「全选」行（稿子 .sp-all，spec 2026-12-03-kerno-generic-ui §5）：在选项最上面，同一个左边勾选框。
+ * 看得见的可勾项全勾 = 勾，勾了一部分 = 半选（indeterminate），一个没勾 = 空；
+ * 点了全勾 / 全清。搜着时只管搜出来的，叫「全选搜索结果」。
+ */
+function allRow(searching: boolean): { row: HTMLElement; box: HTMLInputElement; count: HTMLElement } {
+  const row = el("label", "picker-option po-all");
+  const box = el("input");
+  box.type = "checkbox";
+  const count = el("small", "po-count");
+  row.append(box, el("span", "po-label", t(searching ? "picker.allResults" : "picker.all")), count);
+  return { row, box, count };
+}
+
+/** 全选框跟着看得见的那几项的勾走 */
+function syncAllBox(box: HTMLInputElement, count: HTMLElement, visible: readonly string[], on: (v: string) => boolean): void {
+  const n = visible.filter(on).length;
+  box.checked = visible.length > 0 && n === visible.length;
+  box.indeterminate = n > 0 && n < visible.length;
+  count.textContent = t("picker.items", { n: visible.length });
+}
+
+/**
+ * 属性卡「来源」的选择页（spec any-content §9、2026-12-03-kerno-generic-ui §5）：勾上 = 进复习。
+ * 选项按题库里实际有的来源生成；固定的一维，不能新建、不能删。
+ * 勾一下立刻生效（发 setReviewPlatforms），没有「完成」。点名字的字就地改名：只改显示名，
+ * 存 journey.json 的 platformNames（attrChange platformName，和属性排列同一条草稿路），点行别处才是勾选。
  */
 function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void): HTMLElement {
   const p = scope.platforms ?? { selected: ["leetcode"], options: { values: [], counts: {}, reason: null } };
-  const draft = new Set(p.selected);
+  const picked = new Set(p.selected);
+  const names: Record<string, string> = { ...(p.names ?? {}) };
   const section = el("section", undefined);
   section.id = "scope-picker";
   section.setAttribute("role", "dialog");
@@ -534,30 +556,126 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
   back.id = "picker-back";
   back.addEventListener("click", onClose);
   head.append(back, el("h3", undefined, t("picker.sourceTitle")));
+
+  const search = el("label", "picker-search");
+  search.innerHTML = MAG_SVG;
+  const query = el("input");
+  query.id = "picker-query";
+  query.type = "search";
+  query.autocomplete = "off";
+  query.placeholder = t("picker.search", { name: t("attr.source") });
+  query.setAttribute("aria-label", query.placeholder);
+  search.append(query);
+
   const options = el("div", "picker-options");
-  for (const v of p.options.values) {
-    const label = el("label", "picker-option");
-    const box = el("input") as HTMLInputElement;
-    box.type = "checkbox";
-    box.checked = draft.has(v);
-    box.addEventListener("change", () => (box.checked ? draft.add(v) : draft.delete(v)));
-    box.value = v;
-    label.append(box, el("span", "po-label", platformLabel(v, { names: p.names })), el("small", "po-count", String(p.options.counts[v] ?? 0)));
-    options.append(label);
-  }
-  const footer = el("div", "picker-footer");
-  const done = el("button", "cta", t("picker.done"));
-  done.addEventListener("click", () => {
+  options.id = "picker-options";
+  const empty = el("p", "picker-none", t("picker.noMatch"));
+  empty.id = "picker-no-results";
+  empty.hidden = true;
+
+  const commit = (): void => {
     // 顺序照选项顺序，不照勾选顺序（同 renderPicker）；不在题库里的旧选择原样留着
     const keep = p.selected.filter((v) => !p.options.values.includes(v));
-    send({ v: 1, type: "setReviewPlatforms", values: [...keep, ...p.options.values.filter((v) => draft.has(v))] });
-    onClose();
-  });
-  footer.append(done);
+    send({ v: 1, type: "setReviewPlatforms", values: [...keep, ...p.options.values.filter((v) => picked.has(v))] });
+  };
+
+  /** 名字那几个字：点了换成输入框；Enter / 离开 = 存，Esc = 不存。空 = 恢复默认 */
+  const nameSpan = (v: string): HTMLElement => {
+    const span = el("span", "po-label po-name", platformLabel(v, { names }));
+    span.title = t("picker.renameTip");
+    span.tabIndex = 0;
+    span.setAttribute("role", "button");
+    span.setAttribute("aria-label", t("picker.rename", { name: span.textContent ?? v }));
+    const start = (e: Event): void => {
+      // 在 <label> 里：不拦的话这一下会顺带切换勾选框
+      e.preventDefault();
+      e.stopPropagation();
+      const was = platformLabel(v, { names });
+      const input = el("input", "po-name-input");
+      input.value = was;
+      input.maxLength = 40;
+      input.setAttribute("aria-label", t("picker.sourceName"));
+      span.replaceWith(input);
+      input.focus();
+      input.select();
+      let done = false;
+      const finish = (save: boolean): void => {
+        if (done) return;
+        done = true;
+        const next = input.value.trim();
+        // 改了才发：原样回车 / 点开又走开都不发（后台也会再比一次，不变不写）
+        if (save && next !== was) {
+          send({ v: 1, type: "attrChange", change: { op: "platformName", platform: v, name: next } });
+          if (next === "" || next === platformLabel(v)) delete names[v];
+          else names[v] = next;
+        }
+        const fresh = nameSpan(v);
+        input.replaceWith(fresh);
+        if (!save) fresh.focus();
+      };
+      input.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+      });
+      input.addEventListener("keydown", (ev) => {
+        ev.stopPropagation();
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          finish(true);
+        } else if (ev.key === "Escape") {
+          ev.preventDefault();
+          finish(false);
+        }
+      });
+      input.addEventListener("blur", () => finish(true));
+    };
+    span.addEventListener("click", start);
+    span.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") start(e);
+    });
+    return span;
+  };
+
+  const paint = (): void => {
+    const q = query.value.trim().toLocaleLowerCase();
+    options.replaceChildren();
+    const shown = p.options.values.filter((v) => q === "" || platformLabel(v, { names }).toLocaleLowerCase().includes(q));
+    const all = allRow(q !== "");
+    const boxes: HTMLInputElement[] = [];
+    const sync = (): void => syncAllBox(all.box, all.count, shown, (v) => picked.has(v));
+    all.box.addEventListener("change", () => {
+      const on = !shown.every((v) => picked.has(v));
+      for (const v of shown) (on ? picked.add(v) : picked.delete(v));
+      for (const b of boxes) b.checked = picked.has(b.value);
+      sync();
+      commit();
+    });
+    if (shown.length > 0) options.append(all.row);
+    for (const v of shown) {
+      const label = el("label", "picker-option");
+      const box = el("input");
+      box.type = "checkbox";
+      box.value = v;
+      box.checked = picked.has(v);
+      box.addEventListener("change", () => {
+        if (box.checked) picked.add(v);
+        else picked.delete(v);
+        sync();
+        commit();
+      });
+      boxes.push(box);
+      label.append(box, nameSpan(v), el("small", "po-count", cardsText(p.options.counts[v])));
+      options.append(label);
+    }
+    sync();
+    empty.hidden = shown.length > 0;
+  };
+  query.addEventListener("input", paint);
   section.addEventListener("keydown", (e) => {
     if (e.key === "Escape") onClose();
   });
-  section.append(head, options, footer);
+  paint();
+  section.append(head, search, options, empty);
   return section;
 }
 
@@ -604,7 +722,10 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
     const b = el("button", `row main-list-row${cls}`);
     b.type = "button";
     if (pressed !== null) b.setAttribute("aria-pressed", String(pressed));
-    b.append(el("span", "po-label", label), el("small", "po-count", meta));
+    // 左边方框（稿子 1378：所有挑值页都换成左边的 .sp-box，含学习计划）；「新建清单」那行占位不画
+    const box = el("i", pressed === null ? "sp-box is-blank" : "sp-box");
+    box.setAttribute("aria-hidden", "true");
+    b.append(box, el("span", "po-label", label), el("small", "po-count", meta));
     b.addEventListener("click", onClick);
     return b;
   };
@@ -630,11 +751,12 @@ function renderMainListPicker(scope: ScopeView, send: Send, onClose: () => void)
 }
 
 /**
- * 面板内的搜索多选页（§7）。
+ * 面板内的搜索多选页（§7，2026-12-03-kerno-generic-ui §5 改）。
  *
- * 三条规矩都来自 §7，别自己发挥：
- * - **点完成才提交。** 勾选只改这里的草稿，一条消息都不发。
- * - **返回 / Esc 放弃草稿**，其他维度与时间不变。
+ * - **勾一下立刻生效**，没有「完成」：每次勾选发一条 setScope（整组替换）。后台改设置
+ *   停手 5 秒才推（index.ts SETTLE_MS），连勾几下不会多出 commit。
+ * - 最上面一行「全选」（有半选态）；每行「N 张」。
+ * - 返回 / Esc 只是回设置；在分层标签的下一层里，返回先回上一层。
  * - **列表自身滚动。** 这是 §7 给 picker 的明确例外 —— 它盖住整个 .pbody，
  *   同一时刻屏幕上只有它一个滚动容器，不会出现今日队列那种双滚动条。
  *   **不要**照「面板不许套滚动容器」把它改掉。
@@ -681,7 +803,7 @@ export function renderPicker(
           ? (scope.byAttr[DIFFICULTY_ATTR] ?? [])
           : [];
   const keep = selectedNow.filter((v) => !mine(v));
-  const draft = new Set(selectedNow.filter(mine));
+  const picked = new Set(selectedNow.filter(mine));
 
   const section = el("section", undefined);
   section.id = "scope-picker";
@@ -693,11 +815,11 @@ export function renderPicker(
   back.id = "picker-back";
   const title = el("h3", undefined, t("picker.title", { name: pickerName(dimension, scope) }));
   // 分层标签一次只展开一层（spec §13）：prefix = 现在在哪一组里，"" = 顶层。
-  // 在组里时「‹」先回上一层，草稿不丢；在顶层才是放弃草稿、回复习范围
+  // 在组里时「‹」先回上一层；在顶层才回设置
   let prefix = "";
   const layered = tagRow;
   back.addEventListener("click", () => {
-    if (prefix === "") return onClose(); // 草稿作废：不发消息
+    if (prefix === "") return onClose();
     prefix = prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : "";
     paint();
   });
@@ -720,33 +842,30 @@ export function renderPicker(
   empty.id = "picker-no-results";
   empty.hidden = true;
 
-  const footer = el("div", "picker-footer");
-  const clear = el("button", "link", t("set.clear"));
-  clear.id = "picker-clear";
-  // 「**当前**匹配」不是「将匹配」：勾选不发消息（§7：点完成才提交），所以面板
-  // 算不出草稿的总数 —— 同一维多选是 OR、带重叠，per-option 的计数加不出来。
-  // 「选它会多筛出多少」由每个选项自带的计数回答；这一行回答的是「现在筛出多少」。
-  // 稿子 11-30 把设置页底部那条汇总去掉了，这个数就没有出口了，放在这儿。
-  const matched = el("span", "picker-matched", t("picker.matched", { n: scope.matched }));
-  const done = el("button", "cta");
-  done.id = "picker-done";
-  footer.append(clear, matched, done);
-
   // 进入时按「已选 → 未选」定序，**之后不再重排**：搜索时行跳动会点错。
   const ordered = [...(group.values as Array<string | ScopeListRef>)].filter((v) => mine(valueOf(v))).sort(
-    (a, b) => Number(draft.has(valueOf(b))) - Number(draft.has(valueOf(a))),
+    (a, b) => Number(picked.has(valueOf(b))) - Number(picked.has(valueOf(a))),
   );
 
-  const doneLabel = (): void => {
-    done.textContent = t("picker.doneN", { n: draft.size });
+  /**
+   * 勾选立刻生效：发整组。顺序照 ordered，不照勾选顺序 —— 同一组选择每次提交出同一个数组，
+   * 否则 kv 里的 scope 会因为点击顺序不同而「变了」，白白触发一次重建。
+   */
+  const commit = (): void => {
+    send({
+      v: 1,
+      type: "setScope",
+      target: tagRow ? { kind: "tags" } : dimension === "difficulties" ? { kind: "attr", attr: DIFFICULTY_ATTR } : { kind: "lists" },
+      values: [...keep, ...ordered.map(valueOf).filter((v) => picked.has(v))],
+    });
   };
 
   /**
-   * 重画选项列表。**只在搜索词变化时调**，不在勾选时调。
+   * 重画选项列表。**只在搜索词 / 层变化时调**，不在勾选时调。
    *
    * 勾选时重画有两个代价：一是列表滚到哪儿就丢在哪儿（勾第 20 项会跳回顶部），
    * 二是把 change 事件的目标节点换掉，于是 label 的激活行为落在一个已经脱离
-   * 文档的 checkbox 上 —— 表现为「点一下等于没点」。
+   * 文档的 checkbox 上 —— 表现为「点一下等于没点」。勾选只就地改勾和全选框。
    */
   const all = new Set(ordered.map((v) => disp(valueOf(v))));
   const hasChildren = (shown: string): boolean => [...all].some((x) => x.startsWith(`${shown}/`));
@@ -759,29 +878,42 @@ export function renderPicker(
     const browsing = layered && q === "";
     back.textContent = browsing && prefix !== "" ? `‹ ${parentOf(prefix) === "" ? pickerName(dimension, scope) : parentOf(prefix)}` : t("picker.back");
     title.textContent = browsing && prefix !== "" ? prefix : t("picker.title", { name: pickerName(dimension, scope) });
-    let shown = 0;
+    const shownValues: string[] = [];
+    const boxes: HTMLInputElement[] = [];
+    const allRowEl = allRow(q !== "");
+    const sync = (): void => syncAllBox(allRowEl.box, allRowEl.count, shownValues, (v) => picked.has(v));
+    allRowEl.box.addEventListener("change", () => {
+      const on = !shownValues.every((v) => picked.has(v));
+      for (const v of shownValues) (on ? picked.add(v) : picked.delete(v));
+      for (const b of boxes) b.checked = picked.has(b.value);
+      sync();
+      commit();
+    });
+    options.append(allRowEl.row);
     for (const v of ordered) {
       const label = labelOf(v);
       const value = valueOf(v);
       if (q !== "" && !label.toLocaleLowerCase().includes(q)) continue;
       if (browsing && parentOf(disp(value)) !== prefix) continue;
-      shown += 1;
+      shownValues.push(value);
 
       const row = el("label", "picker-option");
       const box = el("input");
       box.type = "checkbox";
-      box.checked = draft.has(value);
+      box.checked = picked.has(value);
       box.value = value;
       box.addEventListener("change", () => {
-        if (box.checked) draft.add(value);
-        else draft.delete(value);
-        doneLabel();
+        if (box.checked) picked.add(value);
+        else picked.delete(value);
+        sync();
+        commit();
       });
-      // 计数 = 选它会筛出多少题。选之前就知道，省掉「选完回去看总数再退回来改」
+      boxes.push(box);
+      // 「N 张」= 选它会筛出多少张。选之前就知道，省掉「选完回去看总数再退回来改」
       row.append(
         box,
         el("span", "po-label", browsing ? label.slice(prefix === "" ? 0 : prefix.length + 1) : label),
-        el("small", "po-count", String(group.counts[value] ?? 0)),
+        el("small", "po-count", cardsText(group.counts[value])),
       );
       // 有下一层的组：右边「›」进去（勾选框本身 = 选整组）
       if (browsing && hasChildren(disp(value))) {
@@ -797,37 +929,19 @@ export function renderPicker(
       }
       options.append(row);
     }
-    empty.hidden = shown > 0;
-    doneLabel();
+    if (shownValues.length === 0) allRowEl.row.remove();
+    sync();
+    empty.hidden = shownValues.length > 0;
   };
 
   query.addEventListener("input", paint);
-  clear.addEventListener("click", () => {
-    draft.clear();
-    // 就地取消勾选而不是重画：同上，重画会把滚动位置丢掉
-    for (const box of options.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) {
-      box.checked = false;
-    }
-    doneLabel();
-  });
-  done.addEventListener("click", () => {
-    // 顺序照 ordered，不照勾选顺序：同一组选择每次提交出同一个数组，
-    // 否则 kv 里的 scope 会因为点击顺序不同而「变了」，白白触发一次重建。
-    send({
-      v: 1,
-      type: "setScope",
-      target: tagRow ? { kind: "tags" } : dimension === "difficulties" ? { kind: "attr", attr: DIFFICULTY_ATTR } : { kind: "lists" },
-      values: [...keep, ...ordered.map(valueOf).filter((v) => draft.has(v))],
-    });
-    onClose();
-  });
   section.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") onClose(); // 草稿作废
+    if (e.key === "Escape") onClose();
   });
 
   paint();
   // 搜索框下面那行说明删了（2026-12-02 用户）
-  section.append(head, search, options, empty, footer);
+  section.append(head, search, options, empty);
   return section;
 }
 
@@ -837,8 +951,13 @@ function card(rows: readonly SettingRow[], send: Send, dragId?: string): HTMLEle
     // 预览「轮次复习」时梯子先藏起来：它属于阶梯复习，两行同时在像是两套一起生效
     // （真机 2026-12-02：「轮次复习里面，为啥还有间隔阶梯？」）。取消就回来。
     if (r.kind === "pills" && ui.methodDraft === "round") continue;
+    if (r.kind === "tools") {
+      c.append(toolsRow(r, send));
+      continue;
+    }
     const shell = rowShell(r);
     shell.append(control(r, send));
+    if (r.kind === "tags") openRow(shell, r, send);
     if (dragId && r.rowKey) makeRowDraggable(c, shell, r.rowKey, dragId, send);
     c.append(shell);
     // 梯子拧过但还没应用时，行底下长出一句预览 —— 只在有改动时出现，
@@ -864,6 +983,71 @@ function card(rows: readonly SettingRow[], send: Send, dragId?: string): HTMLEle
     }
   }
   return c;
+}
+
+/**
+ * 设置页挑值的行整行可点（稿子 .sf-row，spec 2026-12-03-kerno-generic-ui §5）：点 / Enter / 空格进选择页，
+ * 行尾一个 ›；点在值的 × 上只删那个值。灰着的行不可点、不进 Tab 顺序（行上 title 说原因）。
+ */
+function openRow(row: HTMLElement, r: Extract<SettingRow, { kind: "tags" }>, send: Send): void {
+  row.classList.add("sf-row");
+  // 哪一维写在 DOM 上（稿子也这么写）：比对脚本要能精确点开某一维
+  row.dataset.dimension = r.action.replace("openPicker:", "");
+  const chev = el("span", "sf-chev", "›");
+  chev.setAttribute("aria-hidden", "true");
+  row.append(chev);
+  if (r.disabled) {
+    row.setAttribute("aria-disabled", "true");
+    return;
+  }
+  row.tabIndex = 0;
+  row.setAttribute("role", "button");
+  row.setAttribute("aria-haspopup", "dialog");
+  row.setAttribute("aria-label", t("picker.title", { name: r.title }));
+  const open = () => send({ v: 1, type: r.action });
+  row.addEventListener("click", (e) => {
+    if ((e.target as Element).closest("button, input, select, a")) return;
+    open();
+  });
+  row.addEventListener("keydown", (e) => {
+    if (e.target !== row || (e.key !== "Enter" && e.key !== " ") || e.altKey) return;
+    e.preventDefault();
+    open();
+  });
+}
+
+const PEN_SVG =
+  '<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.8 2.7l2.5 2.5L6 12.5l-3 .5.5-3z"/><path d="M9.3 4.2l2.5 2.5"/></svg>';
+const REFRESH_SVG =
+  '<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.46-3.54"/><path d="M11.8 1.9v2.8H9"/></svg>';
+
+/**
+ * 属性卡右下角 ✎ / ↻（稿子 2092、.sf-tools）：平时高度 0，悬停属性卡 / 焦点在卡里才滑出（CSS）。
+ * ↻ 发 clearScope attrs —— 只清属性卡那几维，标签、时间、模式不动（spec 2026-12-03-kerno-generic-ui §5）。
+ */
+function toolsRow(r: Extract<SettingRow, { kind: "tools" }>, send: Send): HTMLElement {
+  const row = el("div", "row sf-tools");
+  const tool = (id: string, svg: string, label: string): HTMLButtonElement => {
+    const b = el("button", "sf-reset");
+    b.type = "button";
+    b.id = id;
+    b.innerHTML = svg;
+    b.setAttribute("aria-label", label);
+    b.dataset.tip = label;
+    return b;
+  };
+  const edit = r.edit;
+  if (edit) {
+    const b = tool("attr-open", PEN_SVG, t("set.editAttrs"));
+    b.setAttribute("aria-haspopup", "dialog");
+    b.addEventListener("click", () => send({ v: 1, type: edit }));
+    row.append(b);
+  }
+  const clear = tool("clear-scope", REFRESH_SVG, t("set.clearAttrs"));
+  clear.disabled = r.clearDisabled;
+  clear.addEventListener("click", () => send({ v: 1, type: "clearScope", attrs: true }));
+  row.append(clear);
+  return row;
 }
 
 /**
@@ -1008,7 +1192,12 @@ function settings(s: SettingsView, send: Send): HTMLElement[] {
   // 属性卡 → 标签卡 → 旧卡 → 新卡（稿子 03 屏）
   // 属性卡、旧卡、新卡的行能拖（连着仓库时；顺序写 journey.json）
   const drag = (id: string) => (s.draggable ? id : undefined);
-  if (s.attrs) out.push(card(s.attrs.rows, send, drag("attrs")));
+  if (s.attrs) {
+    // id 同稿子 #box-attrs：右下角 ✎ / ↻ 悬停 / 聚焦这张卡才滑出（CSS）
+    const box = card(s.attrs.rows, send, drag("attrs"));
+    box.id = "box-attrs";
+    out.push(box);
+  }
   if (s.tags) out.push(card(s.tags.rows, send));
   if (s.review) out.push(card(s.review.rows, send, drag("review")));
   if (s.fresh) {
@@ -2639,8 +2828,8 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
             openPicker = null;
             repaint();
           }),
-        // **什么都不做。** 勾选是只存在于 DOM 里的草稿（§7：点完成才提交），
-        // 重画一次就把人正在选的东西清了。声明空 update = 「这一块我自己管」,
+        // **什么都不做。** 搜索词、在哪一层、滚动位置只活在 DOM 里，重画一次就丢了
+        // （勾选立刻发给后台，后台推回的状态不必重画这一页）。声明空 update = 「这一块我自己管」,
         // 它换掉的是 renderPanel 原先那条 `pickerNode?.isConnected` 早退，
         // 和 main.ts 那条 `#scope-picker` 存在就不重画的豁免。
         update: () => {},

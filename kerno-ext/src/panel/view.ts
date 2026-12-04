@@ -8,7 +8,7 @@ import { CONFIG } from "../config.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
 import { platformLabel } from "../practice/platformLabel.js";
-import type { ScopeTime } from "../practice/candidates.js";
+import { DEFAULT_REVIEW_PLATFORMS, type ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import type { DailyList } from "../practice/dailyList.js";
 import { setLang, t, type Lang, type LangPref } from "../i18n/index.js";
@@ -833,8 +833,9 @@ type SettingRowKind =
        * 这里只是**原样搬运**，不在这儿顺手改它。
        */
       apply: { dailyCap: number; timezone: string } }
+  /** 整行可点开选择页（稿子 .sf-row：没有「选择 ›」字样，行尾一个 ›） */
   | { kind: "tags"; title: string; disabled: boolean; note: string | null; tags: string[];
-      label: string; action: PickerAction;
+      action: PickerAction;
       /** 每个已选值的 × 发什么（和 tags 一一对应；稿子：点 × 直接去掉这一个）。没有 = 不带 × */
       removes?: Array<Record<string, unknown>>;
       /** 一个都没选时那一格写什么（稿子：筛选行写「不限」） */
@@ -850,6 +851,11 @@ type SettingRowKind =
     }
   | { kind: "text"; title: string; disabled: boolean; note: string | null;
       value: string; dot: "ok" | "bad" | null }
+  /**
+   * 属性卡右下角的两个小图标（稿子 .sf-tools，spec 2026-12-03-kerno-generic-ui §5）：✎ 进编辑属性、
+   * ↻ 只清属性卡那几维。悬停 / 聚焦属性卡才滑出。edit = null：旧状态没有编辑属性页
+   */
+  | { kind: "tools"; title: string; disabled: boolean; note: null; edit: PickerAction | null; clearDisabled: boolean }
   /** 拨杆（LeetCode 开关）。点一下送 { type: action, value: !on } */
   | { kind: "switch"; title: string; disabled: boolean; note: string | null; on: boolean; action: PanelAction };
 
@@ -1512,6 +1518,9 @@ function planLabel(sc: ScopeView, listId: string): string {
   return done && ref?.size ? `${title} · ${done.done}/${ref.size}` : title;
 }
 
+const sameSet = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((x) => b.includes(x));
+
 function settingsFor(state: PanelState, now: number): SettingsView {
   const connected = state.connection.kind === "connected";
   const sc = state.scope;
@@ -1558,36 +1567,39 @@ function settingsFor(state: PanelState, now: number): SettingsView {
               removes: platforms.selected.filter((p) => platforms.options.values.includes(p))
                 .map((p) => ({ v: 1, type: "setReviewPlatforms", values: platforms.selected.filter((x) => x !== p) })),
               empty: UNLIMITED,
-              label: t("set.choose"), action: "openPicker:platforms" }
+              action: "openPicker:platforms" }
           : null;
       case "公司":
         return { kind: "tags", title: nameOf("公司"), disabled: !hasGroup("公司"),
           note: companyReason?.startsWith("正在补") ? companyReason
             : hasGroup("公司") ? null : companyReason,
-          tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:companies" };
+          tags: picked("公司"), removes: pickedRemoves("公司"), empty: UNLIMITED, action: "openPicker:companies" };
       case "题型":
         return { kind: "tags", title: nameOf("题型"), disabled: !hasGroup("题型"), note: sc.options.tags.reason,
-          tags: picked("题型"), removes: pickedRemoves("题型"), empty: UNLIMITED, label: t("set.choose"), action: "openPicker:techniques" };
+          tags: picked("题型"), removes: pickedRemoves("题型"), empty: UNLIMITED, action: "openPicker:techniques" };
       // 难度：按属性 "难度" 筛（存原值，界面按 Easy / Med. / Hard 显示）
       case DIFFICULTY_ATTR:
         return difficultyOptions
           ? { kind: "tags", title: t("attr.difficulty"), disabled: difficultyOptions.reason !== null, note: difficultyOptions.reason,
               tags: pickedDifficulties.map((d) => difficultyOf(d).label),
               removes: pickedDifficulties.map((d) => ({ v: 1, type: "setScope", target: { kind: "attr", attr: DIFFICULTY_ATTR }, values: pickedDifficulties.filter((x) => x !== d) })),
-              empty: UNLIMITED, label: t("set.choose"), action: "openPicker:difficulties" }
+              empty: UNLIMITED, action: "openPicker:difficulties" }
           : null;
       case "@lists":
         return { kind: "tags", title: t("attr.lists"), disabled: !hasLists, note: listsReason,
           tags: sc.lists.map((l) => l.title),
           removes: sc.lists.map((l) => ({ v: 1, type: "setScope", target: { kind: "lists" }, values: sc.lists.filter((x) => x.listId !== l.listId).map((x) => x.listId) })),
-          empty: UNLIMITED, label: t("set.choose"), action: "openPicker:lists" };
+          empty: UNLIMITED, action: "openPicker:lists" };
       default:
         // 用户建的属性：和公司 / 题型同一套（筛选按「属性/值」）。还没有值的新属性也出，灰着
         return { kind: "tags", title: key, disabled: !hasGroup(key), note: hasGroup(key) ? null : t("set.noAttrNotes"),
-          tags: picked(key), removes: pickedRemoves(key), empty: UNLIMITED, label: t("set.choose"), action: `openPicker:attr:${key}` };
+          tags: picked(key), removes: pickedRemoves(key), empty: UNLIMITED, action: `openPicker:attr:${key}` };
     }
   };
   const order = attrs?.order ?? ["@platform", "公司", "题型", DIFFICULTY_ATTR, "@lists"];
+  // 属性（公司 / 题型 / 用户建的）的值不算标签（spec any-content §7）
+  const attrKeys = new Set(["公司", "题型", ...order.filter((k) => !k.startsWith("@"))]);
+  const isAttr = (t: string): boolean => attrKeys.has(t.split("/")[0]!);
   const attrRows: SettingRow[] = [
     ...order
       .filter((k) => !(attrs?.hidden ?? []).includes(k))
@@ -1595,23 +1607,21 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         const r = rowFor(k);
         return r ? [{ ...r, rowKey: k }] : [];
       }),
-    // 「重置」清空属性和标签两张卡（稿子）
-    { kind: "link", title: t("set.reset"), disabled: false, note: null, label: t("set.clear"), action: "clearScope" },
-    ...(attrs
-      ? [{ kind: "link", title: t("set.attrs"), disabled: false, note: null, label: t("set.editArrow"), action: "openPicker:attrEditor",
-           tip: t("set.attrsTip") } as SettingRow]
-      : []),
+    // ✎ / ↻ 替换原来的「重置 清空」「属性 编辑 ›」两行（稿子 2092）。↻ 只管这张卡：
+    // 什么都没选（来源是缺省）时不能点
+    { kind: "tools", title: t("set.attrs"), disabled: false, note: null,
+      edit: attrs ? "openPicker:attrEditor" : null,
+      clearDisabled: !(sc.tags.some(isAttr) || Object.keys(sc.byAttr).length > 0 || sc.lists.length > 0 ||
+        (platforms !== undefined && !sameSet(platforms.selected, DEFAULT_REVIEW_PLATFORMS))) },
   ];
-  // 标签卡：只有正文里的 #标签。属性（公司 / 题型 / 用户建的）的值不算（spec any-content §7）
-  const attrKeys = new Set(["公司", "题型", ...order.filter((k) => !k.startsWith("@"))]);
-  const isAttr = (t: string): boolean => attrKeys.has(t.split("/")[0]!);
+  // 标签卡：只有正文里的 #标签
   const tagRows: SettingRow[] = [
     { kind: "tags", title: t("set.tags"), disabled: !sc.options.tags.values.some((t) => !isAttr(t)),
       note: sc.options.tags.values.some((t) => !isAttr(t)) ? null : t("set.noTags"),
       // 稿子：标签带 #（正文里就是这么写的），和属性的值区分开
       tags: sc.tags.filter((t) => !isAttr(t)).map((t) => `#${t}`),
       removes: sc.tags.filter((t) => !isAttr(t)).map(dropTag),
-      empty: UNLIMITED, label: t("set.choose"), action: "openPicker:tags" },
+      empty: UNLIMITED, action: "openPicker:tags" },
   ];
 
   // 复习卡 = 这条队列的整条管道：范围（从题库里挑哪些）→ 额度（今天几道）
@@ -1663,7 +1673,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
     // 没有题单也能点进去：那页底下就是「新建题单」
     { kind: "tags", title: t("set.plan"), rowKey: "plan", disabled: false, note: listsReason, tip: t("set.planTip"),
       tags: sc.mainListId ? [planLabel(sc, sc.mainListId)] : [],
-      label: t("set.choose"), action: "openPicker:mainList" },
+      action: "openPicker:mainList" },
     { kind: "num", title: t("set.dailyNew"), rowKey: "newCap", disabled: !hasLists, note: listsReason,
       value: state.newGoal, unit: t("set.unit"), action: "setNewGoal" },
   ];

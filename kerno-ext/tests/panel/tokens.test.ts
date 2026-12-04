@@ -145,8 +145,13 @@ describe("picker 的样式铁律（值都是 headless 量稿子量出来的）",
     expect(css).toMatch(/\.picker-option\s*\{[^}]*border-bottom:\s*1px solid var\(--rule\)/s);
   });
 
-  it("页脚那条上边线也在（稿子实测有）", () => {
-    expect(css).toMatch(/\.picker-footer\s*\{[^}]*border-top:\s*1px solid var\(--rule\)/s);
+  it("属性卡 ✎ / ↻ 平时收起，悬停或焦点在卡里才滑出（稿子 1240–1243）", () => {
+    expect(css).toMatch(/#box-attrs \.row\.sf-tools\s*\{[^}]*max-height:\s*0[^}]*opacity:\s*0/s);
+    expect(css).toMatch(/#box-attrs:hover \.row\.sf-tools,\s*#box-attrs:focus-within \.row\.sf-tools\s*\{[^}]*opacity:\s*1/s);
+  });
+
+  it("没有页脚：勾选立刻生效，没有「完成」（spec 2026-12-03-kerno-generic-ui §5）", () => {
+    expect(css).not.toMatch(/\.picker-footer/);
   });
 
   it("已选 tag 行横向滚动、不换行 —— 不折叠成 +N（§7）", () => {

@@ -617,20 +617,6 @@ mark { background: var(--hl); color: inherit; }
 
 #picker-no-results { padding: 18px 0; font-size: var(--t-body); color: var(--ink-3); }
 
-/* 实测：border-top 1px solid --rule、padding 14px 0 0、margin-top auto、gap 16px */
-/* 页脚里那个「当前匹配 N 题」。稿子的页脚是 space-between 的两个按钮，
-   这一行插在中间 —— 它是稿子去掉设置页汇总条之后这个数唯一的出口。 */
-.picker-matched {
-  font-size: var(--t-meta); color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.picker-footer {
-  display: flex; align-items: center; justify-content: space-between; gap: var(--s4);
-  border-top: 1px solid var(--rule);
-  padding: 14px 0 0; margin-top: auto;
-}
-
 /* 实测：padding 10px 20px、13px、600、实心绿 */
 .cta {
   flex: 1;
@@ -654,7 +640,6 @@ mark { background: var(--hl); color: inherit; }
    放进滚动容器里的后果：公司选了五个之后按钮就被滚没了（真机上见过）。 */
 .tags-cell { margin-left: auto; display: inline-flex; align-items: center; min-width: 0; }
 .tags-cell > .selected-tags { min-width: 0; }
-.tags-cell > .picker-open { flex: none; margin-left: var(--s1); }
 
 /* ---- 题解卡（稿子 02 屏）。阅读态和编辑态共用同一张卡，编辑器是 2C-2 ---- */
 /* 稿子里 .recap 是个**纯容器**（flex column、gap 8），不是卡片 —— 白底圆角内距
@@ -1069,7 +1054,11 @@ a.link { text-decoration: none; }
 /* 选择题单页（2026-12-02）：单选，一行一个按钮 */
 .main-list-options .main-list-row { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 45px; padding: 10px 7px; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--ink); font: inherit; font-size: var(--t-body); text-align: left; cursor: pointer; border-radius: 0; }
 .main-list-options .main-list-row .po-label { flex: 1; }
-.main-list-options .main-list-row[aria-pressed="true"] .po-label::after { content: " ✓"; color: var(--accent); }
+/* 左边方框（稿子 .sp-box）：所有挑值页同一个左勾选框，学习计划是按钮 + aria-pressed，画成和真 checkbox 一样大 */
+.sp-box { position: relative; flex: none; box-sizing: border-box; width: 15px; height: 15px; border: 1px solid var(--ink-4); border-radius: 3px; background: var(--card); }
+.sp-box.is-blank { visibility: hidden; }
+[aria-pressed="true"] > .sp-box { background: var(--accent); border-color: transparent; }
+[aria-pressed="true"] > .sp-box::after { content: ""; position: absolute; left: 4.5px; top: 1.5px; width: 3.5px; height: 7.5px; border: solid var(--accent-ink); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
 .main-list-options .main-list-new, .main-list-options .main-list-new .po-count { color: var(--tag-ink); }
 /* 手动选了白天 / 黑夜：原生控件（勾选框、下拉）也跟着走。只写 light dark 的话，
    系统是深色、面板选了白天时，勾选框会画成深色方块（2026-12-02 真机） */
@@ -1271,3 +1260,25 @@ button.picker-option.ap-new:disabled { color: var(--ink-3); cursor: default; }
 .lists.ap-box button.picker-option.ap-new { font-size: var(--t-meta); }
 .lists.ap-box button.picker-option.ap-attr-opt { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition: none; } }
+
+/* ---- 设置页挑值的行（稿子 .sf-row，spec 2026-12-03-kerno-generic-ui §5）：「选择 ›」去掉，整行可点，行尾一个 › ---- */
+.sf-row:not([aria-disabled]) { cursor: pointer; }
+.sf-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sf-chev { flex: none; display: inline-block; width: 8px; margin-left: var(--s1); text-align: center; font-size: var(--t-meta); color: var(--ink-3); }
+/* 属性卡右下角 ✎ / ↻（稿子 1229–1253）：16 的图放 28 的可点区，--ink-3；平时高度 0，悬停属性卡 / 焦点在卡里时滑出 */
+.sf-reset { position: relative; flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--r1); background: none; color: var(--ink-3); cursor: pointer; transition: color .15s var(--ease); }
+.sf-reset:hover:not(:disabled), .sf-reset:focus-visible:not(:disabled) { color: var(--ink); }
+.sf-reset:disabled { opacity: .3; cursor: not-allowed; }
+.sf-reset[data-tip]:hover::after, .sf-reset[data-tip]:focus-visible::after { content: attr(data-tip); position: absolute; right: 0; top: calc(100% + 2px); padding: 2px 6px; border-radius: var(--r2);
+  background: var(--card); color: var(--ink-3); font: 400 var(--t-meta)/1.4 inherit; white-space: nowrap; z-index: 5; box-shadow: 0 0 0 1px var(--rule); pointer-events: none; }
+.sf-reset svg { width: calc(var(--t-meta) * .75); height: calc(var(--t-meta) * .75); }
+#box-attrs .row.sf-tools { justify-content: flex-end; gap: 0; min-height: 0; max-height: 0; padding-top: 0; padding-bottom: 0; overflow: hidden; opacity: 0;
+  transition: max-height .16s var(--ease), min-height .16s var(--ease), padding .16s var(--ease), opacity .12s; }
+#box-attrs:hover .row.sf-tools, #box-attrs:focus-within .row.sf-tools { min-height: 20px; max-height: 20px; padding-top: 0; padding-bottom: var(--s1); box-sizing: content-box; opacity: 1; overflow: visible; }
+#box-attrs .sf-tools .sf-reset { margin: -4px 0; }
+#box-attrs .sf-tools #clear-scope { margin-right: -10px; }
+@media (prefers-reduced-motion: reduce) { #box-attrs .row.sf-tools, .sf-reset { transition: none; } }
+/* 来源就地改名（稿子 1543–1547）：名字的字可点，点了换成输入框 */
+.picker-option .po-name { flex: 0 1 auto; margin-right: auto; cursor: text; }
+.picker-option .po-name:hover { text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; }
+.picker-option .po-name-input { flex: 1; min-width: 0; font: inherit; font-size: var(--t-body); color: var(--ink); background: var(--card); border: 1px solid var(--accent); border-radius: 6px; padding: 4px 8px; }

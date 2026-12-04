@@ -144,12 +144,10 @@ const PICKER_TARGETS = [
   ["提示", ".picker-hint"],
   ["选项区", "#picker-options"],
   ["选项行", ".picker-option"],
-  ["页脚", ".picker-footer"],
-  ["完成", "#picker-done"],
 ];
 
 /**
- * @param openSel 点哪个按钮能打开标签那一维的 picker
+ * @param openSel 点哪一行能打开题型那一维的 picker（整行可点，spec 2026-12-03-kerno-generic-ui §5）
  */
 const MEASURE_PICKER = (openSel) => `
 window.addEventListener("load", () => {
@@ -177,14 +175,11 @@ window.addEventListener("load", () => {
   const head = rect(".picker-head");
   const search = rect(".picker-search");
   const hint = rect(".picker-hint");
-  const opts = rect("#picker-options");
-  const foot = rect(".picker-footer");
   const firstOpt = rect(".picker-option");
   out.__layout = {
     头部到搜索框: head && search ? Math.round(search.top - head.bottom) : null,
     搜索框到提示: search && hint ? Math.round(hint.top - search.bottom) : null,
     提示到第一个选项: hint && firstOpt ? Math.round(firstOpt.top - hint.bottom) : null,
-    选项区到页脚: opts && foot ? Math.round(foot.top - opts.bottom) : null,
     选项行高: firstOpt ? Math.round(firstOpt.height) : null,
   };
 
@@ -381,13 +376,13 @@ const pickerMine = await render(
   panelSettingsHtml,
   dir,
   "panel-picker",
-  MEASURE_PICKER('.picker-open[data-dimension="techniques"]'),
+  MEASURE_PICKER('.sf-row[data-dimension="techniques"]'),
 );
 const pickerTheirs = await render(
   deck,
   dir,
   "deck-picker",
-  MEASURE_PICKER('.picker-open[data-dimension="technique"]'),
+  MEASURE_PICKER('.sf-row[data-dimension="technique"]'),
 );
 
 // 没点开就别比了：量一个 hidden 的东西会得到一堆 0，然后「一致」。

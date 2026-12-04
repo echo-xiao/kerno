@@ -151,7 +151,6 @@ describe("renderPanel", () => {
                   note: "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
                   action: "openPicker:companies" as const,
                   tags: [],
-                  label: "选择 ›",
                 },
                 { kind: "text", title: "GitHub 仓库", disabled: false, note: null, value: "echo-xiao / kerno-data", dot: null },
               ],
@@ -294,7 +293,7 @@ describe("队列行的结构照设计稿", () => {
 // 计划里原本写的是 button + aria-pressed，量了稿子才知道不对 —— 真 checkbox
 // 自带键盘语义（§7 要求不能只靠鼠标），而且稿子的 .picker-option 样式是按
 // label 写的。
-describe("picker（§7：点完成才提交）", () => {
+describe("picker（spec 2026-12-03-kerno-generic-ui §5：勾一下立刻生效）", () => {
   const scope: ScopeView = {
     byAttr: {},
     tags: ["二叉树"],
@@ -325,8 +324,10 @@ describe("picker（§7：点完成才提交）", () => {
     return host;
   }
 
+  /** 选项的勾选框（不含最上面的「全选」） */
   const boxes = (host: HTMLElement) =>
-    [...host.querySelectorAll<HTMLInputElement>("#picker-options input[type=checkbox]")];
+    [...host.querySelectorAll<HTMLInputElement>("#picker-options .picker-option:not(.po-all) input[type=checkbox]")];
+  const allBox = (host: HTMLElement) => host.querySelector<HTMLInputElement>(".po-all input")!;
 
   /**
    * 勾一个选项。
@@ -356,6 +357,8 @@ describe("picker（§7：点完成才提交）", () => {
     const rows = () => [...host.querySelectorAll<HTMLButtonElement>(".main-list-row")];
     expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "秋招冲刺", "不选", "新建清单"]);
     expect(rows()[0]!.getAttribute("aria-pressed")).toBe("true");
+    // 左边方框（稿子 .sp-box）；「新建清单」那行只占位
+    expect(rows().map((b) => b.firstElementChild!.className)).toEqual(["sp-box", "sp-box", "sp-box", "sp-box is-blank"]);
     rows()[3]!.click();
     expect(sent.pop()).toMatchObject({ type: "openUrl", url: expect.stringContaining("FORMAT.md") });
     rows()[1]!.click();
@@ -367,7 +370,7 @@ describe("picker（§7：点完成才提交）", () => {
     expect(rows().map((b) => b.querySelector(".po-label")!.textContent)).toEqual(["NeetCode 250", "新建清单"]);
   });
 
-  it("难度选择页：候选来自 attrOptions.难度，已选来自 byAttr.难度；完成时按属性名整组提交", () => {
+  it("难度选择页：候选来自 attrOptions.难度，已选来自 byAttr.难度；勾一下就按属性名整组提交", () => {
     const sent: unknown[] = [];
     const diffScope: ScopeView = {
       ...scope,
@@ -376,14 +379,13 @@ describe("picker（§7：点完成才提交）", () => {
     };
     const host = document.createElement("div");
     host.append(renderPicker("difficulties", diffScope, (m) => sent.push(m), () => {}));
-    const boxes = [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")];
+    const boxes = [...host.querySelectorAll<HTMLInputElement>(".picker-option:not(.po-all) input[type=checkbox]")];
     expect(boxes.map((b) => [b.value, b.checked])).toEqual([["Hard", true], ["Easy", false], ["Medium", false]]);
     tick(boxes[1]!);
-    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "attr", attr: "难度" }, values: ["Hard", "Easy"] });
   });
 
-  it("公司 / 题型 / 标签三行各管一份：题型页只列 题型/…（去前缀）；标签页列其余、分层；公司页只列公司；完成时另外两份原样带上（spec any-content §7–§8）", () => {
+  it("公司 / 题型 / 标签三行各管一份：题型页只列 题型/…（去前缀）；标签页列其余、分层；公司页只列公司；提交时另外两份原样带上（spec any-content §7–§8）", () => {
     const sent: unknown[] = [];
     const tagScope = {
       ...scope,
@@ -393,7 +395,7 @@ describe("picker（§7：点完成才提交）", () => {
         counts: {}, reason: null } },
     };
     const host = document.createElement("div");
-    const labels = () => [...host.querySelectorAll(".po-label")].map((x) => x.textContent);
+    const labels = () => [...host.querySelectorAll(".picker-option:not(.po-all) .po-label")].map((x) => x.textContent);
 
     host.append(renderPicker("techniques", tagScope, (m) => sent.push(m), () => {}));
     expect(labels()).toEqual(["回溯", "二叉树"]);
@@ -403,7 +405,6 @@ describe("picker（§7：点完成才提交）", () => {
     q.dispatchEvent(new Event("input"));
     expect(labels()).toEqual(["二叉树"]);
     tick(boxes(host)[0]!);
-    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["公司/Meta", "题型/回溯", "题型/二叉树"] });
 
     host.replaceChildren(renderPicker("tags", tagScope, (m) => sent.push(m), () => {}));
@@ -414,54 +415,67 @@ describe("picker（§7：点完成才提交）", () => {
     host.querySelector<HTMLButtonElement>("#picker-back")!.click();
     expect(labels()).toEqual(["面试", "组合"]);
     tick(boxes(host).find((b) => b.value === "组合")!);
-    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["公司/Meta", "题型/回溯", "组合"] });
 
     host.replaceChildren(renderPicker("companies", tagScope, (m) => sent.push(m), () => {}));
     expect(labels()).toEqual(["Meta", "Google"]);
     expect(host.querySelector("h3")!.textContent).toBe("选择公司");
-    host.querySelector<HTMLButtonElement>("#picker-clear")!.click();
-    host.querySelector<HTMLButtonElement>("#picker-done")!.click();
+    // 全选是半选（Meta 勾着）→ 点一下全勾；再点全清。另外两份原样带上
+    expect(allBox(host).indeterminate).toBe(true);
+    tick(allBox(host));
+    expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/回溯", "公司/Meta", "公司/Google"] });
+    tick(allBox(host));
     expect(sent.pop()).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["题型/回溯"] });
   });
 
-  it("勾选不发消息 —— 草稿只在面板里", () => {
-    const sent: unknown[] = [];
-    const host = mount("tags", (m) => sent.push(m));
-    tick(boxes(host)[1]!);
-    expect(sent).toEqual([]);
-  });
-
-  it("点完成发一条 setScope，整组替换", () => {
+  it("勾一下立刻发一条 setScope，整组替换；没有「完成」", () => {
     const sent: Array<Record<string, unknown>> = [];
     const host = mount("tags", (m) => sent.push(m));
+    expect(host.querySelector("#picker-done, .picker-footer, .cta")).toBeNull();
     tick(boxes(host)[1]!);
-    (host.querySelector("#picker-done") as HTMLButtonElement).click();
     expect(sent).toEqual([
       { v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树", "贪心"] },
     ]);
+    tick(boxes(host)[0]!);
+    expect(sent.at(-1)).toEqual({ v: 1, type: "setScope", target: { kind: "tags" }, values: ["贪心"] });
   });
 
-  it("Esc 丢掉草稿，什么都不发（§7：返回或 Esc 放弃草稿）", () => {
+  it("Esc / 返回只是回设置，什么都不发", () => {
     const sent: unknown[] = [];
-    const host = mount("tags", (m) => sent.push(m));
-    tick(boxes(host)[1]!);
-    host
-      .querySelector("#scope-picker")!
-      .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(sent).toEqual([]);
-  });
-
-  it("返回键也只是关掉，不提交", () => {
-    const sent: unknown[] = [];
-    const host = mount("tags", (m) => sent.push(m));
+    let closed = 0;
+    const host = document.createElement("div");
+    host.append(renderPicker("tags", scope, (m) => sent.push(m), () => { closed += 1; }));
+    host.querySelector("#scope-picker")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     (host.querySelector("#picker-back") as HTMLButtonElement).click();
     expect(sent).toEqual([]);
+    expect(closed).toBe(2);
+  });
+
+  it("全选行：一个没勾 = 空，勾了一部分 = 半选，全勾 = 勾；搜着时叫「全选搜索结果」、只管搜出来的", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = mount("tags", (m) => sent.push(m));
+    expect(host.querySelector(".po-all .po-label")!.textContent).toBe("全选");
+    expect(host.querySelector(".po-all .po-count")!.textContent).toBe("3 项");
+    expect([allBox(host).checked, allBox(host).indeterminate]).toEqual([false, true]);
+    tick(allBox(host));
+    expect(sent.pop()!.values).toEqual(["二叉树", "贪心", "滑动窗口"]);
+    expect(boxes(host).every((b) => b.checked)).toBe(true);
+    expect([allBox(host).checked, allBox(host).indeterminate]).toEqual([true, false]);
+    // 单勾一个回到半选
+    tick(boxes(host)[2]!);
+    expect(allBox(host).indeterminate).toBe(true);
+    const q = host.querySelector("#picker-query") as HTMLInputElement;
+    q.value = "贪";
+    q.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(host.querySelector(".po-all .po-label")!.textContent).toBe("全选搜索结果");
+    expect(allBox(host).checked).toBe(true);
+    tick(allBox(host));
+    expect(sent.pop()!.values).toEqual(["二叉树"]);
   });
 
   it("已选置顶", () => {
     const host = mount("tags");
-    expect(host.querySelector("#picker-options")!.textContent).toMatch(/^二叉树/);
+    expect(host.querySelector("#picker-options .picker-option:not(.po-all)")!.textContent).toMatch(/^二叉树/);
   });
 
   it("搜索时不重排 —— 打字时行跳动会点错", () => {
@@ -469,7 +483,7 @@ describe("picker（§7：点完成才提交）", () => {
     const q = host.querySelector("#picker-query") as HTMLInputElement;
     q.value = "贪";
     q.dispatchEvent(new Event("input", { bubbles: true }));
-    const labels = [...host.querySelectorAll("#picker-options .po-label")].map((n) => n.textContent);
+    const labels = [...host.querySelectorAll("#picker-options .picker-option:not(.po-all) .po-label")].map((n) => n.textContent);
     expect(labels).toEqual(["贪心"]);
   });
 
@@ -481,31 +495,10 @@ describe("picker（§7：点完成才提交）", () => {
     expect(host.textContent).toContain("没有匹配项，试试其他关键词。");
   });
 
-  it("每个选项带计数 —— 选之前就知道会筛出多少", () => {
+  it("每个选项带「N 张」—— 选之前就知道会筛出多少", () => {
     const host = mount("tags");
-    const counts = [...host.querySelectorAll("#picker-options .po-count")].map((n) => n.textContent);
-    expect(counts).toEqual(["62", "57", "49"]);
-  });
-
-  it("页脚报当前范围匹配多少题", () => {
-    // 写的是「当前」不是「将匹配」：勾选不发消息（§7），面板算不出草稿的总数 ——
-    // 同一维多选是 OR、带重叠，per-option 的计数加不出来。「选它会多筛出多少」
-    // 由每个选项自带的计数回答，这一行回答的是「现在这个范围筛出多少」。
-    const host = mount("tags", { matched: 85 });
-    expect(host.querySelector(".picker-matched")!.textContent).toBe("当前匹配 85 题");
-  });
-
-  it("完成按钮带已选数", () => {
-    const host = mount("tags");
-    expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（1）");
-  });
-
-  it("清空只清草稿，不提交", () => {
-    const sent: unknown[] = [];
-    const host = mount("tags", (m) => sent.push(m));
-    (host.querySelector("#picker-clear") as HTMLButtonElement).click();
-    expect(sent).toEqual([]);
-    expect((host.querySelector("#picker-done") as HTMLElement).textContent).toBe("完成（0）");
+    const counts = [...host.querySelectorAll("#picker-options .picker-option:not(.po-all) .po-count")].map((n) => n.textContent);
+    expect(counts).toEqual(["62 张", "57 张", "49 张"]);
   });
 
   it("是 dialog，可被辅助技术识别", () => {
@@ -536,13 +529,12 @@ describe("picker（§7：点完成才提交）", () => {
     };
     const host = document.createElement("div");
     host.append(renderPicker("lists", withLists, (m) => sent.push(m), () => {}));
-    expect(host.querySelector(".po-label")!.textContent).toBe("秋招冲刺");
-    tick(host.querySelector<HTMLInputElement>("#picker-options input")!);
-    (host.querySelector("#picker-done") as HTMLButtonElement).click();
+    expect(host.querySelector(".picker-option:not(.po-all) .po-label")!.textContent).toBe("秋招冲刺");
+    tick(boxes(host)[0]!);
     expect(sent[0]!.values).toEqual(["lists/fall.md"]);
   });
 
-  it("选择来源页：勾选不发，点完成发一条 setReviewPlatforms（按选项顺序，题库外的旧选择原样留着）", () => {
+  it("选择来源页：勾一下就发 setReviewPlatforms（按选项顺序，题库外的旧选择原样留着）；每行「N 张」；有全选", () => {
     const sent: Array<Record<string, unknown>> = [];
     const host = document.createElement("div");
     const withPlatforms: ScopeView = {
@@ -551,13 +543,49 @@ describe("picker（§7：点完成才提交）", () => {
     };
     host.append(renderPicker("platforms", withPlatforms, (m) => sent.push(m), () => {}));
     expect(host.querySelector("h3")!.textContent).toBe("选择来源");
-    expect([...host.querySelectorAll(".po-label")].map((x) => x.textContent)).toEqual(["LeetCode", "笔记", "网页"]);
-    const web = [...host.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].find((b) => b.value === "web")!;
+    expect([...host.querySelectorAll(".picker-option:not(.po-all) .po-label")].map((x) => x.textContent)).toEqual(["LeetCode", "笔记", "网页"]);
+    expect([...host.querySelectorAll(".picker-option:not(.po-all) .po-count")].map((x) => x.textContent)).toEqual(["3 张", "2 张", "1 张"]);
+    expect(host.querySelector("#picker-done, .cta")).toBeNull();
+    const web = boxes(host).find((b) => b.value === "web")!;
     tick(web);
-    expect(sent).toEqual([]);
-    host.querySelector<HTMLButtonElement>(".cta")!.click();
     expect(sent).toEqual([{ v: 1, type: "setReviewPlatforms", values: ["gone", "leetcode", "web"] }]);
+    expect(allBox(host).indeterminate).toBe(true);
+    tick(allBox(host));
+    expect(sent.pop()).toEqual({ v: 1, type: "setReviewPlatforms", values: ["gone", "leetcode", "note", "web"] });
   });
+
+  it("来源就地改名：点名字换成输入框，Enter 发 platformName；原样回车不发；Esc 不发；点名字不切换勾选", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const withPlatforms: ScopeView = {
+      ...scope,
+      platforms: { selected: ["leetcode"], options: { values: ["leetcode", "note"], counts: { leetcode: 3, note: 2 }, reason: null }, names: { note: "读书" } },
+    };
+    host.append(renderPicker("platforms", withPlatforms, (m) => sent.push(m), () => {}));
+    const nameOf = (v: string) => boxes(host).find((b) => b.value === v)!.closest("label")!.querySelector<HTMLElement>(".po-name")!;
+    expect(nameOf("note").textContent).toBe("读书");
+    const rename = (v: string, text: string, key = "Enter") => {
+      nameOf(v).click();
+      const input = host.querySelector<HTMLInputElement>(".po-name-input")!;
+      input.value = text;
+      input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    };
+    rename("note", "读书");
+    rename("note", "  读书 ");
+    rename("leetcode", "力扣", "Escape");
+    expect(sent).toEqual([]);
+    expect(boxes(host).find((b) => b.value === "note")!.checked).toBe(false);
+    rename("note", "书摘");
+    expect(sent).toEqual([{ v: 1, type: "attrChange", change: { op: "platformName", platform: "note", name: "书摘" } }]);
+    expect(nameOf("note").textContent).toBe("书摘");
+    // 清空 = 恢复默认
+    rename("note", "");
+    expect(sent.pop()).toEqual({ v: 1, type: "attrChange", change: { op: "platformName", platform: "note", name: "" } });
+    expect(nameOf("note").textContent).toBe("笔记");
+    host.remove();
+  });
+
 
   it("清单的选择页标题用新名字", () => {
     const lists = renderPicker("lists", scope, () => {}, () => {});
@@ -1117,7 +1145,7 @@ it("菜单默认是收着的 —— 稿子里要点 ··· 才出现", () => {
   expect((root.querySelector(".recap-actions") as HTMLElement).hidden).toBe(true);
 });
 
-it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司选多了它会被滚没）", () => {
+it("挑值的行整行可点：没有「选择 ›」，行尾的 › 钉在右边，不在横向滚动的标签区里面（公司选多了它会被滚没）", () => {
   const root = document.createElement("div");
   renderPanel(
     root,
@@ -1146,7 +1174,6 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
               disabled: false,
               note: null,
               tags: ["ADP", "AMD", "AT&T", "Accenture", "Accolite"],
-              label: "选择 ›",
               action: "openPicker:companies" as const,
             },
           ],
@@ -1155,9 +1182,14 @@ it("「选择 ›」钉在右边，不在横向滚动的标签区里面（公司
     },
     () => {},
   );
-  const btn = root.querySelector(".picker-open")!;
-  // 按钮的父节点不能是滚动容器本身
-  expect(btn.parentElement!.classList.contains("selected-tags")).toBe(false);
+  expect(root.textContent).not.toContain("选择 ›");
+  expect(root.querySelector(".picker-open")).toBeNull();
+  const row = root.querySelector<HTMLElement>(".sf-row")!;
+  expect(row.dataset.dimension).toBe("companies");
+  expect([row.tabIndex, row.getAttribute("role"), row.getAttribute("aria-label")]).toEqual([0, "button", "选择公司"]);
+  const chev = row.querySelector(".sf-chev")!;
+  // › 的父节点不能是滚动容器本身
+  expect(chev.parentElement).toBe(row);
   expect(root.querySelectorAll(".selected-tags .selected-tag")).toHaveLength(5);
 });
 
@@ -1617,7 +1649,6 @@ describe("keyed 复用：重画不换节点", () => {
               disabled: false,
               note: null,
               tags: [],
-              label: "选择 ›",
               action: "openPicker:tags",
             },
           ],
@@ -1626,14 +1657,14 @@ describe("keyed 复用：重画不换节点", () => {
     };
     const root = document.createElement("div");
     renderPanel(root, settingsView, () => {});
-    // 「选择 ›」是本地动作（settingsSend 截的），不是后台消息 —— 点一下就开 picker
-    (root.querySelector(".picker-open") as HTMLButtonElement).click();
+    // 点行是本地动作（settingsSend 截的），不是后台消息 —— 点一下就开 picker
+    root.querySelector<HTMLElement>(".sf-row")!.click();
     const picker = root.querySelector("#scope-picker");
     expect(picker).not.toBeNull();
 
-    // 勾上一项**但不点完成** —— §7：草稿只存在 DOM 里，点完成才提交
+    // 勾上一项（立刻发给后台），然后后台推回的状态再画一次 —— 这一页不该被换掉
     const box = root.querySelector<HTMLInputElement>(
-      "#picker-options input[type=checkbox]",
+      "#picker-options .picker-option:not(.po-all) input[type=checkbox]",
     )!;
     expect(box.checked).toBe(false);
     // 不用 .click()：jsdom 里 <label> 的激活行为会把点击转发给里面的
@@ -1651,9 +1682,9 @@ describe("keyed 复用：重画不换节点", () => {
     // 两个断言都要过，才说明是「同一棵树在原地」，不是碰巧状态对上了：
     // 1）节点本身没换
     expect(root.querySelector("#scope-picker")).toBe(picker);
-    // 2）勾选这件只存在于 DOM 里的事，活过了这次 renderPanel
+    // 2）勾着的样子活过了这次 renderPanel（推回来的状态里还没有它也不跳回去）
     expect(
-      root.querySelector<HTMLInputElement>("#picker-options input[type=checkbox]")!.checked,
+      root.querySelector<HTMLInputElement>("#picker-options .picker-option:not(.po-all) input[type=checkbox]")!.checked,
     ).toBe(true);
   });
 
@@ -2218,7 +2249,7 @@ describe("回溯：分段 + 底下一行进度", () => {
     );
     expect(root.querySelector(".backfill-progress")!.textContent).toBe("已迁移 312 / 500 道 · 正在补");
     expect(root.querySelector(".meter")).toBeNull();
-    const seg = [...root.querySelectorAll(".row")].find((r) => r.querySelector(".ttl")!.textContent === "回溯")!;
+    const seg = [...root.querySelectorAll(".row")].find((r) => r.querySelector(".ttl")?.textContent === "回溯")!;
     [...seg.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "30天")!.click();
     expect(send).toHaveBeenCalledWith({ v: 1, type: "setBackfill", value: "30" });
   });
@@ -2277,5 +2308,64 @@ describe("授权码：点码本身就复制（不开 GitHub），下面那行闪
     root.querySelector<HTMLElement>(".conn .auth-code")!.click();
     await new Promise((r) => setTimeout(r, 0));
     expect(root.querySelector(".conn")!.textContent).toContain("没复制上");
+  });
+});
+
+describe("设置页属性卡：整行可点、右下角 ✎ / ↻（spec 2026-12-03-kerno-generic-ui §5）", () => {
+  beforeEach(() => resetUiState());
+  const withAttrs = (scope: Partial<PanelState["scope"]> = {}): PanelState => {
+    const s = settingsBase();
+    return {
+      ...s,
+      scope: {
+        ...s.scope,
+        ...scope,
+        attrs: { order: ["@platform", "公司", "题型", "难度", "@lists"], hidden: [], names: {}, values: {}, titles: {} },
+      },
+    };
+  };
+
+  it("属性卡是 #box-attrs，最后一条 .sf-tools 里 ✎ 再 ↻；什么都没选时 ↻ 不能点；没有「重置 / 清空」「编辑 ›」", () => {
+    const root = document.createElement("div");
+    renderPanel(root, viewFor(withAttrs(), 1000), () => {});
+    const box = root.querySelector("#box-attrs")!;
+    const tools = box.lastElementChild!;
+    expect(tools.className).toBe("row sf-tools");
+    expect([...tools.querySelectorAll("button")].map((b) => [b.id, b.getAttribute("aria-label")])).toEqual([
+      ["attr-open", "编辑属性"],
+      ["clear-scope", "清空属性筛选"],
+    ]);
+    expect(root.querySelector<HTMLButtonElement>("#clear-scope")!.disabled).toBe(true);
+    expect(root.textContent).not.toMatch(/重置|清空(?!属性)|编辑 ›|选择 ›/);
+  });
+
+  it("↻ 发 clearScope attrs；✎ 开编辑属性页（本地，不发消息）", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    const view = viewFor(withAttrs({ byAttr: { 难度: ["Hard"] } }), 1000);
+    renderPanel(root, view, send);
+    root.querySelector<HTMLButtonElement>("#clear-scope")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "clearScope", attrs: true });
+    send.mockClear();
+    root.querySelector<HTMLButtonElement>("#attr-open")!.click();
+    expect(send).not.toHaveBeenCalled();
+    expect(root.querySelector("#scope-overview, #attr-editor, .attr-editor, #attr-list")).not.toBeNull();
+  });
+
+  it("行：点空白 / Enter / 空格开选择页；点值的 × 只删那个值；灰着的行不可点、不进 Tab 顺序", () => {
+    const root = document.createElement("div");
+    const send = vi.fn();
+    const state = withAttrs({ tags: ["题型/回溯"], options: { ...settingsBase().scope.options, tags: { values: ["题型", "题型/回溯"], counts: {}, reason: null } } });
+    renderPanel(root, viewFor(state, 1000), send);
+    const row = (dim: string) => root.querySelector<HTMLElement>(`.sf-row[data-dimension="${dim}"]`)!;
+    expect(row("companies").getAttribute("aria-disabled")).toBe("true");
+    expect(row("companies").tabIndex).toBe(-1);
+    row("companies").click();
+    expect(root.querySelector("#scope-picker")).toBeNull();
+    row("techniques").querySelector<HTMLButtonElement>(".chip-x")!.click();
+    expect(send).toHaveBeenCalledWith({ v: 1, type: "setScope", target: { kind: "tags" }, values: [] });
+    expect(root.querySelector("#scope-picker")).toBeNull();
+    row("techniques").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(root.querySelector("#scope-picker h3")!.textContent).toBe("选择题型");
   });
 });
