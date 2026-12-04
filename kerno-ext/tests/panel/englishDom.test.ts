@@ -215,7 +215,7 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     });
     it("单题卡", () => {
       setLang("en");
-      const card = recapShareCard({ heading: null, blocks: [], images: {}, name: "echo", difficulty: { label: "Medium", cls: "medium" }, url: "https://x", fileName: "x.png" }, () => {});
+      const card = recapShareCard({ heading: null, blocks: [], images: {}, name: "echo", chip: "LeetCode", difficulty: { label: "Medium", cls: "medium" }, url: "https://x", fileName: "x.png" }, () => {});
       root.append(sharePreview(card, { label: "Share this problem's note", fileName: "x.png" }, deps()));
       expect(bad(root)).toEqual([]);
     });

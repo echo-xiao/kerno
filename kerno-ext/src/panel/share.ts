@@ -8,7 +8,7 @@ import { renderBlocks } from "./markdownDom.js";
  *
  * - 每日清单卡 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
  *   和「今天」队列行同一套的题目行、卡尾
- * - 单题题解卡 `.share-recap`：「本题」那张题解卡 + 一条页脚
+ * - 单题题解卡 `.share-recap`：「本题」那张题解卡 + 一条页脚（芯片 / 链接 / 难度按来源，spec 2026-12-03-kerno-generic-ui §6）
  *
  * 预览层不认卡种：盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」，导出 stage 里那张卡。
  *
@@ -79,21 +79,26 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
  * 复用 `.recap` 那套结构和样式，不另写排版 —— 同一段内容两套渲染迟早分叉。
  * 和面板那张的差别只有：没有 1天/3天/7天；正文不收。
  *
- * 点卡打开题目页。不用 `<a>` 包：正文里本来就可能有链接，`<a>` 套 `<a>` 不合法。
+ * 点卡打开题目页（网页卡开 source.url；笔记卡没链接，不可点）。不用 `<a>` 包：正文里本来就可能有链接，`<a>` 套 `<a>` 不合法。
  */
 export function recapShareCard(v: ShareRecapView, open: (url: string) => void): HTMLElement {
   const card = h("div", "share-recap");
-  card.setAttribute("role", "link");
   card.setAttribute("aria-label", t("share.recapAria"));
-  card.tabIndex = 0;
-  card.addEventListener("click", () => open(v.url));
-  card.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") open(v.url);
-  });
+  // 笔记卡没有链接（spec 2026-12-03-kerno-generic-ui §6）：不是链接、不可聚焦、点了不开
+  const url = v.url;
+  if (url) {
+    card.setAttribute("role", "link");
+    card.tabIndex = 0;
+    card.addEventListener("click", () => open(url));
+    card.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") open(url);
+    });
+  }
 
   const recap = h("section", "recap");
   const head = h("div", "recap-head");
-  head.append(h("span", "chip", "LeetCode"));
+  // 来源标签，不写死「LeetCode」（§6）
+  head.append(h("span", "chip", v.chip));
   recap.append(head);
   if (v.heading) recap.append(renderBlocks([v.heading], v.images));
   const body = h("div", "recap-body");

@@ -777,6 +777,42 @@ describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
   it("没题解就没有卡", () => {
     expect(shareRecapFor({ ...recap(), blocks: null, empty: "notWritten" }, "echo-lc")).toBeNull();
   });
+
+  // spec 2026-12-03-kerno-generic-ui §6：芯片 = 来源标签；网页链接用 source.url、笔记不带；难度没值不画；文件名 kerno-<cardId>.png
+  it("LeetCode 卡：芯片「LeetCode」、链接题目页（和原来一样）", () => {
+    const v = shareRecapFor(recap(), "echo-lc")!;
+    expect(v.chip).toBe("LeetCode");
+    expect(shareRecapFor({ ...recap(), platform: "leetcode" }, null)!.url).toBe("https://leetcode.com/problems/generate-parentheses/");
+  });
+
+  const web = () => ({
+    ...recap(),
+    cardId: "w-20261203-1000-dp", shareName: "w-20261203-1000-dp", title: "如何理解动态规划",
+    url: "https://www.zhihu.com/question/1?utm=x", sourceUrl: "https://www.zhihu.com/question/1",
+    platform: "web", difficulty: null, attrs: {},
+  });
+
+  it("网页卡：芯片是域名、链接是 source.url、文件名 kerno-<cardId>.png、没难度不画", () => {
+    const v = shareRecapFor(web(), "echo-lc")!;
+    expect(v.chip).toBe("zhihu.com");
+    expect(v.url).toBe("https://www.zhihu.com/question/1");
+    expect(v.fileName).toBe("kerno-w-20261203-1000-dp.png");
+    expect(v.difficulty).toBeNull();
+  });
+
+  it("网页 / 笔记卡自己填的难度照画；认不出的值不画，不写「未知」", () => {
+    expect(shareRecapFor({ ...web(), attrs: { 难度: ["Hard"] } }, null)!.difficulty).toEqual({ label: "Hard", cls: "hard" });
+    expect(shareRecapFor({ ...web(), attrs: { 难度: ["很难"] } }, null)!.difficulty).toBeNull();
+  });
+
+  it("笔记卡：芯片「笔记」（改过名用改名），没有链接", () => {
+    const note = { ...web(), cardId: "n-1", shareName: "n-1", url: "", sourceUrl: null, platform: "note" };
+    const v = shareRecapFor(note, null)!;
+    expect(v.chip).toBe("笔记");
+    expect(v.url).toBeNull();
+    expect(v.fileName).toBe("kerno-n-1.png");
+    expect(shareRecapFor(note, null, { note: "随手记" })!.chip).toBe("随手记");
+  });
 });
 
 describe("导入题解的文案", () => {

@@ -655,9 +655,12 @@ export interface ShareRecapView {
   images: Record<string, string>;
   /** LeetCode 用户名；没有就不写 */
   name: string | null;
-  /** 题库里没有这道题就是 null —— 页脚不写，不写「未知」 */
+  /** 卡左上的芯片 = 来源标签（platformLabel：LeetCode / 网页域名 / 笔记，改过名用改名；spec 2026-12-03-kerno-generic-ui §6） */
+  chip: string;
+  /** 没值（题库里没这道题、网页 / 笔记卡没填）就是 null —— 页脚不写，不写「未知」 */
   difficulty: { label: string; cls: string } | null;
-  url: string;
+  /** 点卡打开哪儿。LeetCode 题目页；网页卡 source.url；笔记卡 null = 卡不是链接 */
+  url: string | null;
   fileName: string;
 }
 
@@ -740,17 +743,25 @@ export function shareDailyFor(d: DailyList): ShareDailyView {
   };
 }
 
-export function shareRecapFor(recap: RecapState, account: string | null): ShareRecapView | null {
+export function shareRecapFor(recap: RecapState, account: string | null, names?: Record<string, string>): ShareRecapView | null {
   if (recap.blocks === null) return null;
   const [head, ...rest] = recap.blocks;
   const heading = head?.kind === "heading" ? head : null;
+  // spec 2026-12-03-kerno-generic-ui §6：稿子只画了 LeetCode 版，这里只修通用上会错的 ——
+  // 芯片按来源、网页链接用 source.url、笔记不带链接、难度没值不画。LeetCode 卡和原来一样
+  const platform = recap.platform ?? "leetcode";
+  const isLc = platform === "leetcode";
+  // LeetCode 的难度在 recap.difficulty（题库原文）；网页 / 笔记卡自己填的在 attrs.难度。认不出的值不画（不写「未知」）
+  const diff = isLc ? recap.difficulty : (recap.attrs?.[DIFFICULTY_ATTR]?.[0] ?? null);
   return {
     heading,
     blocks: heading ? rest : recap.blocks,
     images: recap.images,
     name: account,
-    difficulty: recap.difficulty === null ? null : difficultyOf(recap.difficulty),
-    url: recap.url,
+    chip: platformLabel(platform, { url: recap.sourceUrl, names }),
+    difficulty: diff === null ? null : (DIFFICULTY[diff] ?? null),
+    url: isLc ? recap.url : platform === "web" ? (recap.sourceUrl ?? (recap.url || null)) : null,
+    // LeetCode 照旧 `<题号>-<slug>`；别的卡 shareName 就是 cardId（background/state.ts）
     fileName: `kerno-${recap.shareName}.png`,
   };
 }
@@ -1867,7 +1878,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
     newCard: state.tab === "problem" && !state.recap && state.newCard ? newCardFor(state.newCard) : null,
     todayMenu: state.tab === "today" ? todayMenuFor(state.daily, state.attrSlot, slotOptions(state.scope.attrs)) : null,
     shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
-    shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account) : null,
+    shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account, state.scope.platforms?.names) : null,
     search: state.tab === "today" && state.queue.kind === "ready",
     onboarding: onboardingFor(state, now),
   };

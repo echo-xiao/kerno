@@ -286,6 +286,7 @@ const recapCard: ShareRecapView = {
   blocks: blocks.slice(1),
   images: {},
   name: "echo-lc",
+  chip: "LeetCode",
   difficulty: { label: "Med.", cls: "medium" },
   url: "https://leetcode.com/problems/generate-parentheses/",
   fileName: "kerno-22-generate-parentheses.png",
@@ -320,6 +321,21 @@ describe("单题题解卡（spec 2026-12-02 share-recap）", () => {
     expect(open).toHaveBeenCalledWith(recapCard.url);
     expect(c.getAttribute("role")).toBe("link");
     expect(c.tabIndex).toBe(0);
+  });
+
+  it("芯片写来源标签，不写死 LeetCode（spec 2026-12-03-kerno-generic-ui §6）", () => {
+    const c = recapShareCard({ ...recapCard, chip: "zhihu.com" }, () => undefined);
+    expect(c.querySelector(".recap-head .chip")!.textContent).toBe("zhihu.com");
+  });
+
+  it("没有链接（笔记卡）：卡不是链接，点了也不开", () => {
+    const open = vi.fn();
+    const c = recapShareCard({ ...recapCard, url: null }, open);
+    c.click();
+    c.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(c.getAttribute("role")).toBeNull();
+    expect(c.hasAttribute("tabindex")).toBe(false);
   });
 
   it("预览导出的是题解卡本身，文件名跟着卡", async () => {
