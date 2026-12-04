@@ -1817,12 +1817,11 @@
   </header>
 
   <section id="onboarding">
-    <div class="sec-head"><h2><span class="kicker">开始</span>连接你的练习与积累</h2><p>首次使用两个入口：GitHub 授权访问自己的笔记仓库（必需）；LeetCode 可选，用浏览器已有的登录状态自动记下 AC 的题。</p></div>
-    <div class="rail"><div class="unit"><div class="cap"><b>首页</b> flomo 风格 · 两个入口</div>
+    <div class="sec-head"><h2><span class="kicker">开始</span>连接你的练习与积累</h2><p>首次使用只连 GitHub：笔记都存在你自己的 GitHub 仓库里，它就是数据库。LeetCode 不用单独登录——浏览器里登着，AC 的题就自动记下；不想要在设置里关掉。</p></div>
+    <div class="rail"><div class="unit"><div class="cap"><b>首页</b> flomo 风格 · 只连 GitHub</div>
       <div class="phone auth-phone"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-        <div class="auth-content"><h3>Hi, <em>Fellow.</em></h3><p>把做过的题、读过的文章，<br>拆解透彻，<br>理解更深入。</p>
-          <div class="auth-options"><button class="auth-entry auth-github" id="auth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的笔记仓库</small></span><span>↗</span></button>
-          <button class="auth-entry" id="auth-leetcode"><span class="account-symbol">LC</span><span><b>LeetCode</b><small>可选 · 自动记下 AC 的题</small></span><span>↗</span></button></div>
+        <div class="auth-content"><h3>Hi, <em>Fellow.</em></h3><p>把做过的题、<br>读过的文章，<br>拆解透彻，<br>理解更深入。</p>
+          <div class="auth-options"><button class="auth-entry auth-github" id="auth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的笔记仓库</small></span><span>↗</span></button></div>
           <div id="auth-device" hidden><span class="auth-device-label">GitHub Device Flow · 流程示意</span><strong>WDJB-MJHT</strong><a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">打开 GitHub 授权页 ↗</a><small>这是设计稿示例码，未发起真实授权。</small></div>
         </div>
       
@@ -1834,10 +1833,9 @@
           
           <div class="pbody auth-pbody">
             <h3 class="auth-hi">Hi, <em>Fellow.</em></h3>
-            <p class="auth-hi-line">把做过的题、读过的文章，<br>拆解透彻，<br>理解更深入。</p>
+            <p class="auth-hi-line">把做过的题、<br>读过的文章，<br>拆解透彻，<br>理解更深入。</p>
             <div class="auth-options">
               <button class="auth-entry auth-github" id="cauth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的笔记仓库</small></span><span>↗</span></button>
-              <button class="auth-entry" id="cauth-leetcode"><span class="account-symbol">LC</span><span><b>LeetCode</b><small>可选 · 自动记下 AC 的题</small></span><span>↗</span></button>
             </div>
           </div>
         </div>
@@ -2680,9 +2678,9 @@
   $$('[data-lang-choice]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.langChoice===savedLang)));
   let savedTheme='system';try{savedTheme=localStorage.getItem('kerno-appearance')||'system';}catch{}setAppearance(['light','dark','system'].includes(savedTheme)?savedTheme:'system');
   $('#cauth-github').addEventListener('click',()=>{});
-  $('#cauth-leetcode').addEventListener('click',()=>{window.open('https://leetcode.com/accounts/login/','_blank','noopener,noreferrer');});
+  $('#cauth-leetcode')?.addEventListener('click',()=>{window.open('https://leetcode.com/accounts/login/','_blank','noopener,noreferrer');});
   $('#auth-github').addEventListener('click',()=>{$('#auth-device').hidden=!$('#auth-device').hidden;});
-  $('#auth-leetcode').addEventListener('click',()=>{window.open('https://leetcode.com/accounts/login/','_blank','noopener,noreferrer');});
+  $('#auth-leetcode')?.addEventListener('click',()=>{window.open('https://leetcode.com/accounts/login/','_blank','noopener,noreferrer');});
   const records = [
     {id:198,company:['Google','Meta'],technique:'动态规划',difficulty:'中等',tags:['易错'],list:['秋招冲刺'],days:4,due:true},
     {id:70,company:['Google'],technique:'动态规划',difficulty:'简单',tags:[],list:['秋招冲刺','基础巩固'],days:18,due:true},
