@@ -99,7 +99,7 @@ describe("芯片按钮（稿子 2027）", () => {
     expect(region().querySelector(".ap-inner")!.hasAttribute("inert")).toBe(false);
     expect(rowKeys()).toEqual(["@platform", "难度", "公司", "@lists"]);
     expect([...root.querySelectorAll(".ap-box .row[data-k] .ttl")].map((n) => n.textContent)).toEqual(["来源", "难度", "公司", "清单"]);
-    expect(tagsOf("难度")).toEqual(["Med."]);
+    expect(tagsOf("难度")).toEqual(["中等"]);
     expect(tagsOf("公司")).toEqual(["Google", "Meta"]);
     // 再点收起
     chip().click();
@@ -135,7 +135,7 @@ describe("LeetCode 卡的规矩", () => {
     expect(root.querySelector(".ap-edit")).toBeNull();
   });
 
-  it("难度：Easy/Med./Hard 标签、没有 ×（不能清）；点这一行单选换（显示本地化名），发 attrChange edit", () => {
+  it("难度：本地化名的标签、没有 ×（不能清）；点这一行单选换（显示本地化名），发 attrChange edit", () => {
     paint(lcState());
     chip().click();
     expect(row("难度")!.querySelector(".ap-x")).toBeNull();

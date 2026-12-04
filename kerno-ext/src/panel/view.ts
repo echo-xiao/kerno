@@ -389,11 +389,13 @@ export function attrPanelFor(recap: RecapState, attrs: AttrsView, noteSlot: stri
         };
       }
       if (key === DIFFICULTY_ATTR) {
+        // 值标签和候选同一个名字：本地化的「简单 / 中等 / 困难」（spec §3.3）；不认得的值原样
+        const diffName = (v: string): string => (DIFF_ORDER.includes(v) ? t(`diff.${v.toLowerCase()}` as "diff.easy") : v);
         return {
           ...base, kind: "single", editable: true,
           // LeetCode 卡的难度只能换不能清（domain/attrNames.difficultyEditOk）
-          values: own.map((v) => ({ value: v, label: difficultyLabel(v), removable: !isLc })),
-          options: DIFF_ORDER.map((v) => ({ value: v, label: t(`diff.${v.toLowerCase()}` as "diff.easy"), checked: own.includes(v) })),
+          values: own.map((v) => ({ value: v, label: diffName(v), removable: !isLc })),
+          options: DIFF_ORDER.map((v) => ({ value: v, label: diffName(v), checked: own.includes(v) })),
         };
       }
       if (key.startsWith("@")) {

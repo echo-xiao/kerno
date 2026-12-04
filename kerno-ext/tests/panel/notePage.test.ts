@@ -527,7 +527,8 @@ describe("视图：属性面板（spec §3.3）", () => {
       { value: "web", label: "zhihu.com", hint: "网页", checked: true },
       { value: "note", label: "笔记", checked: false },
     ]);
-    expect(diff!.values).toEqual([{ value: "Medium", label: "Med.", removable: true }]);
+    // 值标签和候选一样用本地化名（spec §3.3）
+    expect(diff!.values).toEqual([{ value: "Medium", label: "中等", removable: true }]);
     expect(diff!.options.map((o) => [o.value, o.label, o.checked])).toEqual([["Easy", "简单", false], ["Medium", "中等", true], ["Hard", "困难", false]]);
     expect(co!.options.map((o) => [o.value, o.checked])).toEqual([["Google", false], ["Meta", true]]);
   });
@@ -536,7 +537,7 @@ describe("视图：属性面板（spec §3.3）", () => {
     const s = withAttrs(webCard({ platform: "leetcode", sourceUrl: null, difficulty: "Hard", attrs: { 来源: ["LeetCode"] } }));
     const p = viewFor(s).recap!.attrPanel!;
     expect(p.rows[0]).toMatchObject({ kind: "source", editable: false, values: [{ value: "leetcode", label: "LeetCode", removable: false }] });
-    expect(p.rows[1]!.values).toEqual([{ value: "Hard", label: "Hard", removable: false }]);
+    expect(p.rows[1]!.values).toEqual([{ value: "Hard", label: "困难", removable: false }]);
   });
 
   it("没网址的笔记：来源里没有网页那一项；题库里还没这张卡（skip null）不给面板", () => {
