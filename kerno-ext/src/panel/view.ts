@@ -497,7 +497,6 @@ export interface NewCardView {
   started: boolean;
   /** 编辑区（同一个编辑器；cardId / dir 为空 —— 建卡之前没有） */
   editor: RecapEditorView;
-  saveLabel: string;
 }
 
 /** 工具条上那六个。`md` 是这个按钮的身份，dom.ts 按它选 execCommand */
@@ -1781,7 +1780,6 @@ export function newCardFor(c: NonNullable<PanelState["newCard"]>): NewCardView {
       stateText: draft ? t("ed.saved") : t("ed.fresh"),
       tools: tools(),
     },
-    saveLabel: t("note.save"),
   };
 }
 

@@ -80,17 +80,44 @@ export async function getNewDraft(db: KernoDb, url: string): Promise<NewCardDraf
   return getKv<NewCardDraft>(db, newDraftKey(url));
 }
 
-/** 存一版：图累加（这一轮粘的每一张都要跟着建卡一起推），同一路径只留一份 */
+/**
+ * 「写一条」草稿里图的 base64 总长上限（字符数）。题解草稿（saveDraft）和 createCard 只限张数（100），
+ * 没有字节上限可照抄；这一份每打半秒字就整份读写一次，又会整份拼进状态（data URL），所以单给一道闸。
+ * 20 MiB 的 base64 ≈ 15 MiB 的图。
+ */
+export const NEW_DRAFT_IMAGES_MAX = 20 * 1024 * 1024;
+
+export const base64Total = (images: ReadonlyArray<{ base64: string }>): number =>
+  images.reduce((n, img) => n + img.base64.length, 0);
+
+/**
+ * 存一版：图累加（这一轮粘的每一张都要跟着建卡一起推），同一路径只留一份。
+ * 图累计超上限（NEW_DRAFT_IMAGES_MAX）→ 返回 false：**字和标题照存**，只是这一下新粘的图不收（不丢字）。
+ */
 export async function saveNewDraft(
   db: KernoDb,
   input: { url: string; title: string; text: string; images: ReadonlyArray<{ path: string; base64: string }> },
   now: UnixSeconds,
-): Promise<void> {
+): Promise<boolean> {
   const prev = await getNewDraft(db, input.url);
-  const pendingImages = [...(prev?.pendingImages ?? []), ...input.images].filter(
+  const merged = [...(prev?.pendingImages ?? []), ...input.images].filter(
     (img, i, all) => all.findIndex((x) => x.path === img.path) === i,
   );
+  const fits = base64Total(merged) <= NEW_DRAFT_IMAGES_MAX;
+  const pendingImages = fits ? merged : (prev?.pendingImages ?? []);
   await setKv(db, newDraftKey(input.url), { url: input.url, title: input.title, text: input.text, pendingImages, updatedAt: now });
+  return fits;
+}
+
+/**
+ * 把一段要留下的字接到另一段后面（撞号留下的那份、「写一条」那份并进已有卡的草稿时用）：
+ * 中间一条分隔线，哪边空就不加线。**两边都留着** —— 写的字不许悄悄没了。
+ */
+export const KEPT_SEPARATOR = "\n\n---\n\n";
+export function joinKept(before: string, kept: string): string {
+  if (kept.trim() === "") return before;
+  if (before.trim() === "") return kept;
+  return before.replace(/\s+$/, "") + KEPT_SEPARATOR + kept;
 }
 
 export async function clearNewDraft(db: KernoDb, url: string): Promise<void> {

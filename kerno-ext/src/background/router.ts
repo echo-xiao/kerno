@@ -13,6 +13,7 @@ import { OPENED_FROM_KEY, type OpenedFrom } from "./intake.js";
 import type { PanelAction, Tab } from "../panel/view.js";
 import { setLang, t } from "../i18n/index.js";
 import { currentLang } from "./lang.js";
+import { base64Total, NEW_DRAFT_IMAGES_MAX } from "./draft.js";
 
 /**
  * 面板和 content script 发过来的消息。
@@ -252,7 +253,8 @@ export interface RouterDeps {
   /** 钉住这张卡（纯本地），下一次状态的「笔记」页显示它 */
   showCard: (cardId: string) => Promise<{ ok: true } | Refusal>;
   resolveIdTaken: (cardId: string, action: "discard" | "drop" | "recreate") => Promise<{ ok: true } | Refusal>;
-  saveNewDraft: (input: { url: string; title: string; text: string; images: Array<{ path: string; base64: string }> }) => Promise<void>;
+  /** false = 图累计超上限（draft.NEW_DRAFT_IMAGES_MAX）：字照存了，新图没收 */
+  saveNewDraft: (input: { url: string; title: string; text: string; images: Array<{ path: string; base64: string }> }) => Promise<boolean>;
 }
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
@@ -586,12 +588,15 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       ) {
         return { ok: false, reason: t("bg.badCard") };
       }
-      await deps.saveNewDraft({
+      // 图太大：拒绝并说出来，但**字照存**（不带这一下的图）—— 写的字不许因为一张图悄悄没了
+      const tooBig = base64Total(images) > NEW_DRAFT_IMAGES_MAX;
+      const fits = await deps.saveNewDraft({
         url: msg.url,
         title: msg.title,
         text: msg.text,
-        images: images.map((i) => ({ path: i.path, base64: i.base64 })),
+        images: tooBig ? [] : images.map((i) => ({ path: i.path, base64: i.base64 })),
       });
+      if (tooBig || !fits) return { ok: false, reason: t("bg.imagesTooBig") };
       // 不回状态：同 saveDraft（每打半秒字算一遍全量不值）
       return { ok: true };
     }

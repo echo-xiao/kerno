@@ -68,7 +68,8 @@ const QUIET = new Set(["saveDraft", "saveNewDraft", "pollRemote", "openedFromQue
  * 笔记页这几条被后台拒了（标题空、不是网页、撞号那张已经处理过…）：原因要说出来，
  * 不能退回去重拉一次状态就当没事 —— 那就是「点了没反应」。
  */
-const SAY_REFUSAL = new Set(["createCard", "setTitle", "resolveIdTaken"]);
+// saveNewDraft 只在图超上限时被拒（字照存了）：也要说，不然人以为图存进去了
+const SAY_REFUSAL = new Set(["createCard", "setTitle", "resolveIdTaken", "saveNewDraft"]);
 
 function refused(reason: string): void {
   if (!lastState) return void paint();

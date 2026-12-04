@@ -187,6 +187,11 @@ describe("网页进「笔记」那一屏（子项目 3 Task 4，spec §3.2）", 
     expect(lastUnlessNewPage(web("n-1"), last)).toEqual(last);
   });
 
+  it("编辑着（editing 有值）就照旧退回上次那张：切去查资料，编辑器不收起（fix round 1）", () => {
+    expect(lastUnlessNewPage(web(null), last, { cardId: "lc-0033-p33" })).toEqual(last);
+    expect(lastUnlessNewPage(web(null), last, null)).toBeNull();
+  });
+
   it("指纹：没卡的网页之间换页也算变了", () => {
     expect(newPageKey(web(null))).toBe("new:https://zhihu.com/q/1");
     expect(newPageKey(web("n-1"))).toBeNull();

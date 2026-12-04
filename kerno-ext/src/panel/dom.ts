@@ -52,7 +52,7 @@ import {
   type SlashCommand,
 } from "./slashCommands.js";
 import { parseMarkdown } from "../content/markdown.js";
-import { reconcile, type Block } from "./reconcile.js";
+import { DETACH, reconcile, type Block } from "./reconcile.js";
 import { renderAttrEditor, resetAttrEditor } from "./attrEditor.js";
 import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateSharePreview } from "./share.js";
 
@@ -1554,11 +1554,29 @@ function cleanHtml(html: string): string {
  *
  * 草稿的落盘由后台做，面板只负责防抖后发 `saveDraft` —— 面板不碰 IndexedDB（§4.3）。
  */
+/**
+ * 还在 500ms 防抖里、没落盘的草稿（两种编辑器都算）。侧栏一关 / 藏起来，定时器可能就跟着页面没了 ——
+ * 那半秒里打的字就丢了。所以 pagehide、visibilitychange(hidden) 时把它们马上落掉（fix round 1）。
+ */
+const pendingDrafts = new Set<() => void>();
+let pageHideWatched = false;
+export function flushPendingDrafts(): void {
+  for (const flush of [...pendingDrafts]) flush();
+}
+function watchPageHide(): void {
+  if (pageHideWatched) return;
+  pageHideWatched = true;
+  window.addEventListener("pagehide", flushPendingDrafts);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushPendingDrafts();
+  });
+}
+
 interface EditorOpts {
   /** 存草稿（停字 500ms / 粘图 / Esc）。images = 这一下新粘的。缺省 = 这张卡的 saveDraft */
   draft?: (text: string, images: Array<{ path: string; base64: string }>) => void;
-  /** 保存（✓ / ⌘Enter）。root = 编辑区（建卡要从里面取图）。缺省 = 这张卡的 saveRecap */
-  save?: (text: string, root: HTMLElement) => void;
+  /** 保存（✓ / ⌘Enter）。root = 编辑区（建卡要从里面取图）。返回 true = 真发出去了。缺省 = 这张卡的 saveRecap */
+  save?: (text: string, root: HTMLElement) => boolean;
   /** 粘图的路径前缀。题解草稿是 `<卡片目录>/`；建卡之前没有目录 → ""（createCard 要 `assets/…`） */
   imagePrefix?: string;
   /** 编辑区空着时那句灰字（稿子 data-ph「写点自己的…」） */
@@ -1579,8 +1597,13 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
     opts.draft ?? ((text: string, images: Array<{ path: string; base64: string }>) =>
       send({ v: 1, type: "saveDraft", cardId: view.cardId, text, images }));
   const saveNow = (): void => {
-    if (opts.save) opts.save(md(), ta);
-    else send({ v: 1, type: "saveRecap", cardId: view.cardId });
+    // 建卡带的是编辑区里的全文：等着的那一下防抖草稿撤掉 —— 不然它在 createCard 清掉 newDraft 之后
+    // 又落一份旧的回去（fix round 1）。题解那条（saveRecap）后台从草稿里取正文，不撤，照旧
+    if (opts.save) {
+      if (opts.save(md(), ta)) cancelDraft();
+    } else {
+      send({ v: 1, type: "saveRecap", cardId: view.cardId });
+    }
   };
   const imagePrefix = opts.imagePrefix ?? `${view.dir}/`;
   /**
@@ -1619,6 +1642,34 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
   /** 打字停下 500ms 才落盘：每个字符一次 IndexedDB 写会卡，只在关闭时存又会被
       MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const fire = (): void => {
+    timer = undefined;
+    pendingDrafts.delete(flush);
+    delete card.dataset.saving;
+    // 这 500ms 里如果后台推过一份新 view，updateEditorFoot 没敢直接盖 footer，
+    // 把它存在了 card 上（见 takePendingFoot）—— 闸刚打开，先把它应用掉，
+    // 不然它就跟着这次 setTimeout 一起被吃掉，永远不会显示。
+    const pending = takePendingFoot(card);
+    if (pending) {
+      stateEl.textContent = pending.stateText;
+      countEl.textContent = t("ed.chars", { n: pending.count });
+    } else {
+      stateEl.textContent = t("ed.saved");
+    }
+    draft(md(), []);
+  };
+  /** 等着的那一下马上落（面板藏起来 / 关掉，见 flushPendingDrafts） */
+  const flush = (): void => {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    fire();
+  };
+  const cancelDraft = (): void => {
+    clearTimeout(timer);
+    timer = undefined;
+    pendingDrafts.delete(flush);
+    delete card.dataset.saving;
+  };
   const dirty = (): void => {
     // 存着的这一下别让后台的旧 footer 盖回来（见 updateEditorFoot）
     card.dataset.saving = "1";
@@ -1626,20 +1677,9 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
     countEl.textContent = t("ed.chars", { n: countChars(ta.textContent ?? "") });
     stateEl.textContent = t("ed.saving");
     clearTimeout(timer);
-    timer = setTimeout(() => {
-      delete card.dataset.saving;
-      // 这 500ms 里如果后台推过一份新 view，updateEditorFoot 没敢直接盖 footer，
-      // 把它存在了 card 上（见 takePendingFoot）—— 闸刚打开，先把它应用掉，
-      // 不然它就跟着这次 setTimeout 一起被吃掉，永远不会显示。
-      const pending = takePendingFoot(card);
-      if (pending) {
-        stateEl.textContent = pending.stateText;
-        countEl.textContent = t("ed.chars", { n: pending.count });
-      } else {
-        stateEl.textContent = t("ed.saved");
-      }
-      draft(md(), []);
-    }, 500);
+    timer = setTimeout(fire, 500);
+    pendingDrafts.add(flush);
+    watchPageHide();
   };
   ta.addEventListener("input", dirty);
   opts.onReady?.({ dirty });
@@ -1970,16 +2010,9 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   if (recap.note) return noteRecapCard(recap, recap.note, send);
   const card = el("section", "recap");
 
-  const head = el("div", "recap-head");
   // 内容标记用 .chip（蓝），不是 .selected-tag（绿，那是「这个值被选中了」）
   // 卡片左上的属性显示位（··· › 属性，缺省来源）。这张卡没有这个属性就不画
-  const chipText = recap.chip ?? "LeetCode";
-  if (chipText) {
-    const chip = el("span", "chip", chipText);
-    chip.id = "recap-chip";
-    chip.title = chipText;
-    head.append(chip);
-  }
+  const head = chipHead(recap.chip ?? "LeetCode");
   // 三颗药丸：当前档 ± 1。**必须有预选项** —— 一排没有选中项的按钮就是一个问句，
   // 那是我们不做的 Anki 打分条（稿子 #nextup-ladder 旁边的注释）。
   const nextup = el("span", "val pills nextup");
@@ -2020,7 +2053,7 @@ function recapCard(recap: RecapView, send: Send): HTMLElement {
   return card;
 }
 
-/** 左上那个芯片（属性显示位）。Task 5 才变成按钮；现在和 LeetCode 卡同一个 span */
+/** 左上那个芯片（属性显示位）。Task 5 才变成按钮。LeetCode 卡、网页 / 笔记卡、两种编辑态都用这一个 */
 function chipHead(text: string): HTMLElement {
   const head = el("div", "recap-head");
   if (text) {
@@ -2043,15 +2076,23 @@ function noteTitleInput(cardId: string, title: string, label: string, send: Send
   input.value = title;
   input.dataset.base = title;
   input.setAttribute("aria-label", label);
-  input.addEventListener("blur", () => {
+  const commit = (): void => {
     const base = input.dataset.base ?? "";
     const next = input.value.replace(/\s+/g, " ").trim();
     if (next === "" || next === base) {
       input.value = base;
       return;
     }
+    // 拿掉节点时提交过一次、浏览器又补发一个 blur：同一个值不发第二次（再打字就作废这个记号）
+    if (input.dataset.sent === next) return;
+    input.dataset.sent = next;
     send({ v: 1, type: "setTitle", cardId, title: next });
-  });
+  };
+  input.addEventListener("blur", commit);
+  input.addEventListener("input", () => delete input.dataset.sent);
+  // 整块被换掉（点了编辑、换了卡…）：被拿掉的节点上 blur 不一定发 —— reconcile 拿掉之前先喊一声（DETACH）
+  input.dataset.detach = "";
+  input.addEventListener(DETACH, commit);
   input.addEventListener("keydown", (e) => {
     if (e.isComposing) return;
     if (e.key === "Enter") {
@@ -2131,7 +2172,7 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
     const empty = el("div", "note-card note-empty");
     empty.id = "web-empty";
     empty.append(el("p", undefined, nc.emptyText));
-    const write = el("button", "text-button link", nc.write);
+    const write = el("button", "text-button", nc.write);
     write.type = "button";
     write.id = "web-write";
     write.addEventListener("click", () => {
@@ -2168,7 +2209,7 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
         .map((x) => ({ path: x.path, base64: x.src.slice(x.src.indexOf(",") + 1) }))
         .filter((x, i, all) => all.findIndex((y) => y.path === x.path) === i);
       // 什么都没写不建卡（稿子 #web-save：空的不存）
-      if (text.trim() === "" && images.length === 0) return;
+      if (text.trim() === "" && images.length === 0) return false;
       send({
         v: 1,
         type: "createCard",
@@ -2177,10 +2218,12 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
         text,
         images,
       });
+      return true;
     },
   });
   card.id = "web-new";
   card.querySelector<HTMLElement>(".recap-input")!.id = "web-draft";
+  card.querySelector<HTMLElement>(".save-dot")!.id = "web-save";
   return card;
 }
 

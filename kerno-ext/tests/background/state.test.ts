@@ -595,3 +595,45 @@ describe("todayAc（spec 2026-12-03 §5：想改成从今天的完成事件算 �
     ]);
   });
 });
+
+describe("fix round 1（Task 4）", () => {
+  const webCard = (): LibraryEntry => {
+    const c: LibraryEntry = {
+      ...entry(1), cardId: "n-20261203-1000-dp", kind: "web", title: "如何理解 DP", attrs: {},
+      source: { url: "https://zhihu.com/question/39948290", platform: "web" },
+    };
+    delete c.lc;
+    return c;
+  };
+
+  it("这一页有「写一条」草稿、而卡已经同步进来：草稿并进卡的草稿（已有就接在后面）并打开编辑，newDraft 清掉", async () => {
+    const db = await fresh();
+    const card = webCard();
+    await putLibrary(db, [card]);
+    const url = "https://zhihu.com/question/39948290";
+    await putDraft(db, { cardId: card.cardId, text: "卡上写了一半", baseText: "", baseSha: null, pendingImages: [], updatedAt: 1 });
+    await saveNewDraft(db, { url, title: "T", text: "建卡前写的", images: [{ path: "assets/ab.png", base64: "QUJD" }] }, 1);
+    const web = { cardId: card.cardId, platform: "web", title: "如何理解 DP", url, isNew: false };
+    const s = await panelState(db, { ...env, currentCard: async () => web });
+    expect(s.newCard).toBeNull();
+    expect(s.recapEditor?.cardId).toBe(card.cardId);
+    expect(s.recapEditor?.text).toBe("卡上写了一半\n\n---\n\n建卡前写的");
+    const again = await panelState(db, { ...env, currentCard: async () => web });
+    expect(again.recapEditor?.text).toBe("卡上写了一半\n\n---\n\n建卡前写的");
+  });
+
+  it("编辑着一张卡时切到没卡的网页：还在编辑同一张（不收起）；没在编辑 → 「写一条」", async () => {
+    const db = await fresh();
+    await setKv(db, "lastProblem", { problemId: 33, slug: "p33", title: "33" });
+    await putDraft(db, { cardId: "lc-0033-p33", text: "写到一半", baseText: "", baseSha: null, pendingImages: [], updatedAt: 1 });
+    await setKv(db, "editing", { cardId: "lc-0033-p33" });
+    const web = { cardId: null, platform: "web", title: "知乎", url: "https://zhihu.com/question/1", isNew: true };
+    const s = await panelState(db, { ...env, currentCard: async () => web });
+    expect(s.recapEditor?.cardId).toBe("lc-0033-p33");
+    expect(s.newCard).toBeNull();
+    await setKv(db, "editing", null);
+    const after = await panelState(db, { ...env, currentCard: async () => web });
+    expect(after.recapEditor).toBeNull();
+    expect(after.newCard?.url).toBe(web.url);
+  });
+});

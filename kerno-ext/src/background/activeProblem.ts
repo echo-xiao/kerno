@@ -134,8 +134,17 @@ export function asShown(card: { cardId: CardId | null; platform: string; title: 
  * （spec §3.2「网页、还没卡」→「这页还没有笔记」+「写一条」），退回上一张就看不见「写一条」了。
  * 别的地方（chrome://、LeetCode 非题目页）照旧退回 —— 那里没有这一页的卡可写。
  * 钉住的卡（shownProblem 的 pinned）不受这条影响：它只在钉它的那一页上有效。
+ *
+ * **编辑着（editing 有值）就照旧退回**（fix round 1，controller 定）：编辑到一半切去别的网页查资料，
+ * 编辑器不收起 —— 草稿虽然在，光标、撤销栈、输入法组合都只活在那个 DOM 里（2C-1「切去查资料时本题继续显示」）。
+ * 只读的那一屏照旧给「写一条」。
  */
-export function lastUnlessNewPage(card: { cardId: CardId | null; platform: string } | null, last: ShownCard | null): ShownCard | null {
+export function lastUnlessNewPage(
+  card: { cardId: CardId | null; platform: string } | null,
+  last: ShownCard | null,
+  editing: { cardId: string } | null = null,
+): ShownCard | null {
+  if (editing) return last;
   return card && card.platform === "web" && card.cardId === null ? null : last;
 }
 

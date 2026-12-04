@@ -244,7 +244,8 @@ describe("resolveIdTaken discard（fix round 2 #2b）", () => {
     await setKv(db, `recap:${cardId}`, { cardId, recap: "另一台的笔记", recapSha: "s", readAt: 1 });
     const r = await createCard(deps(), { url: kept.url!, title: kept.title, text: kept.text, images: kept.images, fromIdTaken: cardId });
     expect(r).toMatchObject({ ok: true, cardId, created: false });
-    expect(await getDraft(db, cardId)).toMatchObject({ text: kept.text });
+    // fix round 1：从它现在的正文起、接上留下的那份（不盖掉另一台写的），基准是它的 card.md
+    expect(await getDraft(db, cardId)).toMatchObject({ text: `另一台的笔记\n\n---\n\n${kept.text}`, baseText: "另一台的笔记" });
     expect(await idTakenDrafts(db)).toEqual({});
   });
 });
@@ -337,5 +338,34 @@ describe("笔记页的两个出口：drop / recreate（子项目 3 Task 4）", (
     const { cardId } = await createdThenCollided();
     expect(await resolveIdTaken(deps(), cardId, "nuke")).toMatchObject({ ok: false });
     expect([...(await idTakenCards(db))]).toEqual([cardId]);
+  });
+});
+
+describe("fix round 1（Task 4）：「重新建一张」不丢留下的那份", () => {
+  const url = "https://example.com/post/9";
+
+  it("同一网址已有卡、它已经有草稿：留下的那份接在草稿后面（分隔线），图也并进去；之后才扔掉留下的那份", async () => {
+    const made = await createCard(deps(), { url, title: "另一台", text: "另一台的笔记", images: [] });
+    if (!made.ok) throw new Error("建卡失败");
+    const cardId = made.cardId;
+    await putDraft(db, { cardId, text: "我写了一半", baseText: "另一台的笔记", baseSha: null, pendingImages: [], updatedAt: NOW });
+    await setKv(db, "idTakenDrafts", {
+      "n-old": { title: "旧", kind: "web", url, text: "留下的那份", images: [{ path: "assets/ab.png", base64: "QUJD" }], at: 1 },
+    });
+    expect(await resolveIdTaken(deps(NOW + 30), "n-old", "recreate")).toEqual({ ok: true });
+    const draft = await getDraft(db, cardId);
+    expect(draft?.text).toBe("我写了一半\n\n---\n\n留下的那份");
+    expect(draft?.baseText).toBe("另一台的笔记");
+    expect(draft?.pendingImages).toEqual([{ path: `cards/${cardId}/assets/ab.png`, base64: "QUJD" }]);
+    expect(await idTakenDrafts(db)).toEqual({});
+  });
+
+  it("同一网址已有卡、没有草稿：草稿 = 它现在的正文 + 分隔线 + 留下的那份（不盖掉另一台写的）", async () => {
+    const made = await createCard(deps(), { url, title: "另一台", text: "另一台的笔记", images: [] });
+    if (!made.ok) throw new Error("建卡失败");
+    await setKv(db, "idTakenDrafts", { "n-old": { title: "旧", kind: "web", url, text: "留下的那份", images: [], at: 1 } });
+    expect(await resolveIdTaken(deps(NOW + 30), "n-old", "recreate")).toEqual({ ok: true });
+    expect((await getDraft(db, made.cardId))?.text).toBe("另一台的笔记\n\n---\n\n留下的那份");
+    expect(await idTakenDrafts(db)).toEqual({});
   });
 });

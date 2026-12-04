@@ -34,7 +34,7 @@ import { activityDay, daysBetween } from "../domain/dates.js";
 import { cardDir } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { shownCardId } from "./cardIds.js";
-import { idTakenDrafts, pinnedCard } from "./cards.js";
+import { adoptNewDraft, idTakenDrafts, pinnedCard } from "./cards.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -97,6 +97,9 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
           : { kind: "ok" };
 
   const card = await env.currentCard();
+  // 这一页「写一条」写了一半，卡却已经有了（另一台建的同步进来了）：那份草稿接进卡的草稿、打开编辑，
+  // 不然 newCard 再也不给它、它就躺在 kv 里没人看得见（fix round 1，cards.adoptNewDraft）
+  if (card && card.platform === "web" && card.cardId !== null) await adoptNewDraft(d, env.now(), card.url, card.cardId);
   // 当前卡里进「笔记」那一屏的：有 cardId 的（LeetCode 题、已有卡的网页，见 activeProblem.asShown）
   const problem = asShown(card);
   // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
@@ -106,11 +109,12 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
   // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
   // 还没卡的网页不退回上一张（lastUnlessNewPage）：那一屏是「这页还没有笔记」
-  const shownRaw = shownProblem(problem, lastUnlessNewPage(card, last), await pinnedCard(d, card?.url ?? null));
+  // 编辑着就照旧退回：切去别的网页查资料，编辑器不收起
+  const editing = await getKv<{ cardId: string }>(d, "editing");
+  const shownRaw = shownProblem(problem, lastUnlessNewPage(card, last, editing), await pinnedCard(d, card?.url ?? null));
   const shownId = shownRaw ? await shownCardId(d, shownRaw) : null;
   const shown = shownRaw && shownId !== null ? { ...shownRaw, cardId: shownId } : null;
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
-  const editing = await getKv<{ cardId: string }>(d, "editing");
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
   const schedules =

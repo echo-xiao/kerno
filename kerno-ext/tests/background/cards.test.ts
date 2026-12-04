@@ -11,7 +11,7 @@ import type { OutboxOp, RepoFile } from "../../src/domain/types.js";
 import { flush, flushOne } from "../../src/sync/outbox.js";
 import { GitError, type GitClient } from "../../src/sync/gitClient.js";
 import { patchOutbox } from "../../src/store/db.js";
-import { getDraft, getNewDraft, keepRefusedText, saveNewDraft } from "../../src/background/draft.js";
+import { getDraft, getNewDraft, keepRefusedText, NEW_DRAFT_IMAGES_MAX, saveNewDraft } from "../../src/background/draft.js";
 import { resumeAuthBlocked } from "../../src/background/auth.js";
 
 // 2026-12-10 12:34 UTC
@@ -386,3 +386,43 @@ function seedOf(ops: OutboxOp[]) {
   const s = ops.find((o) => o.kind === "seedCards") as Extract<OutboxOp, { kind: "seedCards" }>;
   return s.cards[0]!.meta;
 }
+
+describe("fix round 1（Task 4）：「写一条」那份草稿不成孤儿", () => {
+  const url = "https://www.example.com/post/2";
+
+  it("保存时同一网址已有卡（另一台刚同步进来）：写的并进那张卡的草稿、打开编辑，newDraft 清掉", async () => {
+    const other = await createCard(deps(), { url, title: "另一台", text: "另一台的笔记", images: [] });
+    if (!other.ok) throw new Error("建卡失败");
+    await saveNewDraft(db, { url, title: "T", text: "写了一半", images: [] }, NOW);
+    const r = await createCard(deps(), { url, title: "T", text: "写完了", images: [{ path: "assets/cd.png", base64: "QQ==" }] });
+    expect(r).toMatchObject({ ok: true, cardId: other.cardId, created: false });
+    const draft = await getDraft(db, other.cardId);
+    expect(draft?.text).toBe("另一台的笔记\n\n---\n\n写完了");
+    expect(draft?.pendingImages).toEqual([{ path: `cards/${other.cardId}/assets/cd.png`, base64: "QQ==" }]);
+    expect(await getNewDraft(db, url)).toBeNull();
+    expect(await getKv(db, "editing")).toEqual({ cardId: other.cardId });
+  });
+
+  it("「重新建一张」建成新卡时，这一页另写的 newDraft 不被清掉丢了：并进新卡的草稿", async () => {
+    await setKv(db, "idTakenDrafts", { "n-old": { title: "旧", kind: "web", url, text: "留下的", images: [], at: 1 } });
+    await saveNewDraft(db, { url, title: "T", text: "这页另写的", images: [] }, NOW);
+    const r = await createCard(deps(), { url, title: "旧", text: "留下的", images: [], fromIdTaken: "n-old" });
+    expect(r).toMatchObject({ ok: true, created: true });
+    if (!r.ok) return;
+    expect((await getDraft(db, r.cardId))?.text).toBe("留下的\n\n---\n\n这页另写的");
+    expect(await getNewDraft(db, url)).toBeNull();
+  });
+});
+
+describe("fix round 1（Task 4）：saveNewDraft 的图有总量上限", () => {
+  it("累计超上限：这一版的字照存，新图不收，返回 false", async () => {
+    const url = "https://example.com/big";
+    const half = "A".repeat(Math.ceil(NEW_DRAFT_IMAGES_MAX / 2) + 1);
+    expect(await saveNewDraft(db, { url, title: "T", text: "一", images: [{ path: "assets/a1.png", base64: half }] }, NOW)).toBe(true);
+    expect(await saveNewDraft(db, { url, title: "T2", text: "一二", images: [{ path: "assets/a2.png", base64: half }] }, NOW)).toBe(false);
+    const d = await getNewDraft(db, url);
+    expect(d?.text).toBe("一二");
+    expect(d?.title).toBe("T2");
+    expect(d?.pendingImages.map((i) => i.path)).toEqual(["assets/a1.png"]);
+  });
+});

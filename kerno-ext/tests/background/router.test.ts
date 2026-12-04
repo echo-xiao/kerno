@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "../../src/background/router.js";
+import { t } from "../../src/i18n/index.js";
 import { ANY_SCOPE, reviewCandidates, type Scope } from "../../src/practice/candidates.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
-import { getDraft, putDraft } from "../../src/background/draft.js";
+import { getDraft, NEW_DRAFT_IMAGES_MAX, putDraft } from "../../src/background/draft.js";
 import { cardIdFor } from "../../src/domain/paths.js";
 
 let db: KernoDb;
@@ -48,7 +49,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   setSource: vi.fn(async () => ({ ok: true as const })),
   showCard: vi.fn(async () => ({ ok: true as const })),
   resolveIdTaken: vi.fn(async () => ({ ok: true as const })),
-  saveNewDraft: vi.fn(async () => {}),
+  saveNewDraft: vi.fn(async () => true),
   ...over,
 });
 
@@ -730,6 +731,18 @@ describe("笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）",
     expect(await handleMessage({ ...msg, url: "" }, d)).toMatchObject({ ok: false });
     expect(await handleMessage({ ...msg, text: 1 as unknown as string }, d)).toMatchObject({ ok: false });
     expect(d.saveNewDraft).toHaveBeenCalledTimes(1);
+  });
+  it("saveNewDraft：图的 base64 总量超上限 → 拒绝并说原因，但字照存（不带图）（fix round 1）", async () => {
+    const d = deps();
+    const big = "A".repeat(NEW_DRAFT_IMAGES_MAX + 1);
+    const r = await handleMessage({ v: 1, type: "saveNewDraft", url: "https://a.com/x", title: "T", text: "正文", images: [{ path: "assets/ab12.png", base64: big }] }, d);
+    expect(r).toEqual({ ok: false, reason: t("bg.imagesTooBig") });
+    expect(d.saveNewDraft).toHaveBeenCalledWith({ url: "https://a.com/x", title: "T", text: "正文", images: [] });
+  });
+  it("saveNewDraft：后台说累计的图超了（返回 false）→ 同一句拒绝", async () => {
+    const d = { ...deps(), saveNewDraft: vi.fn(async () => false) };
+    const r = await handleMessage({ v: 1, type: "saveNewDraft", url: "https://a.com/x", title: "T", text: "正文", images: [] }, d);
+    expect(r).toEqual({ ok: false, reason: t("bg.imagesTooBig") });
   });
   it("setTitle / setSource / showCard：cardId 不对、来源不是 web/note 就拒绝", async () => {
     const d = deps();

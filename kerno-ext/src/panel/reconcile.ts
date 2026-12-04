@@ -30,6 +30,18 @@ export interface Block {
   update?: (node: HTMLElement) => void;
 }
 
+/**
+ * 节点被拿掉之前，带 `data-detach` 的后代（含自己）收到这个事件。被拿掉的节点上浏览器不一定发 blur ——
+ * 有瞬时状态、得在拿掉前交出去的（标题框改了一半要提交）靠它，不靠 blur。
+ */
+export const DETACH = "kerno:detach";
+
+function detach(node: Element): void {
+  const marked = node.matches("[data-detach]") ? [node, ...node.querySelectorAll("[data-detach]")] : [...node.querySelectorAll("[data-detach]")];
+  for (const n of marked) n.dispatchEvent(new Event(DETACH));
+  node.remove();
+}
+
 export function reconcile(parent: HTMLElement, blocks: Block[]): void {
   const have = new Map<string, HTMLElement>();
   for (const node of [...parent.children]) {
@@ -55,12 +67,12 @@ export function reconcile(parent: HTMLElement, blocks: Block[]): void {
   });
 
   // 没对上的（key 没了，或者 key 还在但那一块选择了重建）—— 清掉
-  for (const stale of have.values()) stale.remove();
+  for (const stale of have.values()) detach(stale);
 
   // 也要清掉没有 data-key 的陌生节点
   for (const node of [...parent.children]) {
     if ((node as HTMLElement).dataset.key === undefined) {
-      node.remove();
+      detach(node);
     }
   }
 }

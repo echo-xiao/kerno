@@ -397,3 +397,68 @@ describe("编辑器「链接 ⌘K」（稿子 2043）", () => {
     prompt.mockRestore();
   });
 });
+
+describe("fix round 1（Task 4）", () => {
+  it("保存那一下把等着的防抖草稿撤掉：建卡后不会再冒出一份旧的 saveNewDraft", () => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const root = mount(newPage({ title: "T", text: "", images: {} }), (m) => sent.push(m));
+    const box = root.querySelector<HTMLElement>("#web-draft")!;
+    box.textContent = "一句";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    (root.querySelector("#web-save") as HTMLButtonElement).click();
+    vi.advanceTimersByTime(1000);
+    expect(sent.map((m) => m.type)).toEqual(["createCard"]);
+  });
+
+  it("面板藏起来 / 关掉（visibilitychange hidden、pagehide）：两种编辑器等着的草稿马上落盘", () => {
+    vi.useFakeTimers();
+    const sent: Record<string, unknown>[] = [];
+    const root = mount(newPage({ title: "T", text: "", images: {} }), (m) => sent.push(m));
+    const box = root.querySelector<HTMLElement>("#web-draft")!;
+    box.textContent = "没停够半秒";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toEqual([{ v: 1, type: "saveNewDraft", url: SSPAI, title: "T", text: "没停够半秒", images: [] }]);
+    // 落过了就不再落第二次
+    vi.advanceTimersByTime(1000);
+    expect(sent).toHaveLength(1);
+
+    document.body.replaceChildren();
+    sent.length = 0;
+    const s: PanelState = {
+      ...webCard(),
+      recapEditor: { cardId: "n-20261203-1000-dp", dir: "cards/n-20261203-1000-dp", images: {}, text: "", state: "fresh" },
+    };
+    const root2 = mount(s, (m) => sent.push(m));
+    const ta = root2.querySelector<HTMLElement>("#recap-draft")!;
+    ta.textContent = "题解写到一半";
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    expect(sent).toEqual([{ v: 1, type: "saveDraft", cardId: "n-20261203-1000-dp", text: "题解写到一半", images: [] }]);
+  });
+
+  it("标题框改着、整块被换掉（比如点了编辑）：节点拿掉之前先 setTitle，不靠 blur", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = document.createElement("div");
+    document.body.append(root);
+    renderPanel(root, viewFor(webCard()), (m) => sent.push(m));
+    const title = root.querySelector<HTMLInputElement>("input.note-title")!;
+    title.focus();
+    title.value = "改到一半的名字";
+    // 被拿掉的节点上 blur 不一定发：这里把它吞掉，确认不靠它
+    title.addEventListener("blur", (e) => e.stopImmediatePropagation(), { capture: true });
+    renderPanel(root, viewFor({ ...webCard(), recap: null, newCard: { url: SSPAI, title: "x", draft: null } }), (m) => sent.push(m));
+    expect(title.isConnected).toBe(false);
+    expect(sent).toEqual([{ v: 1, type: "setTitle", cardId: "n-20261203-1000-dp", title: "改到一半的名字" }]);
+  });
+
+  it("稿子对齐：#web-write 只有 text-button（没有 link）；#web-new 的保存按钮 id=web-save", () => {
+    const root = mount(newPage());
+    expect(root.querySelector("#web-write")!.className).toBe("text-button");
+    (root.querySelector("#web-write") as HTMLButtonElement).click();
+    expect(root.querySelector("#web-new .save-dot")!.id).toBe("web-save");
+  });
+});

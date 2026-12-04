@@ -161,12 +161,13 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
   const card = await currentCard(d);
   const problem = asShown(card);
   const last = readShown(await getKv<unknown>(d, "lastProblem"));
+  const editing = await getKv<{ cardId: string }>(d, "editing");
   const tab = tabFor(
     { cardId: problem?.cardId ?? null, hasLast: last !== null },
     normalizeManual(await getKv<unknown>(d, "manualTab")),
-    await getKv<{ cardId: string }>(d, "editing"),
+    editing,
   );
-  const shown = shownProblem(problem, lastUnlessNewPage(card, last), await pinnedCard(d, card?.url ?? null));
+  const shown = shownProblem(problem, lastUnlessNewPage(card, last, editing), await pinnedCard(d, card?.url ?? null));
   // 没卡的网页之间切换也要推：「写一条」那一屏的地址 / 标题跟着这一页（newPageKey）
   const key = shownKey(shown ? await shownCardId(d, shown) : newPageKey(card), tab);
   if (key === lastPushed) return;
@@ -564,7 +565,7 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   },
   saveNewDraft: async (input) => {
     // 键和 currentCard 给面板的网址同一种归一化（面板送回来的就是那个，这里再归一次不信它）
-    await saveNewDraft(d, { ...input, url: normalizeUrl(input.url) }, now());
+    return saveNewDraft(d, { ...input, url: normalizeUrl(input.url) }, now());
   },
   setTitle: async (cardId, title) => {
     const r = await setTitle(await cardDepsFor(d), cardId, title);
@@ -855,7 +856,10 @@ async function doFlush(d: KernoDb): Promise<void> {
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
   const card = await currentCard(d);
-  const cur = shownProblem(asShown(card), lastUnlessNewPage(card, readShown(await getKv<unknown>(d, "lastProblem"))), await pinnedCard(d, card?.url ?? null));
+  // editing 只在没卡的网页上才影响结果（lastUnlessNewPage）：别处不多读这一下 —— 心跳里这条路的
+  // 读写节拍和请求锁快照绑在一起，多一次 await 会让并发的两条 GitHub 请求换个先后
+  const editing = card?.platform === "web" && card.cardId === null ? await getKv<{ cardId: string }>(d, "editing") : null;
+  const cur = shownProblem(asShown(card), lastUnlessNewPage(card, readShown(await getKv<unknown>(d, "lastProblem")), editing), await pinnedCard(d, card?.url ?? null));
   return cur ? shownCardId(d, cur) : null;
 }
 

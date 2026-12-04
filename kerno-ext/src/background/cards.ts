@@ -13,7 +13,7 @@ import { cacheImages } from "./images.js";
 import { entryFrom, seedNoteMetaFromCard } from "./library.js";
 import { commitNoteEdits } from "./noteEdits.js";
 import { reviewPlatformsOf } from "./scope.js";
-import { clearNewDraft, draftKey, getDraft, putDraft } from "./draft.js";
+import { clearNewDraft, draftKey, getDraft, getNewDraft, joinKept, putDraft } from "./draft.js";
 import { cardIdsOfOps } from "../sync/commitPlan.js";
 import { ID_TAKEN_ERROR, ID_TAKEN_KEY, idTakenCards, withoutCard } from "../sync/outbox.js";
 
@@ -99,14 +99,18 @@ export async function createCard(
   if (url !== null) {
     const known = library.find((e) => e.source?.url && normalizeUrl(e.source.url) === url);
     if (known) {
-      // 「重新建一张」撞上同一网址已有的卡（多半就是另一台建的那张，同步读进来了）：照 §5 打开它，
-      // 写的东西放进它的草稿（已有草稿不盖），基准是它此刻的 card.md —— 存下去就是一次看得见的覆盖
-      if (input.fromIdTaken !== undefined && (await dropIdTakenDraft(d, input.fromIdTaken)) && !(await getDraft(d, known.cardId))) {
-        const cached = await cachedRecap(d, known.cardId);
-        const pendingImages = input.images.map((img) => ({ path: `${cardDir(known.cardId)}/${img.path}`, base64: img.base64 }));
-        await putDraft(d, { cardId: known.cardId, text: input.text, baseText: cached.recap, baseSha: cached.recapSha, pendingImages, updatedAt: deps.now() });
-        await cacheImages(d, pendingImages);
-      }
+      // 同一网址已有卡（多半是另一台建的那张，同步读进来了）：照 §5 打开它。写的东西**接进它的草稿**
+      // （appendToCardDraft，已有草稿就接在后面）—— 不管是「重新建一张」留下的那份，还是「写一条」
+      // 保存那一下撞上了刚同步进来的卡（created:false）。先落下，再扔掉留下的那份（不丢字，fix round 1）。
+      // 「重新建一张」：留下的那份已经没了（连点两下）→ 第二下不再写一遍
+      const fresh = input.fromIdTaken === undefined || input.fromIdTaken in (await idTakenDrafts(d));
+      const wrote = input.text.trim() !== "" || input.images.length > 0;
+      if (fresh && wrote) await appendToCardDraft(d, deps.now(), known.cardId, input.text, input.images);
+      if (input.fromIdTaken !== undefined) await dropIdTakenDraft(d, input.fromIdTaken);
+      // 「写一条」那份：面板发来的就是它的最新版（保存那一下）→ 已经接进去了，清掉；
+      // 别的来路（重新建一张）→ 它是另写的一份，也接进去
+      if (input.fromIdTaken === undefined && wrote) await clearNewDraft(d, url);
+      else await adoptNewDraft(d, deps.now(), url, known.cardId);
       await pin(d, known.cardId, at);
       return { ok: true, cardId: known.cardId, created: false };
     }
@@ -156,9 +160,63 @@ export async function createCard(
   // 纯笔记没有网页，不钉的话面板找不到它；网页卡钉在这一页上，和「当前标签页 = 这张卡」是同一张
   await pin(d, cardId, at);
   if (input.fromIdTaken !== undefined) await dropIdTakenDraft(d, input.fromIdTaken);
-  // 「写一条」那份按网址存的草稿（draft.saveNewDraft）这时有了卡，不再需要
-  if (url !== null) await clearNewDraft(d, url);
+  // 「写一条」那份按网址存的草稿（draft.saveNewDraft）：建卡的正是它 → 不再需要；
+  // 「重新建一张」建的是留下的那份，这一页另写的不能跟着清掉 → 接进新卡的草稿
+  if (url !== null) {
+    if (input.fromIdTaken === undefined) await clearNewDraft(d, url);
+    else await adoptNewDraft(d, now, url, cardId);
+  }
   return { ok: true, cardId, created: true };
+}
+
+/**
+ * 把一段写的东西接进一张已有卡的草稿（fix round 1：写的字不许悄悄没了）。
+ * - 已有草稿：接在它后面（draft.joinKept，中间一条分隔线），图并进去
+ * - 没有：和点「编辑」开出来的一样，从这张卡现在的正文起（基准 = 它此刻的 card.md），再接上 ——
+ *   存下去两份都在，不会把另一台写的那份盖掉
+ * 然后打开编辑（没在编辑别的卡时）：人马上看见自己写的东西去了哪。images 是相对卡片目录的 `assets/…`。
+ */
+async function appendToCardDraft(
+  d: KernoDb,
+  now: UnixSeconds,
+  cardId: CardId,
+  text: string,
+  images: ReadonlyArray<{ path: string; base64: string }>,
+): Promise<void> {
+  const pendingImages = images.map((img) => ({ path: `${cardDir(cardId)}/${img.path}`, base64: img.base64 }));
+  const draft = await getDraft(d, cardId);
+  if (draft) {
+    await putDraft(d, {
+      ...draft,
+      text: joinKept(draft.text, text),
+      pendingImages: [...draft.pendingImages, ...pendingImages].filter((img, i, all) => all.findIndex((x) => x.path === img.path) === i),
+      updatedAt: now,
+    });
+  } else {
+    const cached = await cachedRecap(d, cardId);
+    await putDraft(d, {
+      cardId,
+      text: joinKept(cached.recap ?? "", text),
+      baseText: cached.recap,
+      baseSha: cached.recapSha,
+      pendingImages,
+      updatedAt: now,
+    });
+  }
+  await cacheImages(d, pendingImages);
+  if (!(await getKv<{ cardId: string }>(d, "editing"))) await setKv(d, "editing", { cardId });
+}
+
+/**
+ * 这一页「写一条」那份草稿（newDraft:<网址>）有了卡：接进那张卡的草稿，再清掉 newDraft。
+ * 什么时候会这样：写到一半，另一台建的同一网址的卡同步进来了（state 建页面时调），
+ * 或者「重新建一张」建 / 打开了这一网址的卡（createCard）。没有 newDraft 就什么都不做。
+ */
+export async function adoptNewDraft(d: KernoDb, now: UnixSeconds, url: string, cardId: CardId): Promise<void> {
+  const nd = await getNewDraft(d, url);
+  if (!nd) return;
+  if (nd.text.trim() !== "" || nd.pendingImages.length > 0) await appendToCardDraft(d, now, cardId, nd.text, nd.pendingImages);
+  await clearNewDraft(d, url);
 }
 
 /**
