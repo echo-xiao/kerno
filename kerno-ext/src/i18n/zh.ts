@@ -18,6 +18,8 @@ export const zh = {
   "recap.unsupported": "这条笔记里有编辑器处理不了的写法（{first}）—— 去 GitHub 改",
   "recap.notWritten": "这页还没有笔记",
   "recap.readFailed": "笔记读不回来 —— 断网的话之前读过的还在，这条没读过。",
+  "recap.loading": "正在读这张卡的笔记…",
+  "recap.loadingNote": "笔记还没读回来，读到了再写（不从空白开始，免得盖掉已有的）",
   "today.noSubmissions": "今天还没有提交",
   "share.dateLabel": "{y}.{m}.{d} · 今天的练习",
   "share.doneText": "今天完成 {n} 道题",

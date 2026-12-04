@@ -412,10 +412,15 @@ export function attrPanelFor(recap: RecapState, attrs: AttrsView, noteSlot: stri
 }
 
 export function recapFor(recap: RecapState, noteSlot = "来源", attrs?: AttrsView, names?: Record<string, string>): RecapView {
-  const blocked = unsupportedNote(recap.blocks);
+  // 还在读（没读过、远端有）：编辑和「写一条」一样禁掉 —— 从空白开始写，保存就盖掉远端那份（spec §10）
+  const loading = recap.empty === "loading" ? t("recap.loadingNote") : null;
+  const blocked = unsupportedNote(recap.blocks) ?? loading;
   const isLc = (recap.platform ?? "leetcode") === "leetcode";
   const emptyText =
-    recap.empty === "notWritten" ? t("recap.notWritten") : recap.empty === "failed" ? t("recap.readFailed") : null;
+    recap.empty === "notWritten" ? t("recap.notWritten")
+    : recap.empty === "failed" ? t("recap.readFailed")
+    : recap.empty === "loading" ? t("recap.loading")
+    : null;
   // 第一个 heading 是文档标题，摘出来；正文只留其余的块
   const [head, ...rest] = recap.blocks ?? [];
   const heading = head?.kind === "heading" ? head : null;
@@ -520,8 +525,8 @@ export interface RecapState {
   difficulty: string | null;
   /** 已解析的节点树。面板不解析 markdown —— 业务不在面板 */
   blocks: Block[] | null;
-  /** blocks 为 null 时说明为什么 */
-  empty: "notWritten" | "failed" | null;
+  /** blocks 为 null 时说明为什么。loading：没读过、远端有（还在读，编辑禁掉，spec §10） */
+  empty: "notWritten" | "failed" | "loading" | null;
   /**
    * 题解原文。「复制」复制的是它 —— markdown 源码，不是渲染后的文字
    * （你复制出去多半是要贴进别的 markdown 环境）。

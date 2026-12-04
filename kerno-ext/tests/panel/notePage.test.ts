@@ -71,6 +71,21 @@ afterEach(() => {
 });
 
 describe("视图：三种页面", () => {
+  it("没读过、远端有（empty loading）：「正在读」，不是「还没写」；写一条 / 编辑都禁掉（不从空白开始写）", () => {
+    const sent: Record<string, unknown>[] = [];
+    const s = webCard({ blocks: null, source: null, empty: "loading" });
+    const v = viewFor(s).recap!;
+    expect(v.emptyText).toBe("正在读这张卡的笔记…");
+    expect(v.write.disabled).toBe(true);
+    expect(v.menu.find((m) => m.action === "editRecap")?.disabled).toBe(true);
+    const root = mount(s, (m) => sent.push(m));
+    expect(root.textContent).not.toContain("这页还没有笔记");
+    const cta = root.querySelector<HTMLButtonElement>(".note-empty .cta")!;
+    expect(cta.disabled).toBe(true);
+    cta.click();
+    expect(sent).toEqual([]);
+  });
+
   it("LeetCode 卡：没有标题框（note null），三颗胶囊照旧", () => {
     const v = viewFor({ ...webCard({ platform: "leetcode", sourceUrl: null }) }).recap!;
     expect(v.note).toBeNull();

@@ -18,6 +18,8 @@ export const en: Record<keyof typeof zh, string> = {
   "recap.unsupported": "This note uses syntax the editor can't handle ({first}). Edit it on GitHub.",
   "recap.notWritten": "No note on this page yet",
   "recap.readFailed": "Couldn't load the note. Notes you've read before stay available offline; this one hasn't been read.",
+  "recap.loading": "Loading this card's note…",
+  "recap.loadingNote": "The note hasn't loaded yet. You can write once it has (starting from blank could overwrite it).",
   "today.noSubmissions": "No submissions today",
   "share.dateLabel": "{y}.{m}.{d} · Today's practice",
   "share.doneText": "{n} solved today",

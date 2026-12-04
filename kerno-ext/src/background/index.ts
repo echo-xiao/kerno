@@ -29,6 +29,8 @@ import { hostFor, lcHost } from "./sourceHost.js";
 import { addProblemToToday, addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
+import { awaitingRemote, fillRecapOnce } from "./recapFill.js";
+import type { LibraryEntry } from "../domain/libraryEntry.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { clearDraft, getDraft, keepRefusedText, putDraft, saveNewDraft } from "./draft.js";
 import { normalizeUrl } from "../domain/cardIdOf.js";
@@ -268,7 +270,13 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   commitAttrDraft: () => flushAttrDraft(d),
-  state: () => stateOf(d),
+  state: async () => {
+    const s = await stateOf(d);
+    // 笔记页画着「正在读」（本机没读过、远端有 card.md）：后台读一次把缓存补上（带闸，recapFill）。
+    // 不等它：读到了推一声，面板再来拉
+    if (s.recap?.empty === "loading") kickRecapFill(d, s.recap.cardId);
+    return s;
+  },
   applyAndRebuild: () => applyAndRebuild(d),
   restartRound: async () => {
     await restartRound(await roundDepsFor(d));
@@ -449,6 +457,14 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     // （allLibrary 里没这道题**且**当前标签页不在题目页就 return），而
     // 「在 GitHub 上改完切回来」恰好同时踩中它。
     const content = await cachedRecap(d, cardId);
+    // 还没读过、远端有 card.md（面板画「正在读」、编辑禁掉）：从空白起草稿，保存就盖掉远端那份（spec §10）。
+    // 不开，说一声；顺手踢一下那次带闸的读
+    if (awaitingRemote(content, (await d.get("library", cardId)) as LibraryEntry | undefined)) {
+      await putNotice(d, t("recap.loadingNote"), false, now());
+      kickRecapFill(d, cardId);
+      await notifyPanel(chrome.runtime);
+      return;
+    }
     // 面板那边已经把「编辑」禁掉了，这里**再挡一道** —— 消息可能从别处发出来，
     // 而放行的后果是第一次保存就把那段处理不了的写法悄悄规范化掉。
     if (content.recap !== null && parseMarkdown(content.recap).some((b) => b.kind === "raw")) {
@@ -734,6 +750,25 @@ const stateOf = (d: KernoDb) =>
     // **纯本地**：面板每一次重画都会走这里，挂网络就是「切 tab 不丝滑」
     loadRecap: (cardId) => cachedRecap(d, cardId),
   });
+
+/**
+ * 没读过的卡读一次（spec §10，recapFill.fillRecapOnce）：单飞、每张卡 10 分钟最多试一次、没读到就整条停 10 分钟、
+ * 断网 / 没授权不发；读的就是 refreshShownRecap 那条（refreshRecap + 同一个 GitHub 客户端），ref 钉在 syncedHead。
+ * 读到了（缓存满了）才推一声：面板重画成正文，另存着要接进去的那段也在那一下并进草稿（state.ts）。
+ */
+function kickRecapFill(d: KernoDb, cardId: string): void {
+  void fillRecapOnce(
+    {
+      db: d,
+      now,
+      online: () => globalThis.navigator?.onLine !== false,
+      read: (id, ref) => refreshRecap(contentDeps(d, id), ref),
+    },
+    cardId,
+  )
+    .then((filled) => (filled ? notifyPanel(chrome.runtime) : undefined))
+    .catch((err: unknown) => console.log("[kerno] 读没缓存的卡失败:", String(err)));
+}
 
 /**
  * 读题解要的那一套：钉一个 HEAD，contents 接口一个请求拿齐 sha 和内容。

@@ -640,3 +640,32 @@ describe("fix round 1（Task 4）", () => {
     expect(after.newCard?.url).toBe(web.url);
   });
 });
+
+describe("没读过的卡（spec §10：本机没缓存、远端有 card.md）", () => {
+  const noteCard = (cardSha: string | null): LibraryEntry => {
+    const c: LibraryEntry = {
+      ...entry(1), cardId: "n-20261203-1000-dp", kind: "web", title: "如何理解 DP", attrs: {}, cardSha,
+      source: { url: "https://zhihu.com/question/39948290", platform: "web" },
+    };
+    delete c.lc;
+    return c;
+  };
+  const web = { cardId: "n-20261203-1000-dp", platform: "web", title: "如何理解 DP", url: "https://zhihu.com/question/39948290", isNew: false };
+  const never = async (cardId: string) => ({ cardId, recap: null, recapSha: null, readAt: 0 });
+
+  it("缓存是空的、题库记着远端 card.md（cardSha）：「正在读」，不是「还没写」", async () => {
+    const db = await fresh();
+    await putLibrary(db, [noteCard("abc")]);
+    const s = await panelState(db, { ...env, currentCard: async () => web, loadRecap: never });
+    expect(s.recap?.empty).toBe("loading");
+    expect(s.recap?.blocks).toBeNull();
+  });
+
+  it("题库没记 cardSha（远端没有 card.md）→ 照旧「还没写」；读过（readAt > 0）→ 照旧", async () => {
+    const db = await fresh();
+    await putLibrary(db, [noteCard(null)]);
+    expect((await panelState(db, { ...env, currentCard: async () => web, loadRecap: never })).recap?.empty).toBe("notWritten");
+    await putLibrary(db, [noteCard("abc")]);
+    expect((await panelState(db, { ...env, currentCard: async () => web })).recap?.empty).toBe("notWritten");
+  });
+});

@@ -10,7 +10,8 @@ import { t } from "../i18n/index.js";
 import type { ShownCard } from "./activeProblem.js";
 import { shownCardId } from "./cardIds.js";
 import type { LibraryEntry } from "../domain/libraryEntry.js";
-import { cachedRecap, recapKey } from "./content.js";
+import { cachedRecap, recapKey, type ProblemContent } from "./content.js";
+import { awaitingRemote } from "./recapFill.js";
 import { cacheImages } from "./images.js";
 import { entryFrom, seedNoteMetaFromCard } from "./library.js";
 import { commitNoteEdits } from "./noteEdits.js";
@@ -187,6 +188,20 @@ async function appendToCardDraft(
 ): Promise<void> {
   const pendingImages = images.map((img) => ({ path: `${cardDir(cardId)}/${img.path}`, base64: img.base64 }));
   const draft = await getDraft(d, cardId);
+  if (!draft && (await awaitingRemoteCard(d, cardId))) {
+    // 这张卡本机还没读过、远端有 card.md：没有基准可起草稿（拿空的起，保存就盖掉远端那份，spec §10）。
+    // 写的另存一份（同 idTakenDrafts / newDraft 的做法），缓存补上之后由 adoptPendingAppend 并进去
+    const all = await pendingAppends(d);
+    const had = all[cardId];
+    all[cardId] = {
+      text: had ? joinKept(had.text, text) : text,
+      images: [...(had?.images ?? []), ...images].filter((img, i, xs) => xs.findIndex((x) => x.path === img.path) === i),
+      at: now,
+    };
+    await setKv(d, PENDING_APPENDS_KEY, all);
+    await cacheImages(d, pendingImages);
+    return;
+  }
   if (draft) {
     await putDraft(d, {
       ...draft,
@@ -207,6 +222,43 @@ async function appendToCardDraft(
   }
   await cacheImages(d, pendingImages);
   if (!(await getKv<{ cardId: string }>(d, "editing"))) await setKv(d, "editing", { cardId });
+}
+
+/** 本机没读过、远端有 card.md 的卡（recapFill.awaitingRemote） */
+async function awaitingRemoteCard(d: KernoDb, cardId: CardId): Promise<boolean> {
+  const cached = await getKv<ProblemContent>(d, recapKey(cardId));
+  if (cached) return false;
+  return awaitingRemote(await cachedRecap(d, cardId), (await d.get("library", cardId)) as LibraryEntry | undefined);
+}
+
+/**
+ * 要接进一张还没读过的卡、只好先另存的那几段（appendToCardDraft）。键 = cardId。
+ * images 是相对卡片目录的 `assets/…`（appendToCardDraft 的形状）。
+ */
+export const PENDING_APPENDS_KEY = "pendingAppends";
+interface PendingAppend {
+  text: string;
+  images: Array<{ path: string; base64: string }>;
+  at: UnixSeconds;
+}
+
+async function pendingAppends(d: KernoDb): Promise<Record<CardId, PendingAppend>> {
+  return (await getKv<Record<CardId, PendingAppend>>(d, PENDING_APPENDS_KEY)) ?? {};
+}
+
+/**
+ * 另存着的那段（pendingAppends）这张卡的缓存补上了：并进草稿（基准 = 读回来的那份，同点「编辑」），打开编辑，清掉另存的。
+ * 缓存还空着、或者没有另存的 → 什么都不做（返回 false）。state 建面板时对显示着的那张调。
+ */
+export async function adoptPendingAppend(d: KernoDb, now: UnixSeconds, cardId: CardId): Promise<boolean> {
+  const all = await pendingAppends(d);
+  const kept = all[cardId];
+  if (!kept || (await awaitingRemoteCard(d, cardId))) return false;
+  // 缓存有了：appendToCardDraft 这回按它起草稿（或接在已有草稿后面）。先接进去再清，中途断了也不丢
+  await appendToCardDraft(d, now, cardId, kept.text, kept.images);
+  delete all[cardId];
+  await setKv(d, PENDING_APPENDS_KEY, all);
+  return true;
 }
 
 /**

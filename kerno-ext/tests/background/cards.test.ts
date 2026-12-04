@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createCard, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
+import { adoptPendingAppend, createCard, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
 import { recordNoteEdits, NOTE_SYNC_KEY } from "../../src/background/noteEdits.js";
 import { entryFrom } from "../../src/background/library.js";
 import { cachedRecap } from "../../src/background/content.js";
@@ -430,6 +430,31 @@ function seedOf(ops: OutboxOp[]) {
 
 describe("fix round 1（Task 4）：「写一条」那份草稿不成孤儿", () => {
   const url = "https://www.example.com/post/2";
+
+  it("已有那张卡本机还没读过（缓存空、远端有 card.md）：不拿空基准起草稿 —— 写的另存一份，缓存补上之后再并进去", async () => {
+    const other: LibraryEntry = {
+      cardId: "n-20261209-0900-other", kind: "web", path: "cards/n-20261209-0900-other/meta.json", blobSha: "m", title: "另一台",
+      source: { url: "https://www.example.com/post/2", platform: "web" }, attrs: {}, tags: [], createdAt: 1, updatedAt: 1,
+      lastCompletedAt: 1, cardSha: "remote-sha", schedule: lcCard.schedule,
+    };
+    await putLibrary(db, [other]);
+    const r = await createCard(deps(), { url, title: "T", text: "写完了", images: [{ path: "assets/cd.png", base64: "QQ==" }] });
+    expect(r).toMatchObject({ ok: true, cardId: other.cardId, created: false });
+    // 没有拿空基准的草稿、也没打开编辑（打开了保存就会盖掉远端）
+    expect(await getDraft(db, other.cardId)).toBeNull();
+    expect(await getKv(db, "editing")).toBeNull();
+    expect(await getNewDraft(db, url)).toBeNull();
+    // 缓存还空着：并不进去，留着
+    expect(await adoptPendingAppend(db, NOW, other.cardId)).toBe(false);
+    // 读回来了：并进去（基准 = 远端那份），打开编辑，另存的那份清掉
+    await setKv(db, `recap:${other.cardId}`, { cardId: other.cardId, recap: "远端的笔记", recapSha: "remote-sha", readAt: NOW });
+    expect(await adoptPendingAppend(db, NOW, other.cardId)).toBe(true);
+    const draft = await getDraft(db, other.cardId);
+    expect([draft?.text, draft?.baseText, draft?.baseSha]).toEqual(["远端的笔记\n\n---\n\n写完了", "远端的笔记", "remote-sha"]);
+    expect(draft?.pendingImages).toEqual([{ path: `cards/${other.cardId}/assets/cd.png`, base64: "QQ==" }]);
+    expect(await getKv(db, "editing")).toEqual({ cardId: other.cardId });
+    expect(await adoptPendingAppend(db, NOW, other.cardId)).toBe(false);
+  });
 
   it("保存时同一网址已有卡（另一台刚同步进来）：写的并进那张卡的草稿、打开编辑，newDraft 清掉", async () => {
     const other = await createCard(deps(), { url, title: "另一台", text: "另一台的笔记", images: [] });

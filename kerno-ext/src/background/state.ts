@@ -35,7 +35,8 @@ import { activityDay, daysBetween } from "../domain/dates.js";
 import { cardDir } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { shownCardId } from "./cardIds.js";
-import { adoptNewDraft, heldCard, idTakenDrafts } from "./cards.js";
+import { adoptNewDraft, adoptPendingAppend, heldCard, idTakenDrafts } from "./cards.js";
+import { awaitingRemote } from "./recapFill.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -111,10 +112,12 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
   // 还没卡的网页不退回上一张（lastUnlessNewPage）：那一屏是「这页还没有笔记」
   // 编辑着的卡 / 钉住的卡压在当前标签页前面（cards.heldCard）：编辑器开着就不因换页收起
-  const editing = await getKv<{ cardId: string }>(d, "editing");
+  let editing = await getKv<{ cardId: string }>(d, "editing");
   const shownRaw = shownProblem(problem, lastUnlessNewPage(card, last), await heldCard(d, card?.url ?? null, last));
   const shownId = shownRaw ? await shownCardId(d, shownRaw) : null;
   const shown = shownRaw && shownId !== null ? { ...shownRaw, cardId: shownId } : null;
+  // 要接进这张卡、它却还没读过而另存的那段（cards.adoptPendingAppend）：缓存补上了就并进草稿、打开编辑
+  if (shown && (await adoptPendingAppend(d, env.now(), shown.cardId))) editing = await getKv<{ cardId: string }>(d, "editing");
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
 
   // 今天采到的 AC：本地归档 + 本地完成事件 + 渲染用的调度投影。
@@ -395,7 +398,9 @@ async function recapState(
         ? {}
         : await imageMap(d, cardDir(entry?.cardId ?? problem.cardId), content.recap),
     source: content.recap,
-    empty: content.recap === null ? "notWritten" : null,
+    // 没读过、远端有 card.md（recapFill.awaitingRemote）：「正在读」，编辑禁掉 —— 不说「还没写」，
+    // 也不让人从空白开始写（保存会拿空基准盖掉远端那份）。读一次的闸在 index.ts（state 之后踢 recapFill）
+    empty: content.recap !== null ? null : awaitingRemote(content, entry) ? "loading" : "notWritten",
     dueAt,
     nextupDays: nextupWindow(intervals, currentDays),
     nextupCurrent: currentDays,
