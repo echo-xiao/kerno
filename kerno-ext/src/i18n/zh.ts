@@ -341,7 +341,7 @@ export const zh = {
   "bg.attrNoRename": "这个属性不能改名",
   "bg.noteUnsupported": "这条笔记里有处理不了的写法，先在 GitHub 上改一下",
   "bg.remoteChanged": "远端这份已经变了 —— 你改的是打开编辑器时那一版，保存会覆盖它（旧的那版在 git 历史里）。",
-  "bg.catalogMissing": "LeetCode 题目清单还不在本机，只搜了你的卡",
+  "bg.catalogMissing": "LeetCode 题目清单还不在本机，只搜了你的卡和题单",
   "bg.firstLookback": "首次只回溯了 {days} 天",
   "bg.noCompanyData": "仓库里还没有公司数据：只在新做出一道题时采集，历史题目不回填",
   "bg.companyProgress": "正在补公司标签，还剩 {n} 题",

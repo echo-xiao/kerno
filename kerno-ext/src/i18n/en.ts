@@ -341,7 +341,7 @@ export const en: Record<keyof typeof zh, string> = {
   "bg.attrNoRename": "This attribute can't be renamed",
   "bg.noteUnsupported": "This note contains syntax Kerno can't handle. Edit it on GitHub first.",
   "bg.remoteChanged": "The remote copy has changed. You edited the version from when the editor opened; saving will overwrite it (the old version stays in git history).",
-  "bg.catalogMissing": "The LeetCode problem list isn't on this device yet; only your cards were searched",
+  "bg.catalogMissing": "The LeetCode problem list isn't on this device yet; only your cards and lists were searched",
   "bg.firstLookback": "First capture only looked back {days} days",
   "bg.noCompanyData": "No company data in the repo yet: it's only collected when you newly solve a problem, and past problems aren't backfilled",
   "bg.companyProgress": "Adding company tags, {n} problems left",

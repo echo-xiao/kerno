@@ -37,6 +37,11 @@ export interface LocalCtx {
    * host.kv 要短名，写错只会静默读空 —— 子项目 2 总审查）。生产里由 background/localCtx.ts 建
    */
   kv: (key: string) => unknown;
+  /**
+   * 本机的题单（核心 kv `lists`，仓库 lists/*.md 读出来的行）。只有搜索给：来源自己的清单不在本机时，
+   * 退回题单里找（搬家前 catalog.ts 的兜底，搜索框不能变成死的）。只取搜索要的那几个字段
+   */
+  lists?: ReadonlyArray<{ items: ReadonlyArray<{ problemId?: number; slug?: string; label?: string; difficulty?: string }> }>;
 }
 
 /** 当前标签页对应的卡（适配器给的那部分；platform / isNew 由 background 补） */
@@ -130,9 +135,9 @@ export interface PlatformAdapter {
   /**
    * 「今天」搜索框里，本机卡之后接着搜这个来源自己的清单（spec 2026-12-03-kerno-generic-ui §4）。
    * **只读 ctx，不发请求**：每敲一下（停 150ms）就来一次，联网会被限流封号（记忆 never-risk-rate-limits）。
-   * null = 本机还没有这份清单（面板说一句「只搜了你的卡」）
+   * `stored: false` = 本机还没有这份清单（面板说一句「只搜了你的卡和题单」），hits 是退回题单里找到的
    */
-  search?(q: string, ctx: LocalCtx): Promise<SearchHit[] | null>;
+  search?(q: string, ctx: LocalCtx): Promise<{ hits: SearchHit[]; stored: boolean }>;
   /** search 要读的 kv 短名（同 tabKeys）：只读这几个，不为一次搜索读整个前缀 */
   searchKeys?: readonly string[];
   permissions?: { hosts: string[]; contentScripts?: ContentScriptSpec[] };

@@ -20,8 +20,8 @@ beforeEach(async () => {
 });
 
 // 搬家前这两个吃 db（+ now）；现在吃 host。测试里包一层，断言一个字不改
-const ensureCatalog = (d: KernoDb, now: () => number, f?: () => Promise<ParsedCatalog>, offline?: boolean) =>
-  ensure(lcHost(d, { now }), f, offline);
+const ensureCatalog = (d: KernoDb, now: () => number, f?: () => Promise<ParsedCatalog>) =>
+  ensure(lcHost(d, { now }), f);
 const needsDifficultyCatalog = (d: KernoDb) => needs(lcHost(d));
 
 const DAY = 86_400;
@@ -91,14 +91,6 @@ const lib = (problemId: number, slug: string, title: string): LibraryEntry => ({
   attrs: { 难度: ["Easy"] }, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
     timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
-});
-
-describe("LeetCode 关着（offline）", () => {
-  it("不发请求：有存的就用存的，没有就 null", async () => {
-    const f = vi.fn(async () => ({ items: [], solvedCount: null }));
-    expect(await ensureCatalog(db, () => NOW, f, true)).toBeNull();
-    expect(f).not.toHaveBeenCalled();
-  });
 });
 
 describe("needsDifficultyCatalog（心跳里补难度用：只看本机，零请求）", () => {

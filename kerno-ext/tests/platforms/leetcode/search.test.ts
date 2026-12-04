@@ -31,13 +31,32 @@ describe("searchProblems", () => {
 describe("lcSearch（适配器的 search：只读本机已存的清单）", () => {
   const ctx = (kv: Record<string, unknown>, library: LocalCard[] = []): LocalCtx => ({ library, kv: (k) => kv[k] });
 
-  it("本机没有清单 → null（不拉）", async () => {
-    expect(await lcSearch("two", ctx({}))).toBeNull();
+  it("本机没有清单、也没有题单 → stored: false、没有命中（不拉）", async () => {
+    expect(await lcSearch("two", ctx({}))).toEqual({ hits: [], stored: false });
+  });
+
+  it("没有清单：退回题单里有题号的行（按题号去重；没 slug 的新题算不出卡名 → cardId null，本机有卡的用那张）", async () => {
+    const library: LocalCard[] = [{ cardId: "lc-0010-regex", lc: { problemId: 10, slug: "regex" } }];
+    const lists = [
+      { items: [{ problemId: 1, slug: "two-sum", label: "两数之和", difficulty: "Easy" }, { problemId: 10, label: "正则" }, { label: "无题号" }] },
+      { items: [{ problemId: 1, slug: "two-sum", label: "重复" }, { problemId: 100, label: "相同的树" }] },
+    ];
+    const r = await lcSearch("1", { ...ctx({}, library), lists });
+    expect(r.stored).toBe(false);
+    expect(r.hits.map((h) => [h.title, h.cardId, h.difficulty])).toEqual([
+      ["1. 两数之和", cardIdFor(1, "two-sum"), "Easy"],
+      ["10. 正则", "lc-0010-regex", null],
+      ["100. 相同的树", null, null],
+    ]);
+    expect(r.hits[0]!.ref.url).toBe("https://leetcode.com/problems/two-sum/");
+    // 有清单就不看题单
+    expect((await lcSearch("两数", { ...ctx({ [LC_KEY.catalog]: { fetchedAt: 1, items } }), lists })).hits).toEqual([]);
   });
 
   it("命中 → `{题号}. {题名}`、难度、题目页；cardId 按 lcCardIdOf（本机有卡用真实文件夹名）", async () => {
     const library: LocalCard[] = [{ cardId: "lc-1004-old-slug", lc: { problemId: 1004, slug: "old-slug" } }];
-    const hits = (await lcSearch("1", ctx({ [LC_KEY.catalog]: { fetchedAt: 1, items } }, library)))!;
+    const { hits, stored } = await lcSearch("1", ctx({ [LC_KEY.catalog]: { fetchedAt: 1, items } }, library));
+    expect(stored).toBe(true);
     expect(hits.map((h) => h.title)).toEqual(["1. Two Sum", "10. Regular Expression Matching", "100. Same Tree", "1004. Max Consecutive Ones III"]);
     expect(hits[0]).toEqual({
       ref: { platform: "leetcode", externalId: "two-sum", url: "https://leetcode.com/problems/two-sum/" },

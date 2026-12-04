@@ -37,18 +37,43 @@ export function searchProblems(
  * 适配器的 `search`（spec 2026-12-03-kerno-generic-ui §4）：在**本机已存的**题目清单（`lc:catalog`）里搜。
  *
  * 不调 ensureCatalog、不拉清单、不发任何请求 —— 打字就来一次，联网等于让用户被 LeetCode 限流封号
- * （记忆 never-risk-rate-limits）。清单只由心跳里那个有闸的 job 拉。本机还没有清单 → null。
+ * （记忆 never-risk-rate-limits）。清单缺了 / 过期了由 background 按 ensureCatalog 那道闸在后面拉
+ * （index.ts searchProblems），这里不等它。
+ * 本机还没有清单 → `stored: false`，退回题单里有题号的那几行（搬家前 searchCatalog 的兜底）。
  * cardId 走 lcCardIdOf 那一条规则（改过 slug 的题也对得上本机那张卡），后台按它和本机卡去重。
  */
-export async function lcSearch(q: string, ctx: LocalCtx, limit = 20): Promise<SearchHit[] | null> {
+export async function lcSearch(q: string, ctx: LocalCtx, limit = 20): Promise<{ hits: SearchHit[]; stored: boolean }> {
   const stored = ctx.kv(LC_KEY.catalog) as { items?: CatalogItem[] } | undefined;
-  if (!stored?.items) return null;
+  const items: CatalogItem[] = stored?.items ?? listItems(ctx.lists ?? []);
   const cardOf = lcCardIdOf(ctx.library);
-  return searchProblems(stored.items, q, limit).map((i) => ({
-    ref: { platform: "leetcode", externalId: i.slug, url: `https://leetcode.com/problems/${i.slug}/` },
+  const own = new Map(ctx.library.flatMap((e) => (e.lc ? [[e.lc.problemId, e.cardId] as const] : [])));
+  const hits = searchProblems(items, q, limit).map((i) => ({
+    ref: { platform: "leetcode", externalId: i.slug, url: i.slug ? `https://leetcode.com/problems/${i.slug}/` : "" },
     title: `${i.id}. ${i.title}`,
-    cardId: cardOf(i.id, i.slug),
+    // 题单里只写了题号、没有链接（没有 slug）的新题：算不出卡名 → null（后台不列，加不进今天）
+    cardId: i.slug ? cardOf(i.id, i.slug) : (own.get(i.id) ?? null),
     difficulty: i.difficulty,
     paidOnly: i.paidOnly,
   }));
+  return { hits, stored: stored?.items !== undefined };
+}
+
+/** 题单里有题号的行，按题号去重（同 searchCatalog 搬家前）。标题 / 难度是用户自己写的那几列，只为显示 */
+function listItems(lists: NonNullable<LocalCtx["lists"]>): CatalogItem[] {
+  const seen = new Set<number>();
+  const out: CatalogItem[] = [];
+  for (const l of lists) {
+    for (const i of l.items) {
+      if (i.problemId === undefined || seen.has(i.problemId)) continue;
+      seen.add(i.problemId);
+      out.push({
+        id: i.problemId,
+        slug: i.slug ?? "",
+        title: i.label ?? String(i.problemId),
+        difficulty: (i.difficulty ?? null) as CatalogItem["difficulty"],
+        paidOnly: false,
+      });
+    }
+  }
+  return out;
 }

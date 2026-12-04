@@ -150,11 +150,26 @@ describe("searchFor：LeetCode 题目清单接在后面", () => {
     await putLibrary(db, [lc(1, "two-sum", "Two Sum")]);
     const r = await searchFor(db, "two");
     expect(r.results.map((x) => x.cardId)).toEqual([cardIdFor(1, "two-sum")]);
-    expect(r.note).toBe("LeetCode 题目清单还不在本机，只搜了你的卡");
-    // 清单过期很久了也不拉：搜索从不刷新清单（只有心跳那个 job 有闸地拉）
+    expect(r.note).toBe("LeetCode 题目清单还不在本机，只搜了你的卡和题单");
+    // 清单过期很久了 searchFor 也不拉：刷新是 index.ts 在后面按 ensureCatalog 的闸踢的（searchNoFetch 测）
     await setKv(db, LC_KV.catalog, { fetchedAt: 0, items: catalog });
     expect((await searchFor(db, "two")).note).toBeNull();
     expect(await getKv(db, LC_KV.catalogFailedAt)).toBeNull();
+  });
+
+  it("本机没有清单：退回题单里的题（零请求），note 照说", async () => {
+    await putLibrary(db, [lc(1, "two-sum", "Two Sum")]);
+    await setKv(db, "lists", [{ listId: "lists/a.md", title: "A", blobSha: "x", errors: [], items: [
+      { line: 3, problemId: 70, slug: "climbing-stairs", label: "Climbing Stairs", difficulty: "Easy" },
+      { line: 4, problemId: 1, slug: "two-sum", label: "Two Sum" },
+    ] }]);
+    const r = await searchFor(db, "climb");
+    expect(r.results.map((x) => [x.cardId, x.title, x.solved, x.href])).toEqual([
+      [cardIdFor(70, "climbing-stairs"), "70. Climbing Stairs", false, "https://leetcode.com/problems/climbing-stairs/"],
+    ]);
+    expect(r.note).not.toBeNull();
+    // 题单里的题本机有卡：画成那张卡，不重复
+    expect((await searchFor(db, "1")).results.map((x) => x.cardId)).toEqual([cardIdFor(1, "two-sum")]);
   });
 
   it(`最多 ${SEARCH_LIMIT} 条，本机卡占满了就不再接清单`, async () => {

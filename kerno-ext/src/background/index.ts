@@ -25,7 +25,7 @@ import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor } from "./search.js";
-import { hostFor } from "./sourceHost.js";
+import { hostFor, lcHost } from "./sourceHost.js";
 import { addProblemToToday, addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
@@ -69,6 +69,8 @@ import { gateSources, jobSources, runSources } from "./runSources.js";
 import { ADAPTERS } from "../platforms/registry.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
+import { lcEnabled } from "../platforms/leetcode/switch.js";
+import { ensureCatalog } from "../platforms/leetcode/catalog.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
@@ -273,7 +275,17 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await applyAndRebuild(d);
   },
   // 只读本机（题库 + 已存的清单），开关开着关着都一样：搜索从不拉清单（spec 2026-12-03-kerno-generic-ui §4）
-  searchProblems: (q) => searchFor(d, q),
+  searchProblems: async (q) => {
+    // 搜索不等网络（spec 2026-12-03-kerno-generic-ui §4）。但清单缺了 / 过了 7 天得有人刷：
+    // 和子项目 3 之前搜索调的是**同一个** ensureCatalog、同一个 host（lcHost，不走心跳的预算 / tick 闸 ——
+    // 之前也不走），只是不等它。7 天复用 / 失败停 24 小时 / 单飞都在 ensureCatalog 里，清单新鲜时
+    // 它只读一次 kv 就回来，所以每敲一下踢一次，请求数和之前逐条一样：最多 7 天一个。LeetCode 关着不踢
+    // （之前是 offline，只读已存的）。拉到了下一次搜就用上。
+    if (q.trim() !== "" && (await lcEnabled(lcHost(d)))) {
+      void ensureCatalog(lcHost(d, { now })).catch((err) => console.log("[kerno] 题目清单没拉到:", String(err)));
+    }
+    return searchFor(d, q);
+  },
   addToToday: async (ref) => {
     const deps = await todayDepsFor(d);
     const r = "cardId" in ref ? await addToToday(deps, ref.cardId) : await addProblemToToday(deps, ref.problemId, ref.slug);

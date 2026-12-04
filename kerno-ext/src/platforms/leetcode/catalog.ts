@@ -9,7 +9,8 @@ import { difficultyOf } from "../../practice/attrs.js";
  * LeetCode 题目清单在**本机**（扩展的 IndexedDB），不进数据仓库。
  *
  * 闸（记忆 never-risk-rate-limits）：每 7 天最多拉一次；失败后 24 小时不再试；
- * 同一时刻只有一个请求在飞。只有心跳里那个 job 调它 —— 搜索不调（search.ts 的 lcSearch 只读已存的）。
+ * 同一时刻只有一个请求在飞。两处调它：心跳里那个 job（缺难度时），和搜索框（index.ts searchProblems：
+ * 不等它，LeetCode 关着不调 —— 和子项目 3 之前搜索调它的条件一样）。lcSearch 自己只读已存的。
  * 键：`lc:catalog`、`lc:solvedCount`、`lc:catalogFailedAt`（LC_KEY.*，host.kv 加前缀）。
  */
 const WEEK = 7 * 86_400;
@@ -30,11 +31,8 @@ export function _resetCatalogInflight(): void {
 export async function ensureCatalog(
   host: SourceHost,
   fetchImpl: () => Promise<ParsedCatalog> = () => fetchCatalog(),
-  /** LeetCode 开关关着：只用已存的，不发请求 */
-  offline = false,
 ): Promise<CatalogItem[] | null> {
   const stored = await host.kv.get<StoredCatalog>(LC_KEY.catalog);
-  if (offline) return stored?.items ?? null;
   if (stored && host.now() - stored.fetchedAt < WEEK) return stored.items;
   const failedAt = await host.kv.get<UnixSeconds>(LC_KEY.catalogFailedAt);
   if (failedAt !== null && host.now() - failedAt < DAY) return stored?.items ?? null;
