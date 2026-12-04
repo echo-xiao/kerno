@@ -2373,6 +2373,7 @@ function noteTitleInput(cardId: string, title: string, label: string, send: Send
   input.dataset.base = title;
   input.setAttribute("aria-label", label);
   const commit = (): void => {
+    pendingDrafts.delete(commit);
     const base = input.dataset.base ?? "";
     const next = input.value.replace(/\s+/g, " ").trim();
     if (next === "" || next === base) {
@@ -2385,7 +2386,13 @@ function noteTitleInput(cardId: string, title: string, label: string, send: Send
     send({ v: 1, type: "setTitle", cardId, title: next });
   };
   input.addEventListener("blur", commit);
-  input.addEventListener("input", () => delete input.dataset.sent);
+  // 改着没提交时侧栏一关 / 藏起来，blur 不一定来 —— 和草稿一样挂进 pendingDrafts，pagehide / hidden 时提交
+  // （flushPendingDrafts）。没改（和 data-base 一样）commit 自己会跳过
+  watchPageHide();
+  input.addEventListener("input", () => {
+    delete input.dataset.sent;
+    pendingDrafts.add(commit);
+  });
   // 整块被换掉（点了编辑、换了卡…）：被拿掉的节点上 blur 不一定发 —— reconcile 拿掉之前先喊一声（DETACH）
   input.dataset.detach = "";
   input.addEventListener(DETACH, commit);

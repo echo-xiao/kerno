@@ -440,6 +440,29 @@ describe("fix round 1（Task 4）", () => {
     expect(sent).toEqual([{ v: 1, type: "saveDraft", cardId: "n-20261203-1000-dp", text: "题解写到一半", images: [] }]);
   });
 
+  it("标题框改着、侧栏关掉 / 藏起来（pagehide、hidden）：标题当场 setTitle，不等 blur", () => {
+    const sent: Record<string, unknown>[] = [];
+    const root = mount(webCard(), (m) => sent.push(m));
+    const title = root.querySelector<HTMLInputElement>("input.note-title")!;
+    title.focus();
+    title.value = "关面板前改的名";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toEqual([{ v: 1, type: "setTitle", cardId: "n-20261203-1000-dp", title: "关面板前改的名" }]);
+    // 又藏一次：同一个值不发第二次
+    const hidden = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+    expect(sent).toHaveLength(1);
+    // 没改（和 data-base 一样）就不发
+    sent.length = 0;
+    title.value = "关面板前改的名";
+    title.dataset.base = "关面板前改的名";
+    title.dispatchEvent(new Event("input", { bubbles: true }));
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sent).toEqual([]);
+  });
+
   it("标题框改着、整块被换掉（比如点了编辑）：节点拿掉之前先 setTitle，不靠 blur", () => {
     const sent: Record<string, unknown>[] = [];
     const root = document.createElement("div");
