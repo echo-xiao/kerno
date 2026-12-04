@@ -1527,7 +1527,7 @@
     font:600 var(--t-body) var(--sans); color:var(--ink); }
   .note-title:hover, .note-title:focus { border-color:var(--rule); outline:none; }
   /* 2026-12-03 用户：「链接做成超链接，不要全部展示」—— 只写「原网页 ↗」，完整网址放 title（悬停看） */
-  .note-src { align-self:flex-start; margin-top:-6px; font-size:var(--t-meta); color:var(--tag-ink); text-decoration:none; }
+  .note-src { align-self:flex-start; margin-bottom:4px; font-size:var(--t-meta); color:var(--tag-ink); text-decoration:none; }
   .note-src:hover { text-decoration:underline; text-underline-offset:2px; }
   .recap-input:empty::before { content:attr(data-ph); color:var(--ink-3); }
   /* 2026-12-03 用户：「太丑了…应该是有一个写一条的按钮」—— 一句话 + 一个真按钮，不预先摆链接（还没写就没有来源） */
@@ -2210,8 +2210,8 @@
               <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="lists ap-box"></div></div></div>
               <!-- 题名默认 = 网页标题，点了就能改；下面那行是存下来的链接（来源），不是摘录 -->
               <div class="note-card">
-              <input class="note-title" type="text" value="如何理解动态规划中的「状态」？" aria-label="题名（默认取网页标题）">
               <a class="note-src" href="https://www.zhihu.com/question/39948290" title="https://www.zhihu.com/question/39948290" target="_blank" rel="noopener noreferrer">原网页 ↗</a>
+              <input class="note-title" type="text" value="如何理解动态规划中的「状态」？" aria-label="题名（默认取网页标题）">
               <div class="recap-body web-body"><p>状态 = 「走到这一步时，后面怎么走只取决于哪些信息」。<mark>先写出 dp[i] 的中文含义再写转移</mark>，写不出来说明状态没定义对。</p></div>
               </div>
             </div>
@@ -2236,8 +2236,8 @@
               </div>
               <div class="attr-pop" role="region" aria-label="属性"><div class="ap-inner" inert><div class="lists ap-box"></div></div></div>
               <div class="note-card">
-              <input class="note-title" type="text" value="间隔重复：从 Anki 到自己的复习系统" aria-label="题名（默认取网页标题）">
               <a class="note-src" href="https://sspai.com/post/56789" title="https://sspai.com/post/56789" target="_blank" rel="noopener noreferrer">原网页 ↗</a>
+              <input class="note-title" type="text" value="间隔重复：从 Anki 到自己的复习系统" aria-label="题名（默认取网页标题）">
               <div class="recap-input" id="web-draft" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="写笔记" data-ph="写点自己的…"></div>
               <div class="editor-foot"><button class="save-dot" id="web-save" aria-label="保存"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg></button></div>
               </div>

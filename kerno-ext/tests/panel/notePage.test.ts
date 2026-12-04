@@ -143,6 +143,8 @@ describe("DOM：网页卡（稿子 2195–2215）", () => {
     expect(src.getAttribute("href")).toBe(ZHIHU);
     expect(src.textContent).toBe("原网页 ↗");
     expect(src.title).toBe(ZHIHU);
+    // 原网页在标题前面
+    expect(src.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(src.target).toBe("_blank");
     expect(src.rel).toBe("noopener noreferrer");
     expect(root.querySelector(".recap-body.web-body mark")).not.toBeNull();

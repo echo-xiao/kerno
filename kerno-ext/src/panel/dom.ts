@@ -2468,8 +2468,9 @@ function noteRecapCard(recap: RecapView, note: NonNullable<RecapView["note"]>, s
   const card = el("section", "recap");
   card.append(...attrHead(recap, send));
   const body = el("div", "note-card");
-  body.append(noteTitleInput(recap.cardId, note.title, note.titleLabel, send));
+  // 2026-12-03 用户：「原网页放标题前面吧，然后隔一点距离」
   if (note.src) body.append(noteSrc(note.src));
+  body.append(noteTitleInput(recap.cardId, note.title, note.titleLabel, send));
   if (recap.heading) body.append(renderBlocks([recap.heading], recap.images));
   if (recap.blocks) {
     const text = el("div", "recap-body web-body");
@@ -2548,7 +2549,7 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
     placeholder: nc.placeholder,
     label: t("note.writeLabel"),
     top: [chipHead(nc.chip)],
-    lead: [title, noteSrc(nc.src)],
+    lead: [noteSrc(nc.src), title],
     onReady: (api) => {
       dirty = api.dirty;
     },
@@ -2992,7 +2993,7 @@ function bodyBlocks(view: PanelView, send: Send, repaint: () => void): Block[] {
         note
           ? recapEditorCard(editor, send, {
               top: recap ? attrHead(recap, send) : [chipHead("")],
-              lead: [noteTitleInput(editor.cardId, note.title, note.titleLabel, send), ...(note.src ? [noteSrc(note.src)] : [])],
+              lead: [...(note.src ? [noteSrc(note.src)] : []), noteTitleInput(editor.cardId, note.title, note.titleLabel, send)],
             })
           : recapEditorCard(editor, send),
       update: (node) => {

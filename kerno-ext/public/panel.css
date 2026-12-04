@@ -722,7 +722,7 @@ mark { background: var(--hl); color: inherit; }
 }
 .note-title:hover, .note-title:focus { border-color: var(--rule); outline: none; }
 /* 「原网页 ↗」超链接（稿子 .note-src，2026-12-03）：完整网址在 title */
-.note-src { align-self: flex-start; margin-top: -6px; font-size: var(--t-meta); color: var(--tag-ink); text-decoration: none; }
+.note-src { align-self: flex-start; margin-bottom: 4px; font-size: var(--t-meta); color: var(--tag-ink); text-decoration: none; }
 .note-src:hover { text-decoration: underline; text-underline-offset: 2px; }
 .recap-input:empty::before { content: attr(data-ph); color: var(--ink-3); }
 /* 「这页还没有笔记」：一句话 + 「写一条」按钮，居中（稿子 .note-empty / .write-btn，2026-12-03）。只管网页那一种（.note-card）——
