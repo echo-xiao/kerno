@@ -187,9 +187,10 @@ describe("网页进「笔记」那一屏（子项目 3 Task 4，spec §3.2）", 
     expect(lastUnlessNewPage(web("n-1"), last)).toEqual(last);
   });
 
-  it("编辑着（editing 有值）就照旧退回上次那张：切去查资料，编辑器不收起（fix round 1）", () => {
-    expect(lastUnlessNewPage(web(null), last, { cardId: "lc-0033-p33" })).toEqual(last);
-    expect(lastUnlessNewPage(web(null), last, null)).toBeNull();
+  it("压在前面的卡（编辑着的 / 钉住的，cards.heldCard）排在当前标签页前面", () => {
+    const held = { cardId: "n-1", platform: "note", title: "笔记", url: "" };
+    expect(shownProblem(asShown(web("n-2")), last, held)).toEqual(held);
+    expect(shownProblem(asShown(web(null)), lastUnlessNewPage(web(null), last), held)).toEqual(held);
   });
 
   it("指纹：没卡的网页之间换页也算变了", () => {

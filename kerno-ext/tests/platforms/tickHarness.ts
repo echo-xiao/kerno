@@ -44,6 +44,8 @@ export interface TickHarness {
   advance(seconds: number): void;
   /** GitHub 仓库现在的文件 */
   repoFiles(): Map<string, string>;
+  /** 换到这个标签页（null = 没有可读的标签页）：走 index.ts 真注册的 tabs.onActivated，跑到安静 */
+  setTab(tab: { url: string; title: string } | null): Promise<void>;
 }
 
 const OWNER = "o";
@@ -235,6 +237,8 @@ function fakeLeetCode(script: LcScript, log: string[]) {
 /** 最小的 chrome.*：监听器收起来给测试触发；别的调用一律空转 */
 function fakeChrome() {
   const notified: { wake: (() => void) | null } = { wake: null };
+  // 当前标签页：缺省没有（tabs.query 回 []，请求锁的场景都这样跑）；setTab 换它
+  const current: { tab: { url: string; title: string } | null } = { tab: null };
   const listeners = new Map<string, ((...a: unknown[]) => unknown)[]>();
   const event = (name: string) => ({
     addListener: (fn: (...a: unknown[]) => unknown) => {
@@ -257,7 +261,7 @@ function fakeChrome() {
     },
     alarms: { create: () => {}, onAlarm: event("onAlarm") },
     tabs: {
-      query: async () => [],
+      query: async () => (current.tab ? [{ ...current.tab, active: true }] : []),
       onActivated: event("tabs.onActivated"),
       onUpdated: event("tabs.onUpdated"),
       reload: async () => {},
@@ -270,7 +274,7 @@ function fakeChrome() {
     },
     i18n: { getMessage: () => "", getUILanguage: () => "zh-CN" },
   };
-  return { chrome, listeners, notified };
+  return { chrome, listeners, notified, current };
 }
 
 /**
@@ -323,7 +327,7 @@ export async function startBackground(opts: {
     throw new Error(`测试里不许发真请求：${method} ${url}`);
   });
 
-  const { chrome, listeners, notified } = fakeChrome();
+  const { chrome, listeners, notified, current } = fakeChrome();
   vi.stubGlobal("chrome", chrome);
   // index.ts 顶层 self.addEventListener("online", …)：收起来，fire("online") 用
   vi.stubGlobal("self", {
@@ -441,6 +445,11 @@ export async function startBackground(opts: {
       vi.setSystemTime(Date.now() + seconds * 1000);
     },
     repoFiles: () => gh.files(),
+    async setTab(tab) {
+      current.tab = tab;
+      for (const fn of listeners.get("tabs.onActivated") ?? []) fn({ tabId: 1, windowId: 1 });
+      await drain();
+    },
     async message(msg) {
       const r = await settle(send(msg, internal));
       await drain();

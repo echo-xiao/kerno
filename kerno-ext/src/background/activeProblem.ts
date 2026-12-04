@@ -133,18 +133,12 @@ export function asShown(card: { cardId: CardId | null; platform: string; title: 
  * 「上次看过的那张」还退不退回去。在还没卡的网页上不退：任意网页上笔记页就是这一页的卡
  * （spec §3.2「网页、还没卡」→「这页还没有笔记」+「写一条」），退回上一张就看不见「写一条」了。
  * 别的地方（chrome://、LeetCode 非题目页）照旧退回 —— 那里没有这一页的卡可写。
- * 钉住的卡（shownProblem 的 pinned）不受这条影响：它只在钉它的那一页上有效。
- *
- * **编辑着（editing 有值）就照旧退回**（fix round 1，controller 定）：编辑到一半切去别的网页查资料，
- * 编辑器不收起 —— 草稿虽然在，光标、撤销栈、输入法组合都只活在那个 DOM 里（2C-1「切去查资料时本题继续显示」）。
- * 只读的那一屏照旧给「写一条」。
+ * 压在当前标签页前面的卡（shownProblem 的 held：编辑着的、钉住的）不受这条影响，见 cards.heldCard。
  */
 export function lastUnlessNewPage(
   card: { cardId: CardId | null; platform: string } | null,
   last: ShownCard | null,
-  editing: { cardId: string } | null = null,
 ): ShownCard | null {
-  if (editing) return last;
   return card && card.platform === "web" && card.cardId === null ? null : last;
 }
 
@@ -165,10 +159,10 @@ export function newPageKey(card: { cardId: CardId | null; platform: string; url:
  * 渲染那边写的是 `problem ?? last`，刷新那边只写了 `problem` —— 两处各算各的，
  * 迟早对不上。现在只有一处。
  */
-export function shownProblem(current: ShownCard | null, last: ShownCard | null, pinned: ShownCard | null = null): ShownCard | null {
-  // 钉住的（今天列表点了笔记行 / 刚建的卡，background/cards.ts showCard）排最前：它只在钉它的那个页面上有效，
-  // 离开就作废（cards.pinnedCard），所以压过当前标签页不会把人困住
-  return pinned ?? current ?? last ?? null;
+export function shownProblem(current: ShownCard | null, last: ShownCard | null, held: ShownCard | null = null): ShownCard | null {
+  // 压在当前标签页前面的（cards.heldCard）排最前：编辑着的那张（编辑器开着就不因换页收起，保存 / 关掉就松开），
+  // 再是钉住的（今天列表点了笔记行 / 刚建的卡：只在钉它的那个页面上有效，离开就作废）—— 都不会把人困住
+  return held ?? current ?? last ?? null;
 }
 
 /**

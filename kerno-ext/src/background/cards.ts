@@ -8,6 +8,8 @@ import { detectTab } from "../platforms/registry.js";
 import { allLibrary, amendCreateSeed, amendPendingCardInfo, commitCapture, getKv, lastAdvanceDay, putLibrary, setKv, type KernoDb } from "../store/db.js";
 import { t } from "../i18n/index.js";
 import type { ShownCard } from "./activeProblem.js";
+import { shownCardId } from "./cardIds.js";
+import type { LibraryEntry } from "../domain/libraryEntry.js";
 import { cachedRecap, recapKey } from "./content.js";
 import { cacheImages } from "./images.js";
 import { entryFrom, seedNoteMetaFromCard } from "./library.js";
@@ -425,22 +427,48 @@ export async function showCard(d: KernoDb, cardId: CardId, at: TabContext): Prom
  * 手动选 tab 是同一个思路（activeProblem.tabFor：手动选择只在做出它的上下文里有效）。
  *
  * 地址变成 null 不算换页：焦点到了非浏览器窗口、标签页还没有地址，都是一时的 —— 钉子留着、照样显示。
- * 编辑着这张卡（kv editing）换了地址也留着：保存 / 放弃之后下一次再看地址才作废。
+ * 编辑着的时候不走到这里（heldCard 先给编辑着的那张）：钉子在编辑期间不作废，保存 / 放弃之后下一次再看地址。
  */
 export async function pinnedCard(d: KernoDb, url: string | null): Promise<ShownCard & { cardId: CardId } | null> {
-  const p = await getKv<Pinned>(d, PINNED_KEY);
+  return pinnedFrom(d, await getKv<Pinned>(d, PINNED_KEY), url);
+}
+
+async function pinnedFrom(d: KernoDb, p: Pinned | null, url: string | null): Promise<ShownCard & { cardId: CardId } | null> {
   if (!p) return null;
-  // 编辑着这张卡就不作废（同 activeProblem.lastUnlessNewPage 的「编辑着就照旧」）：切去别的网页查资料，
-  // 编辑器不收起。只在要作废的那一刻才多读一次 editing —— 没钉、或地址没变的路径读写节拍不变（请求锁快照）
   if (url !== null && p.url !== url) {
-    const editing = await getKv<{ cardId: string }>(d, "editing");
-    if (editing?.cardId !== p.cardId) {
-      await setKv(d, PINNED_KEY, null);
-      return null;
-    }
+    await setKv(d, PINNED_KEY, null);
+    return null;
   }
   const entry = (await allLibrary(d)).find((e) => e.cardId === p.cardId);
-  if (!entry) return null;
+  return entry ? shownOfEntry(entry) : null;
+}
+
+/**
+ * 压在当前标签页前面显示的那张卡（activeProblem.shownProblem 的 held）。一条规则管两种：
+ *
+ * 1. **编辑着的卡**（kv editing）：切标签页不收起 —— LeetCode 卡和自己的笔记同一条规则（spec §10「正在编辑的卡
+ *    切标签页不收起」）。哪怕新页面有自己的卡也一样：草稿虽然在，光标、撤销栈、输入法组合都只活在那个编辑器里。
+ *    照题库现算；题库里没有：还没入库的 LeetCode 题 → 上次显示的那张恰好是它就用它；别的（卡被删了）→
+ *    不压，跟当前标签页走（草稿还在 kv 里，下次打开这张卡的编辑照旧接上，不丢字）。
+ * 2. 没在编辑：钉住的卡（pinnedCard）。
+ *
+ * 保存 / 关掉编辑器（editing 置 null）之后下一次重算就跟着当前标签页走。纯本地。
+ */
+export async function heldCard(d: KernoDb, url: string | null, last: ShownCard | null): Promise<ShownCard | null> {
+  // 两个键一起读：心跳里这条路（index.ts shownCard）的读写节拍和请求锁快照绑在一起 ——
+  // 多一次先后的 await 会让并发的两条 GitHub 请求换个先后（没编辑、没钉时和原来只读钉子一样快）
+  const [editing, pinned] = await Promise.all([getKv<{ cardId: string }>(d, "editing"), getKv<Pinned>(d, PINNED_KEY)]);
+  if (editing) {
+    const entry = (await allLibrary(d)).find((e) => e.cardId === editing.cardId);
+    if (entry) return shownOfEntry(entry);
+    // 还没入库的 LeetCode 题（题目页上直接点了编辑）：题库里本来就没有，认上次显示的那张。
+    // 网页 / 笔记卡一建就进题库，题库里没有 = 被删了 → 不压
+    if (last?.lc && (await shownCardId(d, last)) === editing.cardId) return { ...last, cardId: editing.cardId };
+  }
+  return pinnedFrom(d, pinned, url);
+}
+
+function shownOfEntry(entry: LibraryEntry): ShownCard & { cardId: CardId } {
   return {
     cardId: entry.cardId,
     platform: platformOf(entry),

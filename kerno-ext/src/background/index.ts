@@ -7,7 +7,7 @@ import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
-import { createCard, pinnedCard, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
+import { createCard, heldCard, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
   allLibrary,
@@ -168,7 +168,7 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
     normalizeManual(await getKv<unknown>(d, "manualTab")),
     editing,
   );
-  const shown = shownProblem(problem, lastUnlessNewPage(card, last, editing), await pinnedCard(d, card?.url ?? null));
+  const shown = shownProblem(problem, lastUnlessNewPage(card, last), await heldCard(d, card?.url ?? null, last));
   // 没卡的网页之间切换也要推：「写一条」那一屏的地址 / 标题跟着这一页（newPageKey）
   const key = shownKey(shown ? await shownCardId(d, shown) : newPageKey(card), tab);
   if (key === lastPushed) return;
@@ -872,10 +872,8 @@ async function doFlush(d: KernoDb): Promise<void> {
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
   const card = await currentCard(d);
-  // editing 只在没卡的网页上才影响结果（lastUnlessNewPage）：别处不多读这一下 —— 心跳里这条路的
-  // 读写节拍和请求锁快照绑在一起，多一次 await 会让并发的两条 GitHub 请求换个先后
-  const editing = card?.platform === "web" && card.cardId === null ? await getKv<{ cardId: string }>(d, "editing") : null;
-  const cur = shownProblem(asShown(card), lastUnlessNewPage(card, readShown(await getKv<unknown>(d, "lastProblem")), editing), await pinnedCard(d, card?.url ?? null));
+  const last = readShown(await getKv<unknown>(d, "lastProblem"));
+  const cur = shownProblem(asShown(card), lastUnlessNewPage(card, last), await heldCard(d, card?.url ?? null, last));
   return cur ? shownCardId(d, cur) : null;
 }
 
@@ -1184,7 +1182,12 @@ async function currentCard(d: KernoDb): Promise<CurrentCard | null> {
   // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）。
   // 只记进「笔记」那一屏的卡（有 cardId 的，asShown）；形状是 ShownCard，旧行由 readShown 照读
   const shown = asShown(card);
-  if (shown) await setKv(d, "lastProblem", shown);
+  // 编辑着别的卡时不改写（spec §10「正在编辑的卡切标签页不收起」）：编辑器关上之后退回的「上一张」
+  // 还是编辑前的那张，不是编辑期间路过的哪一页；编辑的就是这张卡时照写
+  if (shown) {
+    const editing = await getKv<{ cardId: string }>(d, "editing");
+    if (!editing || editing.cardId === shown.cardId) await setKv(d, "lastProblem", shown);
+  }
   return card;
 }
 

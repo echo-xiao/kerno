@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createCard, gitBlobSha, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
+import { createCard, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
 import { recordNoteEdits, NOTE_SYNC_KEY } from "../../src/background/noteEdits.js";
 import { entryFrom } from "../../src/background/library.js";
 import { cachedRecap } from "../../src/background/content.js";
@@ -264,18 +264,27 @@ describe("showCard / pinnedCard", () => {
     expect(await pinnedCard(db, "https://example.com")).toBeNull();
     expect(await pinnedCard(db, null)).toBeNull();
   });
-  it("钉住的卡正在编辑：换了地址也留着（编辑器不因切页收起）；编辑完下一次换页才作废", async () => {
-    await putLibrary(db, [lcCard]);
+  it("heldCard：编辑着的卡压在钉子和当前页前面，换了地址也留着、钉子不作废；编辑完下一次换页钉子才作废", async () => {
+    const other = { ...lcCard, cardId: "lc-0023-other", lc: { problemId: 23, slug: "other" }, title: "另一题" };
+    await putLibrary(db, [lcCard, other]);
     await showCard(db, lcCard.cardId, { url: "https://a.com/x", cardId: null });
     await setKv(db, "editing", { cardId: lcCard.cardId });
-    expect(await pinnedCard(db, "https://example.com")).toMatchObject({ cardId: lcCard.cardId });
-    expect(await pinnedCard(db, "https://b.com")).toMatchObject({ cardId: lcCard.cardId });
-    // 编辑的是别的卡：照旧作废
-    await setKv(db, "editing", { cardId: "n-other" });
-    expect(await pinnedCard(db, "https://example.com")).toBeNull();
-    await showCard(db, lcCard.cardId, { url: "https://a.com/x", cardId: null });
+    expect(await heldCard(db, "https://example.com", null)).toMatchObject({ cardId: lcCard.cardId });
+    expect(await heldCard(db, "https://b.com", null)).toMatchObject({ cardId: lcCard.cardId });
+    // 编辑的是别的卡：显示编辑着的那张（不是钉住的）
+    await setKv(db, "editing", { cardId: other.cardId });
+    expect(await heldCard(db, "https://example.com", null)).toMatchObject({ cardId: other.cardId });
+    // 编辑完：回到钉子的规则，地址不同 → 作废
     await setKv(db, "editing", null);
-    expect(await pinnedCard(db, "https://example.com")).toBeNull();
+    expect(await heldCard(db, "https://example.com", null)).toBeNull();
+    expect(await pinnedCard(db, "https://a.com/x")).toBeNull();
+  });
+  it("heldCard：编辑着的卡不在题库 —— 还没入库的 LeetCode 题认上次显示的那张；别的（被删了）不压", async () => {
+    const last = { cardId: "lc-0099-new", platform: "leetcode", title: "99", url: "https://leetcode.com/problems/new/", lc: { problemId: 99, slug: "new" } };
+    await setKv(db, "editing", { cardId: "lc-0099-new" });
+    expect(await heldCard(db, "https://b.com", last)).toMatchObject({ cardId: "lc-0099-new" });
+    await setKv(db, "editing", { cardId: "n-gone" });
+    expect(await heldCard(db, "https://b.com", { cardId: "n-gone", platform: "note", title: "x", url: "" })).toBeNull();
   });
   it("不认识的卡拒绝", async () => {
     expect(await showCard(db, "n-nope", { url: null, cardId: null })).toMatchObject({ ok: false });
