@@ -1,93 +1,104 @@
-import { activityDay, localTime } from "../domain/dates.js";
-import type { CivilDate, SubmissionRecord, UnixSeconds } from "../domain/types.js";
+import { activityDay } from "../domain/dates.js";
+import type { CardId, CivilDate, CompletionEvent, SubmissionRecord, UnixSeconds } from "../domain/types.js";
 
 /**
- * 每日清单卡的一行：一道题在这一天的全部提交，并成一行（§12）。
+ * 分享图「今天完成」（spec 2026-12-03-kerno-onboarding-import-daily §2）的数据。
+ *
+ * 行 = 今天的完成事件（任意来源：LeetCode AC 记的、网页 / 笔记卡保存一次记的）
+ *    ∪ 今天在 LeetCode 上 AC、但没进完成事件的题（不在复习范围里的那种）。
+ * 按卡去重，一张卡一行，按完成时间倒序。没通过的提交不列。全是本机数据，零请求。
  */
 export interface DailyRow {
-  problemId: number;
-  slug: string;
-  /** 题库里的标题；题库没有这道题时退回 slug */
+  cardId: CardId;
+  /** LeetCode 卡的题号（行标题写「题号. 题名」）；别的卡 null */
+  problemId: number | null;
+  /** 题库里的标题；题库里没有的 LeetCode 题退回 slug */
   title: string;
-  /** 题库里的难度原文（"Easy" / "Medium" / "Hard"）；没有就是 null */
+  /** 难度原文（"Easy" / "Medium" / "Hard"，题库 attrs.难度）；没有就是 null —— 行下面改写来源标签 */
   difficulty: string | null;
-  /** 这道题当天最后一次提交的当地时刻 `HH:mm` */
-  time: string;
-  /** 同上，排序用 */
-  lastAt: UnixSeconds;
-  /** 最后一次提交的 statusDisplay，原样 */
-  result: string;
-  /** 最后一次提交是不是 AC —— ✓ 跟着它走，不是跟着「今天有没有 AC 过」 */
-  accepted: boolean;
-  /** 当天的提交条数 */
-  attempts: number;
+  /** 来源平台（platformOf）：leetcode / web / note … */
+  platform: string;
+  /** 网页卡的地址（来源标签写域名）；没有 null */
+  url: string | null;
+  /** 今天最后一次完成的时刻，排序用 */
+  at: UnixSeconds;
 }
 
 export interface DailyList {
   date: CivilDate;
   /** LeetCode 用户名（kv `coverage.account`）；从没采集过就是 null */
   account: string | null;
-  /** 按最后一次提交时间倒序 */
+  /** 按完成时间倒序 */
   rows: DailyRow[];
-  /** 当天至少 AC 一次的去重题数（§12）。不是复习完成事件数 —— 两件事 */
+  /** 今天完成了几张卡（= 行数） */
   done: number;
-  /** 只数 `done` 那几道 */
+  /** 只数有难度的行 */
   byDifficulty: { easy: number; medium: number; hard: number };
+}
+
+/** 一张卡在分享图上要的几样（state 从本地题库取） */
+export interface DailyCard {
+  title: string;
+  difficulty: string | null;
+  platform: string;
+  url: string | null;
+  problemId: number | null;
 }
 
 export interface DailyInput {
   records: readonly SubmissionRecord[];
-  titles: ReadonlyMap<number, { title: string; difficulty: string | null }>;
+  /** 本机的完成事件（作废的已去掉）；不是 date 那天的会被筛掉 */
+  events: readonly CompletionEvent[];
+  /** cardId → 题库里的那张卡 */
+  cards: ReadonlyMap<CardId, DailyCard>;
+  /** LeetCode 提交 → 它的 cardId（和完成事件同一条规则，lcCardIdOf） */
+  cardIdOf: (problemId: number, slug: string) => CardId;
   date: CivilDate;
   tz: string;
   account: string | null;
 }
 
-/** 两条提交谁更晚：先比时间，同一秒再比 submissionId（数字越大越晚） */
-function later(a: SubmissionRecord, b: SubmissionRecord): SubmissionRecord {
-  if (b.submittedAt !== a.submittedAt) return b.submittedAt > a.submittedAt ? b : a;
-  return Number(b.submissionId) > Number(a.submissionId) ? b : a;
-}
-
 export function dailyList(input: DailyInput): DailyList {
-  const byProblem = new Map<number, SubmissionRecord[]>();
+  /** cardId → 今天最后一次完成的时刻 + 题库里没有它时用的兜底（题号 / slug） */
+  const done = new Map<CardId, { at: UnixSeconds; problemId: number | null; slug: string | null }>();
+  const add = (cardId: CardId, at: UnixSeconds, problemId: number | null, slug: string | null): void => {
+    const had = done.get(cardId);
+    done.set(cardId, {
+      at: had ? Math.max(had.at, at) : at,
+      problemId: had?.problemId ?? problemId,
+      slug: had?.slug ?? slug,
+    });
+  };
+  for (const e of input.events) {
+    if (e.activityDay !== input.date) continue;
+    add(e.cardId, e.occurredAt, e.problemId ?? null, e.slug ?? null);
+  }
   for (const r of input.records) {
-    // 待分类的没有题号，也就没有标题可写
-    if (r.problemId === null) continue;
+    // 待分类的没有题号，认不出是哪张卡；没通过的不算完成
+    if (!r.accepted || r.problemId === null) continue;
     if (activityDay(r.submittedAt, input.tz) !== input.date) continue;
-    const list = byProblem.get(r.problemId) ?? [];
-    list.push(r);
-    byProblem.set(r.problemId, list);
+    add(input.cardIdOf(r.problemId, r.slug), r.submittedAt, r.problemId, r.slug);
   }
 
-  const rows: DailyRow[] = [];
-  let done = 0;
   const byDifficulty = { easy: 0, medium: 0, hard: 0 };
-
-  for (const [problemId, subs] of byProblem) {
-    const last = subs.reduce(later);
-    const known = input.titles.get(problemId);
-    const difficulty = known?.difficulty ?? null;
-
-    if (subs.some((s) => s.accepted)) {
-      done += 1;
-      const k = difficulty?.toLowerCase();
-      if (k === "easy" || k === "medium" || k === "hard") byDifficulty[k] += 1;
-    }
-
+  const rows: DailyRow[] = [];
+  for (const [cardId, d] of done) {
+    const card = input.cards.get(cardId);
+    const difficulty = card?.difficulty ?? null;
+    const k = difficulty?.toLowerCase();
+    if (k === "easy" || k === "medium" || k === "hard") byDifficulty[k] += 1;
+    const problemId = card ? card.problemId : d.problemId;
     rows.push({
+      cardId,
       problemId,
-      slug: last.slug,
-      title: known?.title ?? last.slug,
+      title: card?.title ?? d.slug ?? cardId,
       difficulty,
-      time: localTime(last.submittedAt, input.tz),
-      lastAt: last.submittedAt,
-      result: last.status,
-      accepted: last.accepted,
-      attempts: subs.length,
+      platform: card?.platform ?? (problemId !== null ? "leetcode" : "note"),
+      url: card?.url ?? null,
+      at: d.at,
     });
   }
 
-  rows.sort((a, b) => b.lastAt - a.lastAt || a.problemId - b.problemId);
-  return { date: input.date, account: input.account, rows, done, byDifficulty };
+  rows.sort((a, b) => b.at - a.at || (a.cardId < b.cardId ? -1 : a.cardId > b.cardId ? 1 : 0));
+  return { date: input.date, account: input.account, rows, done: rows.length, byDifficulty };
 }

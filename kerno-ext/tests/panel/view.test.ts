@@ -655,17 +655,7 @@ describe("主界面只留入口（spec §五）", () => {
 });
 
 describe("「今天」的 ··· 菜单（spec 2026-12-02 share-daily）", () => {
-  const row = {
-    problemId: 42,
-    slug: "trapping-rain-water",
-    title: "Trapping Rain Water",
-    difficulty: "Hard",
-    time: "21:43",
-    lastAt: 1,
-    result: "Accepted",
-    accepted: true,
-    attempts: 3,
-  };
+  const row = { cardId: "lc-0042-trapping-rain-water", problemId: 42, title: "Trapping Rain Water", difficulty: "Hard", platform: "leetcode", url: null, at: 1 };
 
   it("第一项是「分享」（后面是属性单选）；今天有提交时能点", () => {
     const v = viewFor({ ...base, daily: emptyDaily({ rows: [row], done: 1 }) });
@@ -673,9 +663,9 @@ describe("「今天」的 ··· 菜单（spec 2026-12-02 share-daily）", () =>
     expect(v.shareDaily?.rows).toHaveLength(1);
   });
 
-  it("今天没有提交：禁用并说明原因，没有卡", () => {
+  it("今天什么都没完成：禁用并说明原因，没有卡", () => {
     const v = viewFor({ ...base, daily: emptyDaily() });
-    expect(v.todayMenu![0]).toEqual({ label: "分享", action: "shareDaily", disabled: true, note: "今天还没有提交" });
+    expect(v.todayMenu![0]).toEqual({ label: "分享", action: "shareDaily", disabled: true, note: "今天还没有完成" });
     expect(v.shareDaily).toBeNull();
   });
 
@@ -688,57 +678,34 @@ describe("「今天」的 ··· 菜单（spec 2026-12-02 share-daily）", () =>
   });
 });
 
-describe("每日清单卡的文字", () => {
-  it("卡头、行、卡尾、文件名", () => {
+describe("「今天完成」分享卡的文字（spec 2026-12-03 onboarding-import §2）", () => {
+  const lcRow = { cardId: "lc-2909-x", problemId: 2909, title: "Minimum Sum of Mountain Triplets II", difficulty: "Medium", platform: "leetcode", url: null, at: 3 };
+  const webRow = { cardId: "n-web", problemId: null, title: "如何理解动态规划中的「状态」？", difficulty: null, platform: "web", url: "https://www.zhihu.com/q/1", at: 2 };
+  const noteRow = { cardId: "n-note", problemId: null, title: "间隔重复", difficulty: null, platform: "note", url: null, at: 1 };
+
+  it("卡头「今天完成」、混合来源的行（有难度画难度，没有写来源标签）、卡尾「今天完成 N 条」、文件名", () => {
     const v = shareDailyFor(
-      emptyDaily({
-        date: "2026-12-02",
-        account: "echo-lc",
-        rows: [
-          {
-            problemId: 2909,
-            slug: "minimum-sum-of-mountain-triplets-ii",
-            title: "Minimum Sum of Mountain Triplets II",
-            difficulty: "Medium",
-            time: "18:11",
-            lastAt: 1,
-            result: "Wrong Answer",
-            accepted: false,
-            attempts: 4,
-          },
-        ],
-        done: 10,
-        byDifficulty: { easy: 1, medium: 6, hard: 3 },
-      }),
+      emptyDaily({ date: "2026-12-02", account: "echo-lc", rows: [lcRow, webRow, noteRow], done: 3, byDifficulty: { easy: 0, medium: 1, hard: 0 } }),
     );
     expect(v).toEqual({
       name: "echo-lc",
-      dateLabel: "2026.12.02 · 今天的练习",
+      dateLabel: "2026.12.02 · 今天完成",
       rows: [
-        {
-          id: "2909",
-          title: "2909. Minimum Sum of Mountain Triplets II",
-          difficulty: { label: "Med.", cls: "medium" },
-          accepted: false,
-        },
+        { id: "lc-2909-x", title: "2909. Minimum Sum of Mountain Triplets II", difficulty: { label: "Med.", cls: "medium" }, source: null, lc: true },
+        { id: "n-web", title: "如何理解动态规划中的「状态」？", difficulty: null, source: "zhihu.com", lc: false },
+        { id: "n-note", title: "间隔重复", difficulty: null, source: "笔记", lc: false },
       ],
-      doneText: "今天完成 10 道题",
-      splitText: "Easy 1 · Medium 6 · Hard 3",
+      doneText: "今天完成 3 条",
+      splitText: "Easy 0 · Medium 1 · Hard 0",
       fileName: "kerno-2026-12-02.png",
     });
   });
 
-  it("没有账号就不写名字；难度未知写「未知」", () => {
-    const v = shareDailyFor(
-      emptyDaily({
-        rows: [
-          { problemId: 1, slug: "p1", title: "p1", difficulty: null, time: "09:00", lastAt: 1, result: "Accepted", accepted: true, attempts: 1 },
-        ],
-        done: 1,
-      }),
-    );
+  it("没有账号就不写名字；全没有难度 → 右边不写；认不出的难度值写来源标签；改过名的来源用改名", () => {
+    const v = shareDailyFor(emptyDaily({ rows: [{ ...noteRow, difficulty: "超难" }], done: 1 }), { note: "随手记" });
     expect(v.name).toBeNull();
-    expect(v.rows[0]!.difficulty).toEqual({ label: "未知", cls: "unknown" });
+    expect(v.splitText).toBeNull();
+    expect(v.rows[0]).toMatchObject({ difficulty: null, source: "随手记" });
   });
 });
 

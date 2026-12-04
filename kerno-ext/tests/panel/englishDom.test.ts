@@ -207,11 +207,12 @@ describe("英文界面：DOM 层没有界面汉字", () => {
     });
     it("每日卡 + 预览层", () => {
       setLang("en");
-      const daily = shareDailyFor({ ...emptyDaily(), account: "echo", date: "2026-12-03", done: 2, byDifficulty: { easy: 1, medium: 1, hard: 0 }, rows: [{ problemId: 1, title: "Two Sum", difficulty: "Easy", accepted: true, slug: "two-sum", submittedAt: 1 } as never, { problemId: 2, title: "Add Two Numbers", difficulty: "Medium", accepted: false, slug: "x", submittedAt: 2 } as never] } as never);
+      const daily = shareDailyFor({ ...emptyDaily(), account: "echo", date: "2026-12-03", done: 2, byDifficulty: { easy: 1, medium: 1, hard: 0 }, rows: [{ cardId: "lc-0001-two-sum", problemId: 1, title: "Two Sum", difficulty: "Easy", platform: "leetcode", url: null, at: 1 }, { cardId: "n-x", problemId: null, title: "Spaced repetition", difficulty: null, platform: "note", url: null, at: 2 }] });
       const card = dailyCard(daily);
-      root.append(sharePreview(card, { label: "Share today's practice", fileName: "x.png" }, deps()));
+      root.append(sharePreview(card, { label: "Share what I finished today", fileName: "x.png" }, deps()));
       expect(bad(root)).toEqual([]);
-      expect(card.textContent).toContain("2026.12.03 · Today's practice");
+      expect(card.textContent).toContain("2026.12.03 · Done today");
+      expect(card.textContent).toContain("2 done today");
     });
     it("单题卡", () => {
       setLang("en");

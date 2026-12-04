@@ -502,22 +502,35 @@ describe("每日清单（spec 2026-12-02 share-daily）：全在本地算", () =
     capturedAt: submittedAt,
   });
 
-  it("今天的提交按题并行，标题取题库，账号取 coverage.account", async () => {
+  it("今天完成（spec 2026-12-03 onboarding-import §2）：AC 的题 ∪ 任意来源的完成事件，一张卡一行；没通过的不列；账号取 coverage.account", async () => {
     const db = await fresh();
-    await putLibrary(db, [entry(7)]);
+    const web: LibraryEntry = {
+      ...entry(1), kind: "web", lc: undefined, cardId: "n-20251130-0900-post", path: "cards/n-20251130-0900-post/meta.json",
+      title: "一篇文章", attrs: {}, source: { url: "https://www.zhihu.com/q/1", platform: "web" },
+    };
+    delete (web as { lc?: unknown }).lc;
+    await putLibrary(db, [entry(7), web]);
     await setKv(db, "lc:coverage", { incomplete: false, account: "echo-lc" });
     // 直接写 submissions：commitCapture 要求一条 outbox 条目，和这里要测的无关
-    for (const r of [record("1", 7, 1_764_499_000, "Wrong Answer"), record("2", 7, 1_764_499_500), record("3", 8, 1_764_499_900)]) {
+    for (const r of [record("1", 7, 1_764_499_000, "Wrong Answer"), record("2", 7, 1_764_499_500), record("3", 8, 1_764_499_900), record("4", 9, 1_764_499_950, "Wrong Answer")]) {
       await db.put("submissions", r);
     }
+    await db.put("events", {
+      eventId: "e-web", type: "ReviewCompleted", occurredAt: 1_764_499_700, recordedAt: 1_764_499_700, cardId: web.cardId,
+      source: "free", attemptId: null, originPlanId: null, creditedPlanItems: [], policyVersion: "p",
+      timezone: "America/Los_Angeles", activityDay: "2025-11-30", writerId: "w",
+    });
     const s = await panelState(db, env);
     expect(s.daily.date).toBe("2025-11-30");
     expect(s.daily.account).toBe("echo-lc");
-    expect(s.daily.rows.map((r) => [r.problemId, r.title, r.attempts])).toEqual([
-      [8, "p8", 1],
-      [7, "题 7", 2],
+    expect(s.daily.rows.map((r) => [r.cardId, r.problemId, r.title, r.difficulty, r.platform])).toEqual([
+      ["lc-0008-p8", 8, "p8", null, "leetcode"],
+      [web.cardId, null, "一篇文章", null, "web"],
+      ["lc-0007-p7", 7, "题 7", "Easy", "leetcode"],
     ]);
-    expect(s.daily.done).toBe(2);
+    expect(s.daily.rows[1]!.url).toBe("https://www.zhihu.com/q/1");
+    expect(s.daily.done).toBe(3);
+    expect(s.daily.byDifficulty).toEqual({ easy: 1, medium: 0, hard: 0 });
   });
 
   it("从没采集过：没有账号，清单是空的", async () => {

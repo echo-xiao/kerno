@@ -37,7 +37,7 @@ import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { shownCardId } from "./cardIds.js";
 import { adoptNewDraft, adoptPendingAppend, heldCard, idTakenDrafts } from "./cards.js";
 import { awaitingRemote } from "./recapFill.js";
-import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
+import { allLibrary, getKv, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
 import type { LangPref } from "../i18n/index.js";
@@ -146,16 +146,27 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
       dueAt: schedules[cardOf(r.problemId as number, r.slug)]?.dueAt ?? null,
     }));
 
-  // 分享图的清单：一题一行，标题和难度取本地题库。和 todayAc 不同，它收**所有**提交，
-  // 不只 AC —— §12「当地日内有提交的题目」。
+  // 分享图「今天完成」（spec 2026-12-03-kerno-onboarding-import-daily §2）：今天的完成事件（任意来源）∪
+  // 今天 AC 了、没进完成事件的题；一张卡一行。标题、难度、来源取本地题库。零请求
   const languagePref = (await getKv<LangPref>(d, "language")) ?? "system";
   const lang = await currentLang(d);
-  const titles = new Map(
-    lcEntries(library).map((e) => [e.lc.problemId, { title: e.title, difficulty: difficultyOf(e) }]),
-  );
   const daily = dailyList({
     records: allRecords,
-    titles,
+    events,
+    cards: new Map(
+      library.map((e) => [
+        e.cardId,
+        {
+          title: e.title,
+          // 难度是属性之一：LeetCode 卡题库回填的、网页 / 笔记卡自己填的都在 attrs.难度
+          difficulty: e.attrs[DIFFICULTY_ATTR]?.[0] ?? null,
+          platform: platformOf(e),
+          url: e.source?.url ?? null,
+          problemId: e.lc?.problemId ?? null,
+        },
+      ]),
+    ),
+    cardIdOf: cardOf,
     date: today,
     tz,
     account: coverage?.account || null,

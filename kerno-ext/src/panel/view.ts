@@ -643,15 +643,20 @@ export interface ShareDailyView {
   /** LeetCode 用户名；没有就不写 */
   name: string | null;
   dateLabel: string;
+  /** 「今天完成」的卡，一张一行（spec 2026-12-03-kerno-onboarding-import-daily §2）：都是完成了的，旗标都是 ✓ */
   rows: Array<{
     id: string;
     title: string;
-    difficulty: { label: string; cls: string };
-    /** 最后一次提交是不是 AC：✓ 还是 ·，和「今天」队列行的旗标一个意思 */
-    accepted: boolean;
+    /** 有难度画难度格；没有（或认不出）是 null，改写 source */
+    difficulty: { label: string; cls: string } | null;
+    /** 没难度时行下面那个来源标签（platformLabel：域名 / 笔记）；有难度时 null */
+    source: string | null;
+    /** LeetCode 卡：旗标读「已通过」，别的卡读「已完成」 */
+    lc: boolean;
   }>;
   doneText: string;
-  splitText: string;
+  /** 只数有难度的；全没有就是 null（不写） */
+  splitText: string | null;
   fileName: string;
 }
 
@@ -733,19 +738,24 @@ function unsupportedNote(blocks: Block[] | null): string | null {
   return t("recap.unsupported", { first: first.slice(0, 20) });
 }
 
-export function shareDailyFor(d: DailyList): ShareDailyView {
+export function shareDailyFor(d: DailyList, names?: Record<string, string>): ShareDailyView {
   const [y, m, day] = d.date.split("-");
+  const counted = d.byDifficulty.easy + d.byDifficulty.medium + d.byDifficulty.hard;
   return {
     name: d.account,
     dateLabel: t("share.dateLabel", { y: y ?? "", m: m ?? "", d: day ?? "" }),
-    rows: d.rows.map((r) => ({
-      id: String(r.problemId),
-      title: `${r.problemId}. ${r.title}`,
-      difficulty: difficultyOf(r.difficulty),
-      accepted: r.accepted,
-    })),
+    rows: d.rows.map((r) => {
+      const difficulty = (r.difficulty === null ? undefined : DIFFICULTY[r.difficulty]) ?? null;
+      return {
+        id: r.cardId,
+        title: r.problemId !== null ? `${r.problemId}. ${r.title}` : r.title,
+        difficulty,
+        source: difficulty ? null : platformLabel(r.platform, { url: r.url, names }),
+        lc: r.platform === "leetcode",
+      };
+    }),
     doneText: t("share.doneText", { n: d.done }),
-    splitText: `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}`,
+    splitText: counted > 0 ? `Easy ${d.byDifficulty.easy} · Medium ${d.byDifficulty.medium} · Hard ${d.byDifficulty.hard}` : null,
     fileName: `kerno-${d.date}.png`,
   };
 }
@@ -777,7 +787,7 @@ export function shareRecapFor(recap: RecapState, account: string | null, names?:
 function todayMenuFor(d: DailyList, slot = "难度", slots = slotOptions()): MenuItemView[] {
   const none = d.rows.length === 0;
   return [
-    { label: t("menu.share"), action: "shareDaily", disabled: none, note: none ? t("today.noSubmissions") : null },
+    { label: t("menu.share"), action: "shareDaily", disabled: none, note: none ? t("today.noneDone") : null },
     // 属性（单选）：每行难度那一格显示哪个属性。只能选、不能改值（改值在 设置 › 属性）
     ...slots.map((a) => ({
       label: a.label, action: "pickAttr" as const, value: a.value, checked: a.value === slot, disabled: false, note: null,
@@ -1900,7 +1910,7 @@ export function viewFor(state: PanelState, now: number = Math.floor(Date.now() /
       state.tab === "problem" && state.recapEditor ? recapEditorFor(state.recapEditor) : null,
     newCard: state.tab === "problem" && !state.recap && state.newCard ? newCardFor(state.newCard) : null,
     todayMenu: state.tab === "today" ? todayMenuFor(state.daily, state.attrSlot, slotOptions(state.scope.attrs)) : null,
-    shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily) : null,
+    shareDaily: state.tab === "today" && state.daily.rows.length > 0 ? shareDailyFor(state.daily, state.scope.platforms?.names) : null,
     shareRecap: state.tab === "problem" && state.recap ? shareRecapFor(state.recap, state.daily.account, state.scope.platforms?.names) : null,
     search: state.tab === "today" && state.queue.kind === "ready",
     onboarding: onboardingFor(state, now),

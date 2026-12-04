@@ -16,17 +16,18 @@ import { recapFor, type PanelView, type ShareDailyView, type ShareRecapView } fr
 
 const card: ShareDailyView = {
   name: "echo-lc",
-  dateLabel: "2026.12.02 · 今天的练习",
+  dateLabel: "2026.12.02 · 今天完成",
   rows: [
-    { id: "42", title: "42. Trapping Rain Water", difficulty: { label: "Hard", cls: "hard" }, accepted: true },
-    { id: "2909", title: "2909. Minimum Sum of Mountain Triplets II", difficulty: { label: "Med.", cls: "medium" }, accepted: false },
+    { id: "lc-0042-x", title: "42. Trapping Rain Water", difficulty: { label: "Hard", cls: "hard" }, source: null, lc: true },
+    { id: "n-web", title: "如何理解动态规划中的「状态」？", difficulty: null, source: "zhihu.com", lc: false },
+    { id: "n-note", title: "间隔重复", difficulty: null, source: "笔记", lc: false },
   ],
-  doneText: "今天完成 1 道题",
+  doneText: "今天完成 3 条",
   splitText: "Easy 0 · Medium 0 · Hard 1",
   fileName: "kerno-2026-12-02.png",
 };
 
-const daily = { label: "分享今天的练习", fileName: card.fileName };
+const daily = { label: "分享今天完成", fileName: card.fileName };
 
 const deps = (over: Partial<ShareDeps> = {}): ShareDeps => ({
   loadCss: async () => ":root{}",
@@ -45,20 +46,24 @@ describe("每日清单卡", () => {
     expect(dailyCard(card).querySelector(".daily-card-head b")!.textContent).toBe("echo-lc");
     const anon = dailyCard({ ...card, name: null });
     expect(anon.querySelector(".daily-card-head b")).toBeNull();
-    expect(anon.querySelector(".daily-card-head span")!.textContent).toBe("2026.12.02 · 今天的练习");
+    expect(anon.querySelector(".daily-card-head span")!.textContent).toBe("2026.12.02 · 今天完成");
   });
 
-  it("行和「今天」队列行同一套：旗标、题名、右边难度；斑马纹用 .alt", () => {
+  it("行和「今天」队列行同一套：旗标 ✓、标题、下面一小行（有难度画难度格，没有写来源标签）；斑马纹用 .alt", () => {
     const c = dailyCard(card);
+    expect(c.getAttribute("aria-label")).toBe("今天完成分享卡");
     expect(c.querySelector("table, thead")).toBeNull();
     const rows = [...c.querySelectorAll(".q")];
     expect(rows.map((r) => [r.querySelector(".flag")!.textContent, r.querySelector(".qmain > b")!.textContent, r.querySelector(".qsub")!.textContent])).toEqual([
       ["✓", "42. Trapping Rain Water", "Hard"],
-      ["·", "2909. Minimum Sum of Mountain Triplets II", "Med."],
+      ["✓", "如何理解动态规划中的「状态」？", "zhihu.com"],
+      ["✓", "间隔重复", "笔记"],
     ]);
-    expect(rows.map((r) => r.classList.contains("alt"))).toEqual([false, true]);
-    expect(rows.map((r) => r.classList.contains("ok"))).toEqual([true, false]);
-    expect(rows[1]!.querySelector(".difficulty")!.className).toBe("difficulty medium");
+    expect(rows.map((r) => r.classList.contains("alt"))).toEqual([false, true, false]);
+    expect(rows.every((r) => r.classList.contains("ok"))).toBe(true);
+    expect(rows[0]!.querySelector(".difficulty")!.className).toBe("difficulty hard");
+    expect(rows[1]!.querySelector(".qsub em")!.className).toBe("qattr");
+    expect(rows.map((r) => r.querySelector(".flag")!.getAttribute("aria-label"))).toEqual(["已通过", "已完成", "已完成"]);
   });
 
   it("行不是链接 —— 图片里点不了", () => {
@@ -67,9 +72,11 @@ describe("每日清单卡", () => {
 
   it("卡尾：完成数和按难度分", () => {
     expect([...dailyCard(card).querySelectorAll(".daily-card-foot span")].map((s) => s.textContent)).toEqual([
-      "今天完成 1 道题",
+      "今天完成 3 条",
       "Easy 0 · Medium 0 · Hard 1",
     ]);
+    // 全没有难度：右边不写
+    expect([...dailyCard({ ...card, splitText: null }).querySelectorAll(".daily-card-foot span")].map((s) => s.textContent)).toEqual(["今天完成 3 条"]);
   });
 });
 

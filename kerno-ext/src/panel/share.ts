@@ -6,8 +6,8 @@ import { renderBlocks } from "./markdownDom.js";
 /**
  * 两张分享卡（§12）和它们共用的预览层。
  *
- * - 每日清单卡 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
- *   和「今天」队列行同一套的题目行、卡尾
+ * - 「今天完成」卡 `.share-daily`：卡头（LeetCode 用户名 + 日期 + Kerno 标）、
+ *   和「今天」队列行同一套的行（一张完成的卡一行）、卡尾
  * - 单题题解卡 `.share-recap`：「本题」那张题解卡 + 一条页脚（芯片 / 链接 / 难度按来源，spec 2026-12-03-kerno-generic-ui §6）
  *
  * 预览层不认卡种：盖住整个面板，下面一排「保存图片 / 复制图片 / 关闭」，导出 stage 里那张卡。
@@ -50,25 +50,28 @@ export function dailyCard(v: ShareDailyView): HTMLElement {
   mark.setAttribute("aria-label", "Kerno");
   head.append(who, mark);
 
-  // 行和「今天」队列行（dom.ts 的 list）同一套结构和 CSS：旗标、题名、右边难度，
-  // 斑马纹 .alt（spec 2026-12-02 share-recap，用户：「跟插件一样」）。
-  // 不是 <a>：图片里点不了。旗标 ✓ = 最后一次 AC，· = 没过
+  // 行和「今天」队列行（dom.ts 的 list）同一套结构和 CSS：旗标、标题、下面一小行，
+  // 斑马纹 .alt（spec 2026-12-02 share-recap，用户：「跟插件一样」）。不是 <a>：图片里点不了。
+  // 「今天完成」只列完成了的卡（spec 2026-12-03-kerno-onboarding-import-daily §2）：旗标都是 ✓；
+  // 有难度画难度格，没有写来源标签（稿子 .qattr：域名 / 笔记）
   const list = h("div", "daily-rows");
   v.rows.forEach((r, i) => {
-    const row = h("div", `q${r.accepted ? " ok" : ""}${i % 2 === 1 ? " alt" : ""}`);
+    const row = h("div", `q ok${i % 2 === 1 ? " alt" : ""}`);
     row.dataset.id = r.id;
-    const flag = h("span", "flag", r.accepted ? "✓" : "·");
-    flag.setAttribute("aria-label", r.accepted ? t("share.passed") : t("share.failed"));
+    const flag = h("span", "flag", "✓");
+    flag.setAttribute("aria-label", r.lc ? t("share.passed") : t("share.done"));
     const main = h("div", "qmain");
     const sub = h("span", "qsub");
-    sub.append(h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    if (r.difficulty) sub.append(h("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    else sub.append(h("em", "qattr", r.source ?? ""));
     main.append(h("b", undefined, r.title), sub);
     row.append(flag, main);
     list.append(row);
   });
 
   const foot = h("div", "daily-card-foot");
-  foot.append(h("span", undefined, v.doneText), h("span", undefined, v.splitText));
+  foot.append(h("span", undefined, v.doneText));
+  if (v.splitText) foot.append(h("span", undefined, v.splitText));
 
   card.append(head, list, foot);
   return card;
