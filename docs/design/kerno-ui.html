@@ -1817,12 +1817,12 @@
   </header>
 
   <section id="onboarding">
-    <div class="sec-head"><h2><span class="kicker">开始</span>连接你的练习与积累</h2><p>首次使用只提供 GitHub 和 LeetCode 两个入口。GitHub 授权访问自己的仓库；LeetCode 使用浏览器已有的登录状态。</p></div>
+    <div class="sec-head"><h2><span class="kicker">开始</span>连接你的练习与积累</h2><p>首次使用两个入口：GitHub 授权访问自己的笔记仓库（必需）；LeetCode 可选，用浏览器已有的登录状态自动记下 AC 的题。</p></div>
     <div class="rail"><div class="unit"><div class="cap"><b>首页</b> flomo 风格 · 两个入口</div>
       <div class="phone auth-phone"><div class="bar0"><span>9:41</span><span class="bar-mark" role="img" aria-label="Kerno"></span><span>●●● ⌁</span></div>
-        <div class="auth-content"><h3>Hi, <em>Fellow.</em></h3><p>把做过的题，<br>拆解透彻，<br>理解更深入。</p>
-          <div class="auth-options"><button class="auth-entry auth-github" id="auth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的数据仓库</small></span><span>↗</span></button>
-          <button class="auth-entry" id="auth-leetcode"><span class="account-symbol">LC</span><span><b>LeetCode</b><small>使用浏览器登录状态</small></span><span>↗</span></button></div>
+        <div class="auth-content"><h3>Hi, <em>Fellow.</em></h3><p>把做过的题、读过的文章，<br>拆解透彻，<br>理解更深入。</p>
+          <div class="auth-options"><button class="auth-entry auth-github" id="auth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的笔记仓库</small></span><span>↗</span></button>
+          <button class="auth-entry" id="auth-leetcode"><span class="account-symbol">LC</span><span><b>LeetCode</b><small>可选 · 自动记下 AC 的题</small></span><span>↗</span></button></div>
           <div id="auth-device" hidden><span class="auth-device-label">GitHub Device Flow · 流程示意</span><strong>WDJB-MJHT</strong><a href="https://github.com/login/device" target="_blank" rel="noopener noreferrer">打开 GitHub 授权页 ↗</a><small>这是设计稿示例码，未发起真实授权。</small></div>
         </div>
       
@@ -1834,10 +1834,10 @@
           
           <div class="pbody auth-pbody">
             <h3 class="auth-hi">Hi, <em>Fellow.</em></h3>
-            <p class="auth-hi-line">把做过的题，<br>拆解透彻，<br>理解更深入。</p>
+            <p class="auth-hi-line">把做过的题、读过的文章，<br>拆解透彻，<br>理解更深入。</p>
             <div class="auth-options">
-              <button class="auth-entry auth-github" id="cauth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的题库仓库</small></span><span>↗</span></button>
-              <button class="auth-entry" id="cauth-leetcode"><span class="account-symbol">LC</span><span><b>LeetCode</b><small>使用浏览器登录状态</small></span><span>↗</span></button>
+              <button class="auth-entry auth-github" id="cauth-github"><span class="account-symbol">GH</span><span><b>GitHub</b><small>连接我的笔记仓库</small></span><span>↗</span></button>
+              <button class="auth-entry" id="cauth-leetcode"><span class="account-symbol">LC</span><span><b>LeetCode</b><small>可选 · 自动记下 AC 的题</small></span><span>↗</span></button>
             </div>
           </div>
         </div>
@@ -1934,14 +1934,14 @@
               </li>
                             <li class="has-more" data-more="s3"><i>2</i><span><b>导入历史笔记</b></span><a class="text-button" href="https://github.com/echo-xiao/kerno-feedback/blob/main/FORMAT.md" target="_blank" rel="noopener noreferrer">打开 ›</a></li>
               <li class="step-more slide-in" id="s3" hidden><pre class="sample">把下面的笔记整理成 Kerno 能导入的 Markdown 文件。规则：
-1. 一条笔记一个文件。LeetCode 题的文件名是「题号.md」，例如 22.md；一次给多条就分别输出多个文件。
-2. 第一行写「题号. 题名」，例如「22. 括号生成」。
-3. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这道题无关的内容。
-4. 重点句子用 &lt;mark&gt;**…**&lt;/mark&gt; 标出（原文里加粗、高亮、标颜色的地方）。
-5. 代码放进代码块并标语言，例如 ```python，代码一个字都不要改。
-6. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多道题共用的分类，不要为每道题造一个专属标签。
-7. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
-
+1. 一条笔记一个文件；一次给多条就分别输出多个文件。
+2. LeetCode 题：文件名是「题号.md」（例如 22.md），第一行写「题号. 题名」，例如「22. 括号生成」。
+3. 其他笔记（文章、读书、课程……）：第一行写标题，例如「# 间隔重复怎么做」；文件名用标题。
+4. 正文用我的原话，不要改写、不要总结、不要补充；只去掉和这条笔记无关的内容。
+5. 重点句子用 &lt;mark&gt;**…**&lt;/mark&gt; 标出（原文里加粗、高亮、标颜色的地方）。
+6. 代码放进代码块并标语言，例如 ```python，代码一个字都不要改。
+7. 最后一行写标签，形如 #回溯 #动态规划 #面试/字节；标签是多条笔记共用的分类，不要为每条造一个专属标签。
+8. 不要加 YAML 头、不要加「题目描述」小节、不要编造日期。
 笔记：
 &lt;在这里粘贴，或者上传 Notion 导出的文件&gt;</pre></li>
               
@@ -1975,9 +1975,9 @@
       <div class="unit">
         <div class="cap"><b>01</b> 打开浏览器时</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b class="here">今天</b><b>笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><!-- 2026-12-02 用户：属性 = 单选，每行难度那一格显示哪个属性（默认难度）。选项和设置里属性卡同一份、同一顺序（含用户新增的属性；不含标签：标签是正文里自己写的，放这里和内容重复）。多个值并排，放不下截断。只能选、不能改值；改值在 设置 › 属性 › 编辑 --><button role="menuitem" id="today-attrs" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg><span>属性</span></button><div class="attr-show" data-scope="today" hidden><label><input type="radio" name="attr-today" class="attr-check" value="来源"><span>来源</span></label><label><input type="radio" name="attr-today" class="attr-check" value="公司"><span>公司</span></label><label><input type="radio" name="attr-today" class="attr-check" value="题型"><span>题型</span></label><label><input type="radio" name="attr-today" class="attr-check" value="难度" checked><span>难度</span></label><label><input type="radio" name="attr-today" class="attr-check" value="清单"><span>清单</span></label></div></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜笔记，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b class="here">今天</b><b>笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="today-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><!-- 2026-12-02 用户：属性 = 单选，每行难度那一格显示哪个属性（默认难度）。选项和设置里属性卡同一份、同一顺序（含用户新增的属性；不含标签：标签是正文里自己写的，放这里和内容重复）。多个值并排，放不下截断。只能选、不能改值；改值在 设置 › 属性 › 编辑 --><button role="menuitem" id="today-attrs" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z"/><circle cx="8" cy="8" r="1.5"/></svg><span>属性</span></button><div class="attr-show" data-scope="today" hidden><label><input type="radio" name="attr-today" class="attr-check" value="来源"><span>来源</span></label><label><input type="radio" name="attr-today" class="attr-check" value="公司"><span>公司</span></label><label><input type="radio" name="attr-today" class="attr-check" value="题型"><span>题型</span></label><label><input type="radio" name="attr-today" class="attr-check" value="难度" checked><span>难度</span></label><label><input type="radio" name="attr-today" class="attr-check" value="清单"><span>清单</span></label></div></div></div></div>
           <div class="pbody">
-            <!-- 2026-12-02：左上放大镜点开，整条标题栏变成搜索框（搜题号或题名，加到今天）。没做完的行可拖拽排序、悬停时右边出 × 从今天移出（盖住难度那一格），都只管今天。 -->
+            <!-- 2026-12-02：左上放大镜点开，整条标题栏变成搜索框（搜标题、标签或题号，加到今天）。没做完的行可拖拽排序、悬停时右边出 × 从今天移出（盖住难度那一格），都只管今天。 -->
             <div class="today-reviews"><div class="qlist">
               <a class="q late" href="https://leetcode.com/problems/max-consecutive-ones-iii/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="1004. 最大连续1的个数 III">1004. 最大连续1的个数 III</b><span class="qsub"><em class="difficulty medium">Med.</em> · <span class="due">3 天</span></span></div></a>
               <a class="q late" href="https://leetcode.com/problems/sliding-window-maximum/" target="_blank" rel="noopener noreferrer"><span class="flag" title="逾期" aria-label="逾期">!</span><div class="qmain"><b title="239. 滑动窗口最大值">239. 滑动窗口最大值</b><span class="qsub"><em class="difficulty hard">Hard</em> · <span class="due">1 天</span></span></div></a>
@@ -2016,7 +2016,7 @@
       <div class="unit">
         <div class="cap"><b>02</b> 做题中</div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框」「笔记页改属性就是直接点击属性的时候改属性」—— 原来这里的「属性」单选（只能选、不能改值）挪到卡片左上那个标签的下拉里，菜单只剩 分享 / 编辑 / 跳过 --><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜笔记，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem" id="recap-share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" id="recap-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框」「笔记页改属性就是直接点击属性的时候改属性」—— 原来这里的「属性」单选（只能选、不能改值）挪到卡片左上那个标签的下拉里，菜单只剩 分享 / 编辑 / 跳过 --><!-- 2026-12-02：单张例外。默认跟着平台（设置 › 属性卡 › 平台勾没勾）；这里关掉 = meta.review:false --><button role="menuitem" id="recap-noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
           <div class="pbody notes-ground">
             <div class="recap">
               <!-- 2026-12-03 用户：「是否可以改成这里筛选属性？点击了直接一个下拉框 … 笔记页改属性就是直接点击属性的时候改属性」。
@@ -2066,7 +2066,7 @@
 
       <div class="unit">
         <div class="cap"><b>03</b> 设置 <em>· 模式、节奏与复习范围</em></div>
-        <div class="panel"><div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div><div class="pbody" id="scope-panel">
+        <div class="panel"><div class="pbar"><button class="mag" type="button" aria-label="搜笔记，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b>笔记</b><b class="here">设置</b></span></div><div class="pbody" id="scope-panel">
           <div id="scope-overview">
           <!-- 先说今天练什么，再说有多少。三档决定下面哪张卡出现 ——
                点哪一档，看到的就只有那一档用得上的设置。 -->
@@ -2201,7 +2201,7 @@
       <div class="unit">
         <div class="cap" id="card-note"><b>02</b> 网页上 <em>· 只存链接 + 自己写的</em></div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" class="web-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" class="noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜笔记，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span><div class="recap-menu-wrap"><button class="recap-menu" aria-haspopup="menu" aria-expanded="false" aria-label="更多操作">···</button><div class="recap-actions" role="menu" hidden><button role="menuitem"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2h-2M12 15V2m-4 4 4-4 4 4"/></svg><span>分享</span></button><button role="menuitem" class="web-edit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Zm11-11 4 4M3 23h18"/></svg><span>编辑</span></button><button role="menuitem" class="noreview" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/></svg><span>跳过</span></button></div></div></div>
           <div class="pbody notes-ground">
             <div class="recap">
               <div class="recap-head">
@@ -2224,7 +2224,7 @@
       <div class="unit">
         <div class="cap"><b>02</b> 网页上 · 还没写 <em>· 写一条 = 建卡</em></div>
         <div class="panel">
-          <div class="pbar"><button class="mag" type="button" aria-label="搜题，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
+          <div class="pbar"><button class="mag" type="button" aria-label="搜笔记，加到今天"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14"/></svg></button><span class="pnav"><b>今天</b><b class="here">笔记</b><b>设置</b></span></div>
           <div class="pbody notes-ground">
             <div class="note-card note-empty" id="web-empty">
               <p>这页还没有笔记</p>
@@ -2507,9 +2507,9 @@
         </a>
         <div class="size">去掉 1天 / 3天 / 7天，正文全部展开、不收不裁；不带题意、代码、链接</div>
       </div>
-      <div class="unit"><div class="cap"><b>02</b> 每日打卡 <em>· 题目行和「今天」队列行同一套</em></div>
-        <article class="share-daily" aria-label="每日做题清单分享卡">
-          <div class="daily-card-head"><div><b>echo-lc</b><span>2026.12.02 · 今天的练习</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
+      <div class="unit"><div class="cap"><b>02</b> 今天完成 <em>· 什么来源都算，一张卡一行</em></div>
+        <article class="share-daily" aria-label="今天完成分享卡">
+          <div class="daily-card-head"><div><b>echo-lc</b><span>2026.12.02 · 今天完成</span></div><span class="daily-card-brand share-mark" role="img" aria-label="Kerno"></span></div>
           
           <div class="daily-rows">
 <div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>689. Maximum Sum of 3 Non-Overlapping Subarrays</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></div>
@@ -2517,14 +2517,14 @@
 <div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>123. Best Time to Buy and Sell Stock III</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></div>
 <div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>2100. Find Good Days to Rob the Bank</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
 <div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>845. Longest Mountain in Array</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
-<div class="q alt"><span class="flag" aria-label="未通过">·</span><div class="qmain"><b>2909. Minimum Sum of Mountain Triplets II</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok alt"><span class="flag" aria-label="已完成">✓</span><div class="qmain"><b>如何理解动态规划中的「状态」？</b><span class="qsub"><em class="qattr">zhihu.com</em></span></div></div>
 <div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>42. Trapping Rain Water</b><span class="qsub"><em class="difficulty hard">Hard</em></span></div></div>
 <div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>238. Product of Array Except Self</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
 <div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>1653. Minimum Deletions to Make String Balanced</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
-<div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>926. Flip String to Monotone Increasing</b><span class="qsub"><em class="difficulty medium">Med.</em></span></div></div>
+<div class="q ok alt"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>间隔重复：从 Anki 到自己的复习系统</b><span class="qsub"><em class="qattr">笔记</em></span></div></div>
 <div class="q ok"><span class="flag" aria-label="已通过">✓</span><div class="qmain"><b>1422. Maximum Score After Splitting a String</b><span class="qsub"><em class="difficulty easy">Easy</em></span></div></div>
           </div>
-          <div class="daily-card-foot"><span>今天完成 10 道题</span><span>Easy 1 · Medium 6 · Hard 3</span></div>
+          <div class="daily-card-foot"><span>今天完成 11 条</span><span>Easy 1 · Medium 5 · Hard 3</span></div>
         </article>
         <div class="share-actions" aria-label="导出"><button class="primary">保存图片</button><button>复制图片</button><button>关闭</button></div>
         <div class="size">四列提交记录 · 同题一行 · flomo 字体与间距 · 点「分享」弹出预览：可滚动，导出时展开全部行。保存 = 下载 PNG；复制 = 写进剪贴板（浏览器不支持时不显示）。</div>
