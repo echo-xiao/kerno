@@ -118,7 +118,7 @@ export interface PanelState {
   /** 「笔记」卡片左上那个标签显示哪个属性。缺省「来源」 */
   attrSlotNote?: string;
   /**
-   * 连上之后那张「有以前的笔记吗？」：show = 还没导过也没点跳过；queued = 本地还在等回溯补到的篇数。
+   * 连上之后那张「有以前的笔记吗？」：show = 还没导过也没点跳过；queued = 本地还在等那题的卡的 LeetCode 题解篇数。
    * 可选是为了老夹具不用改（缺 = 不显示）。
    */
   importOffer?: { show: boolean; queued: number };
@@ -818,7 +818,7 @@ export function importResultText(imported: number, skipped: number, queued = 0, 
     ...(notes > 0 ? [t("import.notes", { n: notes })] : []),
   ];
   if (made.length > 0) parts.push(made.join(" · "));
-  // 新用户刚连上时题库是空的：看得出题号的先在本地等，回溯补到那题再写
+  // 新用户刚连上时题库是空的：LeetCode 题解先在本地等，那题的卡有了再写
   if (queued > 0) parts.push(t("import.waiting", { n: queued }));
   if (made.length === 0 && queued === 0) parts.push(t("import.zero"));
   if (skipped > 0) parts.push(t("import.skipped", { n: skipped }));

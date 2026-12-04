@@ -28,7 +28,7 @@ export const en: Record<keyof typeof zh, string> = {
   "import.note": "One .md per note. A LeetCode problem file must be named \"number.md\" (like 22.md); everything else becomes a note titled by its first line. If the format is off, copy the prompt and have your AI convert it",
   "import.queued": "{n} to problem cards (existing notes kept)",
   "import.notes": "{n} new notes",
-  "import.waiting": "{n} waiting for backfill to reach that problem",
+  "import.waiting": "{n} LeetCode notes waiting until you have that problem's card",
   "import.zero": "0 imported",
   "import.skipped": "{n} skipped",
   "import.sep": "; ",

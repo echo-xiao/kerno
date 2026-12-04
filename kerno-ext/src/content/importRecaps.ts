@@ -5,7 +5,7 @@ import { titleLineOf } from "./cardTitle.js";
  *
  * 纯函数。文件怎么读（File.text()）在面板，写进仓库在 commitPlan。
  * 看得出题号的：只写「题库里已经有的题」，不为它新建 LeetCode 卡。题库里还没有的
- * （新用户刚连上，回溯还没补到）进本地等待队列，回溯补到那题时再写（drainPending）。
+ * （新用户刚连上，回溯还没补到）、本机题目清单认得是那题的，进本地等待队列，等那题的卡有了再写（drainPending）。
  * 不是题卡的：建成自己的笔记卡（spec 2026-12-03-kerno-onboarding-import-daily §4.1，noteFromFile）。
  */
 
@@ -17,7 +17,7 @@ export const IMPORT_MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 
 // 哪些算 LeetCode 题卡（2026-12-03 fix round 2，controller 定：最稳的赢 —— 写错卡比少认一篇严重得多）。
 // 只有三种：
-//   (a) 文件名（去目录、去 .md）就是题号「22」，且题号在题库里；
+//   (a) 文件名（去目录、去 .md）就是题号「22」，且题号在题库里；第一行要是也写了「M. 题名」，得 M=22、题名对得上（fix round 3）；
 //   (b) 第一行非空行（跳过 front matter）是「22. 题名」（. ． 、 : ：，可带开头的 #），题号在题库里，
 //       且题名就是这题的英文题名（titleMatches）；
 //   (c) 文件名「22. 题名」「22 题名 <Notion id>」，题名同 (b)。
@@ -48,35 +48,71 @@ function titleMatches(rest: string, slug: string): boolean {
   return cut !== r && norm(cut) === want;
 }
 
+/** 本机已存的 LeetCode 题目清单（kv `lc:catalog`，只读、不为它发请求）：题号 → slug。null = 本机还没有 */
+export type CatalogSlugs = ReadonlyMap<number, string> | null;
+
+/** 一篇导入的去向：写进题卡 / 等那题的卡（等待队列）/ 建成自己的笔记 */
+export type RecapVerdict =
+  | { kind: "card"; problemId: number; slug: string }
+  | { kind: "wait"; ids: number[] }
+  | { kind: "note" };
+
 /**
- * 能进等待队列的题号（题库里还没有、确认不了题名的时候）：只认 (a) 文件名就是题号、(b) 第一行「22. 题名」的形状。
- * (c) 文件名带题名的不排队 —— 题名靠题库确认，题库里没有就确认不了。不查题库。
+ * (a)(b)(c) 依次看（fix round 3）：
+ * - 题号在题库（known）里、题名对得上 → card；
+ * - 题号不在题库里：本机有题目清单（catalog）→ 清单里有这题、题名也对得上（或就是「N.md」没写题名）才 wait，
+ *   否则 note（「# 3. Results」不会为一道也许永远不做的题一直等）；本机没有清单 → (a)(b) 的形状先 wait，
+ *   清单有了之后每次 drain 再认一遍；(c) 文件名带题名的确认不了，note。
+ * - 「N.md」第一行又写了「M. 题名」：M≠N，或题名对不上 N（题库 / 清单里有 N 时）→ note，不当 LeetCode 文件。
+ *   只有「N.md」、第一行没写题号的照旧是 (a)。
  */
-export function recapIds(fileName: string, text: string): number[] {
-  const ids = [NAME_BARE.exec(baseName(fileName))?.[1], TITLE_LINE.exec(firstLineOf(text))?.[1]];
-  return [...new Set(ids.filter((x): x is string => x !== undefined).map(Number))];
+export function classifyRecap(
+  fileName: string,
+  text: string,
+  known: ReadonlyMap<number, string>,
+  catalog: CatalogSlugs = null,
+): RecapVerdict {
+  const base = baseName(fileName);
+  // rest undefined = 没写题名（只有题号的文件名），不比题名；blind = 本机没清单时能不能只凭形状排队
+  const judge = (id: number, rest: string | undefined, blind: boolean): RecapVerdict | null => {
+    const slug = known.get(id);
+    if (slug !== undefined) return rest === undefined || titleMatches(rest, slug) ? { kind: "card", problemId: id, slug } : null;
+    if (catalog) {
+      const s = catalog.get(id);
+      return s !== undefined && (rest === undefined || titleMatches(rest, s)) ? { kind: "wait", ids: [id] } : null;
+    }
+    return blind ? { kind: "wait", ids: [id] } : null;
+  };
+  const bare = NAME_BARE.exec(base);
+  const line = TITLE_LINE.exec(firstLineOf(text));
+  if (bare) {
+    const n = Number(bare[1]);
+    if (line && Number(line[1]) !== n) return { kind: "note" };
+    const rest = line && line[2]!.trim() !== "" ? line[2] : undefined;
+    return judge(n, rest, true) ?? { kind: "note" };
+  }
+  const named = NAME_TITLED.exec(base);
+  const vs = [
+    line ? judge(Number(line[1]), line[2] ?? "", true) : null,
+    named ? judge(Number(named[1]), named[2] ?? "", false) : null,
+  ].filter((v): v is RecapVerdict => v !== null);
+  const card = vs.find((v) => v.kind === "card");
+  if (card) return card;
+  const ids = [...new Set(vs.flatMap((v) => (v.kind === "wait" ? v.ids : [])))];
+  return ids.length > 0 ? { kind: "wait", ids } : { kind: "note" };
 }
 
-/** (a)(b)(c) 依次看，对上题库里的一题就是它；都不是 → null（笔记，或等题库补到） */
+/** 对上题库里的一题就是它；不是 → null（笔记，或等那题的卡） */
 export function matchRecap(
   fileName: string,
   text: string,
   known: ReadonlyMap<number, string>,
 ): { problemId: number; slug: string } | null {
-  const base = baseName(fileName);
-  const hit = (id: string | undefined, rest?: string): { problemId: number; slug: string } | null => {
-    if (id === undefined) return null;
-    const slug = known.get(Number(id));
-    if (slug === undefined || (rest !== undefined && !titleMatches(rest, slug))) return null;
-    return { problemId: Number(id), slug };
-  };
-  const bare = NAME_BARE.exec(base);
-  const line = TITLE_LINE.exec(firstLineOf(text));
-  const named = NAME_TITLED.exec(base);
-  return hit(bare?.[1]) ?? hit(line?.[1], line?.[2] ?? "") ?? hit(named?.[1], named?.[2] ?? "");
+  const v = classifyRecap(fileName, text, known);
+  return v.kind === "card" ? { problemId: v.problemId, slug: v.slug } : null;
 }
 
-/** 等题库补到再写的一篇：题号候选 + 原文 */
+/** 等那题的卡再写的一篇：题号候选 + 原文。一个文件一条（同一题号可以有好几篇） */
 export interface PendingRecap {
   ids: number[];
   /** 补到时按同一套规则再认一遍要用（旧版本排进来的没有：只按第一行认） */
@@ -87,49 +123,64 @@ export interface PendingRecap {
 /** 等待队列的上限：和一次导入同一个总量，防止本地越攒越大 */
 export const PENDING_MAX = IMPORT_MAX_FILES;
 
-/** 把新排队的并进旧队列：同一题号只留先来的；超出上限的丢掉（返回丢了几篇） */
+/**
+ * 把新排队的并进旧队列，一个文件一条。只丢两种，都算进 dropped（界面报「跳过」）：
+ * 和队列里某一篇一字不差的（同一份导出导两次）；超出上限的。
+ */
 export function mergePending(
   old: ReadonlyArray<PendingRecap>,
   add: ReadonlyArray<PendingRecap>,
 ): { pending: PendingRecap[]; dropped: number } {
   const out = [...old];
-  const taken = new Set(old.flatMap((p) => p.ids));
+  const texts = new Set(old.map((p) => p.text));
   let bytes = old.reduce((n, p) => n + new TextEncoder().encode(p.text).length, 0);
   let dropped = 0;
   for (const p of add) {
-    if (p.ids.some((id) => taken.has(id))) continue;
     const b = new TextEncoder().encode(p.text).length;
-    if (out.length >= PENDING_MAX || bytes + b > IMPORT_MAX_TOTAL_BYTES) {
+    if (texts.has(p.text) || out.length >= PENDING_MAX || bytes + b > IMPORT_MAX_TOTAL_BYTES) {
       dropped++;
       continue;
     }
     out.push(p);
-    p.ids.forEach((id) => taken.add(id));
+    texts.add(p.text);
     bytes += b;
   }
   return { pending: out, dropped };
 }
 
+/** 从队列里出来要建成笔记的一篇：带着它在队列里那一条（建成了才从队列里摘） */
+export interface DrainedNote extends NoteImport {
+  fileName?: string;
+  from: PendingRecap;
+}
+
 /**
- * 题库变了：队列里的按 matchRecap 再认一遍（题名要对得上，不是题号到了就写）。
- * 对上的写进题卡（items）；题号都到了却对不上的 → 建成笔记（notes，字不丢、也不写错卡）；其余留着。纯函数，不发请求。
+ * 题库或本机题目清单变了：队列里的按 classifyRecap 再认一遍（题名要对得上，不是题号到了就写）。
+ * 对上的写进题卡（items，同一题只取第一篇）；认定不是那题的、或同一题的第二篇 → 建成笔记（notes，字不丢、也不写错卡）；
+ * 其余留着（rest）。纯函数，不发请求。
  */
 export function drainPending(
   pending: ReadonlyArray<PendingRecap>,
   known: ReadonlyMap<number, string>,
-): { items: Array<{ problemId: number; slug: string; text: string }>; notes: NoteImport[]; rest: PendingRecap[] } {
+  catalog: CatalogSlugs = null,
+): { items: Array<{ problemId: number; slug: string; text: string }>; notes: DrainedNote[]; rest: PendingRecap[] } {
   const items: Array<{ problemId: number; slug: string; text: string }> = [];
-  const notes: NoteImport[] = [];
+  const notes: DrainedNote[] = [];
   const rest: PendingRecap[] = [];
+  const claimed = new Set<number>();
   for (const p of pending) {
-    const m = matchRecap(p.fileName ?? "", p.text, known);
-    if (m) {
-      items.push({ ...m, text: p.text });
+    const v = classifyRecap(p.fileName ?? "", p.text, known, catalog);
+    if (v.kind === "wait") {
+      rest.push(p);
       continue;
     }
-    const note = p.ids.every((i) => known.has(i)) ? noteFromFile(p.fileName ?? "", p.text) : null;
-    if (note) notes.push(note);
-    else rest.push(p);
+    if (v.kind === "card" && !claimed.has(v.problemId)) {
+      claimed.add(v.problemId);
+      items.push({ problemId: v.problemId, slug: v.slug, text: p.text });
+      continue;
+    }
+    const note = noteFromFile(p.fileName ?? "", p.text) ?? { title: titleFromText(p.text) ?? "Untitled", text: p.text };
+    notes.push({ ...note, ...(p.fileName !== undefined ? { fileName: p.fileName } : {}), from: p });
   }
   return { items, notes, rest };
 }
@@ -190,18 +241,35 @@ export function noteFromFile(fileName: string, text: string): NoteImport | null 
 }
 
 /**
- * 后台再认一遍：匹配、同一题只取第一份。文本原样不动。
- * 看不出题号的建笔记（notes）；本机已有同标题的笔记卡（noteTitles）→ 跳过，防的是同一份导出导两次（§4.1.3）。
+ * 兜底标题：正文第一行非空的前 80 个字（不从一个字中间截断）。没有 → null。
+ * 标题被拒（太长、空）时用它，笔记不因为标题就被丢掉（fix round 3）。
+ */
+export function titleFromText(text: string): string | null {
+  const first = text.replace(/^\uFEFF/, "").split(/\r?\n/).map(oneLine).find((l) => l !== "");
+  if (first === undefined) return null;
+  let out = "";
+  for (const ch of first) {
+    if (out.length + ch.length > 80) break;
+    out += ch;
+  }
+  return out.trim() || null;
+}
+
+/**
+ * 后台再认一遍（classifyRecap）：同一题只取第一份。文本原样不动。
+ * 等那题的卡的进 pending（一个文件一条）；其余建笔记（notes）；本机已有同标题的笔记卡（noteTitles）→ 跳过，
+ * 防的是同一份导出导两次（§4.1.3）。catalog = 本机已存的题目清单（只读本机，null = 还没有）。
  */
 export function buildImport(
   files: ReadonlyArray<{ fileName: string; text: string }>,
   known: ReadonlyMap<number, string>,
   noteTitles: ReadonlySet<string> = new Set(),
+  catalog: CatalogSlugs = null,
 ): {
   items: Array<{ problemId: number; slug: string; text: string }>;
-  /** 看得出题号、题库里还没有：等回溯补到再写 */
+  /** LeetCode 题解、题库里还没有那题的卡：等那张卡有了再写 */
   pending: PendingRecap[];
-  /** 看不出题号：新建自己的笔记卡 */
+  /** 不是 LeetCode 题解：新建自己的笔记卡 */
   notes: NoteImport[];
   skipped: number;
 } {
@@ -216,27 +284,25 @@ export function buildImport(
     const bytes = new TextEncoder().encode(f.text).length;
     if (bytes > IMPORT_MAX_BYTES || total + bytes > IMPORT_MAX_TOTAL_BYTES) continue;
     const fileName = String(f.fileName);
-    const m = matchRecap(fileName, f.text, known);
-    if (!m) {
-      // 题库里已经有的题号认过了、对不上 → 不排队（排了也不会变）；只有题库里还没有的才等
-      const ids = recapIds(fileName, f.text).filter((id) => !known.has(id));
-      if (ids.length > 0 && !ids.some((id) => seen.has(id))) {
-        ids.forEach((id) => seen.add(id));
+    const v = classifyRecap(fileName, f.text, known, catalog);
+    if (v.kind === "wait") {
+      // 一个文件一条：同一题号的两篇都留着（一字不差的在 mergePending 去重、算跳过）
+      total += bytes;
+      pending.push({ ids: v.ids, fileName, text: f.text });
+      continue;
+    }
+    if (v.kind === "note") {
+      const note = noteFromFile(fileName, f.text);
+      if (note && !noteTitles.has(note.title)) {
         total += bytes;
-        pending.push({ ids, fileName, text: f.text });
-      } else if (ids.length === 0) {
-        const note = noteFromFile(fileName, f.text);
-        if (note && !noteTitles.has(note.title)) {
-          total += bytes;
-          notes.push(note);
-        }
+        notes.push(note);
       }
       continue;
     }
-    if (seen.has(m.problemId)) continue;
-    seen.add(m.problemId);
+    if (seen.has(v.problemId)) continue;
+    seen.add(v.problemId);
     total += bytes;
-    items.push({ ...m, text: f.text });
+    items.push({ problemId: v.problemId, slug: v.slug, text: f.text });
   }
   return { items, pending, notes, skipped: files.length - items.length - pending.length - notes.length };
 }

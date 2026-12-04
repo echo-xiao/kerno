@@ -28,7 +28,7 @@ export const zh = {
   "import.note": "一条笔记一个 .md。LeetCode 题文件名必须是「题号.md」（如 22.md），其余都建成笔记、第一行是标题；格式不对先复制 prompt 给你的 AI 转",
   "import.queued": "题卡 {n} 篇（已有笔记的不覆盖）",
   "import.notes": "新建笔记 {n} 张",
-  "import.waiting": "{n} 篇等回溯补到那题再写",
+  "import.waiting": "{n} 篇 LeetCode 题解等你有了那题的卡再写",
   "import.zero": "导入 0 篇",
   "import.skipped": "跳过 {n} 篇",
   "import.sep": "，",

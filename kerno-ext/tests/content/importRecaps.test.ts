@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { IMPORT_MAX_BYTES, IMPORT_MAX_TOTAL_BYTES, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
-import { drainPending, mergePending, noteFromFile, recapIds } from "../../src/content/importRecaps.js";
+import { IMPORT_MAX_BYTES, IMPORT_MAX_TOTAL_BYTES, PENDING_MAX, buildImport, matchRecap, pickImportFiles } from "../../src/content/importRecaps.js";
+import { classifyRecap, drainPending, mergePending, noteFromFile, titleFromText } from "../../src/content/importRecaps.js";
 
 const known = new Map([[347, "top-k-frequent-elements"], [1, "two-sum"], [206, "reverse-linked-list"], [22, "generate-parentheses"]]);
 
@@ -168,19 +168,28 @@ describe("等题库补到再写（新用户刚连上，题库是空的）", () =
     expect(r.notes).toEqual([{ title: "1. Introduction", text: "正文" }]);
   });
 
-  it("recapIds：只认 (a) 和第一行的形状，文件名优先，去重", () => {
-    expect(recapIds("347.md", "# 22. x")).toEqual([347, 22]);
-    expect(recapIds("347. 前K个.md", "# 22. x")).toEqual([22]);
-    expect(recapIds("2024-05-01 记.md", "# 22. x")).toEqual([22]);
-    expect(recapIds("x.md", "22. 括号生成\n正文")).toEqual([22]);
-    expect(recapIds("x.md", "# 2024 回顾\n正文")).toEqual([]);
-    expect(recapIds("note.md", "2024-11-02 复习\n正文")).toEqual([]);
-    expect(recapIds("2024.11.02 复盘.md", "2024.11.02 复盘")).toEqual([]);
+  it("mergePending：一个文件一条 —— 同一题号的两篇都留；一字不差的才丢，算 dropped", () => {
+    const a = { ids: [22], text: "a" };
+    const r = mergePending([a], [{ ids: [22], text: "b" }, { ids: [1], text: "c" }, { ids: [9], text: "a" }]);
+    expect(r.pending).toEqual([a, { ids: [22], text: "b" }, { ids: [1], text: "c" }]);
+    expect(r.dropped).toBe(1);
   });
 
-  it("mergePending：同一题号只留先来的", () => {
-    const a = { ids: [22], text: "a" };
-    expect(mergePending([a], [{ ids: [22], text: "b" }, { ids: [1], text: "c" }]).pending).toEqual([a, { ids: [1], text: "c" }]);
+  it("mergePending：超出上限的算 dropped", () => {
+    const old = Array.from({ length: PENDING_MAX }, (_, i) => ({ ids: [i], text: `t${i}` }));
+    expect(mergePending(old, [{ ids: [1], text: "new" }])).toMatchObject({ dropped: 1 });
+  });
+
+  it("题库空：这次导「1. Introduction」、下次导「1. Overview」→ 两篇都在队列里，没有一篇算跳过", () => {
+    const first = buildImport([{ fileName: "a.md", text: "# 1. Introduction\n正文" }], new Map());
+    const q1 = mergePending([], first.pending);
+    const second = buildImport([{ fileName: "b.md", text: "# 1. Overview\n正文" }], new Map());
+    const q2 = mergePending(q1.pending, second.pending);
+    expect(q2.dropped).toBe(0);
+    expect(second.skipped).toBe(0);
+    expect(q2.pending.map((p) => p.fileName)).toEqual(["a.md", "b.md"]);
+    // 同一次导入里两篇同题号也都排上
+    expect(buildImport([{ fileName: "a.md", text: "# 1. A" }, { fileName: "b.md", text: "# 1. B" }], new Map()).pending.length).toBe(2);
   });
 
   it("drainPending：补到的按规则再认一遍 —— 对上的写进题卡，题号都到了却对不上的变笔记，其余留着", () => {
@@ -199,10 +208,12 @@ describe("等题库补到再写（新用户刚连上，题库是空的）", () =
       { problemId: 22, slug: "generate-parentheses", text: "a" },
       { problemId: 347, slug: "top-k-frequent-elements", text: "# 347. Top K Frequent Elements\n正文" },
     ]);
-    expect(r.notes).toEqual([
+    expect(r.notes.map(({ title, text }) => ({ title, text }))).toEqual([
       { title: "1. Introduction", text: "正文" },
       { title: "206. Reverse Linked List II", text: "正文" },
     ]);
+    // 带着它在队列里那一条：建成了才从队列里摘
+    expect(r.notes[0]!.from).toEqual({ ids: [1], fileName: "x.md", text: "# 1. Introduction\n正文" });
     expect(r.rest).toEqual([{ ids: [9], fileName: "9.md", text: "c" }]);
   });
 });
@@ -265,5 +276,90 @@ describe("看不出题号 → 自己的笔记（spec 2026-12-03 onboarding-impor
     const r = buildImport(files, known);
     expect(r.notes.length).toBe(Math.floor(IMPORT_MAX_TOTAL_BYTES / (big.length + 5)));
     expect(r.skipped).toBe(50 - r.notes.length);
+  });
+});
+
+// fix round 3：本机已存的题目清单（kv lc:catalog，只读）认得出「不是那题」，不让它在队列里干等
+describe("本机题目清单（catalog）", () => {
+  const catalog = new Map([[1, "two-sum"], [3, "longest-substring-without-repeating-characters"], [22, "generate-parentheses"]]);
+  const empty = new Map<number, string>();
+
+  it("「# 3. Results」→ 当场建笔记；对得上的题名、「3.md」→ 排队；清单里没有的题号 → 笔记", () => {
+    const r = buildImport(
+      [
+        { fileName: "a.md", text: "# 3. Results\n正文" },
+        { fileName: "b.md", text: "3. Longest Substring Without Repeating Characters\n解法" },
+        { fileName: "3. Longest Substring Without Repeating Characters.md", text: "解法二" },
+        { fileName: "3.md", text: "解法三" },
+        { fileName: "99999.md", text: "不知道是什么" },
+        { fileName: "c.md", text: "# 9998. Whatever\n正文" },
+      ],
+      empty,
+      new Set(),
+      catalog,
+    );
+    expect(r.notes.map((n) => n.title)).toEqual(["3. Results", "不知道是什么", "9998. Whatever"]);
+    expect(r.pending.map((p) => p.fileName)).toEqual(["b.md", "3. Longest Substring Without Repeating Characters.md", "3.md"]);
+    expect(r.pending.every((p) => p.ids.join() === "3")).toBe(true);
+    expect(r.skipped).toBe(0);
+  });
+
+  it("没有清单：照旧排队；drain 时清单有了、题名对不上 → 笔记，对得上的接着等", () => {
+    const r = buildImport(
+      [
+        { fileName: "a.md", text: "# 3. Results\n正文" },
+        { fileName: "b.md", text: "# 3. Longest Substring Without Repeating Characters\n解法" },
+      ],
+      empty,
+    );
+    expect(r.pending.length).toBe(2);
+    expect(drainPending(r.pending, empty, null)).toMatchObject({ items: [], notes: [], rest: r.pending });
+    const d = drainPending(r.pending, empty, catalog);
+    expect(d.notes.map((n) => [n.title, n.text])).toEqual([["3. Results", "正文"]]);
+    expect(d.rest).toEqual([r.pending[1]]);
+    // 那张卡有了：写进去
+    const d2 = drainPending(d.rest, new Map([[3, "longest-substring-without-repeating-characters"]]), catalog);
+    expect(d2.items.map((i) => i.problemId)).toEqual([3]);
+  });
+
+  it("drain：同一题两篇都对得上 → 第一篇写题卡，第二篇建笔记（planCommit 会跳过第二篇，字就丢了）", () => {
+    const d = drainPending(
+      [
+        { ids: [1], fileName: "1.md", text: "甲" },
+        { ids: [1], fileName: "a.md", text: "# 1. Two Sum\n乙" },
+      ],
+      new Map([[1, "two-sum"]]),
+    );
+    expect(d.items.map((i) => i.text)).toEqual(["甲"]);
+    expect(d.notes.map((n) => [n.title, n.text])).toEqual([["1. Two Sum", "乙"]]);
+  });
+
+  it("drain：标题和文件名都不行也不丢 —— 标题取正文开头", () => {
+    const long = "长".repeat(300);
+    const d = drainPending([{ ids: [3], text: `# 3. ${long}` }], empty, catalog);
+    expect(d.notes.length).toBe(1);
+    expect(d.notes[0]!.text).toBe(`# 3. ${long}`);
+    expect(d.notes[0]!.title.length).toBeLessThanOrEqual(80);
+    expect(titleFromText("\n\n  ab   c \nd")).toBe("ab c");
+    expect(titleFromText(" \n ")).toBeNull();
+  });
+});
+
+describe("「N.md」第一行写了别的（fix round 3 #3）", () => {
+  const known = new Map([[1, "two-sum"], [2, "add-two-numbers"]]);
+  it("第一行「M. 题名」M≠N → 笔记，不进 N 也不进 M", () => {
+    expect(classifyRecap("1.md", "# 2. Add Two Numbers\n正文", known)).toEqual({ kind: "note" });
+    expect(classifyRecap("1.md", "# 2. Add Two Numbers\n正文", new Map())).toEqual({ kind: "note" });
+  });
+  it("「N. 题名」题名对不上 N → 笔记（题库或清单里有 N 时）；对得上 → 认", () => {
+    expect(classifyRecap("1.md", "# 1. Introduction", known)).toEqual({ kind: "note" });
+    expect(classifyRecap("1.md", "# 1. Introduction", new Map(), new Map([[1, "two-sum"]]))).toEqual({ kind: "note" });
+    expect(classifyRecap("1.md", "# 1. Two Sum\n正文", known)).toEqual({ kind: "card", problemId: 1, slug: "two-sum" });
+    // 都没有：先排队，drain 时再认
+    expect(classifyRecap("1.md", "# 1. Introduction", new Map())).toEqual({ kind: "wait", ids: [1] });
+  });
+  it("只有「1.md」、第一行没写题号 → 照旧是 LeetCode 1", () => {
+    expect(classifyRecap("1.md", "# 思路\n正文", known)).toEqual({ kind: "card", problemId: 1, slug: "two-sum" });
+    expect(classifyRecap("1.md", "2024.11.02 复盘", known)).toEqual({ kind: "card", problemId: 1, slug: "two-sum" });
   });
 });

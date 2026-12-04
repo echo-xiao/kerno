@@ -801,8 +801,8 @@ describe("导入题解的文案", () => {
     expect(importResultText(3, 2, 0, 5)).toBe("题卡 3 篇（已有笔记的不覆盖） · 新建笔记 5 张，跳过 2 篇");
     expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇");
     // 新用户题库还空：看得出题号的在本地等
-    expect(importResultText(0, 0, 4)).toBe("4 篇等回溯补到那题再写");
-    expect(importResultText(2, 1, 4, 1)).toBe("题卡 2 篇（已有笔记的不覆盖） · 新建笔记 1 张，4 篇等回溯补到那题再写，跳过 1 篇");
+    expect(importResultText(0, 0, 4)).toBe("4 篇 LeetCode 题解等你有了那题的卡再写");
+    expect(importResultText(2, 1, 4, 1)).toBe("题卡 2 篇（已有笔记的不覆盖） · 新建笔记 1 张，4 篇 LeetCode 题解等你有了那题的卡再写，跳过 1 篇");
   });
 });
 

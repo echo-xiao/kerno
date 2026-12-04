@@ -19,6 +19,7 @@ import { reviewPlatformsOf } from "./scope.js";
 import { clearNewDraft, draftKey, getDraft, getNewDraft, joinKept, putDraft } from "./draft.js";
 import { cardIdsOfOps, jsonFile } from "../sync/commitPlan.js";
 import { ID_TAKEN_ERROR, ID_TAKEN_KEY, idTakenCards, withoutCard } from "../sync/outbox.js";
+import { titleFromText } from "../content/importRecaps.js";
 
 /**
  * 笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）：createCard / setTitle / setSource / showCard。
@@ -223,24 +224,42 @@ export const IMPORT_BATCH = 50;
  * 和 createCard 不同：**不算完成** —— 导入的是旧笔记，不记完成事件、不碰今天的计划和本轮进度、没有 noteEdited。
  * 每 IMPORT_BATCH 张一条 outbox；不发请求（推送由调用方 flushNow，outbox 串行一条一条推）。返回建了几张。
  */
-export async function importNoteCards(deps: CardDeps, notes: ReadonlyArray<{ title: string; text: string }>): Promise<number> {
+export async function importNoteCards(
+  deps: CardDeps,
+  notes: ReadonlyArray<{ title: string; text: string; fileName?: string }>,
+  opts: {
+    /**
+     * 跟每一批同一个事务落盘的 kv（drain 用：等待队列摘掉已建成的那几篇）。参数是到这一批为止建成了的下标。
+     * 同一个事务 —— 中途断了，下次 drain 不会把建成的再建一遍
+     */
+    kvAfter?: (made: ReadonlySet<number>) => Record<string, unknown>;
+  } = {},
+): Promise<number> {
   const d = deps.db;
   const library = await allLibrary(d);
   const ids = await takenCardIds(d, library);
   const now = deps.now();
   let made = 0;
+  const madeIdx = new Set<number>();
   for (let i = 0; i < notes.length; i += IMPORT_BATCH) {
     const seeds: Array<{ cardId: CardId; meta: CardMeta; fromCreate: true }> = [];
     const recaps: OutboxOp[] = [];
     const entries: LibraryEntry[] = [];
     const kv: Record<string, unknown> = {};
-    for (const note of notes.slice(i, i + IMPORT_BATCH)) {
-      const title = cleanTitle(note.title);
-      if (!title || typeof note.text !== "string") continue;
+    const madeHere: number[] = [];
+    for (const [j, note] of notes.slice(i, i + IMPORT_BATCH).entries()) {
+      if (typeof note.text !== "string") continue;
+      // 标题被拒（空、太长）不丢这篇：换成正文开头、再不行文件名（fix round 3）
+      const title =
+        cleanTitle(note.title) ??
+        cleanTitle(titleFromText(note.text)) ??
+        cleanTitle(note.fileName?.replace(/^.*[\\/]/, "").replace(/\.md$/i, "")) ??
+        "Untitled";
       const cardId = noteCardId(title, now, deps.timezone, (id) => ids.has(id));
       const seeded = await seedOfNewCard(cardId, title, note.text, now, null, true);
       if (!seeded) continue;
       ids.add(cardId);
+      madeHere.push(i + j);
       seeds.push({ cardId, meta: seeded.meta, fromCreate: true });
       recaps.push({ kind: "recap", cardId, text: note.text, baseText: null, images: [], savedAt: now });
       entries.push({ ...seeded.entry, cardSha: seeded.sha });
@@ -248,8 +267,10 @@ export async function importNoteCards(deps: CardDeps, notes: ReadonlyArray<{ tit
       kv[recapKey(cardId)] = { ...(await cachedRecap(d, cardId)), recap: note.text, recapSha: null, readAt: now };
     }
     if (seeds.length === 0) continue;
+    madeHere.forEach((k) => madeIdx.add(k));
     // 题库条目、阅读缓存和 outbox 一个事务（同 commitCapture）：不会出现「卡在面板上、却没排上推送」
-    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "seedCards", cards: seeds }, ...recaps]), kv, library: entries });
+    const after = opts.kvAfter?.(new Set(madeIdx)) ?? {};
+    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "seedCards", cards: seeds }, ...recaps]), kv: { ...kv, ...after }, library: entries });
     made += seeds.length;
   }
   return made;

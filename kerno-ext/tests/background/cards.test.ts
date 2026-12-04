@@ -574,6 +574,36 @@ describe("importNoteCards：导入看不出题号的笔记（spec 2026-12-03-ker
     expect(await importNoteCards(deps(), [])).toBe(0);
     expect(await db.getAll("outbox")).toEqual([]);
   });
+
+  // fix round 3 #4：drain 时等待队列的更新跟每一批的 outbox 同一个事务
+  it("kvAfter：每一批带着「到这一批为止建成了哪几篇」同一个事务落盘", async () => {
+    const seen: number[][] = [];
+    await importNoteCards(deps(), notes(IMPORT_BATCH + 2), {
+      kvAfter: (made) => {
+        seen.push([...made].sort((a, b) => a - b));
+        return { importPending: Array.from({ length: IMPORT_BATCH + 2 }, (_, i) => i).filter((i) => !made.has(i)) };
+      },
+    });
+    expect(seen.map((m) => m.length)).toEqual([IMPORT_BATCH, IMPORT_BATCH + 2]);
+    expect(await getKv(db, "importPending")).toEqual([]);
+  });
+
+  it("kvAfter 写不进去 → 这一批的 outbox 和题库条目一条都不落（同一个事务）", async () => {
+    await expect(importNoteCards(deps(), notes(2), { kvAfter: () => ({ importPending: () => 1 }) })).rejects.toThrow();
+    expect(await db.getAll("outbox")).toEqual([]);
+    expect(await allLibrary(db)).toEqual([]);
+  });
+
+  it("标题被拒（空、超长）不丢这篇：换成正文开头，再不行文件名", async () => {
+    expect(
+      await importNoteCards(deps(), [
+        { title: "", text: "\n  正文 第一行 \n第二行" },
+        { title: "长".repeat(300), text: "", fileName: "dir/旧笔记.md" },
+        { title: "   ", text: "  " },
+      ]),
+    ).toBe(3);
+    expect((await allLibrary(db)).map((e) => e.title).sort()).toEqual(["Untitled", "旧笔记", "正文 第一行"]);
+  });
 });
 
 describe("推上去之后回填新卡 meta 的 blobSha（下次同步不再读它）", () => {

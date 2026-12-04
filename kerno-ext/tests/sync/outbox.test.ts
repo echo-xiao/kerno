@@ -130,6 +130,50 @@ describe("正常路径", () => {
   });
 });
 
+// fix round 3 #6：推成功后报出的新卡 meta（调用方回填 blobSha）：只收 fromCreate 的种子、只收文本那份
+describe("flushOne 的 pushedMetas", () => {
+  const seed = (cardId: string) =>
+    ({ schemaVersion: 4, cardId, kind: "note", title: cardId, attrs: {}, tags: [], createdAt: TS, updatedAt: TS, schedule: null }) as never;
+
+  it("只收 fromCreate 的种子；同路径只有 base64 那份（encoding 有值）的不收；推上去那份字节原样", async () => {
+    const ops = [
+      {
+        kind: "seedCards",
+        cards: [
+          { cardId: "n-a", meta: seed("n-a"), fromCreate: true },
+          { cardId: "n-b", meta: seed("n-b") },
+          // 种子写不出 meta（不是合法 meta）：这条路径上只有下面那个 base64 文件
+          { cardId: "n-c", meta: {} as never, fromCreate: true },
+        ],
+      },
+      { kind: "recap", cardId: "n-a", text: "正文", baseText: null, images: [{ path: "cards/n-c/meta.json", base64: "AAAA" }], savedAt: TS },
+    ] as never;
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-m", { ops }) });
+    const git = fakeGit();
+    const pushed: Array<{ cardId: string; path: string; content: string }> = [];
+    const [snap] = await dueOutbox(db, TS);
+    expect(await flushOne(deps(git), snap!, [], pushed)).toBe("synced");
+    const files = (git.createCommit as ReturnType<typeof vi.fn>).mock.calls[0]![0].files as Array<{ path: string; content: string; encoding?: string }>;
+    // 前提：三条 meta 路径都进了这个 commit，n-c 那条是 base64
+    expect(files.filter((f) => f.path.endsWith("/meta.json")).map((f) => [f.path, f.encoding ?? "text"]).sort()).toEqual([
+      ["cards/n-a/meta.json", "text"],
+      ["cards/n-b/meta.json", "text"],
+      ["cards/n-c/meta.json", "base64"],
+    ]);
+    expect(pushed).toEqual([{ cardId: "n-a", path: "cards/n-a/meta.json", content: files.find((f) => f.path === "cards/n-a/meta.json")!.content }]);
+  });
+
+  it("没推成功不收", async () => {
+    const ops = [{ kind: "seedCards", cards: [{ cardId: "n-a", meta: seed("n-a"), fromCreate: true }] }] as never;
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-m", { ops }) });
+    const git = fakeGit({ createCommit: vi.fn(async () => { throw new GitError("auth", 401, "no"); }) });
+    const pushed: Array<{ cardId: string; path: string; content: string }> = [];
+    const [snap] = await dueOutbox(db, TS);
+    await flushOne(deps(git), snap!, [], pushed);
+    expect(pushed).toEqual([]);
+  });
+});
+
 describe("422：base 过期", () => {
   it("重读 HEAD 在新 base 上重建，不 force", async () => {
     await commitCapture(db, { records: [], events: [], advances: [], entry: entry() });

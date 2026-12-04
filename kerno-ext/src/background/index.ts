@@ -27,7 +27,8 @@ import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } fro
 import { searchFor } from "./search.js";
 import { hostFor, lcHost } from "./sourceHost.js";
 import { addProblemToToday, addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
-import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
+import { buildImport, drainPending, mergePending, type CatalogSlugs, type PendingRecap } from "../content/importRecaps.js";
+import { LC_KV } from "../platforms/leetcode/keys.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { awaitingRemote, fillRecapOnce } from "./recapFill.js";
 import type { LibraryEntry } from "../domain/libraryEntry.js";
@@ -572,10 +573,11 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     const known = new Map(lcEntries(library).map((e) => [e.lc.problemId, e.lc.slug]));
     // 本机已有同标题的笔记卡 → 跳过（同一份导出导两次，§4.1.3）
     const noteTitles = new Set(library.filter((e) => e.kind === "note").map((e) => e.title));
-    const { items, pending, notes: noteFiles, skipped } = buildImport(files, known, noteTitles);
+    // 本机已存的题目清单（只读，不拉）：认得出「# 3. Results」不是第 3 题，不让它在队列里干等
+    const { items, pending, notes: noteFiles, skipped } = buildImport(files, known, noteTitles, await catalogSlugs(d));
     if (items.length > 0) await queueRecapImport(d, items, false);
     const notes = noteFiles.length > 0 ? await importNoteCards(await cardDepsFor(d), noteFiles) : 0;
-    // 看得出题号、题库里还没有：本地排队，回溯补到那题时 drainImportQueue 再写（不另发请求）
+    // LeetCode 题解、题库里还没有那题的卡：本地排队，那张卡有了时 drainImportQueue 再写（不另发请求）
     const merged = mergePending((await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [], pending);
     await setKv(d, PENDING_KEY, merged.pending);
     if (items.length > 0 || notes > 0) void flushNow(d).then(() => notifyPanel(chrome.runtime));
@@ -935,6 +937,8 @@ async function queueRecapImport(
   items: Array<{ problemId: number; slug: string; text: string }>,
   /** 导入时同一次还要排笔记卡：由调用方排完一起推（false） */
   flush = true,
+  /** 跟这条 outbox 同一个事务落盘的 kv（drain：等待队列摘掉写进去的那几篇） */
+  kv?: Record<string, unknown>,
 ): Promise<void> {
   const cardIdOf = await cardIdResolver(d);
   const withIds = items.map((i) => ({ ...i, cardId: cardIdOf(i.problemId, i.slug) ?? cardIdFor(i.problemId, i.slug) }));
@@ -952,6 +956,7 @@ async function queueRecapImport(
       lastError: null,
       createdAt: now(),
     },
+    kv,
   });
   if (flush) void flushNow(d).then(() => notifyPanel(chrome.runtime));
 }
@@ -961,19 +966,43 @@ const PENDING_KEY = "importPending";
 /** 引导里「有以前的笔记吗？」：done = 导过或点了跳过 */
 const IMPORT_OFFER_KEY = "importOffer";
 
-/** 题库刚更新：等待队列里对得上的写进去。纯本地 + 一条 outbox，不为它多发请求 */
+/** 本机已存的 LeetCode 题目清单：题号 → slug。只读本机（不拉、零请求）；没有或是空的 → null */
+async function catalogSlugs(d: KernoDb): Promise<CatalogSlugs> {
+  const c = await getKv<{ items?: Array<{ id: number; slug: string }> }>(d, LC_KV.catalog);
+  const items = Array.isArray(c?.items) ? c.items : [];
+  return items.length > 0 ? new Map(items.map((i) => [i.id, i.slug])) : null;
+}
+
+/**
+ * 题库刚更新：等待队列按规则再认一遍（题库 + 本机题目清单，零请求）。
+ * 队列的更新和写进去的那条 outbox 在**同一个事务**里（fix round 3）：中途断了，下次 drain 不会再建一遍。
+ */
 async function drainImportQueue(d: KernoDb): Promise<void> {
   const pending = (await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [];
   if (pending.length === 0) return;
-  const known = new Map(lcEntries(await allLibrary(d)).map((e) => [e.lc.problemId, e.lc.slug]));
-  // 题号到了也要题名对得上才写进题卡；对不上的建成笔记（不写错卡，也不丢字）
-  const { items, notes, rest } = drainPending(pending, known);
+  const library = await allLibrary(d);
+  const known = new Map(lcEntries(library).map((e) => [e.lc.problemId, e.lc.slug]));
+  // 题号到了也要题名对得上才写进题卡；认定不是那题的建成笔记（不写错卡，也不丢字）
+  const { items, notes, rest } = drainPending(pending, known, await catalogSlugs(d));
   if (items.length === 0 && notes.length === 0) return;
-  console.log(`[kerno] 导入队列 -> 写 ${items.length} 篇、建笔记 ${notes.length} 张，还等 ${rest.length} 篇`);
-  // 先排进 outbox 再从队列里摘：中途断了最多重排一遍（题卡那半已有 card.md 就跳过），不会两头都没有
-  if (items.length > 0) await queueRecapImport(d, items, false);
-  if (notes.length > 0) await importNoteCards(await cardDepsFor(d), notes);
-  await setKv(d, PENDING_KEY, rest);
+  // 同 importRecaps 的 noteTitles 去重，但要正文也一字不差才算「已经建过」（本机阅读缓存里那份）：
+  // 只同标题的是另一篇，丢了就是丢字
+  const fresh: typeof notes = [];
+  for (const n of notes) {
+    const same = library.filter((e) => e.kind === "note" && e.title === n.title);
+    let dup = false;
+    for (const e of same) if ((await cachedRecap(d, e.cardId)).recap === n.text) dup = true;
+    if (!dup) fresh.push(n);
+  }
+  console.log(`[kerno] 导入队列 -> 写 ${items.length} 篇、建笔记 ${fresh.length} 张（已有 ${notes.length - fresh.length}），还等 ${rest.length} 篇`);
+  // 队列此刻该剩下的：还等的 + 还没建成的笔记
+  const keep = (made: ReadonlySet<number>): Record<string, unknown> => ({
+    [PENDING_KEY]: [...rest, ...fresh.filter((_, i) => !made.has(i)).map((n) => n.from)],
+  });
+  if (items.length > 0) await queueRecapImport(d, items, false, keep(new Set()));
+  const made = fresh.length > 0 ? await importNoteCards(await cardDepsFor(d), fresh, { kvAfter: keep }) : 0;
+  // 没有哪条 outbox 带着它落盘（只摘掉了已有的笔记）：没有要推的，单写一次不会重复建
+  if (items.length === 0 && made === 0) await setKv(d, PENDING_KEY, keep(new Set())[PENDING_KEY]);
   void flushNow(d).then(() => notifyPanel(chrome.runtime));
 }
 
