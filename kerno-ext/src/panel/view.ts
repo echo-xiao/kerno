@@ -1242,7 +1242,8 @@ function notesFor(state: PanelState): NoteView[] {
       notes.push({
         text: t("note.syncFailed", { reason: state.sync.reason }),
         bad: true,
-        actions: [
+        // 建卡撞号不给「重试」：远端那张一直在，重试只会再被拒（出口是 resolveIdTaken，按钮 Task 4 画）
+        actions: state.sync.action === "idTaken" ? [] : [
           // 「去重新授权」= 切到设置 + 开始授权，**一条消息**（后台的 reauth 做两件事）。
           // 原先是「重新授权」发 startAuth：回来的码被面板扔掉，点了没反应（spec §一）。
           state.sync.action === "reauth"

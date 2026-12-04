@@ -9,10 +9,10 @@ import {
   type OpStatus,
   type OutboxEntry,
 } from "../store/db.js";
-import { planCommit, requiredPaths } from "./commitPlan.js";
+import { cardIdsOfOps, planCommit, requiredPaths } from "./commitPlan.js";
 import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
 import { cardRecapPath, isLegacyLayout, opCardId } from "../domain/paths.js";
-import type { CivilDate, UnixSeconds } from "../domain/types.js";
+import type { CivilDate, OutboxOp, UnixSeconds } from "../domain/types.js";
 
 export const MAX_FAST_FORWARD_RETRIES = 3;
 
@@ -86,6 +86,57 @@ export async function resumeIfHeadMoved(db: KernoDb, head: string): Promise<bool
  */
 export const ID_TAKEN_ERROR = "409 idTaken: 这个 cardId 远端已经是另一张卡";
 
+/**
+ * 撞号隔离的卡（kv，cardId 数组）。不只是被拒的那一条：同一张卡后来排的保存、跳过、改属性、
+ * 笔记改动也全都扣着不推（flush），题库同步也不拿远端那张的 meta 盖本机这条（library.syncLibrary）——
+ * 那个 cardId 在远端是别人的卡，往里写什么都是写进别人的卡。由 resolveIdTaken 放出来。
+ */
+export const ID_TAKEN_KEY = "idTakenCards";
+
+export async function idTakenCards(db: KernoDb): Promise<Set<string>> {
+  return new Set((await getKv<string[]>(db, ID_TAKEN_KEY)) ?? []);
+}
+
+async function quarantine(db: KernoDb, cardIds: readonly string[]): Promise<void> {
+  const cur = await idTakenCards(db);
+  for (const id of cardIds) cur.add(id);
+  await setKv(db, ID_TAKEN_KEY, [...cur]);
+}
+
+/**
+ * 一条里摘掉某张卡的那部分（resolveIdTaken 放弃这张卡时用）：只写它的 op 整个去掉，
+ * 一批里有它的（种子、导入、改属性、属性改名、公司标签）只摘它那几项，别的卡照推。
+ */
+export function withoutCard(ops: readonly OutboxOp[], cardId: string): OutboxOp[] {
+  const out: OutboxOp[] = [];
+  for (const op of ops) {
+    if (op.kind === "seedCards") {
+      const cards = op.cards.filter((c) => opCardId(c) !== cardId);
+      if (cards.length > 0) out.push({ ...op, cards });
+    } else if (op.kind === "recapImport") {
+      const items = op.items.filter((i) => opCardId(i) !== cardId);
+      if (items.length > 0) out.push({ ...op, items });
+    } else if (op.kind === "attrEdit") {
+      const edits = op.edits.filter((e) => e.cardId !== cardId);
+      if (edits.length > 0) out.push({ ...op, edits });
+    } else if (op.kind === "attrRename") {
+      const cardIds = op.cardIds.filter((id) => id !== cardId);
+      if (cardIds.length > 0) out.push({ ...op, cardIds });
+    } else if (op.kind === "companies") {
+      const updates = op.updates.filter((u) => opCardId(u) !== cardId);
+      if (updates.length > 0) out.push({ ...op, updates });
+    } else if (!cardIdsOfOps([op]).has(cardId)) out.push(op);
+  }
+  return out;
+}
+
+/** 这一条碰到隔离中的卡 → 整条扣着（见 flush 里的说明） */
+export function touchesIdTaken(entry: OutboxEntry, taken: ReadonlySet<string>): boolean {
+  if (taken.size === 0) return false;
+  for (const id of cardIdsOfOps(entry.ops)) if (taken.has(id)) return true;
+  return false;
+}
+
 /** 撞号拒掉的那条里用户写的东西：调用方留进草稿，一个字不丢 */
 export interface RefusedCard {
   cardId: string;
@@ -99,11 +150,12 @@ export async function flushOne(
   deps: FlushDeps,
   snapshot: OutboxEntry,
   refused: RefusedCard[] = [],
-): Promise<OpStatus> {
+): Promise<OpStatus | "gone"> {
   const { db, git, now } = deps;
   // 推库里此刻那份（领走和读 ops 同一个事务，见 db.claimOutbox）：改名可能刚改过建卡那条的种子
   const entry = await claimOutbox(db, snapshot.opId);
-  if (!entry) return "synced"; // 已经被合并掉了：没有东西要推
+  // 已经被合并删掉、或已经 synced：什么都没推。不报 synced —— 那会让调用方记一次「同步过」
+  if (!entry) return "gone";
 
   for (let attempt = 1; attempt <= MAX_FAST_FORWARD_RETRIES; attempt++) {
     try {
@@ -138,6 +190,7 @@ export async function flushOne(
           refused.push({ cardId, text: op.text, baseText: existing[cardRecapPath(cardId)] ?? null, images: op.images });
         }
         await patchOutbox(db, entry.opId, { status: "authRequired", lastError: ID_TAKEN_ERROR, nextAttemptAt: null });
+        await quarantine(db, plan.idCollisions);
         console.log(`[kerno] 建卡撞号，不推：${plan.idCollisions.join(", ")}`);
         return "authRequired";
       }
@@ -241,16 +294,28 @@ export async function flush(deps: FlushDeps): Promise<{
   // 旧格式仓库：一个请求都不发，等 HEAD 变了（resumeIfHeadMoved）再说。
   if (await legacyBlocked(deps.db)) return tally;
 
+  // 没推上去的条目读一次（waitsForSeed 用）；这一轮推成的从里面摘掉，后面等它的同一轮就能推
+  const unsynced = new Map((await deps.db.getAll("outbox")).filter((e) => e.status !== "synced").map((e) => [e.opId, e]));
+  let taken = await idTakenCards(deps.db);
+
   // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
   for (const entry of await dueOutbox(deps.db, deps.now())) {
+    // 撞号隔离中的卡：碰到它的条目整条扣着（不改状态、不算次数、一个请求都不发），直到 resolveIdTaken。
+    // 一条里还碰别的卡（一批改属性、属性改名）也整条扣：一条 = 一个 commit，拆开它就要改写条目、
+    // 而且「先推一半」会让本机和仓库对不上；放出来时 resolveIdTaken 只摘掉这张卡的那部分，别的照推
+    if (touchesIdTaken(entry, taken)) continue;
     // 改名 / 改来源排在建卡那条后面、而建卡那条还没推上去：这一轮不推它（不算次数、不发请求）
-    if (waitsForSeed(await deps.db.getAll("outbox"), entry)) continue;
+    if (waitsForSeed([...unsynced.values()], entry)) continue;
     const status = await flushOne(deps, entry, tally.refused);
+    if (status === "gone") continue;
     if (status === "authRequired" && (await legacyBlocked(deps.db))) {
       tally.authRequired += 1;
       break;
     }
+    // 刚撞号：同一轮后面那些碰这张卡的也要扣下
+    if (status === "authRequired") taken = await idTakenCards(deps.db);
     if (status === "synced") {
+      unsynced.delete(entry.opId);
       tally.synced += 1;
       for (const op of entry.ops) {
         if (op.kind !== "recap") continue;

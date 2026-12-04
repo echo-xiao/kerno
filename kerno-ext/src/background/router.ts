@@ -151,13 +151,22 @@ export type Msg =
    * 笔记页「写一条」= 建卡（spec 2026-12-03-kerno-generic-ui §3.4）。有 url → 网页卡，没有 → 笔记卡。
    * images 的 path 是 `assets/<哈希>.<扩展名>`（建卡前面板不知道 cardId，后台补成 cards/<cardId>/…）
    */
-  | { v: 1; type: "createCard"; url?: string; title: string; text: string; images: Array<{ path: string; base64: string }> }
+  | {
+      v: 1; type: "createCard"; url?: string; title: string; text: string; images: Array<{ path: string; base64: string }>;
+      /** 「重新建一张」：撞号放弃掉的那张的 cardId（cards.idTakenDrafts 的键） */
+      fromIdTaken?: string;
+    }
   /** 只改 meta.title，cardId 不变 */
   | { v: 1; type: "setTitle"; cardId: string; title: string }
   /** 属性面板「来源」行：网页 ↔ 笔记。LeetCode 卡拒绝 */
   | { v: 1; type: "setSource"; cardId: string; kind: "web" | "note" }
   /** 今天列表的笔记行：侧栏切到「笔记」显示这张卡（不开新标签） */
-  | { v: 1; type: "showCard"; cardId: string };
+  | { v: 1; type: "showCard"; cardId: string }
+  /**
+   * 建卡撞号的出口（sync.failed 的 action idTaken）。discard = 放弃本机这张：扣着的条目摘掉它、
+   * 本机题库 / 钉卡 / 缓存清掉、写的东西留进 idTakenDrafts（面板据此给「重新建一张」）
+   */
+  | { v: 1; type: "resolveIdTaken"; cardId: string; action: "discard" };
 
 type Refusal = { ok: false; reason: string };
 
@@ -231,12 +240,13 @@ export interface RouterDeps {
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
   pollRemote: () => Promise<{ changed: boolean }>;
   /** 建卡（background/cards.ts）：本地题库 + 一条 outbox，推送不等。同一网址已有卡 → 不建，钉住那张 */
-  createCard: (input: { url?: string; title: string; text: string; images: Array<{ path: string; base64: string }> }) =>
+  createCard: (input: { url?: string; title: string; text: string; images: Array<{ path: string; base64: string }>; fromIdTaken?: string }) =>
     Promise<{ ok: true; cardId: string; created: boolean } | Refusal>;
   setTitle: (cardId: string, title: string) => Promise<{ ok: true } | Refusal>;
   setSource: (cardId: string, kind: "web" | "note") => Promise<{ ok: true } | Refusal>;
   /** 钉住这张卡（纯本地），下一次状态的「笔记」页显示它 */
   showCard: (cardId: string) => Promise<{ ok: true } | Refusal>;
+  resolveIdTaken: (cardId: string, action: "discard") => Promise<{ ok: true } | Refusal>;
 }
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
@@ -538,7 +548,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         (msg.url !== undefined && (typeof msg.url !== "string" || msg.url.length > 2000)) ||
         !isStr(msg.title) || typeof msg.text !== "string" ||
         !Array.isArray(images) || images.length > 100 ||
-        !images.every((i) => i && typeof i === "object" && isStr(i.path) && typeof i.base64 === "string")
+        !images.every((i) => i && typeof i === "object" && isStr(i.path) && typeof i.base64 === "string") ||
+        (msg.fromIdTaken !== undefined && !isCardId(msg.fromIdTaken))
       ) {
         return { ok: false, reason: t("bg.badCard") };
       }
@@ -547,10 +558,17 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         title: msg.title,
         text: msg.text,
         images: images.map((i) => ({ path: i.path, base64: i.base64 })),
+        ...(msg.fromIdTaken !== undefined ? { fromIdTaken: msg.fromIdTaken } : {}),
       });
       if (!r.ok) return r;
       // 面板要分清「建了」和「打开了已有那张」（spec §3.4）：状态原样放 state 里，旁边带上这两个
       return { state: await deps.state(), cardId: r.cardId, created: r.created };
+    }
+    case "resolveIdTaken": {
+      if (!isCardId(msg.cardId) || msg.action !== "discard") return { ok: false, reason: t("bg.badCard") };
+      const r = await deps.resolveIdTaken(msg.cardId, msg.action);
+      if (!r.ok) return r;
+      return deps.state();
     }
     case "setTitle": {
       if (!isCardId(msg.cardId) || !isStr(msg.title)) return { ok: false, reason: t("bg.badCard") };

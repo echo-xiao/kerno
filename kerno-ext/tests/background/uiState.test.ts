@@ -46,9 +46,30 @@ describe("syncStatus", () => {
   });
 });
 
+describe("撞号和别的失败一起（fix round 2 #2）", () => {
+  const taken = e({
+    opId: "op-taken",
+    status: "authRequired",
+    lastError: ID_TAKEN_ERROR,
+    ops: [{ kind: "seedCards", cards: [{ cardId: "n-x", meta: {} as never, fromCreate: true }] }],
+  });
+  it("要重新授权的排在撞号前面：一张隔离的卡挡不住「去重新授权」", () => {
+    const auth = e({ opId: "op-auth", status: "authRequired", lastError: "401 auth: Bad credentials", createdAt: 9 });
+    expect(syncStatus([taken, auth], 1, null, 0)).toMatchObject({ kind: "failed", action: "reauth" });
+    const noWrite = e({ opId: "op-403", status: "authRequired", lastError: "403 forbidden: no", createdAt: 9 });
+    expect(syncStatus([taken, noWrite], 1, null, 0)).toMatchObject({ kind: "failed", action: "reauth" });
+  });
+  it("只有撞号：action idTaken（不给「重试」）、带上那张卡", () => {
+    expect(syncStatus([taken, e({ opId: "op-held" })], 1, null, 0)).toEqual({
+      kind: "failed", reason: reasonFor(ID_TAKEN_ERROR).reason, action: "idTaken", cardId: "n-x",
+    });
+  });
+});
+
 describe("reasonFor 把状态码翻成人话", () => {
-  it("建卡撞号：说清楚没推上去、正文在草稿里", () => {
+  it("建卡撞号：说清楚没推上去、正文在草稿里；动作不是重试", () => {
     expect(reasonFor(ID_TAKEN_ERROR).reason).toContain("草稿");
+    expect(reasonFor(ID_TAKEN_ERROR).action).toBe("idTaken");
   });
   it("旧格式仓库：一句话，叫人先搬家", () => {
     expect(reasonFor("仓库还是旧格式（problems/），先运行搬家脚本")).toEqual({

@@ -13,6 +13,9 @@ import { cacheImages } from "./images.js";
 import { entryFrom, seedNoteMetaFromCard } from "./library.js";
 import { commitNoteEdits } from "./noteEdits.js";
 import { reviewPlatformsOf } from "./scope.js";
+import { draftKey, getDraft, putDraft } from "./draft.js";
+import { cardIdsOfOps } from "../sync/commitPlan.js";
+import { ID_TAKEN_ERROR, ID_TAKEN_KEY, idTakenCards, withoutCard } from "../sync/outbox.js";
 
 /**
  * 笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）：createCard / setTitle / setSource / showCard。
@@ -70,7 +73,14 @@ const cleanTitle = (title: unknown): string | null => {
  */
 export async function createCard(
   deps: CardDeps,
-  input: { url?: string; title: string; text: string; images: ReadonlyArray<{ path: string; base64: string }> },
+  input: {
+    url?: string;
+    title: string;
+    text: string;
+    images: ReadonlyArray<{ path: string; base64: string }>;
+    /** 「重新建一张」：撞号放弃掉的那张（resolveIdTaken 留下的 idTakenDrafts 的键）。建成 / 并进已有那张后清掉它 */
+    fromIdTaken?: CardId;
+  },
   at: TabContext = NOWHERE,
 ): Promise<{ ok: true; cardId: CardId; created: boolean } | { ok: false; reason: string }> {
   const d = deps.db;
@@ -89,13 +99,22 @@ export async function createCard(
   if (url !== null) {
     const known = library.find((e) => e.source?.url && normalizeUrl(e.source.url) === url);
     if (known) {
+      // 「重新建一张」撞上同一网址已有的卡（多半就是另一台建的那张，同步读进来了）：照 §5 打开它，
+      // 写的东西放进它的草稿（已有草稿不盖），基准是它此刻的 card.md —— 存下去就是一次看得见的覆盖
+      if (input.fromIdTaken !== undefined && (await dropIdTakenDraft(d, input.fromIdTaken)) && !(await getDraft(d, known.cardId))) {
+        const cached = await cachedRecap(d, known.cardId);
+        const pendingImages = input.images.map((img) => ({ path: `${cardDir(known.cardId)}/${img.path}`, base64: img.base64 }));
+        await putDraft(d, { cardId: known.cardId, text: input.text, baseText: cached.recap, baseSha: cached.recapSha, pendingImages, updatedAt: deps.now() });
+        await cacheImages(d, pendingImages);
+      }
       await pin(d, known.cardId, at);
       return { ok: true, cardId: known.cardId, created: false };
     }
   }
 
   const now = deps.now();
-  const ids = new Set(library.map((e) => e.cardId));
+  // 放弃掉的撞号 id 也算占用：同一分钟再建同名的，不会又落回别人那张卡上（远端那张要等下次同步才进题库）
+  const ids = new Set([...library.map((e) => e.cardId), ...Object.keys((await getKv<Record<string, IdTakenDraft>>(d, ID_TAKEN_DRAFTS_KEY)) ?? {})]);
   const cardId = noteCardId(title, now, deps.timezone, (id) => ids.has(id));
   const sha = await gitBlobSha(input.text);
   const platform = url !== null ? "web" : "note";
@@ -136,7 +155,97 @@ export async function createCard(
   await cacheImages(d, images);
   // 纯笔记没有网页，不钉的话面板找不到它；网页卡钉在这一页上，和「当前标签页 = 这张卡」是同一张
   await pin(d, cardId, at);
+  if (input.fromIdTaken !== undefined) await dropIdTakenDraft(d, input.fromIdTaken);
   return { ok: true, cardId, created: true };
+}
+
+/**
+ * 撞号放弃掉的那张卡留下的正文（resolveIdTaken）：不挂在任何 cardId 上，面板据此给「重新建一张」
+ * （按钮 Task 4 画；重新建 = createCard 带上 fromIdTaken）。键 = 放弃掉的那个 cardId。
+ */
+export const ID_TAKEN_DRAFTS_KEY = "idTakenDrafts";
+export interface IdTakenDraft {
+  title: string;
+  /** 原来那张的种类（web / note）和归一化网址：「重新建一张」照这个建（网页卡 → 同一网址） */
+  kind: string;
+  url: string | null;
+  text: string;
+  /** 相对卡片目录的 `assets/…`（createCard 的 images 形状） */
+  images: Array<{ path: string; base64: string }>;
+  at: UnixSeconds;
+}
+
+export async function idTakenDrafts(d: KernoDb): Promise<Record<string, IdTakenDraft>> {
+  return (await getKv<Record<string, IdTakenDraft>>(d, ID_TAKEN_DRAFTS_KEY)) ?? {};
+}
+
+async function dropIdTakenDraft(d: KernoDb, cardId: CardId): Promise<boolean> {
+  const all = await idTakenDrafts(d);
+  if (!(cardId in all)) return false;
+  delete all[cardId];
+  await setKv(d, ID_TAKEN_DRAFTS_KEY, all);
+  return true;
+}
+
+/**
+ * 建卡撞号的出口（spec 2026-12-03-kerno-generic-ui §3.4）：action "discard" = 放弃本机这张。
+ *
+ * 一个事务里：outbox 里碰这张卡的条目摘掉它那部分（只有它的整条删；一批里还有别的卡的照推，
+ * 被拒那条剩下的退回 pending）、它的完成事件和推进记录删掉（没推上去过，留着会占今天的额度）、
+ * 本机题库这条、阅读缓存、草稿、钉卡清掉、移出隔离。写的东西（草稿优先 —— 它比最后一次保存新或一样；
+ * 没有就用最后一次保存的正文）留进 idTakenDrafts，面板「重新建一张」用。
+ * 远端那张下次同步按「本机没有」读进题库，再建同名的 cardId 就会带后缀。零请求。
+ */
+export async function resolveIdTaken(deps: CardDeps, cardId: unknown, action: unknown): Promise<CardResult> {
+  const d = deps.db;
+  if (action !== "discard" || typeof cardId !== "string") return { ok: false, reason: t("bg.badCard") };
+  const taken = await idTakenCards(d);
+  if (!taken.has(cardId)) return { ok: false, reason: t("bg.badCard") };
+  const entry = (await allLibrary(d)).find((e) => e.cardId === cardId);
+  const draft = await getDraft(d, cardId);
+  const pinned = await getKv<Pinned>(d, PINNED_KEY);
+  const editing = await getKv<{ cardId: string }>(d, "editing");
+  const kept = await idTakenDrafts(d);
+
+  const tx = d.transaction(["outbox", "events", "advances", "library", "kv"], "readwrite");
+  const outbox = tx.objectStore("outbox");
+  const touching = (await outbox.getAll())
+    .filter((e) => e.status !== "synced" && cardIdsOfOps(e.ops).has(cardId))
+    .sort((a, b) => a.createdAt - b.createdAt || (a.seq ?? 0) - (b.seq ?? 0));
+  const recaps: Array<Extract<OutboxOp, { kind: "recap" }>> = [];
+  for (const e of touching) {
+    for (const op of e.ops) if (op.kind === "recap" && op.cardId === cardId) recaps.push(op);
+    const ops = withoutCard(e.ops, cardId);
+    if (ops.length === 0) await outbox.delete(e.opId);
+    else await outbox.put({ ...e, ops, ...(e.lastError === ID_TAKEN_ERROR ? { status: "pending" as const, lastError: null, nextAttemptAt: null } : {}) });
+  }
+  const events = tx.objectStore("events");
+  for (const ev of await events.getAll()) if (ev.cardId === cardId) await events.delete(ev.eventId);
+  await tx.objectStore("advances").delete(cardId);
+  await tx.objectStore("library").delete(cardId);
+
+  const prefix = `${cardDir(cardId)}/`;
+  const images = [...recaps.flatMap((r) => r.images), ...(draft?.pendingImages ?? [])]
+    .map((img) => ({ path: img.path.startsWith(prefix) ? img.path.slice(prefix.length) : img.path, base64: img.base64 }))
+    .filter((img, i, all) => ASSET.test(img.path) && all.findIndex((x) => x.path === img.path) === i);
+  const text = draft?.text ?? recaps[recaps.length - 1]?.text ?? "";
+  kept[cardId] = {
+    title: entry?.title ?? cardId,
+    kind: entry?.kind ?? "note",
+    url: entry?.source?.url ? normalizeUrl(entry.source.url) : null,
+    text,
+    images,
+    at: deps.now(),
+  };
+  const kv = tx.objectStore("kv");
+  await kv.put({ key: ID_TAKEN_DRAFTS_KEY, value: kept });
+  await kv.put({ key: ID_TAKEN_KEY, value: [...taken].filter((id) => id !== cardId) });
+  await kv.put({ key: draftKey(cardId), value: null });
+  await kv.put({ key: recapKey(cardId), value: null });
+  if (pinned?.cardId === cardId) await kv.put({ key: PINNED_KEY, value: null });
+  if (editing?.cardId === cardId) await kv.put({ key: "editing", value: null });
+  await tx.done;
+  return { ok: true };
 }
 
 /**

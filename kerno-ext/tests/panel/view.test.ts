@@ -123,6 +123,14 @@ describe("同步状态文案", () => {
     expect(v.notes.find((x) => x.bad)!.actions).toEqual([{ label: "重试", type: "retry" }]);
   });
 
+  it("建卡撞号不给「重试」（重试只会再被拒）", () => {
+    const v = viewFor({
+      ...base,
+      sync: { kind: "failed", reason: "撞号", action: "idTaken", cardId: "n-x" },
+    });
+    expect(v.notes.find((x) => x.bad)!.actions).toEqual([]);
+  });
+
   it("从没同步过不说「已同步」", () => {
     const v = viewFor({ ...base, sync: { kind: "never" } });
     expect(v.notes.map((n) => n.text).join()).not.toContain("已同步");

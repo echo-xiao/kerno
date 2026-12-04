@@ -16,6 +16,7 @@ import {
 import type { CivilDate, CompletionEvent, OutboxOp, Policy, UnixSeconds } from "../domain/types.js";
 import { ROUND_KEY, activeRound } from "./round.js";
 import { reviewPlatformsOf } from "./scope.js";
+import { idTakenCards } from "../sync/outbox.js";
 
 /** 上一次看过整棵树（判笔记改动）的时刻（spec any-content §3 的 lastSyncedAt） */
 export const NOTE_SYNC_KEY = "noteSyncAt";
@@ -40,7 +41,9 @@ export async function recordNoteEdits(deps: NoteEditDeps): Promise<{ edits: numb
   await setKv(deps.db, NOTE_SYNC_KEY, deps.now());
   if (!policy) return { edits: 0, completions: 0 };
 
-  const library = await allLibrary(deps.db);
+  // 撞号隔离中的卡：树里那份 card.md 是别人的，不是这张卡被改了（不记改动、不算完成）
+  const taken = await idTakenCards(deps.db);
+  const library = (await allLibrary(deps.db)).filter((e) => !taken.has(e.cardId));
   const advanced = new Map<string, CivilDate | null>();
   for (const e of library) if (platformOf(e) === "note" || platformOf(e) === "web") advanced.set(e.cardId, await lastAdvanceDay(deps.db, e.cardId));
   const edits = detectNoteEdits({

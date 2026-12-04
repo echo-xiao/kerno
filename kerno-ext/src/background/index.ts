@@ -7,7 +7,7 @@ import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
-import { createCard, pinnedCard, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
+import { createCard, pinnedCard, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
   allLibrary,
@@ -573,6 +573,12 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     return r;
   },
   showCard: async (cardId) => showCard(d, cardId, await tabContext(d)),
+  // 放弃撞号那张：被拒那条剩下的（别的卡的部分）和扣着的条目放出来，推一次（同 setSkip，零 LeetCode 请求）
+  resolveIdTaken: async (cardId, action) => {
+    const r = await resolveIdTaken(await cardDepsFor(d), cardId, action);
+    if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    return r;
+  },
 
   setSkip: async (cardId: string, skip: boolean) => {
     const entry = (await allLibrary(d)).find((e) => e.cardId === cardId);

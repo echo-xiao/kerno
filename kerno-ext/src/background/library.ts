@@ -24,6 +24,7 @@ import { UNSCHEDULED, type CardId, type CivilDate, type CardMeta, type UnixSecon
 import { decodeMeta, decodeMetaAt } from "../domain/metaCodec.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { PREVIOUS_PLAN_KEY } from "./intake.js";
+import { idTakenCards } from "../sync/outbox.js";
 
 export interface LibraryDeps {
   db: KernoDb;
@@ -152,7 +153,13 @@ export async function syncLibrary(
   const commitSha = await deps.head();
   const entries = await deps.tree(commitSha);
   const known = await librarySHAs(deps.db);
-  const { fetch } = staleMetas(entries, known);
+  // 撞号隔离中的卡（outbox.ID_TAKEN_KEY）：远端那份 meta 是别人的卡，不拿它盖本机这条（也就不读，少请求）。
+  // resolveIdTaken 删掉本机这条之后，下一次同步按「本机没有」读进来 —— 那时它才是题库里的一张
+  const taken = await idTakenCards(deps.db);
+  const fetch = staleMetas(entries, known).fetch.filter((e) => {
+    const id = cardIdOfMetaPath(e.path);
+    return id === null || !taken.has(id);
+  });
 
   if (fetch.length === 0) return { read: 0, skipped: known.size, broken: [] };
 

@@ -105,6 +105,33 @@ export function requiredPaths(ops: readonly OutboxOp[], timezone: string): strin
   return [...paths];
 }
 
+/**
+ * 这一条碰到哪些卡（写它的 meta / card.md / 图）。撞号隔离用（outbox.flush 按它整条扣下）：
+ * 和 requiredPaths 认的是同一批 op，外加 recapImport 的各项（它靠树判断，不读文件）。
+ */
+export function cardIdsOfOps(ops: readonly OutboxOp[]): Set<string> {
+  const ids = new Set<string>();
+  const add = (x: Parameters<typeof opCardId>[0]): void => {
+    const id = opCardId(x);
+    if (id !== null) ids.add(id);
+  };
+  for (const op of ops) {
+    if (op.kind === "captured") {
+      const id = capturedCardId(op);
+      if (id !== null) ids.add(id);
+    } else if (op.kind === "companies") for (const u of op.updates) add(u);
+    else if (op.kind === "seedCards") for (const c of op.cards) add(c);
+    else if (op.kind === "recapImport") for (const it of op.items) add(it);
+    else if (op.kind === "attrEdit") for (const e of op.edits) ids.add(e.cardId);
+    else if (op.kind === "attrRename") for (const id of op.cardIds) ids.add(id);
+    else if (
+      op.kind === "recap" || op.kind === "review" || op.kind === "cardInfo" ||
+      op.kind === "noteEdited" || op.kind === "reschedule" || op.kind === "void"
+    ) add(op);
+  }
+  return ids;
+}
+
 export interface CommitInput {
   ops: readonly OutboxOp[];
   /** 基础提交上这些路径的当前内容；null 表示远端没有这个文件 */
@@ -142,7 +169,8 @@ function createIdCollisions(ops: readonly OutboxOp[], existing: Record<string, s
       const text = ops.find((o) => o.kind === "recap" && opCardId(o) === c.cardId);
       const mine =
         (remote.createdAt != null && remote.createdAt === c.meta.createdAt) ||
-        (text?.kind === "recap" && existing[cardRecapPath(c.cardId)] === text.text);
+        // 空正文不算证据：两张空卡的 card.md 一样，说明不了远端那张是这条推的
+        (text?.kind === "recap" && text.text !== "" && existing[cardRecapPath(c.cardId)] === text.text);
       if (!mine) out.push(c.cardId);
     }
   }
@@ -262,8 +290,15 @@ export function planCommit(input: CommitInput): {
         const id = opCardId(c);
         if (id === null) continue;
         const key = cardMetaPath(id);
-        if (metas.has(key) || readMetaAt(existing[key], key)) continue;
         const seed = cardMetaFromStored(c.meta);
+        const remote = metas.get(key) ?? readMetaAt(existing[key], key);
+        if (remote) {
+          // 建卡的种子走到这里，远端那份就是自己上次推的（撞号的在 createIdCollisions 已经整条拒了）：
+          // 上次推成了、响应丢了，重试之前改了名 / 改了来源（amendCreateSeed 改的是种子）——
+          // 照 cardInfo 的样子把标题、kind、source 搬到远端那份上，不然这次改动就丢了。没变就不写（见下面）
+          if (c.fromCreate && seed) metas.set(key, withSeedInfo(remote, seed));
+          continue;
+        }
         if (!seed) continue;
         metas.set(key, seed);
         seeded += 1;
@@ -608,6 +643,13 @@ const isBuiltinGroup = (g: string): boolean => g === COMPANY_ATTR || g === TECHN
  * 仓库里 `path` 那份 meta。cardId 取路径里的文件夹名：没写 cardId 的旧笔记 meta
  * 也照样读得出来（改造前 decodeMeta 不要 cardId；core-generic §3.1）。
  */
+/** 建卡种子里用户能改的那几项（标题、kind、source）搬到远端那份 meta 上（cardInfo 的规则：网址有就留着） */
+function withSeedInfo(remote: CardMeta, seed: CardMeta): CardMeta {
+  const { source: _s, ...rest } = remote;
+  const source = seed.source ?? remote.source;
+  return { ...rest, title: seed.title, kind: seed.kind, ...(source ? { source } : {}) };
+}
+
 function readMetaAt(raw: string | null | undefined, path: string): CardMeta | null {
   const id = cardIdOfMetaPath(path);
   return id ? decodeMetaAt(raw, id) : decodeMeta(raw);

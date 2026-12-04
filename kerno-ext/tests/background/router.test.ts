@@ -47,6 +47,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   setTitle: vi.fn(async () => ({ ok: true as const })),
   setSource: vi.fn(async () => ({ ok: true as const })),
   showCard: vi.fn(async () => ({ ok: true as const })),
+  resolveIdTaken: vi.fn(async () => ({ ok: true as const })),
   ...over,
 });
 
@@ -696,7 +697,21 @@ describe("笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）",
     const bad = deps();
     expect(await handleMessage({ v: 1, type: "createCard", title: 1 as unknown as string, text: "x", images: [] }, bad)).toMatchObject({ ok: false });
     expect(await handleMessage({ v: 1, type: "createCard", title: "t", text: "x", images: "x" as unknown as [] }, bad)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "createCard", title: "t", text: "x", images: [], fromIdTaken: "../x" }, bad)).toMatchObject({ ok: false });
     expect(bad.createCard).not.toHaveBeenCalled();
+    // 「重新建一张」带上放弃掉的那张
+    await handleMessage({ v: 1, type: "createCard", title: "t", text: "x", images: [], fromIdTaken: "n-old" }, d);
+    expect(d.createCard).toHaveBeenLastCalledWith({ title: "t", text: "x", images: [], fromIdTaken: "n-old" });
+  });
+  it("resolveIdTaken：只认 discard、cardId 要像样；成了回状态，被拒原样回", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "n-1", action: "discard" }, d)).toEqual({ state: "ok" });
+    expect(d.resolveIdTaken).toHaveBeenCalledWith("n-1", "discard");
+    expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "n-1", action: "retry" as "discard" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "../x", action: "discard" }, d)).toMatchObject({ ok: false });
+    expect(d.resolveIdTaken).toHaveBeenCalledTimes(1);
+    const refused = deps({ resolveIdTaken: vi.fn(async () => ({ ok: false as const, reason: "no" })) });
+    expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "n-1", action: "discard" }, refused)).toEqual({ ok: false, reason: "no" });
   });
   it("setTitle / setSource / showCard：cardId 不对、来源不是 web/note 就拒绝", async () => {
     const d = deps();

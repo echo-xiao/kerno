@@ -9,7 +9,11 @@ export type SyncStatus =
   | { kind: "never" }
   | { kind: "synced"; at: UnixSeconds }
   | { kind: "pending"; count: number }
-  | { kind: "failed"; reason: string; action: "retry" | "reauth" }
+  /**
+   * action idTaken：建卡撞号（outbox.ID_TAKEN_ERROR）。重试没有用（远端那张一直在），不给「重试」；
+   * 出口是 resolveIdTaken（面板的「放弃这张 / 重新建一张」，Task 4 画）。cardId = 撞号的那张
+   */
+  | { kind: "failed"; reason: string; action: "retry" | "reauth" | "idTaken"; cardId?: string }
   /**
    * 写题解撞上「别人改过了」。
    *
@@ -69,14 +73,14 @@ export type CaptureStatus =
 /** 「刚覆盖过」的保鲜期。它是一句话不是一个状态，过期就该消失。 */
 const OVERWROTE_FRESH = 120;
 
-export function reasonFor(lastError: string): { reason: string; action: "retry" | "reauth" } {
+export function reasonFor(lastError: string): { reason: string; action: "retry" | "reauth" | "idTaken" } {
   // 旧格式仓库（outbox 的 LEGACY_LAYOUT_ERROR）。「重试」= 跑一轮心跳：搬完家 HEAD 变了就放开
   if (lastError.includes("旧格式")) {
     return { reason: t("bg.sync.legacy"), action: "retry" };
   }
-  // 建卡撞号（outbox.ID_TAKEN_ERROR）：没有可重试的，正文已在草稿里
+  // 建卡撞号（outbox.ID_TAKEN_ERROR）：没有可重试的，正文已在草稿里；出口是 resolveIdTaken
   if (lastError.includes("idTaken")) {
-    return { reason: t("bg.sync.idTaken"), action: "retry" };
+    return { reason: t("bg.sync.idTaken"), action: "idTaken" };
   }
   if (lastError.includes("notFastForward")) {
     return { reason: t("bg.sync.merge"), action: "retry" };
@@ -114,8 +118,15 @@ export function syncStatus(
     return { kind: "overwroteRemote", cardId: overwrote.cardId };
   }
   // 失败优先：它需要人做决定，而「还有 3 条待同步」只是在描述排队。
-  const failed = live.find((e) => e.lastError);
-  if (failed) return { kind: "failed", ...reasonFor(failed.lastError as string) };
+  // 撞号排在别的失败后面：它只关一张卡，而重新授权 / 没有写权限关的是整个同步 ——
+  // 一张隔离中的卡不能把「去重新授权」挡住（隔离可以一直不处理）
+  const failures = live.filter((e) => e.lastError).map((e) => ({ e, r: reasonFor(e.lastError as string) }));
+  const failed = failures.find((f) => f.r.action !== "idTaken") ?? failures[0];
+  if (failed) {
+    if (failed.r.action !== "idTaken") return { kind: "failed", ...failed.r };
+    const cardId = failed.e.ops.flatMap((op) => (op.kind === "seedCards" ? op.cards.filter((c) => c.fromCreate) : []))[0]?.cardId;
+    return { kind: "failed", ...failed.r, ...(cardId ? { cardId } : {}) };
+  }
   if (live.length > 0) return { kind: "pending", count: live.length };
   if (lastSyncedAt === null) return { kind: "never" };
   return { kind: "synced", at: lastSyncedAt };

@@ -337,13 +337,15 @@ export async function patchOutbox(
  * flushOne 领走一条：**同一个事务里**标 sending、记次数、读出库里此刻的 ops。
  * 推的是这份，不是调用方手里 dueOutbox 那份快照 —— amendCreateSeed 可能在两者之间改过种子；
  * 和它在同一张表上串行，二者只有「改在领走之前（推新的）」或「领走在先（它看到 sending 不碰）」两种次序。
- * 条目已经没了（被合并删掉）→ null。
+ * 条目已经没了（被合并删掉）或已经 synced → null：没有东西要推。
+ * 已 synced 的不会是另一个 flush 刚推完的 —— flushNow 是单飞的（index.ts），同一时刻只有一个 flush 在领；
+ * 这里只防调用方手里的快照过期（它领之前，这条已经被前面的处理标成 synced）。
  */
 export async function claimOutbox(db: KernoDb, opId: string): Promise<OutboxEntry | null> {
   const tx = db.transaction("outbox", "readwrite");
   const cur = await tx.store.get(opId);
   let claimed: OutboxEntry | null = null;
-  if (cur) {
+  if (cur && cur.status !== "synced") {
     claimed = { ...cur, status: "sending", attempts: cur.attempts + 1 };
     await tx.store.put(claimed);
   }
