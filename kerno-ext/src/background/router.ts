@@ -166,7 +166,12 @@ export type Msg =
    * 建卡撞号的出口（sync.failed 的 action idTaken）。discard = 放弃本机这张：扣着的条目摘掉它、
    * 本机题库 / 钉卡 / 缓存清掉、写的东西留进 idTakenDrafts（面板据此给「重新建一张」）
    */
-  | { v: 1; type: "resolveIdTaken"; cardId: string; action: "discard" };
+  | { v: 1; type: "resolveIdTaken"; cardId: string; action: "discard" | "drop" | "recreate" }
+  /**
+   * 网页「写一条」还没存成卡时的草稿（draft.saveNewDraft）：按这一页的网址存，面板重开不丢字。
+   * 和 saveDraft 一样不进 outbox、不回状态。images 是 `assets/<哈希>.<扩展名>`（createCard 的形状）
+   */
+  | { v: 1; type: "saveNewDraft"; url: string; title: string; text: string; images: Array<{ path: string; base64: string }> };
 
 type Refusal = { ok: false; reason: string };
 
@@ -246,7 +251,8 @@ export interface RouterDeps {
   setSource: (cardId: string, kind: "web" | "note") => Promise<{ ok: true } | Refusal>;
   /** 钉住这张卡（纯本地），下一次状态的「笔记」页显示它 */
   showCard: (cardId: string) => Promise<{ ok: true } | Refusal>;
-  resolveIdTaken: (cardId: string, action: "discard") => Promise<{ ok: true } | Refusal>;
+  resolveIdTaken: (cardId: string, action: "discard" | "drop" | "recreate") => Promise<{ ok: true } | Refusal>;
+  saveNewDraft: (input: { url: string; title: string; text: string; images: Array<{ path: string; base64: string }> }) => Promise<void>;
 }
 
 /** content script 只允许来自 leetcode.com；面板只允许来自本扩展。 */
@@ -565,10 +571,29 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return { state: await deps.state(), cardId: r.cardId, created: r.created };
     }
     case "resolveIdTaken": {
-      if (!isCardId(msg.cardId) || msg.action !== "discard") return { ok: false, reason: t("bg.badCard") };
+      if (!isCardId(msg.cardId) || !["discard", "drop", "recreate"].includes(msg.action)) return { ok: false, reason: t("bg.badCard") };
       const r = await deps.resolveIdTaken(msg.cardId, msg.action);
       if (!r.ok) return r;
       return deps.state();
+    }
+    case "saveNewDraft": {
+      const images = msg.images;
+      if (
+        typeof msg.url !== "string" || msg.url.length === 0 || msg.url.length > 2000 ||
+        typeof msg.title !== "string" || msg.title.length > 2000 || typeof msg.text !== "string" ||
+        !Array.isArray(images) || images.length > 100 ||
+        !images.every((i) => i && typeof i === "object" && isStr(i.path) && /^assets\/[0-9a-f]{1,64}\.[a-z0-9]{1,5}$/.test(i.path) && typeof i.base64 === "string")
+      ) {
+        return { ok: false, reason: t("bg.badCard") };
+      }
+      await deps.saveNewDraft({
+        url: msg.url,
+        title: msg.title,
+        text: msg.text,
+        images: images.map((i) => ({ path: i.path, base64: i.base64 })),
+      });
+      // 不回状态：同 saveDraft（每打半秒字算一遍全量不值）
+      return { ok: true };
     }
     case "setTitle": {
       if (!isCardId(msg.cardId) || !isStr(msg.title)) return { ok: false, reason: t("bg.badCard") };

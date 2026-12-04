@@ -48,6 +48,7 @@ const deps = (over: Partial<RouterDeps> = {}): RouterDeps => ({
   setSource: vi.fn(async () => ({ ok: true as const })),
   showCard: vi.fn(async () => ({ ok: true as const })),
   resolveIdTaken: vi.fn(async () => ({ ok: true as const })),
+  saveNewDraft: vi.fn(async () => {}),
   ...over,
 });
 
@@ -712,6 +713,23 @@ describe("笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）",
     expect(d.resolveIdTaken).toHaveBeenCalledTimes(1);
     const refused = deps({ resolveIdTaken: vi.fn(async () => ({ ok: false as const, reason: "no" })) });
     expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "n-1", action: "discard" }, refused)).toEqual({ ok: false, reason: "no" });
+  });
+  it("resolveIdTaken：笔记页的 drop / recreate 也认（Task 4）", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "n-1", action: "drop" }, d)).toEqual({ state: "ok" });
+    expect(await handleMessage({ v: 1, type: "resolveIdTaken", cardId: "n-1", action: "recreate" }, d)).toEqual({ state: "ok" });
+    expect(d.resolveIdTaken).toHaveBeenNthCalledWith(1, "n-1", "drop");
+    expect(d.resolveIdTaken).toHaveBeenNthCalledWith(2, "n-1", "recreate");
+  });
+  it("saveNewDraft：形状对就交给后台、不回状态；图只认 assets/<哈希>.<扩展名>", async () => {
+    const d = deps();
+    const msg = { v: 1 as const, type: "saveNewDraft" as const, url: "https://a.com/x", title: "T", text: "正文", images: [{ path: "assets/ab12.png", base64: "QQ==" }] };
+    expect(await handleMessage(msg, d)).toEqual({ ok: true });
+    expect(d.saveNewDraft).toHaveBeenCalledWith({ url: "https://a.com/x", title: "T", text: "正文", images: [{ path: "assets/ab12.png", base64: "QQ==" }] });
+    expect(await handleMessage({ ...msg, images: [{ path: "cards/x/assets/ab.png", base64: "QQ==" }] }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ ...msg, url: "" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ ...msg, text: 1 as unknown as string }, d)).toMatchObject({ ok: false });
+    expect(d.saveNewDraft).toHaveBeenCalledTimes(1);
   });
   it("setTitle / setSource / showCard：cardId 不对、来源不是 web/note 就拒绝", async () => {
     const d = deps();

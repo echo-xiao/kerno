@@ -173,6 +173,14 @@ export interface PanelState {
   }>;
   /** 今天的提交清单（分享图用）。后台算好，全部来自本地库，零网络 */
   daily: DailyList;
+  /**
+   * 还没卡的网页（spec 2026-12-03-kerno-generic-ui §3.2「网页、还没卡」）：「这页还没有笔记」+「写一条」。
+   * url 是归一化后的这一页（建卡的来源、草稿的键）；title 是网页标题（标题框的缺省）；
+   * draft = 写了一半的（按网址存，面板重开不丢）。null / 缺 = 不是这种页面
+   */
+  newCard?: { url: string; title: string; draft: { title: string; text: string; images: Record<string, string> } | null } | null;
+  /** 建卡撞号要人处理的那一张：quarantined = 还在隔离（挡着推送），false = 放弃后留下的那份。null / 缺 = 没有 */
+  idTaken?: { cardId: string; title: string; quarantined: boolean } | null;
 }
 
 export interface RowView {
@@ -410,6 +418,10 @@ export interface RecapState {
   attrs?: Record<string, string[]>;
   /** meta.review === false（···「跳过」）。null = 题库里还没有这张卡；旧状态没有这个字段 */
   skip?: boolean | null;
+  /** 这张卡的来源（leetcode / web / note）。旧状态没有 = LeetCode */
+  platform?: string;
+  /** 保存过的链接（meta.source.url）。笔记卡可能没有 */
+  sourceUrl?: string | null;
 }
 
 /** 编辑态。它的存在本身就是「编辑器开着」—— 草稿在，编辑器就在。 */

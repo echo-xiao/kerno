@@ -1,7 +1,7 @@
 import { CONFIG } from "../config.js";
 import { beginAuth, cancelAuth, pollAuthOnce, type AuthDeps } from "./auth.js";
 import { applyPolicy, previewPolicy } from "../practice/policyChange.js";
-import { asShown, normalizeManual, readShown, shownKey, shownProblem, tabFor } from "./activeProblem.js";
+import { asShown, lastUnlessNewPage, newPageKey, normalizeManual, readShown, shownKey, shownProblem, tabFor } from "./activeProblem.js";
 import { currentCardOf, shouldRecheck, type CurrentCard } from "./currentCard.js";
 import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
@@ -30,7 +30,8 @@ import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./tod
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
-import { clearDraft, getDraft, keepRefusedText, putDraft } from "./draft.js";
+import { clearDraft, getDraft, keepRefusedText, putDraft, saveNewDraft } from "./draft.js";
+import { normalizeUrl } from "../domain/cardIdOf.js";
 import { putNotice, remoteChangedWhileEditing, remoteChangedText } from "./notice.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
@@ -165,8 +166,9 @@ async function notifyIfShownChanged(d: KernoDb): Promise<void> {
     normalizeManual(await getKv<unknown>(d, "manualTab")),
     await getKv<{ cardId: string }>(d, "editing"),
   );
-  const shown = shownProblem(problem, last, await pinnedCard(d, card?.url ?? null));
-  const key = shownKey(shown ? await shownCardId(d, shown) : null, tab);
+  const shown = shownProblem(problem, lastUnlessNewPage(card, last), await pinnedCard(d, card?.url ?? null));
+  // 没卡的网页之间切换也要推：「写一条」那一屏的地址 / 标题跟着这一页（newPageKey）
+  const key = shownKey(shown ? await shownCardId(d, shown) : newPageKey(card), tab);
   if (key === lastPushed) return;
   lastPushed = key;
   await notifyPanel(chrome.runtime);
@@ -560,6 +562,10 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     if (r.ok && r.created) void flushNow(d).then(() => notifyPanel(chrome.runtime));
     return r;
   },
+  saveNewDraft: async (input) => {
+    // 键和 currentCard 给面板的网址同一种归一化（面板送回来的就是那个，这里再归一次不信它）
+    await saveNewDraft(d, { ...input, url: normalizeUrl(input.url) }, now());
+  },
   setTitle: async (cardId, title) => {
     const r = await setTitle(await cardDepsFor(d), cardId, title);
     if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
@@ -575,7 +581,8 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   showCard: async (cardId) => showCard(d, cardId, await tabContext(d)),
   // 放弃撞号那张：被拒那条剩下的（别的卡的部分）和扣着的条目放出来，推一次（同 setSkip，零 LeetCode 请求）
   resolveIdTaken: async (cardId, action) => {
-    const r = await resolveIdTaken(await cardDepsFor(d), cardId, action);
+    // 「重新建一张」建的是新卡，钉在当前标签页上（同 createCard）
+    const r = await resolveIdTaken(await cardDepsFor(d), cardId, action, await tabContext(d));
     if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
     return r;
   },
@@ -848,7 +855,7 @@ async function doFlush(d: KernoDb): Promise<void> {
 /** 面板显示着的那张卡 —— 和 state.ts 同一笔账（shownProblem + cardIds.shownCardId）。纯本地 */
 async function shownCard(d: KernoDb): Promise<string | null> {
   const card = await currentCard(d);
-  const cur = shownProblem(asShown(card), readShown(await getKv<unknown>(d, "lastProblem")), await pinnedCard(d, card?.url ?? null));
+  const cur = shownProblem(asShown(card), lastUnlessNewPage(card, readShown(await getKv<unknown>(d, "lastProblem"))), await pinnedCard(d, card?.url ?? null));
   return cur ? shownCardId(d, cur) : null;
 }
 
@@ -1155,7 +1162,7 @@ async function currentCard(d: KernoDb): Promise<CurrentCard | null> {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   const card = await currentCardOf(d, tab);
   // 记下来：切到别的标签页之后，「本题」还要继续显示这一道（见 activeProblem.tabFor）。
-  // 只记进「本题」那一屏的卡（现在只有 LeetCode，asShown）；形状是 ShownCard，旧行由 readShown 照读
+  // 只记进「笔记」那一屏的卡（有 cardId 的，asShown）；形状是 ShownCard，旧行由 readShown 照读
   const shown = asShown(card);
   if (shown) await setKv(d, "lastProblem", shown);
   return card;

@@ -3,7 +3,7 @@ import { dailyCapOf, panelState, type StateEnv } from "../../src/background/stat
 import { openDb, putLibrary, setKv, type LibraryEntry } from "../../src/store/db.js";
 import { ANY_SCOPE } from "../../src/practice/candidates.js";
 import { cardIdFor } from "../../src/domain/paths.js";
-import { putDraft } from "../../src/background/draft.js";
+import { putDraft, saveNewDraft } from "../../src/background/draft.js";
 import { showCard } from "../../src/background/cards.js";
 import { clearRepoListing, refreshRepoListing, setRepoSuggestion, setRepoWatching } from "../../src/background/repos.js";
 
@@ -107,17 +107,59 @@ describe("面板状态", () => {
     expect(s.tab).toBe("problem");
   });
 
-  it("网页（有卡 / 没卡）：currentCard 照给；「本题」那一屏照旧显示上次那道 LeetCode 题（网页的样子在 Task 4）", async () => {
+  it("网页、还没卡：不退回上次那道题 —— 笔记页是「这页还没有笔记」（newCard），currentCard 照给（spec §3.2）", async () => {
     const db = await fresh();
     await setKv(db, "lastProblem", { problemId: 33, slug: "p33", title: "33. 旧形状" });
     const web = { cardId: null, platform: "web", title: "知乎", url: "https://zhihu.com/question/1", isNew: true };
     const s = await panelState(db, { ...env, currentCard: async () => web });
     expect(s.currentCard).toEqual(web);
     expect(s.tab).toBe("problem");
+    expect(s.recap).toBeNull();
+    expect(s.newCard).toEqual({ url: web.url, title: "知乎", draft: null });
+    // 写了一半的（按网址存）跟着回来：标题、正文、图（data URL）
+    await saveNewDraft(db, { url: web.url, title: "改过的题名", text: "![](assets/ab.png)", images: [{ path: "assets/ab.png", base64: "QUJD" }] }, 1);
+    const again = await panelState(db, { ...env, currentCard: async () => web });
+    expect(again.newCard?.draft).toEqual({ title: "改过的题名", text: "![](assets/ab.png)", images: { "assets/ab.png": "data:image/png;base64,QUJD" } });
+  });
+
+  it("chrome:// 之类（没有当前卡）：照旧显示上次那道 LeetCode 题，没有 newCard", async () => {
+    const db = await fresh();
+    await setKv(db, "lastProblem", { problemId: 33, slug: "p33", title: "33. 旧形状" });
+    const s = await panelState(db, { ...env, currentCard: async () => null });
     // 旧形状的 lastProblem 照读：cardId 现算
     expect(s.recap?.cardId).toBe("lc-0033-p33");
     expect(s.recap?.title).toBe("33. 旧形状");
     expect(s.recap?.url).toBe("https://leetcode.com/problems/p33/");
+    expect(s.recap?.platform).toBe("leetcode");
+    expect(s.newCard).toBeNull();
+  });
+
+  it("网页、已有卡：笔记页显示那张网页卡（来源、链接带下来），自动切到笔记", async () => {
+    const db = await fresh();
+    const card: LibraryEntry = {
+      ...entry(1), cardId: "n-20261203-1000-dp", kind: "web", title: "如何理解 DP", attrs: {},
+      source: { url: "https://www.zhihu.com/question/39948290", platform: "web" },
+    };
+    delete card.lc;
+    await putLibrary(db, [card]);
+    const web = { cardId: card.cardId, platform: "web", title: "如何理解 DP", url: "https://www.zhihu.com/question/39948290", isNew: false };
+    const s = await panelState(db, { ...env, currentCard: async () => web });
+    expect(s.tab).toBe("problem");
+    expect(s.recap).toMatchObject({ cardId: card.cardId, title: "如何理解 DP", platform: "web", sourceUrl: "https://www.zhihu.com/question/39948290" });
+    expect(s.recap?.attrs?.["来源"]).toEqual(["zhihu.com"]);
+    expect(s.newCard).toBeNull();
+  });
+
+  it("建卡撞号：隔离中的那张先给（带题名），放弃后留下的那份其次", async () => {
+    const db = await fresh();
+    const card: LibraryEntry = { ...entry(1), cardId: "n-20261203-1000-x", kind: "note", title: "我的笔记", attrs: {} };
+    delete card.lc;
+    await putLibrary(db, [card]);
+    await setKv(db, "idTakenDrafts", { "n-old": { title: "旧的", kind: "note", url: null, text: "t", images: [], at: 1 } });
+    await setKv(db, "idTakenCards", [card.cardId]);
+    expect((await panelState(db, env)).idTaken).toEqual({ cardId: card.cardId, title: "我的笔记", quarantined: true });
+    await setKv(db, "idTakenCards", []);
+    expect((await panelState(db, env)).idTaken).toEqual({ cardId: "n-old", title: "旧的", quarantined: false });
   });
 
   it("showCard 钉住的卡：下一次状态在「笔记」页显示它（压过当前 LeetCode 题页）；换了页面就不再显示", async () => {

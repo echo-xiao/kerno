@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizeManual, readShown, shownKey, shownProblem, tabFor } from "../../src/background/activeProblem.js";
+import { asShown, lastUnlessNewPage, newPageKey, normalizeManual, readShown, shownKey, shownProblem, tabFor } from "../../src/background/activeProblem.js";
 // slugFromUrl / resolveProblem 的测试跟着搬到了 tests/platforms/leetcode/tab.test.ts
 
 describe("tabFor", () => {
@@ -169,5 +169,27 @@ describe("tabFor 认 editing", () => {
     expect(tabFor({ cardId: "a", hasLast: true }, null, null)).toBe("problem");
     expect(tabFor({ cardId: null, hasLast: false }, { tab: "settings", cardId: null }, null)).toBe("settings");
     expect(tabFor({ cardId: null, hasLast: false }, null, null)).toBe("today");
+  });
+});
+
+describe("网页进「笔记」那一屏（子项目 3 Task 4，spec §3.2）", () => {
+  const web = (cardId: string | null) => ({ cardId, platform: "web", title: "知乎", url: "https://zhihu.com/q/1" });
+  const last = { cardId: "lc-0033-p33", platform: "leetcode", title: "33", url: "https://leetcode.com/problems/p33/" };
+
+  it("asShown：有 cardId 的网页卡也进；还没卡的不进", () => {
+    expect(asShown(web("n-1"))).toEqual({ cardId: "n-1", platform: "web", title: "知乎", url: "https://zhihu.com/q/1" });
+    expect(asShown(web(null))).toBeNull();
+  });
+
+  it("还没卡的网页不退回上次那张（那一屏是「写一条」）；chrome:// / LeetCode 非题目页照旧退回", () => {
+    expect(shownProblem(asShown(web(null)), lastUnlessNewPage(web(null), last))).toBeNull();
+    expect(shownProblem(null, lastUnlessNewPage(null, last))).toEqual(last);
+    expect(lastUnlessNewPage(web("n-1"), last)).toEqual(last);
+  });
+
+  it("指纹：没卡的网页之间换页也算变了", () => {
+    expect(newPageKey(web(null))).toBe("new:https://zhihu.com/q/1");
+    expect(newPageKey(web("n-1"))).toBeNull();
+    expect(newPageKey(null)).toBeNull();
   });
 });

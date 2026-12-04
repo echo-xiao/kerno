@@ -11,7 +11,7 @@ import type { OutboxOp, RepoFile } from "../../src/domain/types.js";
 import { flush, flushOne } from "../../src/sync/outbox.js";
 import { GitError, type GitClient } from "../../src/sync/gitClient.js";
 import { patchOutbox } from "../../src/store/db.js";
-import { getDraft, keepRefusedText } from "../../src/background/draft.js";
+import { getDraft, getNewDraft, keepRefusedText, saveNewDraft } from "../../src/background/draft.js";
 import { resumeAuthBlocked } from "../../src/background/auth.js";
 
 // 2026-12-10 12:34 UTC
@@ -63,6 +63,15 @@ describe("gitBlobSha", () => {
 });
 
 describe("createCard", () => {
+  it("建成网页卡就清掉这一页「写一条」的草稿（按归一化网址存的那份）；被拒的不清", async () => {
+    const url = "https://www.example.com/post/1";
+    await saveNewDraft(db, { url, title: "T", text: "写了一半", images: [] }, NOW);
+    expect(await createCard(deps(), { url, title: "", text: "x", images: [] })).toMatchObject({ ok: false });
+    expect(await getNewDraft(db, url)).not.toBeNull();
+    expect(await createCard(deps(), { url: `${url}?utm_source=x`, title: "T", text: "写完了", images: [] })).toMatchObject({ ok: true, created: true });
+    expect(await getNewDraft(db, url)).toBeNull();
+  });
+
   it("网页：cardId 按标题和时刻；meta kind web、source 归一化网址；一条 outbox（seedCards + recap + noteEdited）", async () => {
     const r = await createCard(deps(), { url: "https://Arxiv.org/abs/1706.03762/?utm_source=x#top", title: "Attention", text: "# 笔记\n#transformer\n", images: [] });
     expect(r).toEqual({ ok: true, cardId: "n-20261210-1234-attention", created: true });

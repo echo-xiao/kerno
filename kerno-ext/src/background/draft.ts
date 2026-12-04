@@ -60,3 +60,39 @@ export async function keepRefusedText(
     await putDraft(db, { cardId: r.cardId, text: r.text, baseText: r.baseText, baseSha: null, pendingImages: r.images, updatedAt: now });
   }
 }
+
+/**
+ * 网页「写一条」还没存成卡时的草稿（spec 2026-12-03-kerno-generic-ui §3.2）。还没有 cardId（建卡那一刻才定），
+ * 所以按这一页的**归一化网址**存；和题解草稿同一个理由落在 IndexedDB：面板重开、worker 被杀都不丢字。
+ * 建成卡（createCard created）就清掉。图是 `assets/<哈希>.<扩展名>`（createCard 要的形状），本地只存在这里。
+ */
+export interface NewCardDraft {
+  url: string;
+  title: string;
+  text: string;
+  pendingImages: Array<{ path: string; base64: string }>;
+  updatedAt: UnixSeconds;
+}
+
+export const newDraftKey = (url: string): string => `newDraft:${url}`;
+
+export async function getNewDraft(db: KernoDb, url: string): Promise<NewCardDraft | null> {
+  return getKv<NewCardDraft>(db, newDraftKey(url));
+}
+
+/** 存一版：图累加（这一轮粘的每一张都要跟着建卡一起推），同一路径只留一份 */
+export async function saveNewDraft(
+  db: KernoDb,
+  input: { url: string; title: string; text: string; images: ReadonlyArray<{ path: string; base64: string }> },
+  now: UnixSeconds,
+): Promise<void> {
+  const prev = await getNewDraft(db, input.url);
+  const pendingImages = [...(prev?.pendingImages ?? []), ...input.images].filter(
+    (img, i, all) => all.findIndex((x) => x.path === img.path) === i,
+  );
+  await setKv(db, newDraftKey(input.url), { url: input.url, title: input.title, text: input.text, pendingImages, updatedAt: now });
+}
+
+export async function clearNewDraft(db: KernoDb, url: string): Promise<void> {
+  await setKv(db, newDraftKey(url), null);
+}

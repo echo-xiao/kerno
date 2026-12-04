@@ -289,3 +289,53 @@ describe("fix round 2 #3", () => {
     expect(await flushOne(flushDeps(git), entry!)).toBe("gone");
   });
 });
+
+describe("笔记页的两个出口：drop / recreate（子项目 3 Task 4）", () => {
+  it("「丢弃」：隔离中的一下放弃 + 扔掉留下的那份，什么都不剩；不在隔离也没留东西的 → 拒绝", async () => {
+    const { cardId } = await createdThenCollided();
+    expect(await resolveIdTaken(deps(NOW + 30), cardId, "drop")).toEqual({ ok: true });
+    expect([...(await idTakenCards(db))]).toEqual([]);
+    expect(await idTakenDrafts(db)).toEqual({});
+    expect((await db.getAll("library")).some((e) => e.cardId === cardId)).toBe(false);
+    expect(await resolveIdTaken(deps(NOW + 31), cardId, "drop")).toMatchObject({ ok: false });
+  });
+
+  it("「重新建一张」：隔离中的一下放弃 + 照留下的那份重建（新 cardId 带后缀、正文 = discard 留下的那份），留下的那份清掉", async () => {
+    const { cardId } = await createdThenCollided();
+    // discard 的规则：草稿优先（撞号时 keepRefusedText 留的），没有才用最后一次保存的
+    const kept = (await getDraft(db, cardId))?.text;
+    expect(kept).toBeTruthy();
+    expect(await resolveIdTaken(deps(NOW + 30), cardId, "recreate", { url: null, cardId: null })).toEqual({ ok: true });
+    expect(await idTakenDrafts(db)).toEqual({});
+    expect([...(await idTakenCards(db))]).toEqual([]);
+    const lib = await db.getAll("library");
+    const again = lib.find((e) => e.cardId === `${cardId}-2`);
+    expect(again).toMatchObject({ title: "x", kind: "note" });
+    expect((await cachedRecap(db, `${cardId}-2`)).recap).toBe(kept);
+    // 钉住新卡：面板马上看见它
+    expect((await pinnedCard(db, null))?.cardId).toBe(`${cardId}-2`);
+  });
+
+  it("放弃后留下的那份（不在隔离里）也能「重新建一张」/「丢弃」", async () => {
+    const { cardId } = await createdThenCollided();
+    await resolveIdTaken(deps(NOW + 30), cardId, "discard");
+    expect(Object.keys(await idTakenDrafts(db))).toEqual([cardId]);
+    expect(await resolveIdTaken(deps(NOW + 31), cardId, "recreate")).toEqual({ ok: true });
+    expect(await idTakenDrafts(db)).toEqual({});
+    expect(await resolveIdTaken(deps(NOW + 32), cardId, "recreate")).toMatchObject({ ok: false });
+  });
+
+  it("网页卡重建：还是同一个网址的网页卡", async () => {
+    const url = "https://example.com/post/1";
+    const { cardId } = await createdThenCollided(url);
+    expect(await resolveIdTaken(deps(NOW + 30), cardId, "recreate", { url, cardId: null })).toEqual({ ok: true });
+    const again = (await db.getAll("library")).find((e) => e.cardId === `${cardId}-2`);
+    expect(again).toMatchObject({ kind: "web", source: { url, platform: "web" } });
+  });
+
+  it("没见过的 action 照旧拒绝", async () => {
+    const { cardId } = await createdThenCollided();
+    expect(await resolveIdTaken(deps(), cardId, "nuke")).toMatchObject({ ok: false });
+    expect([...(await idTakenCards(db))]).toEqual([cardId]);
+  });
+});

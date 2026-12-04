@@ -9,16 +9,18 @@ import { backfillState } from "../platforms/leetcode/history.js";
 import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { lcHost } from "./sourceHost.js";
 import { backfillLabel, backfillPausedNote } from "./backfillLabel.js";
-import { asShown, normalizeManual, readShown, shownProblem, tabFor, type ShownCard } from "./activeProblem.js";
+import { asShown, lastUnlessNewPage, normalizeManual, readShown, shownProblem, tabFor, type ShownCard } from "./activeProblem.js";
 import type { CurrentCard } from "./currentCard.js";
-import { getDraft } from "./draft.js";
+import { getDraft, getNewDraft } from "./draft.js";
+import { mimeOf } from "../content/imageRefs.js";
+import { platformOf } from "../practice/candidates.js";
 import { recentNotice } from "./notice.js";
 import { imageMap } from "./images.js";
 import { parseMarkdown } from "../content/markdown.js";
 import { nextupWindow } from "../practice/reschedule.js";
 import type { ProblemContent } from "./content.js";
 import { syncStatus, type CaptureStatus, type ConnectionStatus } from "./uiState.js";
-import { OVERWROTE_KEY, type Overwrote } from "../sync/outbox.js";
+import { idTakenCards, OVERWROTE_KEY, type Overwrote } from "../sync/outbox.js";
 import { todayQueue } from "./queue.js";
 import { getTokens } from "./connection.js";
 import { getRepo } from "./repo.js";
@@ -32,7 +34,7 @@ import { activityDay, daysBetween } from "../domain/dates.js";
 import { cardDir } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
 import { shownCardId } from "./cardIds.js";
-import { pinnedCard } from "./cards.js";
+import { idTakenDrafts, pinnedCard } from "./cards.js";
 import { allLibrary, getKv, lcEntries, libraryCount, validEventsOn, type KernoDb } from "../store/db.js";
 import type { PanelState } from "../panel/view.js";
 import type { CivilDate } from "../domain/types.js";
@@ -95,7 +97,7 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
           : { kind: "ok" };
 
   const card = await env.currentCard();
-  // 当前卡里进「本题」那一屏的（现在只有 LeetCode 卡，见 activeProblem.asShown）
+  // 当前卡里进「笔记」那一屏的：有 cardId 的（LeetCode 题、已有卡的网页，见 activeProblem.asShown）
   const problem = asShown(card);
   // 最后看过的那道题。切到别的标签页时「本题」继续显示它 —— 你可能正要去查点东西。
   // 旧形状（{problemId, slug, title}）照读（readShown）
@@ -103,7 +105,8 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
   // 「显示哪道题」只有一处答案（activeProblem.shownProblem）—— 心跳里刷题解
   // 问的是同一个函数。两处各算各的那一版出过真机 bug：人在 GitHub 上改了
   // card.md，面板显示着第 33 题，而刷新那边因为当前标签页不是题目页就整段跳过。
-  const shownRaw = shownProblem(problem, last, await pinnedCard(d, card?.url ?? null));
+  // 还没卡的网页不退回上一张（lastUnlessNewPage）：那一屏是「这页还没有笔记」
+  const shownRaw = shownProblem(problem, lastUnlessNewPage(card, last), await pinnedCard(d, card?.url ?? null));
   const shownId = shownRaw ? await shownCardId(d, shownRaw) : null;
   const shown = shownRaw && shownId !== null ? { ...shownRaw, cardId: shownId } : null;
   const manual = normalizeManual(await getKv<unknown>(d, "manualTab"));
@@ -237,7 +240,37 @@ export async function panelState(d: KernoDb, env: StateEnv): Promise<PanelState>
         ? await editorState(d, shown.cardId)
         : null,
     notice: await recentNotice(d, env.now()),
+    // 还没卡的网页、笔记页又没有别的卡可显示（没钉）→「这页还没有笔记」+「写一条」（spec §3.2）
+    newCard: card && card.platform === "web" && card.cardId === null && !shown
+      ? { url: card.url, title: card.title, draft: await newDraftState(d, card.url) }
+      : null,
+    idTaken: await idTakenState(d, library),
   };
+}
+
+/** 「写一条」那份按网址存的草稿：图直接从草稿里拼 data URL（还没有卡片目录，本地图缓存按目录存不了） */
+async function newDraftState(d: KernoDb, url: string): Promise<NonNullable<PanelState["newCard"]>["draft"]> {
+  const draft = await getNewDraft(d, url);
+  if (!draft) return null;
+  const images: Record<string, string> = {};
+  for (const img of draft.pendingImages) {
+    const mime = mimeOf(img.path);
+    if (mime) images[img.path] = `data:${mime};base64,${img.base64}`;
+  }
+  return { title: draft.title, text: draft.text, images };
+}
+
+/**
+ * 建卡撞号要人处理的那一张（笔记页的「丢弃 / 重新建一张」）：先看隔离中的（还挡着推送），
+ * 再看放弃后留下没处理的那份。一次只给一张 —— 撞号本来就罕见，两张同时出现时处理完一张再出下一张
+ */
+async function idTakenState(d: KernoDb, library: ReadonlyArray<{ cardId: string; title: string }>): Promise<PanelState["idTaken"]> {
+  const [quarantined] = [...(await idTakenCards(d))].sort();
+  if (quarantined !== undefined) {
+    return { cardId: quarantined, title: library.find((e) => e.cardId === quarantined)?.title ?? quarantined, quarantined: true };
+  }
+  const kept = Object.entries(await idTakenDrafts(d)).sort((a, b) => a[1].at - b[1].at)[0];
+  return kept ? { cardId: kept[0], title: kept[1].title, quarantined: false } : null;
 }
 
 /**
@@ -363,6 +396,9 @@ async function recapState(
     nextupCurrent: currentDays,
     // ···「跳过」↔「恢复复习」。不在题库里的题（还没做过）没有可跳的卡片
     skip: entry === null ? null : entry.skip === true,
+    // 笔记页按种类画（spec §3.2）：LeetCode 照旧；网页 / 笔记有标题框、来源链接、没有下一档的胶囊
+    platform: entry ? platformOf(entry) : problem.platform,
+    sourceUrl: entry?.source?.url ?? null,
     // 卡片左上那个显示位（··· › 属性）要的值；难度另给（difficulty）
     attrs: attrsOf(entry, entry ? (await listsByCard(d)).get(entry.cardId) : undefined, true, platformNamesOf(await getKv(d, "journey"))),
   };

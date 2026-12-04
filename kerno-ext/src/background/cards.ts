@@ -13,7 +13,7 @@ import { cacheImages } from "./images.js";
 import { entryFrom, seedNoteMetaFromCard } from "./library.js";
 import { commitNoteEdits } from "./noteEdits.js";
 import { reviewPlatformsOf } from "./scope.js";
-import { draftKey, getDraft, putDraft } from "./draft.js";
+import { clearNewDraft, draftKey, getDraft, putDraft } from "./draft.js";
 import { cardIdsOfOps } from "../sync/commitPlan.js";
 import { ID_TAKEN_ERROR, ID_TAKEN_KEY, idTakenCards, withoutCard } from "../sync/outbox.js";
 
@@ -156,6 +156,8 @@ export async function createCard(
   // 纯笔记没有网页，不钉的话面板找不到它；网页卡钉在这一页上，和「当前标签页 = 这张卡」是同一张
   await pin(d, cardId, at);
   if (input.fromIdTaken !== undefined) await dropIdTakenDraft(d, input.fromIdTaken);
+  // 「写一条」那份按网址存的草稿（draft.saveNewDraft）这时有了卡，不再需要
+  if (url !== null) await clearNewDraft(d, url);
   return { ok: true, cardId, created: true };
 }
 
@@ -196,9 +198,52 @@ async function dropIdTakenDraft(d: KernoDb, cardId: CardId): Promise<boolean> {
  * 没有就用最后一次保存的正文）留进 idTakenDrafts，面板「重新建一张」用。
  * 远端那张下次同步按「本机没有」读进题库，再建同名的 cardId 就会带后缀。零请求。
  */
-export async function resolveIdTaken(deps: CardDeps, cardId: unknown, action: unknown): Promise<CardResult> {
+export type IdTakenAction = "discard" | "drop" | "recreate";
+
+/**
+ * 面板笔记页上那两个按钮（子项目 3 Task 4）：
+ * - `drop`「丢弃」：还在隔离就先 discard，再把留下的那份（idTakenDrafts）也扔掉 —— 一下点完，不留看不见的残余
+ * - `recreate`「重新建一张」：还在隔离就先 discard，再拿留下的那份 createCard（带 fromIdTaken，新 cardId 会带后缀）
+ * `discard` 照旧只放弃本机这张、留下写的东西。零请求（推送由调用方 flushNow）。
+ */
+export async function resolveIdTaken(
+  deps: CardDeps,
+  cardId: unknown,
+  action: unknown,
+  at: TabContext = NOWHERE,
+): Promise<CardResult> {
   const d = deps.db;
-  if (action !== "discard" || typeof cardId !== "string") return { ok: false, reason: t("bg.badCard") };
+  if (typeof cardId !== "string" || (action !== "discard" && action !== "drop" && action !== "recreate")) {
+    return { ok: false, reason: t("bg.badCard") };
+  }
+  const quarantined = (await idTakenCards(d)).has(cardId);
+  if (action === "discard") return quarantined ? discardIdTaken(deps, cardId) : { ok: false, reason: t("bg.badCard") };
+  if (quarantined) {
+    const r = await discardIdTaken(deps, cardId);
+    if (!r.ok) return r;
+  }
+  const kept = (await idTakenDrafts(d))[cardId];
+  if (!kept) return { ok: false, reason: t("bg.badCard") };
+  if (action === "drop") {
+    await dropIdTakenDraft(d, cardId);
+    return { ok: true };
+  }
+  const r = await createCard(
+    deps,
+    {
+      ...(kept.kind === "web" && kept.url ? { url: kept.url } : {}),
+      title: kept.title,
+      text: kept.text,
+      images: kept.images,
+      fromIdTaken: cardId,
+    },
+    at,
+  );
+  return r.ok ? { ok: true } : r;
+}
+
+async function discardIdTaken(deps: CardDeps, cardId: CardId): Promise<CardResult> {
+  const d = deps.db;
   const taken = await idTakenCards(d);
   if (!taken.has(cardId)) return { ok: false, reason: t("bg.badCard") };
   const entry = (await allLibrary(d)).find((e) => e.cardId === cardId);

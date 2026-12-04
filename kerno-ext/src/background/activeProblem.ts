@@ -121,12 +121,27 @@ export function readShown(stored: unknown): ShownCard | null {
 }
 
 /**
- * 当前卡进不进「本题」那一屏。现在只有 LeetCode 卡进 —— 网页 / 笔记的样子在子项目 3 Task 4 才画，
- * 在那之前切到别的网页，面板和原来一样：留在上次那道题上（或 openProblem 空态）。
+ * 当前卡进不进「笔记」那一屏：有 cardId 的都进（spec 2026-12-03-kerno-generic-ui §3.2）——
+ * LeetCode 题、本机已有卡的网页。还没卡的网页（cardId null）不进：那一屏画「这页还没有笔记」（见 lastUnlessNewPage）。
  */
 export function asShown(card: { cardId: CardId | null; platform: string; title: string; url: string; lc?: ShownCard["lc"] } | null): ShownCard | null {
-  if (!card || !card.lc || card.cardId === null) return null;
-  return { cardId: card.cardId, platform: card.platform, title: card.title, url: card.url, lc: card.lc };
+  if (!card || card.cardId === null) return null;
+  return { cardId: card.cardId, platform: card.platform, title: card.title, url: card.url, ...(card.lc ? { lc: card.lc } : {}) };
+}
+
+/**
+ * 「上次看过的那张」还退不退回去。在还没卡的网页上不退：任意网页上笔记页就是这一页的卡
+ * （spec §3.2「网页、还没卡」→「这页还没有笔记」+「写一条」），退回上一张就看不见「写一条」了。
+ * 别的地方（chrome://、LeetCode 非题目页）照旧退回 —— 那里没有这一页的卡可写。
+ * 钉住的卡（shownProblem 的 pinned）不受这条影响：它只在钉它的那一页上有效。
+ */
+export function lastUnlessNewPage(card: { cardId: CardId | null; platform: string } | null, last: ShownCard | null): ShownCard | null {
+  return card && card.platform === "web" && card.cardId === null ? null : last;
+}
+
+/** 还没卡的网页（「写一条」那一屏）：面板指纹要带上它的地址 —— 从一个没卡的网页换到另一个，画的东西变了 */
+export function newPageKey(card: { cardId: CardId | null; platform: string; url: string } | null): string | null {
+  return card && card.platform === "web" && card.cardId === null ? `new:${card.url}` : null;
 }
 
 /**
