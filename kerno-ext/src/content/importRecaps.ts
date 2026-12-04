@@ -63,8 +63,8 @@ export type RecapVerdict =
  * - 题号不在题库里：本机有题目清单（catalog）→ 清单里有这题、题名也对得上（或就是「N.md」没写题名）才 wait，
  *   否则 note（「# 3. Results」不会为一道也许永远不做的题一直等）；本机没有清单 → (a)(b) 的形状先 wait，
  *   清单有了之后每次 drain 再认一遍；(c) 文件名带题名的确认不了，note。
- * - 「N.md」第一行又写了「M. 题名」：M≠N，或题名对不上 N（题库 / 清单里有 N 时）→ note，不当 LeetCode 文件。
- *   只有「N.md」、第一行没写题号的照旧是 (a)。
+ * - 「N.md」第一行又写了「M. 题名」且 M≠N → note，不当 LeetCode 文件。
+ *   「N.md」第一行是「N. 任意题名」（含中文题名）或没写题号 → 照旧是 (a)，题名不比。
  */
 export function classifyRecap(
   fileName: string,
@@ -88,8 +88,9 @@ export function classifyRecap(
   if (bare) {
     const n = Number(bare[1]);
     if (line && Number(line[1]) !== n) return { kind: "note" };
-    const rest = line && line[2]!.trim() !== "" ? line[2] : undefined;
-    return judge(n, rest, true) ?? { kind: "note" };
+    // 「N.md」+ 第一行「N. 题名」：文件名和第一行两处题号一致 = prompt 教的格式，题名不比
+    //（AI 常写中文题名「22. 括号生成」，题库只有英文 slug，比了就成笔记了）
+    return judge(n, undefined, true) ?? { kind: "note" };
   }
   const named = NAME_TITLED.exec(base);
   const vs = [

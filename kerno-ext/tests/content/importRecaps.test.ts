@@ -351,12 +351,15 @@ describe("「N.md」第一行写了别的（fix round 3 #3）", () => {
     expect(classifyRecap("1.md", "# 2. Add Two Numbers\n正文", known)).toEqual({ kind: "note" });
     expect(classifyRecap("1.md", "# 2. Add Two Numbers\n正文", new Map())).toEqual({ kind: "note" });
   });
-  it("「N. 题名」题名对不上 N → 笔记（题库或清单里有 N 时）；对得上 → 认", () => {
-    expect(classifyRecap("1.md", "# 1. Introduction", known)).toEqual({ kind: "note" });
-    expect(classifyRecap("1.md", "# 1. Introduction", new Map(), new Map([[1, "two-sum"]]))).toEqual({ kind: "note" });
+  it("「N.md」+ 第一行「N. 题名」：两处题号一致就认，题名不比（prompt 教的格式，中文题名也认）", () => {
+    expect(classifyRecap("22.md", "22. 括号生成\n正文", new Map([[22, "generate-parentheses"]]))).toEqual({
+      kind: "card",
+      problemId: 22,
+      slug: "generate-parentheses",
+    });
     expect(classifyRecap("1.md", "# 1. Two Sum\n正文", known)).toEqual({ kind: "card", problemId: 1, slug: "two-sum" });
-    // 都没有：先排队，drain 时再认
-    expect(classifyRecap("1.md", "# 1. Introduction", new Map())).toEqual({ kind: "wait", ids: [1] });
+    // 清单里有、卡还没有：排队等那题
+    expect(classifyRecap("1.md", "1. 两数之和", new Map(), new Map([[1, "two-sum"]]))).toEqual({ kind: "wait", ids: [1] });
   });
   it("只有「1.md」、第一行没写题号 → 照旧是 LeetCode 1", () => {
     expect(classifyRecap("1.md", "# 思路\n正文", known)).toEqual({ kind: "card", problemId: 1, slug: "two-sum" });
