@@ -1612,11 +1612,11 @@ function clearInstallTimer(): void {
 export interface SearchResultsView {
   kind: "searchResults";
   q: string;
+  /** 后台 background/search.ts 的 SearchRow：本机卡在前，各来源清单里还没卡的接在后面 */
   results: Array<{
-    id: number; slug: string; title: string; difficulty: string | null;
-    paidOnly: boolean; solved: boolean; inToday: boolean;
+    cardId: string; title: string; source: string | null; difficulty: string | null;
+    paidOnly: boolean; solved: boolean; inToday: boolean; href: string | null;
   }>;
-  source: "catalog" | "local";
   note: string | null;
 }
 
@@ -2990,14 +2990,26 @@ function searchResults(send: Send): HTMLElement {
   }
   const list_ = el("div", "qlist");
   res.results.forEach((r, idx) => {
-    // 长得和队列行一样：旗标（做过 · / 没做过 +）、题名、难度；右边一个「+」
+    // 长得和队列行一样：旗标（有卡 · / 没卡 +）、标题、难度、来源；右边一个「+」（spec 2026-12-03-kerno-generic-ui §4）
     const row = el("div", `q result${r.solved ? "" : " fresh"}${idx % 2 === 1 ? " alt" : ""}`);
     row.append(el("span", "flag", r.solved ? "·" : "+"));
     const main = el("div", "qmain");
-    const link = el("a", undefined, `${r.id}. ${r.title}`);
-    link.href = `https://leetcode.com/problems/${r.slug}/`;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
+    const link = el("a", undefined, r.title);
+    // 链接是后台给的（卡的 source.url / 题目页）；笔记卡没有网页 → 在笔记页显示，和今天的行一样（spec §2）
+    if (r.href !== null) {
+      link.href = r.href;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    } else {
+      link.href = "#";
+      const cardId = r.cardId;
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        ui.search = { q: "", results: null };
+        ui.searchOpen = false;
+        send({ v: 1, type: "showCard", cardId });
+      });
+    }
     const b = el("b");
     b.append(link);
     main.append(b);
@@ -3007,6 +3019,12 @@ function searchResults(send: Send): HTMLElement {
       const diff = difficultyOf(r.difficulty);
       sub.append(el("em", `difficulty ${diff.cls}`, diff.label));
     }
+    // 本机卡的来源（LeetCode / 域名 / 笔记），样子同属性显示位
+    if (r.source) {
+      const src = el("em", "qattr", r.source);
+      src.title = r.source;
+      sub.append(src);
+    }
     if (r.paidOnly) sub.append(document.createTextNode(t("search.paid")));
     main.append(sub);
     row.append(main);
@@ -3015,12 +3033,12 @@ function searchResults(send: Send): HTMLElement {
     } else {
       const add = el("button", "add", "+");
       add.type = "button";
-      add.setAttribute("aria-label", t("search.add", { id: r.id, title: r.title }));
+      add.setAttribute("aria-label", t("search.add", { title: r.title }));
       add.addEventListener("click", () => {
         // 加完回到队列：新加的那行在最前，一眼看得到
         ui.search = { q: "", results: null };
         ui.searchOpen = false;
-        send({ v: 1, type: "addToToday", problemId: r.id, slug: r.slug });
+        send({ v: 1, type: "addToToday", cardId: r.cardId });
       });
       row.append(add);
     }

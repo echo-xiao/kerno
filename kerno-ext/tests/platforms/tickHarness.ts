@@ -38,6 +38,8 @@ export interface TickHarness {
   db: KernoDb;
   /** 触发一轮 tick 并等它（或它并进去的那一轮）结束；返回那条消息的回应 */
   fire(trigger: Trigger): Promise<unknown>;
+  /** 面板发一条消息（走 index.ts 真注册的 onMessage），等回应，再跑到安静 —— 回应之后的请求也记进 log */
+  message(msg: Record<string, unknown>): Promise<unknown>;
   /** 墙钟往前走（模拟两次触发之间隔了多久） */
   advance(seconds: number): void;
   /** GitHub 仓库现在的文件 */
@@ -439,6 +441,11 @@ export async function startBackground(opts: {
       vi.setSystemTime(Date.now() + seconds * 1000);
     },
     repoFiles: () => gh.files(),
+    async message(msg) {
+      const r = await settle(send(msg, internal));
+      await drain();
+      return r;
+    },
     async fire(kind) {
       const r = await trigger(kind);
       // 收尾：回应之后再跑到安静，日志不许再长 —— fire-and-forget 的请求也逃不掉

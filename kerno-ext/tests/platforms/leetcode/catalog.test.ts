@@ -7,12 +7,9 @@ import {
 import { BudgetExceeded } from "../../../src/platforms/host.js";
 import { LC_KV } from "../../../src/platforms/leetcode/keys.js";
 import { lcHost } from "../../../src/background/sourceHost.js";
-// searchFor 是 background 那层壳（配界面提示）：搜本身在 platforms/leetcode/catalog.ts 的 searchCatalog
-import { searchFor } from "../../../src/background/search.js";
 import type { ParsedCatalog } from "../../../src/platforms/leetcode/lcCatalog.js";
 import { getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../../src/store/db.js";
 import type { CatalogItem } from "../../../src/platforms/leetcode/lcCatalog.js";
-import type { DailyPlan } from "../../../src/practice/planToday.js";
 import { cardIdFor } from "../../../src/domain/paths.js";
 
 let db: KernoDb;
@@ -94,28 +91,6 @@ const lib = (problemId: number, slug: string, title: string): LibraryEntry => ({
   attrs: { 难度: ["Easy"] }, tags: [], createdAt: null, updatedAt: null, lastCompletedAt: 1,
   schedule: { method: "interval", state: "scheduled", stage: 1, dueAt: "2026-12-30", lastCompletedAt: null,
     timezone: "UTC", policyVersion: "p", projectionVersion: 1 },
-});
-
-describe("searchFor", () => {
-  it("有清单：从清单搜，带 solved / inToday", async () => {
-    await putLibrary(db, [lib(1, "two-sum", "1. 两数之和")]);
-    await setKv(db, "dailyPlan", {
-      schemaVersion: 1, planId: "plan-x", revision: 1, versionRef: "v", date: "2026-12-02", timezone: "UTC",
-      items: [{ itemId: "a", cardId: cardIdFor(1, "two-sum"), kind: "review", status: "pending", creditedBy: null }],
-    } satisfies DailyPlan);
-    const r = await searchFor(db, "1", () => NOW, fetcher());
-    expect(r.source).toBe("catalog");
-    expect(r.results[0]).toMatchObject({ id: 1, solved: true, inToday: true });
-    expect(r.results[1]).toMatchObject({ id: 1004, solved: false, inToday: false });
-  });
-
-  it("没有清单 → 退回本机题库，note 说清楚", async () => {
-    await putLibrary(db, [lib(1, "two-sum", "1. 两数之和")]);
-    const r = await searchFor(db, "two", () => NOW, vi.fn(async () => { throw new Error("x"); }));
-    expect(r.source).toBe("local");
-    expect(r.note).toContain("只搜了本机");
-    expect(r.results.map((x) => x.id)).toEqual([1]);
-  });
 });
 
 describe("LeetCode 关着（offline）", () => {

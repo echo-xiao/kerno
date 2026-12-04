@@ -1,38 +1,103 @@
 // src/background/search.ts
-import { searchCatalog, type SearchResult } from "../platforms/leetcode/catalog.js";
-import type { ParsedCatalog } from "../platforms/leetcode/lcCatalog.js";
-import type { KernoDb } from "../store/db.js";
-import type { UnixSeconds } from "../domain/types.js";
+import type { CardId } from "../domain/types.js";
+import type { DailyPlan } from "../practice/planToday.js";
+import { platformOf } from "../practice/candidates.js";
+import { difficultyOf } from "../practice/attrs.js";
+import { platformLabel, platformNamesOf, type PlatformNames } from "../practice/platformLabel.js";
+import { cardLabel, searchCards } from "../practice/searchCards.js";
+import { ADAPTERS } from "../platforms/registry.js";
+import type { SearchHit } from "../platforms/types.js";
+import { allLibrary, getKv, type KernoDb, type LibraryEntry } from "../store/db.js";
 import { t } from "../i18n/index.js";
-import { lcHost } from "./sourceHost.js";
+import { localCtxFor } from "./localCtx.js";
 
 /**
- * 「今天」搜索框的回应（`searchProblems` 消息）。搜本身在 platforms/leetcode/catalog.ts；
- * 这里只配界面那句提示 —— 文案是 i18n 的，platforms/ 不 import 它（spec 2026-12-03-kerno-adapters-pipeline §4）。
- * 消息形状和搬家前逐字一样（子项目 3 才改通用形状）。
+ * 「今天」搜索框的回应（`searchProblems` 消息，spec 2026-12-03-kerno-generic-ui §4）：
+ * 先本机所有卡（practice/searchCards），再按注册表顺序接各来源自己的清单（适配器的 `search`，
+ * LeetCode 是本机题目清单），按 cardId 去重。
+ *
+ * **全程只读本机，零请求**：每停一下打字就来一次（记忆 never-risk-rate-limits）。读的是题库一次、
+ * 今天的计划、journey（来源改名），加上各适配器 searchKeys 那几个键 —— 不读整个前缀。
  */
+export const SEARCH_LIMIT = 20;
+
+export interface SearchRow {
+  cardId: CardId;
+  /** 行上的标题：本机卡是卡的标题（LeetCode 卡带题号）；清单里没卡的题是 `{题号}. {题名}` */
+  title: string;
+  /** 本机卡的来源（platformLabel：网页卡是域名、改过名用改名）；清单里没卡的题 null */
+  source: string | null;
+  difficulty: string | null;
+  paidOnly: boolean;
+  /** 本机有这张卡 → 加进来算复习；否则算新题 */
+  solved: boolean;
+  inToday: boolean;
+  /** 点开去哪；null = 笔记卡，没有网页，在笔记页显示（和今天的行一样，spec §2） */
+  href: string | null;
+}
+
 export interface SearchResults {
   kind: "searchResults";
   q: string;
-  results: SearchResult[];
-  source: "catalog" | "local";
+  results: SearchRow[];
+  /** 有来源的清单不在本机（还没拉过）时的一句说明；其余 null */
   note: string | null;
 }
 
-export async function searchFor(
-  db: KernoDb,
-  q: string,
-  now: () => UnixSeconds,
-  fetchImpl?: () => Promise<ParsedCatalog>,
-  offline = false,
-): Promise<SearchResults> {
-  const { results, source } = await searchCatalog(lcHost(db, { now }), q, fetchImpl, offline);
+function cardRow(e: LibraryEntry, inToday: ReadonlySet<CardId>, names: PlatformNames): SearchRow {
+  const platform = platformOf(e);
+  const url = e.source?.url ?? (e.lc ? `https://leetcode.com/problems/${e.lc.slug}/` : null);
   return {
-    kind: "searchResults",
-    q,
-    results,
-    source,
-    // 清单没拉到、退回本机搜的才提示；空查询不提示（搬家前：catalog || q 空 ? null : 提示）
-    note: source === "catalog" || q.trim() === "" ? null : t("bg.catalogMissing"),
+    cardId: e.cardId,
+    title: cardLabel(e),
+    source: platformLabel(platform, { url: e.source?.url, names }),
+    difficulty: difficultyOf(e),
+    paidOnly: false,
+    solved: true,
+    inToday: inToday.has(e.cardId),
+    href: url,
   };
+}
+
+function hitRow(h: SearchHit & { cardId: CardId }, inToday: ReadonlySet<CardId>): SearchRow {
+  return {
+    cardId: h.cardId,
+    title: h.title,
+    source: null,
+    difficulty: h.difficulty,
+    paidOnly: h.paidOnly,
+    solved: false,
+    inToday: inToday.has(h.cardId),
+    href: h.ref.url || null,
+  };
+}
+
+export async function searchFor(d: KernoDb, q: string): Promise<SearchResults> {
+  const query = q.trim();
+  if (query === "") return { kind: "searchResults", q, results: [], note: null };
+  const [library, plan, journey] = await Promise.all([allLibrary(d), getKv<DailyPlan>(d, "dailyPlan"), getKv(d, "journey")]);
+  const names = platformNamesOf(journey);
+  const inToday = new Set((plan?.items ?? []).map((i) => i.cardId));
+  const byId = new Map(library.map((e) => [e.cardId, e]));
+
+  const results = searchCards(library, query, SEARCH_LIMIT).map((e) => cardRow(e, inToday, names));
+  const seen = new Set(results.map((r) => r.cardId));
+  let note: string | null = null;
+  for (const a of ADAPTERS) {
+    if (!a.search || results.length >= SEARCH_LIMIT) continue;
+    const hits = await a.search(query, await localCtxFor(d, a, library, a.searchKeys));
+    if (hits === null) {
+      note = t("bg.catalogMissing");
+      continue;
+    }
+    for (const h of hits) {
+      if (results.length >= SEARCH_LIMIT) break;
+      if (h.cardId === null || seen.has(h.cardId)) continue;
+      seen.add(h.cardId);
+      // 清单里搜到、本机其实有卡（标题里没这个词，比如敲的是题号）→ 画成那张卡
+      const e = byId.get(h.cardId);
+      results.push(e ? cardRow(e, inToday, names) : hitRow({ ...h, cardId: h.cardId }, inToday));
+    }
+  }
+  return { kind: "searchResults", q, results, note };
 }

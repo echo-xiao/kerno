@@ -85,7 +85,11 @@ export type Msg =
   | { v: 1; type: "restartRound" }
   /** 「今天」搜索框。回 searchResults，不回状态（打字不该重算全量状态） */
   | { v: 1; type: "searchProblems"; q: string }
-  /** 搜索结果是 LeetCode 题目清单里的题：带题号和 slug，后台换算成 cardId */
+  /**
+   * 搜索结果加到今天：带 cardId（spec 2026-12-03-kerno-generic-ui §4）。
+   * 旧形状 `{ problemId, slug }`（老面板）照收，后台按 LeetCode 那一条规则换算成 cardId
+   */
+  | { v: 1; type: "addToToday"; cardId: string }
   | { v: 1; type: "addToToday"; problemId: number; slug?: string }
   /** 拖拽之后没做完那些的新顺序 */
   | { v: 1; type: "reorderToday"; cardIds: string[] }
@@ -244,9 +248,9 @@ export interface RouterDeps {
   applyPolicy: (params: PolicyParamsInput) => Promise<unknown>;
   /** 当前轮停掉，按现在的范围开下一轮（今天开始），再重建今天 */
   restartRound: () => Promise<void>;
-  /** 本机搜题（清单缺或过期才拉一次，有闸） */
+  /** 搜本机所有卡 + 各来源本机的清单。**零请求**（不拉清单） */
   searchProblems: (q: string) => Promise<unknown>;
-  addToToday: (problemId: number, slug?: string) => Promise<{ ok: true } | { ok: false; reason: string }>;
+  addToToday: (ref: { cardId: string } | { problemId: number; slug?: string }) => Promise<{ ok: true } | { ok: false; reason: string }>;
   reorderToday: (cardIds: string[]) => Promise<void>;
   removeFromToday: (cardId: string) => Promise<void>;
   /** 远端变了没有。面板计时，这里发请求（D7）。304 → { changed: false } */
@@ -406,8 +410,14 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       // **不回状态**：每停一下打字就来一次
       return deps.searchProblems(String(msg.q ?? "").slice(0, 100));
     case "addToToday": {
-      if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: t("bg.badProblem") };
-      const r = await deps.addToToday(msg.problemId, typeof msg.slug === "string" ? msg.slug : undefined);
+      let r: { ok: true } | { ok: false; reason: string };
+      if ("cardId" in msg) {
+        if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
+        r = await deps.addToToday({ cardId: msg.cardId });
+      } else {
+        if (!Number.isInteger(msg.problemId) || msg.problemId <= 0) return { ok: false, reason: t("bg.badProblem") };
+        r = await deps.addToToday({ problemId: msg.problemId, slug: typeof msg.slug === "string" ? msg.slug : undefined });
+      }
       if (!r.ok) return r;
       return deps.state();
     }

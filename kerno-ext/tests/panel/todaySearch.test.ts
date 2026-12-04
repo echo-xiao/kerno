@@ -20,10 +20,12 @@ const view = (over: Partial<PanelView> = {}): PanelView => ({
 });
 
 const results = (q: string, over: Partial<SearchResultsView> = {}): SearchResultsView => ({
-  kind: "searchResults", q, source: "catalog", note: null,
+  kind: "searchResults", q, note: null,
   results: [
-    { id: 1004, slug: "max-consecutive-ones-iii", title: "Max Consecutive Ones III", difficulty: "Medium", paidOnly: false, solved: false, inToday: false },
-    { id: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", paidOnly: false, solved: true, inToday: true },
+    { cardId: "lc-1004-max-consecutive-ones-iii", title: "1004. Max Consecutive Ones III", source: null, difficulty: "Medium",
+      paidOnly: false, solved: false, inToday: false, href: "https://leetcode.com/problems/max-consecutive-ones-iii/" },
+    { cardId: "lc-0001-two-sum", title: "1. Two Sum", source: "LeetCode", difficulty: "Easy", paidOnly: false, solved: true, inToday: true,
+      href: "https://leetcode.com/problems/two-sum/" },
   ],
   ...over,
 });
@@ -112,17 +114,44 @@ describe("搜索框", () => {
     type("1");
     acceptSearchResults(results("1"));
     root.querySelector<HTMLButtonElement>(".search-results button.add")!.click();
-    expect(sent.at(-1)).toEqual({ v: 1, type: "addToToday", problemId: 1004, slug: "max-consecutive-ones-iii" });
+    expect(sent.at(-1)).toEqual({ v: 1, type: "addToToday", cardId: "lc-1004-max-consecutive-ones-iii" });
     mount();
     expect(root.querySelector(".barsearch")).toBeNull();
+  });
+
+  it("本机卡：标题 + 来源；链接用后台给的（网页卡开原网址，笔记卡不开网页、在笔记页显示）", () => {
+    mount();
+    openSearch();
+    type("dp");
+    acceptSearchResults(results("dp", {
+      results: [
+        { cardId: "web-20261203-0900-dp", title: "如何理解动态规划", source: "zhihu.com", difficulty: null, paidOnly: false,
+          solved: true, inToday: false, href: "https://www.zhihu.com/question/39948290" },
+        { cardId: "note-20261203-0900-dp", title: "DP 笔记", source: "笔记", difficulty: null, paidOnly: false,
+          solved: true, inToday: false, href: null },
+      ],
+    }));
+    const rows = [...root.querySelectorAll(".search-results .q")];
+    expect(rows.map((r) => r.querySelector("b")!.textContent)).toEqual(["如何理解动态规划", "DP 笔记"]);
+    expect(rows.map((r) => r.querySelector(".qattr")!.textContent)).toEqual(["zhihu.com", "笔记"]);
+    expect(rows[0]!.querySelector("a")!.getAttribute("href")).toBe("https://www.zhihu.com/question/39948290");
+    expect(rows[1]!.querySelector("a")!.getAttribute("href")).toBe("#");
+    expect(root.innerHTML).not.toContain("leetcode.com");
+    rows[1]!.querySelector("a")!.click();
+    expect(sent.at(-1)).toEqual({ v: 1, type: "showCard", cardId: "note-20261203-0900-dp" });
+  });
+
+  it("搜索框文案照稿子：放大镜「搜题，加到今天」", () => {
+    mount();
+    expect(root.querySelector(".mag")!.getAttribute("aria-label") ?? root.querySelector(".mag")!.getAttribute("title")).toBe("搜题，加到今天");
   });
 
   it("没清单时的说明照出；没结果说没找到", () => {
     mount();
     openSearch();
     type("zzz");
-    acceptSearchResults(results("zzz", { results: [], note: "LeetCode 题目清单没拉到，只搜了本机题库和题单", source: "local" }));
-    expect(root.textContent).toContain("只搜了本机");
+    acceptSearchResults(results("zzz", { results: [], note: "LeetCode 题目清单还不在本机，只搜了你的卡" }));
+    expect(root.textContent).toContain("只搜了你的卡");
     expect(root.textContent).toContain("没有找到这道题");
   });
 

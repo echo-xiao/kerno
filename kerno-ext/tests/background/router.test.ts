@@ -645,12 +645,21 @@ describe("「今天」搜索加题 + 拖拽", () => {
     expect(d.state).not.toHaveBeenCalled();
   });
 
-  it("addToToday：成功回状态；被拒回原因；题号不对直接拒", async () => {
+  it("addToToday { cardId }：转给后台、回状态；不是 cardId 就拒", async () => {
+    const d = deps();
+    expect(await handleMessage({ v: 1, type: "addToToday", cardId: "web-20261203-0900-x" }, d)).toEqual({ state: "ok" });
+    expect(d.addToToday).toHaveBeenLastCalledWith({ cardId: "web-20261203-0900-x" });
+    expect(await handleMessage({ v: 1, type: "addToToday", cardId: "../x" }, d)).toMatchObject({ ok: false });
+    expect(await handleMessage({ v: 1, type: "addToToday", cardId: 3 } as never, d)).toMatchObject({ ok: false });
+    expect(d.addToToday).toHaveBeenCalledTimes(1);
+  });
+
+  it("addToToday 旧形状 { problemId, slug } 照收：成功回状态；被拒回原因；题号不对直接拒", async () => {
     const d = deps();
     expect(await handleMessage({ v: 1, type: "addToToday", problemId: 7 }, d)).toEqual({ state: "ok" });
     // 搜索结果带的 slug 透传给后台（换算 cardId 用）
     await handleMessage({ v: 1, type: "addToToday", problemId: 8, slug: "p8" }, d);
-    expect(d.addToToday).toHaveBeenLastCalledWith(8, "p8");
+    expect(d.addToToday).toHaveBeenLastCalledWith({ problemId: 8, slug: "p8" });
     const no = deps({ addToToday: vi.fn(async () => ({ ok: false as const, reason: "今天的计划还没排出来" })) });
     expect(await handleMessage({ v: 1, type: "addToToday", problemId: 7 }, no)).toEqual({ ok: false, reason: "今天的计划还没排出来" });
     expect(await handleMessage({ v: 1, type: "addToToday", problemId: -1 }, d)).toMatchObject({ ok: false });

@@ -77,10 +77,15 @@ export interface AdapterJob {
   run(host: SourceHost, f: JobFacts): Promise<JobOutcome>;
 }
 
+/** 来源自己的清单里搜到的一条（spec 2026-12-03-kerno-generic-ui §4）。LeetCode：题目清单里的一道题 */
 export interface SearchHit {
   ref: SourceRef;
+  /** 行上显示的样子（LeetCode：`{题号}. {题名}`） */
   title: string;
+  /** 本机对应的卡（有没有都给按规则算出的 id —— LeetCode 走 lcCardIdOf 那一条）；算不出 → null */
   cardId: CardId | null;
+  difficulty: string | null;
+  paidOnly: boolean;
 }
 
 /** 只声明，子项目 3 用 */
@@ -122,6 +127,13 @@ export interface PlatformAdapter {
   /** 这些触发绕过本来源的最小间隔 */
   urgentReasons?: readonly string[];
   jobs?: readonly AdapterJob[];
-  search?(q: string, ctx: LocalCtx): SearchHit[];
+  /**
+   * 「今天」搜索框里，本机卡之后接着搜这个来源自己的清单（spec 2026-12-03-kerno-generic-ui §4）。
+   * **只读 ctx，不发请求**：每敲一下（停 150ms）就来一次，联网会被限流封号（记忆 never-risk-rate-limits）。
+   * null = 本机还没有这份清单（面板说一句「只搜了你的卡」）
+   */
+  search?(q: string, ctx: LocalCtx): Promise<SearchHit[] | null>;
+  /** search 要读的 kv 短名（同 tabKeys）：只读这几个，不为一次搜索读整个前缀 */
+  searchKeys?: readonly string[];
   permissions?: { hosts: string[]; contentScripts?: ContentScriptSpec[] };
 }

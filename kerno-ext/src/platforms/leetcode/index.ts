@@ -3,6 +3,7 @@ import type { PlatformAdapter, SourceRef } from "../types.js";
 import { lcCardIdFor, lcCardIdOf, resolveProblem } from "./cardId.js";
 import { LC_JOBS } from "./jobs.js";
 import { LC_KEY, LC_PREFIX } from "./keys.js";
+import { lcSearch } from "./search.js";
 import { lcEnabled } from "./switch.js";
 
 /** LeetCode 适配器。心跳里的四件活见 jobs.ts（spec 2026-12-03-kerno-adapters-pipeline §6） */
@@ -66,4 +67,8 @@ export const leetcode: PlatformAdapter = {
   urgentReasons: ["lcSubmissionObserved"],
 
   jobs: LC_JOBS,
+
+  /** 本机题目清单里搜，零请求（search.ts）。只读清单这一个键 */
+  search: lcSearch,
+  searchKeys: [LC_KEY.catalog],
 };

@@ -25,8 +25,8 @@ import { connect, getTokens, getWriterId, gitFor } from "./connection.js";
 import { ensureTodayPlan, LIBRARY_PROGRESS_KEY, syncLibrary, seedOrphanCards, syncLists } from "./library.js";
 import { activeRound, ensureRound, restartRound, stopRound, type RoundDeps } from "./round.js";
 import { searchFor } from "./search.js";
-import { hostFor, lcHost } from "./sourceHost.js";
-import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
+import { hostFor } from "./sourceHost.js";
+import { addProblemToToday, addToToday, removeFromToday, reorderToday, type TodayDeps } from "./today.js";
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
@@ -69,7 +69,6 @@ import { gateSources, jobSources, runSources } from "./runSources.js";
 import { ADAPTERS } from "../platforms/registry.js";
 import { cacheImages } from "./images.js";
 import { tabsToReload } from "./githubTabs.js";
-import { lcEnabled } from "../platforms/leetcode/switch.js";
 import { handleMessage, isTrusted, type Msg, type RouterDeps } from "./router.js";
 import type { Journey, Policy, PolicyActivated, UnixSeconds } from "../domain/types.js";
 import { decodeMeta } from "../domain/metaCodec.js";
@@ -273,10 +272,11 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await restartRound(await roundDepsFor(d));
     await applyAndRebuild(d);
   },
-  // LeetCode 关着：只用本机已存的题目清单，不去拉新的
-  searchProblems: async (q) => searchFor(d, q, now, undefined, !(await lcEnabled(lcHost(d)))),
-  addToToday: async (problemId, slug) => {
-    const r = await addToToday(await todayDepsFor(d), problemId, slug);
+  // 只读本机（题库 + 已存的清单），开关开着关着都一样：搜索从不拉清单（spec 2026-12-03-kerno-generic-ui §4）
+  searchProblems: (q) => searchFor(d, q),
+  addToToday: async (ref) => {
+    const deps = await todayDepsFor(d);
+    const r = "cardId" in ref ? await addToToday(deps, ref.cardId) : await addProblemToToday(deps, ref.problemId, ref.slug);
     if (r.ok) flushSoon(d);
     return r;
   },
