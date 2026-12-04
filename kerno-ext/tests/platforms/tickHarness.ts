@@ -44,6 +44,13 @@ export interface TickHarness {
   advance(seconds: number): void;
   /** GitHub 仓库现在的文件 */
   repoFiles(): Map<string, string>;
+  /**
+   * 面板发一条消息、等回应，**计时器不往前拨**（message 会拨：它跑到安静）。连着点几下用它，
+   * 停手的那几秒（flushSoon）还挂着；最后 drain() 再跑到安静
+   */
+  post(msg: Record<string, unknown>): Promise<unknown>;
+  /** 跑到安静：挂着的计时器（停手 5 秒那种）都拨过去 */
+  drain(): Promise<void>;
   /** 换到这个标签页（null = 没有可读的标签页）：走 index.ts 真注册的 tabs.onActivated，跑到安静 */
   setTab(tab: { url: string; title: string } | null): Promise<void>;
 }
@@ -445,6 +452,15 @@ export async function startBackground(opts: {
       vi.setSystemTime(Date.now() + seconds * 1000);
     },
     repoFiles: () => gh.files(),
+    async post(msg) {
+      const p = send(msg, internal);
+      let done = false;
+      void p.then(() => (done = true));
+      for (let i = 0; i < 200_000 && !done; i++) await new Promise((r) => setImmediate(r));
+      if (!done) throw new Error("消息没回应（不拨计时器）");
+      return p;
+    },
+    drain,
     async setTab(tab) {
       current.tab = tab;
       for (const fn of listeners.get("tabs.onActivated") ?? []) fn({ tabId: 1, windowId: 1 });

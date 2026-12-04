@@ -601,14 +601,15 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
   },
   setTitle: async (cardId, title) => {
     const r = await setTitle(await cardDepsFor(d), cardId, title);
-    if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    // 停手 5 秒再推（flushSoon）：连着改几次并进同一条 cardInfo（db.amendPendingCardInfo），一个 commit
+    if (r.ok) flushSoon(d);
     return r;
   },
   setSource: async (cardId, kind) => {
     const r = await setSource(await cardDepsFor(d), cardId, kind);
     // 不在这里重排今天（setSkip 会）：重排可能再出一条计划 outbox = 第二个 commit（spec §3.4 一次 commit）。
-    // 换了来源进不进复习，下一次排计划时按新来源算
-    if (r.ok) void flushNow(d).then(() => notifyPanel(chrome.runtime));
+    // 换了来源进不进复习，下一次排计划时按新来源算。停手 5 秒再推：网页 ↔ 笔记来回点并成一条（同 setTitle）
+    if (r.ok) flushSoon(d);
     return r;
   },
   showCard: async (cardId) => showCard(d, cardId, await tabContext(d)),
