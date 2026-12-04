@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { IMPORT_BATCH, adoptNewDraft, adoptPendingAppend, createCard, importNoteCards, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
+import { IMPORT_BATCH, adoptNewDraft, backfillPushedMetaShas, adoptPendingAppend, createCard, importNoteCards, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
 import { recordNoteEdits, NOTE_SYNC_KEY } from "../../src/background/noteEdits.js";
 import { entryFrom } from "../../src/background/library.js";
 import { cachedRecap } from "../../src/background/content.js";
@@ -573,5 +573,45 @@ describe("importNoteCards：导入看不出题号的笔记（spec 2026-12-03-ker
   it("没有要建的 → 不排 outbox", async () => {
     expect(await importNoteCards(deps(), [])).toBe(0);
     expect(await db.getAll("outbox")).toEqual([]);
+  });
+});
+
+describe("推上去之后回填新卡 meta 的 blobSha（下次同步不再读它）", () => {
+  const pushedOf = async () => {
+    const [e] = await db.getAll("outbox");
+    const ops = e!.ops;
+    const plan = planCommit({ ops, existing: Object.fromEntries(requiredPaths(ops, "UTC").map((p) => [p, null])), writerId: "w", opId: "op", timezone: "UTC", today: "2026-12-10" });
+    return plan.files.filter((f) => f.path.endsWith("/meta.json")).map((f) => ({ cardId: f.path.split("/")[1]!, path: f.path, content: f.content }));
+  };
+
+  it("导入的卡：本地这条和推上去那份一样 → 填推上去那份字节的 git blob sha", async () => {
+    await importNoteCards(deps(), [{ title: "旧笔记", text: "原文\n" }]);
+    const pushed = await pushedOf();
+    expect(await backfillPushedMetaShas(db, pushed)).toBe(1);
+    const [entry] = await allLibrary(db);
+    expect(entry!.blobSha).toBe(await gitBlobSha(pushed[0]!.content));
+  });
+
+  it("建卡的也一样（noteEdited 写的 cardSha / schedule 都在推上去那份里）", async () => {
+    const r = await createCard(deps(), { title: "新卡", text: "写的\n", images: [] });
+    expect(r.ok).toBe(true);
+    expect(await backfillPushedMetaShas(db, await pushedOf())).toBe(1);
+  });
+
+  it("本地这条推完之前又改过（改了名）→ 不填，留给同步重读", async () => {
+    await importNoteCards(deps(), [{ title: "旧笔记", text: "原文\n" }]);
+    const pushed = await pushedOf();
+    const [entry] = await allLibrary(db);
+    await putLibrary(db, [{ ...entry!, title: "改过的名" }]);
+    expect(await backfillPushedMetaShas(db, pushed)).toBe(0);
+    expect((await allLibrary(db))[0]!.blobSha).toBe("");
+  });
+
+  it("已经有 blobSha 的（同步读过）不动", async () => {
+    await importNoteCards(deps(), [{ title: "旧笔记", text: "原文\n" }]);
+    const pushed = await pushedOf();
+    const [entry] = await allLibrary(db);
+    await putLibrary(db, [{ ...entry!, blobSha: "remote" }]);
+    expect(await backfillPushedMetaShas(db, pushed)).toBe(0);
   });
 });

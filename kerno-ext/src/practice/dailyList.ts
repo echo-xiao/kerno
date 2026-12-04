@@ -1,5 +1,6 @@
 import { activityDay } from "../domain/dates.js";
 import type { CardId, CivilDate, CompletionEvent, SubmissionRecord, UnixSeconds } from "../domain/types.js";
+import { difficultyLevel } from "../domain/attrNames.js";
 
 /**
  * 分享图「今天完成」（spec 2026-12-03-kerno-onboarding-import-daily §2）的数据。
@@ -85,8 +86,8 @@ export function dailyList(input: DailyInput): DailyList {
   for (const [cardId, d] of done) {
     const card = input.cards.get(cardId);
     const difficulty = card?.difficulty ?? null;
-    const k = difficulty?.toLowerCase();
-    if (k === "easy" || k === "medium" || k === "hard") byDifficulty[k] += 1;
+    const k = difficultyLevel(difficulty);
+    if (k !== null) byDifficulty[k] += 1;
     const problemId = card ? card.problemId : d.problemId;
     rows.push({
       cardId,

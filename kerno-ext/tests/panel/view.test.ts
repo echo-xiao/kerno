@@ -701,6 +701,14 @@ describe("「今天完成」分享卡的文字（spec 2026-12-03 onboarding-impo
     });
   });
 
+  it("难度的大小写和页脚统计同一个判断：dailyList 数进去的「easy」「HARD」，行里也画出来", () => {
+    const v = shareDailyFor(
+      emptyDaily({ rows: [{ ...noteRow, difficulty: "easy" }, { ...webRow, difficulty: " HARD " }], done: 2, byDifficulty: { easy: 1, medium: 0, hard: 1 } }),
+    );
+    expect(v.rows.map((r) => r.difficulty)).toEqual([{ label: "Easy", cls: "easy" }, { label: "Hard", cls: "hard" }]);
+    expect(v.rows.map((r) => r.source)).toEqual([null, null]);
+  });
+
   it("没有账号就不写名字；全没有难度 → 右边不写；认不出的难度值写来源标签；改过名的来源用改名", () => {
     const v = shareDailyFor(emptyDaily({ rows: [{ ...noteRow, difficulty: "超难" }], done: 1 }), { note: "随手记" });
     expect(v.name).toBeNull();
@@ -783,18 +791,18 @@ describe("单题题解卡的文字（spec 2026-12-02 share-recap）", () => {
 });
 
 describe("导入题解的文案", () => {
-  it("说明只有一行：LeetCode 题第一行写题号，其他笔记第一行写标题（spec 2026-12-03 onboarding-import §4.3）", () => {
+  it("说明只有一行：LeetCode 题文件名必须是「题号.md」，其余都建成笔记（spec §4.1 fix round 2）", () => {
     expect(importNote()).not.toContain("\n");
-    expect(importNote()).toBe("一条笔记一个 .md。LeetCode 题第一行写「题号. 题名」，其他笔记第一行写标题；格式不对先复制 prompt 给你的 AI 转");
+    expect(importNote()).toBe("一条笔记一个 .md。LeetCode 题文件名必须是「题号.md」（如 22.md），其余都建成笔记、第一行是标题；格式不对先复制 prompt 给你的 AI 转");
   });
-  it("结果分开说：写进题卡 a 篇 · 新建笔记 b 张；跳过 / 等回溯照旧；没有「看不出题号」的提示了", () => {
-    expect(importResultText(3, 0)).toBe("写进题卡 3 篇");
+  it("结果分开说：题卡 a 篇（已有笔记的不覆盖）· 新建笔记 b 张；跳过 / 等回溯照旧", () => {
+    expect(importResultText(3, 0)).toBe("题卡 3 篇（已有笔记的不覆盖）");
     expect(importResultText(0, 0, 0, 5)).toBe("新建笔记 5 张");
-    expect(importResultText(3, 2, 0, 5)).toBe("写进题卡 3 篇 · 新建笔记 5 张，跳过 2 篇");
+    expect(importResultText(3, 2, 0, 5)).toBe("题卡 3 篇（已有笔记的不覆盖） · 新建笔记 5 张，跳过 2 篇");
     expect(importResultText(0, 2)).toBe("导入 0 篇，跳过 2 篇");
     // 新用户题库还空：看得出题号的在本地等
     expect(importResultText(0, 0, 4)).toBe("4 篇等回溯补到那题再写");
-    expect(importResultText(2, 1, 4, 1)).toBe("写进题卡 2 篇 · 新建笔记 1 张，4 篇等回溯补到那题再写，跳过 1 篇");
+    expect(importResultText(2, 1, 4, 1)).toBe("题卡 2 篇（已有笔记的不覆盖） · 新建笔记 1 张，4 篇等回溯补到那题再写，跳过 1 篇");
   });
 });
 

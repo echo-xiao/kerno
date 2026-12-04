@@ -305,17 +305,28 @@ export function makeGitClient(cfg: GitConfig): GitClient {
       // 逐文件 POST /git/blobs 在导入几百篇题解时会撞内容创建的二级限流，重试还要再来一遍。
       // 只有图（base64）才单独建 blob —— tree 的 content 字段只收文本。
       const entries: Array<Record<string, string>> = [];
+      // 单独建的 blob 按内容去重：同一个 commit 里一样的内容（几十个空文件、同一张图）只 POST 一次 ——
+      // 逐个建会撞内容创建的二级限流（2026-12-03 导入只有标题的笔记）
+      const made = new Map<string, string>();
       for (const f of files) {
+        const encoding = f.encoding ?? "utf-8";
         // 空内容不内联：content: "" 可能被 GitHub 422，而 422 会让 outbox 永远重试
-        if ((f.encoding ?? "utf-8") === "utf-8" && f.content !== "") {
+        if (encoding === "utf-8" && f.content !== "") {
           entries.push({ path: f.path, mode: "100644", type: "blob", content: f.content });
           continue;
         }
-        const blob = await api<{ sha: string }>("/git/blobs", {
-          method: "POST",
-          body: JSON.stringify({ content: f.content, encoding: f.encoding ?? "utf-8" }),
-        });
-        entries.push({ path: f.path, mode: "100644", type: "blob", sha: blob.sha });
+        const key = `${encoding}\0${f.content}`;
+        let sha = made.get(key);
+        if (sha === undefined) {
+          sha = (
+            await api<{ sha: string }>("/git/blobs", {
+              method: "POST",
+              body: JSON.stringify({ content: f.content, encoding }),
+            })
+          ).sha;
+          made.set(key, sha);
+        }
+        entries.push({ path: f.path, mode: "100644", type: "blob", sha });
       }
       const tree = await api<{ sha: string }>("/git/trees", {
         method: "POST",

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   createCard,
   idTakenDrafts,
+  importNoteCards,
   pinnedCard,
   resolveIdTaken,
   setTitle,
@@ -315,6 +316,23 @@ describe("笔记页的两个出口：drop / recreate（子项目 3 Task 4）", (
     expect((await cachedRecap(db, `${cardId}-2`)).recap).toBe(kept);
     // 钉住新卡：面板马上看见它
     expect((await pinnedCard(db, null))?.cardId).toBe(`${cardId}-2`);
+  });
+
+  it("导入的那张撞号后「重新建一张」：照导入那样建 —— 不记完成、不排 noteEdited（导入的是旧笔记）", async () => {
+    await importNoteCards(deps(), [{ title: "x", text: "旧笔记正文" }]);
+    const cardId = (await db.getAll("library"))[0]!.cardId;
+    const files = await collide(cardId);
+    const tally = await flush(flushDeps(memRepo(files), NOW + 10));
+    await keepRefusedText(db, tally.refused, NOW + 10);
+    expect([...(await idTakenCards(db))]).toEqual([cardId]);
+    expect(await resolveIdTaken(deps(NOW + 30), cardId, "recreate", { url: null, cardId: null })).toEqual({ ok: true });
+    expect(await db.getAll("events")).toEqual([]);
+    expect(await db.getAll("advances")).toEqual([]);
+    const ops = (await db.getAll("outbox")).filter((e) => e.status === "pending").flatMap((e) => e.ops);
+    expect(ops.map((o) => o.kind)).toEqual(["seedCards", "recap"]);
+    const again = (await db.getAll("library")).find((e) => e.cardId === `${cardId}-2`);
+    expect(again).toMatchObject({ title: "x", kind: "note", lastCompletedAt: null });
+    expect((await cachedRecap(db, `${cardId}-2`)).recap).toBe("旧笔记正文");
   });
 
   it("放弃后留下的那份（不在隔离里）也能「重新建一张」/「丢弃」", async () => {

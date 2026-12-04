@@ -17,7 +17,7 @@ import { entryFrom, seedNoteMetaFromCard } from "./library.js";
 import { commitNoteEdits } from "./noteEdits.js";
 import { reviewPlatformsOf } from "./scope.js";
 import { clearNewDraft, draftKey, getDraft, getNewDraft, joinKept, putDraft } from "./draft.js";
-import { cardIdsOfOps } from "../sync/commitPlan.js";
+import { cardIdsOfOps, jsonFile } from "../sync/commitPlan.js";
 import { ID_TAKEN_ERROR, ID_TAKEN_KEY, idTakenCards, withoutCard } from "../sync/outbox.js";
 
 /**
@@ -95,6 +95,8 @@ export async function createCard(
     images: ReadonlyArray<{ path: string; base64: string }>;
     /** 「重新建一张」：撞号放弃掉的那张（resolveIdTaken 留下的 idTakenDrafts 的键）。建成 / 并进已有那张后清掉它 */
     fromIdTaken?: CardId;
+    /** 重建的是导入的那张（IdTakenDraft.imported）：照导入那样建 —— 种子带 cardSha、不记完成、没有 noteEdited */
+    imported?: boolean;
   },
   at: TabContext = NOWHERE,
 ): Promise<{ ok: true; cardId: CardId; created: boolean } | { ok: false; reason: string }> {
@@ -137,7 +139,8 @@ export async function createCard(
   const ids = await takenCardIds(d, library);
   const cardId = noteCardId(title, now, deps.timezone, (id) => ids.has(id));
   // cardSha 不放进种子 —— noteEdited 写它（种子里已经有这个 sha 的话，planCommit 会当成「另一台记过了」把 noteEdited 整条丢掉）
-  const seeded = await seedOfNewCard(cardId, title, input.text, now, url, false);
+  const imported = input.imported === true;
+  const seeded = await seedOfNewCard(cardId, title, input.text, now, url, imported);
   if (!seeded) return { ok: false, reason: t("bg.badCard") };
   const { entry, meta, sha } = seeded;
 
@@ -148,7 +151,10 @@ export async function createCard(
     { kind: "recap", cardId, text: input.text, baseText: null, images, savedAt: now },
   ];
   const policy = await getKv<Policy>(d, "policy");
-  if (policy) {
+  if (imported) {
+    // 导入的旧笔记撞号后重建：和 importNoteCards 一样不算完成（不记完成事件、不碰计划 / 轮次、没有 noteEdited）
+    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, lead), library: [{ ...entry, cardSha: sha }] });
+  } else if (policy) {
     const advanced = await lastAdvanceDay(d, cardId);
     const edit = createdNoteEdit(entry, sha, {
       reviewPlatforms: await reviewPlatformsOf(d),
@@ -163,8 +169,7 @@ export async function createCard(
   } else {
     // 还没连上：没有规则就算不了完成（同 recordNoteEdits），只记下 cardSha
     const edit: OutboxOp = { kind: "noteEdited", cardId, cardSha: sha, updatedAt: now, schedule: null, event: null };
-    await putLibrary(d, [{ ...entry, cardSha: sha }]);
-    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [...lead, edit]) });
+    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [...lead, edit]), library: [{ ...entry, cardSha: sha }] });
   }
   // 阅读态马上是这份正文、图马上看得见（同 saveRecap；推上去之前远端刷新不会冲掉它，content.ts hasUnpushedRecap）
   await setKv(d, recapKey(cardId), { ...(await cachedRecap(d, cardId)), recap: input.text, recapSha: null, readAt: now });
@@ -243,11 +248,38 @@ export async function importNoteCards(deps: CardDeps, notes: ReadonlyArray<{ tit
       kv[recapKey(cardId)] = { ...(await cachedRecap(d, cardId)), recap: note.text, recapSha: null, readAt: now };
     }
     if (seeds.length === 0) continue;
-    await putLibrary(d, entries);
-    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "seedCards", cards: seeds }, ...recaps]), kv });
+    // 题库条目、阅读缓存和 outbox 一个事务（同 commitCapture）：不会出现「卡在面板上、却没排上推送」
+    await commitCapture(d, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "seedCards", cards: seeds }, ...recaps]), kv, library: entries });
     made += seeds.length;
   }
   return made;
+}
+
+/**
+ * 推上去之后：新卡（建卡 / 导入）的 meta.json 已经在仓库里，本地题库那条的 blobSha 还空着 ——
+ * 下一次同步会把它们全读一遍（一批 50 张就是 50 份 meta）。这里按 git 规则算推上去那份字节的 blob sha 回填。
+ *
+ * 只在「推上去那份读回来，和本地这条一模一样」时才填：中途改过名 / 改过来源 / 本机推算过自动升级的，
+ * 本地这条和仓库那份不一样，填了 sha 下次同步就不会去读，本地就一直是错的 → 留空，照旧让同步重读。
+ */
+export async function backfillPushedMetaShas(
+  d: KernoDb,
+  pushed: ReadonlyArray<{ cardId: CardId; path: string; content: string }>,
+): Promise<number> {
+  let filled = 0;
+  for (const p of pushed) {
+    const local = (await d.get("library", p.cardId)) as LibraryEntry | undefined;
+    if (!local || local.path !== p.path || local.blobSha !== "") continue;
+    const sha = await gitBlobSha(p.content);
+    const remote = entryFrom(p.path, sha, p.content);
+    // metaSchedule = meta.json 里那份（schedule 可能是本机推算的自动升级，同步重读之后也会再推算一次）
+    const { metaSchedule, ...rest } = local;
+    const asInMeta = { ...rest, schedule: metaSchedule ?? local.schedule };
+    if (!remote || jsonFile({ ...remote, blobSha: "" }) !== jsonFile(asInMeta)) continue;
+    await putLibrary(d, [{ ...local, blobSha: sha }]);
+    filled += 1;
+  }
+  return filled;
 }
 
 /**
@@ -365,6 +397,8 @@ export interface IdTakenDraft {
   /** 相对卡片目录的 `assets/…`（createCard 的 images 形状） */
   images: Array<{ path: string; base64: string }>;
   at: UnixSeconds;
+  /** 撞号的是导入建的那张（种子没跟 noteEdited）：「重新建一张」照导入那样建，不记完成 */
+  imported?: true;
 }
 
 export async function idTakenDrafts(d: KernoDb): Promise<Record<string, IdTakenDraft>> {
@@ -426,6 +460,7 @@ export async function resolveIdTaken(
       text: kept.text,
       images: kept.images,
       fromIdTaken: cardId,
+      ...(kept.imported ? { imported: true } : {}),
     },
     at,
   );
@@ -448,6 +483,11 @@ async function discardIdTaken(deps: CardDeps, cardId: CardId): Promise<CardResul
     .filter((e) => e.status !== "synced" && cardIdsOfOps(e.ops).has(cardId))
     .sort((a, b) => a.createdAt - b.createdAt || (a.seq ?? 0) - (b.seq ?? 0));
   const recaps: Array<Extract<OutboxOp, { kind: "recap" }>> = [];
+  // 导入建的卡：种子在，没有 noteEdited（createCard 建的总跟着一条 noteEdited，见 createCard / importNoteCards）
+  const allOps = touching.flatMap((e) => e.ops);
+  const imported =
+    allOps.some((op) => op.kind === "seedCards" && op.cards.some((c) => c.cardId === cardId && c.fromCreate)) &&
+    !allOps.some((op) => op.kind === "noteEdited" && op.cardId === cardId);
   for (const e of touching) {
     for (const op of e.ops) if (op.kind === "recap" && op.cardId === cardId) recaps.push(op);
     const ops = withoutCard(e.ops, cardId);
@@ -471,6 +511,7 @@ async function discardIdTaken(deps: CardDeps, cardId: CardId): Promise<CardResul
     text,
     images,
     at: deps.now(),
+    ...(imported ? { imported: true as const } : {}),
   };
   const kv = tx.objectStore("kv");
   await kv.put({ key: ID_TAKEN_DRAFTS_KEY, value: kept });

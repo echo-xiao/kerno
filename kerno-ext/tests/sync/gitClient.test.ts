@@ -221,6 +221,26 @@ describe("createCommit", () => {
     expect(t.tree[0]).toEqual({ path: "e.md", mode: "100644", type: "blob", sha: "nbE" });
   });
 
+  it("同一个 commit 里内容一样的非内联文件只建一次 blob（50 个空文件 = 1 次 POST）", async () => {
+    const { impl, calls } = routed({
+      "git/blobs": [{ status: 201, body: { sha: "nbE" } }, { status: 201, body: { sha: "nbP" } }],
+      "git/commits/base1": { status: 200, body: { tree: { sha: "t1" } } },
+      "git/trees": { status: 201, body: { sha: "nt1" } },
+      "git/commits": [{ status: 201, body: { sha: "nc1" } }],
+    });
+    const files = [
+      ...Array.from({ length: 50 }, (_, i) => ({ path: `e${i}.md`, content: "" })),
+      { path: "a.png", content: "AAA", encoding: "base64" as const },
+      { path: "b.png", content: "AAA", encoding: "base64" as const },
+    ];
+    await makeGitClient(cfg(impl)).createCommit({ baseSha: "base1", files, message: "m" });
+    expect(calls.filter((c) => c.url.endsWith("/git/blobs")).length).toBe(2);
+    const t = JSON.parse(calls.find((c) => c.url.endsWith("/git/trees"))!.init.body as string);
+    expect(t.tree).toHaveLength(52);
+    expect(t.tree.slice(0, 50).every((e: { sha: string }) => e.sha === "nbE")).toBe(true);
+    expect(t.tree.slice(50).map((e: { sha: string }) => e.sha)).toEqual(["nbP", "nbP"]);
+  });
+
   it("图（base64）仍单独建 blob", async () => {
     const { impl, calls } = routed({
       "git/blobs": { status: 201, body: { sha: "nb1" } },

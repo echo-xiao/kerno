@@ -11,7 +11,7 @@ import {
 } from "../store/db.js";
 import { cardIdsOfOps, planCommit, requiredPaths } from "./commitPlan.js";
 import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
-import { cardRecapPath, isLegacyLayout, opCardId } from "../domain/paths.js";
+import { cardMetaPath, cardRecapPath, isLegacyLayout, opCardId } from "../domain/paths.js";
 import type { CivilDate, OutboxOp, UnixSeconds } from "../domain/types.js";
 
 export const MAX_FAST_FORWARD_RETRIES = 3;
@@ -146,10 +146,19 @@ export interface RefusedCard {
   images: Array<{ path: string; base64: string }>;
 }
 
+/** 推上去的新卡 meta.json（建卡 / 导入的种子）：调用方据此回填本地题库的 blobSha，下次同步不用重读它 */
+export interface PushedMeta {
+  cardId: string;
+  path: string;
+  /** 推上去的那份字节（tree 里内联的 content，原样） */
+  content: string;
+}
+
 export async function flushOne(
   deps: FlushDeps,
   snapshot: OutboxEntry,
   refused: RefusedCard[] = [],
+  pushedMetas: PushedMeta[] = [],
 ): Promise<OpStatus | "gone"> {
   const { db, git, now } = deps;
   // 推库里此刻那份（领走和读 ops 同一个事务，见 db.claimOutbox）：改名可能刚改过建卡那条的种子
@@ -215,6 +224,15 @@ export async function flushOne(
       const commitSha = await git.createCommit({ baseSha, files: plan.files, message: plan.message });
       await git.updateRef(commitSha);
       await patchOutbox(db, entry.opId, { status: "synced", lastError: null, nextAttemptAt: null });
+      for (const op of entry.ops) {
+        if (op.kind !== "seedCards") continue;
+        for (const c of op.cards) {
+          if (!c.fromCreate) continue;
+          const path = cardMetaPath(c.cardId);
+          const f = plan.files.find((x) => x.path === path && x.encoding === undefined);
+          if (f) pushedMetas.push({ cardId: c.cardId, path, content: f.content });
+        }
+      }
       return "synced";
     } catch (err) {
       const gitErr = err instanceof GitError ? err : new GitError("other", 0, String(err));
@@ -265,6 +283,8 @@ export async function flush(deps: FlushDeps): Promise<{
   pushedRecaps: Array<{ cardId: string; text: string }>;
   /** 建卡撞号被拒的那几张：调用方把正文留进草稿（draft.keepRefusedText） */
   refused: RefusedCard[];
+  /** 这一次推上去的新卡 meta（PushedMeta） */
+  pushedMetas: PushedMeta[];
 }> {
   const tally = {
     synced: 0,
@@ -273,6 +293,7 @@ export async function flush(deps: FlushDeps): Promise<{
     conflict: 0,
     pushedRecaps: [] as Array<{ cardId: string; text: string }>,
     refused: [] as RefusedCard[],
+    pushedMetas: [] as PushedMeta[],
   };
 
   // **旧的 conflict 条目自己解开。**
@@ -306,7 +327,7 @@ export async function flush(deps: FlushDeps): Promise<{
     if (touchesIdTaken(entry, taken)) continue;
     // 改名 / 改来源排在建卡那条后面、而建卡那条还没推上去：这一轮不推它（不算次数、不发请求）
     if (waitsForSeed([...unsynced.values()], entry)) continue;
-    const status = await flushOne(deps, entry, tally.refused);
+    const status = await flushOne(deps, entry, tally.refused, tally.pushedMetas);
     if (status === "gone") continue;
     if (status === "authRequired" && (await legacyBlocked(deps.db))) {
       tally.authRequired += 1;

@@ -7,7 +7,7 @@ import { activityDay } from "../domain/dates.js";
 import { cardIdFor, cardMetaPath, cardRecapPath } from "../domain/paths.js";
 import { cardIdResolver, shownCardId } from "./cardIds.js";
 import { recordNoteEdits } from "./noteEdits.js";
-import { createCard, heldCard, importNoteCards, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
+import { backfillPushedMetaShas, createCard, heldCard, importNoteCards, resolveIdTaken, setSource, setTitle, showCard, type CardDeps, type TabContext } from "./cards.js";
 import { projectNoteSchedules, projectOncePerDay, syncPlanDays } from "./planDays.js";
 import {
   allLibrary,
@@ -865,6 +865,8 @@ async function doFlush(d: KernoDb): Promise<void> {
   console.log("[kerno] flush ->", { ...tally, refused: tally.refused.map((r) => r.cardId) });
   // 建卡撞号被拒的正文留进草稿（推不上去的那条是唯一一份）
   if (tally.refused.length > 0) await keepRefusedText(d, tally.refused, now());
+  // 新卡的 meta 刚推上去：本地题库回填它的 blob sha，下次同步不用为它们再读一遍 meta
+  if (tally.pushedMetas.length > 0) await backfillPushedMetaShas(d, tally.pushedMetas);
   // 队列清空过一次才算「同步过」。没推成任何东西时不动这个时刻 ——
   // 否则面板会在一次失败之后显示「已同步 · 刚刚」。
   if (tally.synced > 0) await setKv(d, "lastSyncedAt", now());
@@ -964,11 +966,15 @@ async function drainImportQueue(d: KernoDb): Promise<void> {
   const pending = (await getKv<PendingRecap[]>(d, PENDING_KEY)) ?? [];
   if (pending.length === 0) return;
   const known = new Map(lcEntries(await allLibrary(d)).map((e) => [e.lc.problemId, e.lc.slug]));
-  const { items, rest } = drainPending(pending, known);
-  if (items.length === 0) return;
+  // 题号到了也要题名对得上才写进题卡；对不上的建成笔记（不写错卡，也不丢字）
+  const { items, notes, rest } = drainPending(pending, known);
+  if (items.length === 0 && notes.length === 0) return;
+  console.log(`[kerno] 导入队列 -> 写 ${items.length} 篇、建笔记 ${notes.length} 张，还等 ${rest.length} 篇`);
+  // 先排进 outbox 再从队列里摘：中途断了最多重排一遍（题卡那半已有 card.md 就跳过），不会两头都没有
+  if (items.length > 0) await queueRecapImport(d, items, false);
+  if (notes.length > 0) await importNoteCards(await cardDepsFor(d), notes);
   await setKv(d, PENDING_KEY, rest);
-  console.log(`[kerno] 导入队列 -> 写 ${items.length} 篇，还等 ${rest.length} 篇`);
-  await queueRecapImport(d, items);
+  void flushNow(d).then(() => notifyPanel(chrome.runtime));
 }
 
 /**

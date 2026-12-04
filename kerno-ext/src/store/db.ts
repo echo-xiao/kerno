@@ -239,6 +239,8 @@ export async function commitCapture(
      * 本机的计划还是 pending」那种半截状态
      */
     kv?: Record<string, unknown>;
+    /** 跟着这一条一起落盘的题库条目（建卡 / 导入：本地题库和要推的那条要么都在，要么都不在） */
+    library?: LibraryEntry[];
   },
 ): Promise<void> {
   const seq = ((await getKv<number>(db, "outboxSeq")) ?? 0) + 1;
@@ -246,8 +248,9 @@ export async function commitCapture(
   const entry: OutboxEntry = { ...batch.entry, seq };
 
   // 一个事务：完成事件、投影和排队要么一起落盘，要么一条都不落。
-  const tx = db.transaction(["submissions", "events", "advances", "outbox", "kv"], "readwrite");
+  const tx = db.transaction(["submissions", "events", "advances", "outbox", "kv", "library"], "readwrite");
   try {
+    for (const e of batch.library ?? []) await tx.objectStore("library").put(e);
     for (const r of batch.records) await tx.objectStore("submissions").put(r);
     for (const e of batch.events) await tx.objectStore("events").put(e);
     for (const a of batch.advances) await tx.objectStore("advances").put(a);

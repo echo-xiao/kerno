@@ -3,6 +3,7 @@ import { BATCH } from "../library/client.js";
 import type { Round } from "../practice/round.js";
 import { listPathsOf, orphanCards, staleMetas, type TreeEntry } from "../library/index.js";
 import { parseCardTags } from "../content/cardTags.js";
+import { titleOfCard } from "../content/cardTitle.js";
 import { cardIdFor, cardIdOfMetaPath } from "../domain/paths.js";
 import { encodeMeta } from "../domain/metaCodec.js";
 import { parseList, type ParsedList } from "../library/lists.js";
@@ -225,20 +226,6 @@ export function seedMetaFromCard(
       projectionVersion: 1,
     },
   };
-}
-
-const FRONT_MATTER = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
-const TAGS_ONLY = /^#[^\s#]+(?:\s+#[^\s#]+)*$/;
-
-/** card.md 的题名：跳过开头的 front matter 和只有 `#标签` 的行，取第一行非空的（去掉 Markdown 标题的 #） */
-function titleOfCard(md: string): string | undefined {
-  for (const raw of md.replace(FRONT_MATTER, "").split(/\r?\n/)) {
-    const line = raw.trim();
-    if (line === "" || TAGS_ONLY.test(line)) continue;
-    const title = line.replace(/^#+\s*/, "").trim();
-    if (title !== "") return title;
-  }
-  return undefined;
 }
 
 /**

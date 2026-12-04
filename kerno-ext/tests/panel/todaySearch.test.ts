@@ -154,7 +154,8 @@ describe("搜索框", () => {
     type("zzz");
     acceptSearchResults(results("zzz", { results: [], note: "LeetCode 题目清单还不在本机，只搜了你的卡" }));
     expect(root.textContent).toContain("只搜了你的卡");
-    expect(root.textContent).toContain("没有找到这道题");
+    expect(root.textContent).toContain("没有找到。");
+    expect(root.textContent).not.toContain("这道题");
   });
 
   it("Esc 收起，回到队列", () => {

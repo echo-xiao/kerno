@@ -1,10 +1,12 @@
+import { titleLineOf } from "./cardTitle.js";
+
 /**
  * 导入题解：Notion 导出的 Markdown → 某道题的 card.md。
  *
  * 纯函数。文件怎么读（File.text()）在面板，写进仓库在 commitPlan。
  * 看得出题号的：只写「题库里已经有的题」，不为它新建 LeetCode 卡。题库里还没有的
  * （新用户刚连上，回溯还没补到）进本地等待队列，回溯补到那题时再写（drainPending）。
- * 看不出题号的：建成自己的笔记卡（spec 2026-12-03-kerno-onboarding-import-daily §4.1，noteFromFile）。
+ * 不是题卡的：建成自己的笔记卡（spec 2026-12-03-kerno-onboarding-import-daily §4.1，noteFromFile）。
  */
 
 /** 一次导入的上限。防的是误选一整个文件夹 / 一个几十 MB 的东西。 */
@@ -13,69 +15,72 @@ export const IMPORT_MAX_BYTES = 200 * 1024;
 /** 面板→后台一条消息的总量上限（也是 tree 请求体的大小：文本内联进一次 POST /git/trees） */
 export const IMPORT_MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 
-// 题号只认两种写法（2026-12-03 修：「2024 回顾」不能写进 LeetCode 2024 的卡）：
-//   第一行「22. 题名」「22、题名」「22：题名」「22．题名」，可带开头的 #；
-//   文件名（去目录、去 .md）只有题号「22」，或题号后紧跟同一组分隔符「22. 题名」。
-// 只用空格隔开的（「2024 回顾」「# 2024 回顾」）不算 —— 除非题库里有这题、后面就是它的英文题名（looseIds）。
+// 哪些算 LeetCode 题卡（2026-12-03 fix round 2，controller 定：最稳的赢 —— 写错卡比少认一篇严重得多）。
+// 只有三种：
+//   (a) 文件名（去目录、去 .md）就是题号「22」，且题号在题库里；
+//   (b) 第一行非空行（跳过 front matter）是「22. 题名」（. ． 、 : ：，可带开头的 #），题号在题库里，
+//       且题名就是这题的英文题名（titleMatches）；
+//   (c) 文件名「22. 题名」「22 题名 <Notion id>」，题名同 (b)。
+// 其余都是笔记：「# 1. Introduction」「1、背景」「22. 括号生成」（中文题名对不上英文）「2024 回顾」。
 const SEP = "[.．、:：](?!\\d)"; // 后面紧跟数字的不算：2024.11.02 是日期
-/** 只看第一个非空行（调用方切好）；不带 m 标志，# 后的空白不跨行 */
-const TITLE_NUMBER = new RegExp(`^(?:#+[^\\S\\n]*)?(\\d{1,5})${SEP}`);
-const NAME_NUMBER = new RegExp(`^\\s*(\\d{1,5})(?:\\s*$|${SEP})`);
-/** 空格隔开的候选：题号 + 空白 + 其余（要对上题库的 slug 才算） */
-const TITLE_LOOSE = /^(?:#+[^\S\n]*)?(\d{1,5})[^\S\n]+(\S.*)$/;
-const NAME_LOOSE = /^\s*(\d{1,5})\s+(\S.*)$/;
-/** 日期型文件名（2024-05-01 …、20240501 …）开头的数字不是题号 */
-const DATE_NAME = /^(\d{4}-\d{2}|\d{8}(?!\d))/;
+const TITLE_LINE = new RegExp(`^(?:#+\\s*)?(\\d{1,5})${SEP}\\s*(.*)$`);
+const NAME_BARE = /^\s*(\d{1,5})\s*$/;
+const NAME_TITLED = new RegExp(`^\\s*(\\d{1,5})(?:${SEP}|\\s)\\s*(\\S.*)$`);
+/** Notion 导出在页面标题后面加的 id */
+const NOTION_TAIL = /[\s-]+[0-9a-f]{4,32}$/;
 
 const baseName = (fileName: string): string => fileName.replace(/^.*[\\/]/, "").replace(/\.md$/i, "");
-const firstLineOf = (text: string): string =>
-  (text.replace(/^\uFEFF/, "").split("\n").find((l) => l.trim() !== "") ?? "").trimEnd();
+/** 标题行（跳过 BOM、front matter、只有 #标签 的行），还带着开头的 # */
+const firstLineOf = (text: string): string => titleLineOf(text.replace(/^\uFEFF/, ""))?.line ?? "";
+/** 不分大小写、不计标点和空白；中文等别的字母照留（「两数之和 Two Sum」≠「two-sum」） */
+const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
-/** 看得出来的题号候选，按优先级：文件名，其次第一行标题。不查题库。 */
+/**
+ * rest 就是这题的英文题名：比的是 slug（题库里只有 slug；LeetCode 的 slug 就是题名小写、标点换成 -），
+ * 不分大小写、不计标点。可带 Notion id 尾巴。前缀不算（「Reverse Linked List II」≠ 206）。
+ */
+function titleMatches(rest: string, slug: string): boolean {
+  const want = norm(slug);
+  if (want === "") return false;
+  const r = rest.trim();
+  if (norm(r) === want) return true;
+  const cut = r.replace(NOTION_TAIL, "");
+  return cut !== r && norm(cut) === want;
+}
+
+/**
+ * 能进等待队列的题号（题库里还没有、确认不了题名的时候）：只认 (a) 文件名就是题号、(b) 第一行「22. 题名」的形状。
+ * (c) 文件名带题名的不排队 —— 题名靠题库确认，题库里没有就确认不了。不查题库。
+ */
 export function recapIds(fileName: string, text: string): number[] {
-  const base = baseName(fileName);
-  const ids = [
-    DATE_NAME.test(base) ? undefined : NAME_NUMBER.exec(base)?.[1],
-    TITLE_NUMBER.exec(firstLineOf(text))?.[1],
-  ];
+  const ids = [NAME_BARE.exec(baseName(fileName))?.[1], TITLE_LINE.exec(firstLineOf(text))?.[1]];
   return [...new Set(ids.filter((x): x is string => x !== undefined).map(Number))];
 }
 
-const slugOf = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-
-/**
- * 「22 Generate Parentheses 1a2b3c.md」这种只用空格隔开的（Notion 导出：页面标题 + 可能的 id）：
- * 题号在题库里、其余部分转成 slug 后就是这题的 slug（或以它开头）才认。中文题名对不上英文 slug → 不认。
- */
-function looseIds(fileName: string, text: string, known: ReadonlyMap<number, string>): number[] {
-  const base = baseName(fileName);
-  const out: number[] = [];
-  for (const m of [DATE_NAME.test(base) ? null : NAME_LOOSE.exec(base), TITLE_LOOSE.exec(firstLineOf(text))]) {
-    if (!m) continue;
-    const id = Number(m[1]);
-    const slug = known.get(id);
-    const rest = slugOf(m[2]!);
-    if (slug !== undefined && (rest === slug || rest.startsWith(`${slug}-`))) out.push(id);
-  }
-  return out;
-}
-
-/** 先看文件名（对不上题库再看第一行标题）；题号必须在题库里（known），否则 null。 */
+/** (a)(b)(c) 依次看，对上题库里的一题就是它；都不是 → null（笔记，或等题库补到） */
 export function matchRecap(
   fileName: string,
   text: string,
   known: ReadonlyMap<number, string>,
 ): { problemId: number; slug: string } | null {
-  for (const id of [...recapIds(fileName, text), ...looseIds(fileName, text, known)]) {
-    const slug = known.get(id);
-    if (slug !== undefined) return { problemId: id, slug };
-  }
-  return null;
+  const base = baseName(fileName);
+  const hit = (id: string | undefined, rest?: string): { problemId: number; slug: string } | null => {
+    if (id === undefined) return null;
+    const slug = known.get(Number(id));
+    if (slug === undefined || (rest !== undefined && !titleMatches(rest, slug))) return null;
+    return { problemId: Number(id), slug };
+  };
+  const bare = NAME_BARE.exec(base);
+  const line = TITLE_LINE.exec(firstLineOf(text));
+  const named = NAME_TITLED.exec(base);
+  return hit(bare?.[1]) ?? hit(line?.[1], line?.[2] ?? "") ?? hit(named?.[1], named?.[2] ?? "");
 }
 
 /** 等题库补到再写的一篇：题号候选 + 原文 */
 export interface PendingRecap {
   ids: number[];
+  /** 补到时按同一套规则再认一遍要用（旧版本排进来的没有：只按第一行认） */
+  fileName?: string;
   text: string;
 }
 
@@ -105,19 +110,28 @@ export function mergePending(
   return { pending: out, dropped };
 }
 
-/** 题库变了：队列里对得上的拿出来写，其余留着。纯函数，不发请求。 */
+/**
+ * 题库变了：队列里的按 matchRecap 再认一遍（题名要对得上，不是题号到了就写）。
+ * 对上的写进题卡（items）；题号都到了却对不上的 → 建成笔记（notes，字不丢、也不写错卡）；其余留着。纯函数，不发请求。
+ */
 export function drainPending(
   pending: ReadonlyArray<PendingRecap>,
   known: ReadonlyMap<number, string>,
-): { items: Array<{ problemId: number; slug: string; text: string }>; rest: PendingRecap[] } {
+): { items: Array<{ problemId: number; slug: string; text: string }>; notes: NoteImport[]; rest: PendingRecap[] } {
   const items: Array<{ problemId: number; slug: string; text: string }> = [];
+  const notes: NoteImport[] = [];
   const rest: PendingRecap[] = [];
   for (const p of pending) {
-    const id = p.ids.find((i) => known.has(i));
-    if (id === undefined) rest.push(p);
-    else items.push({ problemId: id, slug: known.get(id)!, text: p.text });
+    const m = matchRecap(p.fileName ?? "", p.text, known);
+    if (m) {
+      items.push({ ...m, text: p.text });
+      continue;
+    }
+    const note = p.ids.every((i) => known.has(i)) ? noteFromFile(p.fileName ?? "", p.text) : null;
+    if (note) notes.push(note);
+    else rest.push(p);
   }
-  return { items, rest };
+  return { items, notes, rest };
 }
 
 /** 选文件那一刻按名字 / 大小筛一遍（还没读内容）。返回通过的下标和被挡掉的数量。 */
@@ -154,20 +168,25 @@ const oneLine = (s: string): string => s.replace(/\s+/g, " ").trim();
 
 /**
  * 看不出题号的一篇 → 自己的笔记（spec §4.1.2）。
- * 标题 = 第一行去掉开头的 # 和空白；第一行空或超过 200 字 → 文件名（去路径、去 .md）；再不行 null（跳过）。
- * 正文 = 去掉标题那一行后的原文（紧跟着的空行一起去掉，其余一字不改）；标题取自文件名时正文是全文。
+ * 标题 = 标题行（content/cardTitle：跳过 front matter 和只有 #标签 的行，第一行非空的，去掉开头的 #）；
+ * 超过 200 字或没有 → 文件名（去路径、去 .md），正文是全文；再不行 null（跳过）。
+ * 正文 = 去掉标题那一行（和紧跟着的空行）后的原文，front matter 留着，其余一字不改。
+ * 去掉之后什么都不剩（只有一行标题）→ 正文就是标题那一行：字不丢，也不推空文件（空文件要单独建 blob）。
  */
 export function noteFromFile(fileName: string, text: string): NoteImport | null {
   const body = text.replace(/^\uFEFF/, "");
-  const nl = body.indexOf("\n");
-  const first = oneLine((nl < 0 ? body : body.slice(0, nl)).replace(/^[#\s]+/, ""));
   const dropBlank = (s: string): string => s.replace(/^(?:[ \t]*\r?\n)+/, "");
-  if (first !== "" && first.length <= NOTE_TITLE_MAX) {
-    return { title: first, text: nl < 0 ? "" : dropBlank(body.slice(nl + 1)) };
+  const line = titleLineOf(body);
+  if (line) {
+    const title = oneLine(line.title);
+    if (title !== "" && title.length <= NOTE_TITLE_MAX) {
+      const rest = dropBlank(body.slice(0, line.start)) + dropBlank(body.slice(line.end));
+      return { title, text: rest.trim() === "" ? dropBlank(body) : rest };
+    }
   }
-  const name = oneLine(fileName.replace(/^.*[\\/]/, "").replace(/\.md$/i, ""));
+  const name = oneLine(baseName(fileName));
   if (name === "" || name.length > NOTE_TITLE_MAX) return null;
-  return { title: name, text: first === "" ? dropBlank(body) : body };
+  return { title: name, text: dropBlank(body) };
 }
 
 /**
@@ -196,15 +215,17 @@ export function buildImport(
     // 上限是字节：中文一个字 3 字节，按 .length 比会放进 3 倍大的文件
     const bytes = new TextEncoder().encode(f.text).length;
     if (bytes > IMPORT_MAX_BYTES || total + bytes > IMPORT_MAX_TOTAL_BYTES) continue;
-    const m = matchRecap(String(f.fileName), f.text, known);
+    const fileName = String(f.fileName);
+    const m = matchRecap(fileName, f.text, known);
     if (!m) {
-      const ids = recapIds(String(f.fileName), f.text);
+      // 题库里已经有的题号认过了、对不上 → 不排队（排了也不会变）；只有题库里还没有的才等
+      const ids = recapIds(fileName, f.text).filter((id) => !known.has(id));
       if (ids.length > 0 && !ids.some((id) => seen.has(id))) {
         ids.forEach((id) => seen.add(id));
         total += bytes;
-        pending.push({ ids, text: f.text });
+        pending.push({ ids, fileName, text: f.text });
       } else if (ids.length === 0) {
-        const note = noteFromFile(String(f.fileName), f.text);
+        const note = noteFromFile(fileName, f.text);
         if (note && !noteTitles.has(note.title)) {
           total += bytes;
           notes.push(note);

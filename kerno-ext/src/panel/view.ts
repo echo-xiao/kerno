@@ -1,5 +1,5 @@
 import type { CivilDate, Tab, UnixSeconds } from "../domain/types.js";
-import { COMPANY_ATTR, DIFFICULTY_ATTR } from "../domain/attrNames.js";
+import { COMPANY_ATTR, DIFFICULTY_ATTR, difficultyLevel } from "../domain/attrNames.js";
 import { orderByKeys } from "../practice/attrs.js";
 import type { CaptureStatus, ConnectionStatus, SyncStatus } from "../background/uiState.js";
 import type { Block } from "../content/markdown.js";
@@ -745,7 +745,7 @@ export function shareDailyFor(d: DailyList, names?: Record<string, string>): Sha
     name: d.account,
     dateLabel: t("share.dateLabel", { y: y ?? "", m: m ?? "", d: day ?? "" }),
     rows: d.rows.map((r) => {
-      const difficulty = (r.difficulty === null ? undefined : DIFFICULTY[r.difficulty]) ?? null;
+      const difficulty = difficultyCell(r.difficulty) ?? null;
       return {
         id: r.cardId,
         title: r.problemId !== null ? `${r.problemId}. ${r.title}` : r.title,
@@ -776,7 +776,7 @@ export function shareRecapFor(recap: RecapState, account: string | null, names?:
     images: recap.images,
     name: account,
     chip: platformLabel(platform, { url: recap.sourceUrl, names }),
-    difficulty: diff === null ? null : (DIFFICULTY[diff] ?? null),
+    difficulty: difficultyCell(diff) ?? null,
     url: isLc ? recap.url : platform === "web" ? (recap.sourceUrl ?? (recap.url || null)) : null,
     // LeetCode 照旧 `<题号>-<slug>`；别的卡 shareName 就是 cardId（background/state.ts）
     fileName: `kerno-${recap.shareName}.png`,
@@ -808,7 +808,7 @@ export const importNote = (): string => t("import.note");
 
 /**
  * 导入之后那一行短结果。已有 card.md 的题要等推送时对着远端树才知道，
- * 这里报不出来：说「写进题卡 N 篇」，不夸大成「导入 N 篇」。
+ * 这里报不出来：说「题卡 N 篇（已有笔记的不覆盖）」，不夸大成「写进 / 导入 N 篇」。
  * 写进题卡的和新建的笔记分开说（spec 2026-12-03-kerno-onboarding-import-daily §4.3）
  */
 export function importResultText(imported: number, skipped: number, queued = 0, notes = 0): string {
@@ -1300,26 +1300,31 @@ function connectionNote(c: ConnectionStatus): string | null {
 }
 
 /** 稿子里的三档写法：Easy / Med. / Hard。未知就写未知，不编一个 Medium。 */
-const DIFFICULTY: Record<string, { label: string; cls: string }> = {
-  Easy: { label: "Easy", cls: "easy" },
-  Medium: { label: "Med.", cls: "medium" },
-  Hard: { label: "Hard", cls: "hard" },
+const DIFFICULTY_BY_LEVEL: Record<"easy" | "medium" | "hard", { label: string; cls: string }> = {
+  easy: { label: "Easy", cls: "easy" },
+  medium: { label: "Med.", cls: "medium" },
+  hard: { label: "Hard", cls: "hard" },
 };
+/** 难度值 → 那一档的短写和样式；认不出 → undefined。档位怎么认见 domain/attrNames.difficultyLevel（和「今天完成」页脚统计同一个判断） */
+function difficultyCell(v: string | null): { label: string; cls: string } | undefined {
+  const k = difficultyLevel(v);
+  return k === null ? undefined : DIFFICULTY_BY_LEVEL[k];
+}
 
 /** 难度存储值 → 短写（Easy / Med. / Hard）；不认得的原样。全面板就这一张表（编辑属性页、笔记页属性面板、芯片） */
 export function difficultyLabel(v: string): string {
-  return DIFFICULTY[v]?.label ?? v;
+  return difficultyCell(v)?.label ?? v;
 }
 
 export function difficultyOf(d: string | null): { label: string; cls: string } {
-  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: t("difficulty.unknown"), cls: "unknown" };
+  return difficultyCell(d) ?? { label: t("difficulty.unknown"), cls: "unknown" };
 }
 
 export { ATTR_SLOTS } from "../practice/queueView.js";
 
 /** 今天列表的难度格子：没设难度就空着（稿子 1986），不写「未知」—— 难度只是属性之一，网页 / 笔记卡多半没有 */
 function rowDifficulty(d: string | null): NonNullable<RowView["difficulty"]> {
-  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "", cls: "none", title: t("difficulty.none") };
+  return difficultyCell(d) ?? { label: "", cls: "none", title: t("difficulty.none") };
 }
 
 /**

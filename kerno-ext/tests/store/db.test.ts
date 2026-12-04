@@ -96,7 +96,16 @@ describe("commitCapture", () => {
     expect(await knownSubmissionIds(db)).toEqual(new Set());
   });
 
-  it("重复提交 ID 只留一条", async () => {
+  it("题库条目（library）也在同一个事务里：outbox 写不进去，题库一条都不落", async () => {
+    const lib = { cardId: "n-x", kind: "note", path: "cards/n-x/meta.json", blobSha: "", title: "x", attrs: {}, tags: [], schedule: {} } as never;
+    const poison = { ...entry("op-3"), ops: [{ kind: "recap", boom: () => 1 } as never] };
+    await expect(commitCapture(db, { records: [], events: [], advances: [], entry: poison, library: [lib] })).rejects.toThrow();
+    expect(await libraryCount(db)).toBe(0);
+    await commitCapture(db, { records: [], events: [], advances: [], entry: entry("op-4"), library: [lib] });
+    expect(await libraryCount(db)).toBe(1);
+  });
+
+    it("重复提交 ID 只留一条", async () => {
     await commitCapture(db, { records: [record("s1")], events: [], advances: [], entry: entry("op-1") });
     await commitCapture(db, { records: [record("s1")], events: [], advances: [], entry: entry("op-2") });
     expect((await knownSubmissionIds(db)).size).toBe(1);

@@ -6,6 +6,7 @@
 // 子项目 2 把 tickBody 的 9–12 步换成「来源 job」之后，这里一行都不用改，快照照样对得上。
 //
 // 绝不发真请求（记忆 never-risk-rate-limits）：没认出来的 URL 直接抛错并记一行 UNHANDLED。
+import { createHash } from "node:crypto";
 import { vi } from "vitest";
 import { IDBFactory } from "fake-indexeddb";
 import type { RawSubmission } from "../../src/platforms/leetcode/cursor.js";
@@ -59,7 +60,18 @@ const OWNER = "o";
 const REPO = "r";
 const REPO_BASE = `https://api.github.com/repos/${OWNER}/${REPO}`;
 
-/** 极简的内存 GitHub：一条分支、按内容寻址不做，sha 用计数器（确定性） */
+/** git 的 blob sha：sha1("blob <字节数>\0" + 内容) —— 和 GitHub 一样，本机算的 cardSha 才对得上 */
+function gitBlobSha(content: string): string {
+  const body = Buffer.from(content, "utf8");
+  return createHash("sha1").update(Buffer.concat([Buffer.from(`blob ${body.length}\0`), body])).digest("hex");
+}
+
+/**
+ * 极简的内存 GitHub：一条分支，sha 用计数器（确定性）。
+ * 例外：推上来的 blob（tree 里内联的 content、POST /git/blobs）用真的 git blob sha，像 GitHub 那样按内容寻址 ——
+ * 不然本机按 git 规则算的 cardSha / meta 的 blobSha 永远对不上。计数器照样往前走一格，tree / commit 的编号
+ * 和以前一样（请求锁快照里有 t10、c11 这种编号，不能动）。
+ */
 function fakeGitHub(initial: Record<string, string>) {
   let n = 0;
   const id = (p: string) => `${p}${++n}`;
@@ -68,6 +80,12 @@ function fakeGitHub(initial: Record<string, string>) {
   const commits = new Map<string, { tree: string; message: string }>();
   const blobOf = (content: string) => {
     const sha = id("b");
+    blobs.set(sha, content);
+    return sha;
+  };
+  const pushedBlob = (content: string) => {
+    id("b");
+    const sha = gitBlobSha(content);
     blobs.set(sha, content);
     return sha;
   };
@@ -110,7 +128,7 @@ function fakeGitHub(initial: Record<string, string>) {
     if (method === "POST" && pathname === "/git/blobs") {
       const b = body as { content: string; encoding?: string };
       const text = b.encoding === "base64" ? Buffer.from(b.content, "base64").toString("utf8") : b.content;
-      return json({ sha: blobOf(text) }, 201);
+      return json({ sha: pushedBlob(text) }, 201);
     }
     if (method === "POST" && pathname === "/git/trees") {
       const b = body as {
@@ -119,7 +137,7 @@ function fakeGitHub(initial: Record<string, string>) {
       };
       const next = new Map(b.base_tree ? trees.get(b.base_tree) : []);
       for (const e of b.tree) {
-        if (e.content !== undefined) next.set(e.path, blobOf(e.content));
+        if (e.content !== undefined) next.set(e.path, pushedBlob(e.content));
         else if (e.sha === null) next.delete(e.path);
         else if (e.sha) next.set(e.path, e.sha);
       }
