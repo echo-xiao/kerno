@@ -63,6 +63,18 @@ describe("todayQueue", () => {
     expect(r.items.map((i) => i.title)).toEqual(["题 1"]);
   });
 
+  it("来源标签读 journey 的 platformNames（spec 2026-12-03-kerno-generic-ui §5）；没有就缺省", async () => {
+    await putLibrary(db, [entry(1, "2026-11-29")]);
+    await setKv(db, "dailyPlan", plan);
+    const src = async () => {
+      const r = await todayQueue({ db, today: "2026-11-29", cap: 20 });
+      return r.kind === "ready" ? r.items[0]!.attrs?.["来源"] : null;
+    };
+    expect(await src()).toEqual(["LeetCode"]);
+    await setKv(db, "journey", { platformNames: { leetcode: "力扣" } });
+    expect(await src()).toEqual(["力扣"]);
+  });
+
   it("题库空 → libraryEmpty", async () => {
     expect((await todayQueue({ db, today: "2026-11-29", cap: 20 })).kind).toBe("libraryEmpty");
   });

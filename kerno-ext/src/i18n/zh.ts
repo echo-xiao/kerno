@@ -77,6 +77,7 @@ export const zh = {
   "note.signed": "分支开了强制签名，而扩展写出的 commit 未签名，推不上去",
   "note.unknown": "检查没做完：{detail}",
   "difficulty.unknown": "未知",
+  "difficulty.none": "没设难度",
   "today.next": "下次 {d}",
   "empty.noRepo": "还没连上数据仓库 —— 去「设置」连一下，采到的记录才有地方去。",
   "empty.signedOut": "LeetCode 没有登录。在浏览器里登录之后，AC 会自动被记下来。",

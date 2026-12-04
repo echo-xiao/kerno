@@ -77,6 +77,7 @@ export const en: Record<keyof typeof zh, string> = {
   "note.signed": "The branch requires signed commits, but the extension's commits are unsigned, so pushes fail",
   "note.unknown": "The check didn't finish: {detail}",
   "difficulty.unknown": "Unknown",
+  "difficulty.none": "No difficulty set",
   "today.next": "Next {d}",
   "empty.noRepo": "Not connected to a data repo. Connect one in Settings so captured records have somewhere to go.",
   "empty.signedOut": "Not signed in to LeetCode. Sign in in your browser and ACs will be recorded automatically.",

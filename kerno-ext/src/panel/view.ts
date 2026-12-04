@@ -7,6 +7,7 @@ import { countChars } from "./editor.js";
 import { CONFIG } from "../config.js";
 import type { QueueItem, QueueState } from "../practice/queueView.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
+import { platformLabel } from "../practice/platformLabel.js";
 import type { ScopeTime } from "../practice/candidates.js";
 import type { PracticeMode } from "../practice/planToday.js";
 import type { DailyList } from "../practice/dailyList.js";
@@ -71,7 +72,8 @@ export interface ScopeView {
    * 属性卡「来源」（spec any-content §9）：题库里有哪些来源、勾了哪些进复习。
    * 只有一个来源时那一行不显示。旧状态里没有
    */
-  platforms?: { selected: string[]; options: ScopeOptionGroup<string> };
+  /** names：journey.json 的来源改名（spec 2026-12-03-kerno-generic-ui §5）；没改过就没有 */
+  platforms?: { selected: string[]; options: ScopeOptionGroup<string>; names?: Record<string, string> };
   /** 学习计划做到哪了：清单里本地已有卡片的条数。旧状态里没有 */
   mainListProgress?: { done: number };
   /** 属性卡的行 + 编辑属性页的数据（spec 2026-12-03）。旧状态里没有 → 照缺省五行 */
@@ -178,13 +180,19 @@ export interface RowView {
   flag: "!" | "·" | "+" | "✓";
   cls: string;
   title: string;
-  /** 稿子里是 <em class="difficulty easy">Easy</em>，所以这里是结构不是字串 */
-  difficulty: { label: string; cls: string } | null;
+  /**
+   * 稿子里是 <em class="difficulty easy">Easy</em>，所以这里是结构不是字串。
+   * 没设难度：空格子 `difficulty none`，title「没设难度」（稿子 1986）
+   */
+  difficulty: { label: string; cls: string; title?: string } | null;
   /** 属性显示位选了难度以外的属性时：那几个值并排（放不下截断，悬停看全）。有它就不画难度 */
   attr?: string | null;
   /** 「3 天」/「下次 12-02」；今天到期的行没有它 */
   due: string | null;
-  href: string;
+  /** 新标签页打开的地址。null = 没有网页可开（笔记卡），点了走 show */
+  href: string | null;
+  /** 笔记行：点了在侧栏「笔记」里显示这张卡（showCard，spec 2026-12-03-kerno-generic-ui §2、§3.4） */
+  show?: string | null;
   alt: boolean;
   /**
    * 点开这一行时告诉后台「从哪天的队列点进去的」（§7.2 跨午夜的 origin）。
@@ -1099,6 +1107,20 @@ export function difficultyOf(d: string | null): { label: string; cls: string } {
 
 export { ATTR_SLOTS } from "../practice/queueView.js";
 
+/** 今天列表的难度格子：没设难度就空着（稿子 1986），不写「未知」—— 难度只是属性之一，网页 / 笔记卡多半没有 */
+function rowDifficulty(d: string | null): NonNullable<RowView["difficulty"]> {
+  return (d === null ? undefined : DIFFICULTY[d]) ?? { label: "", cls: "none", title: t("difficulty.none") };
+}
+
+/**
+ * 行点开去哪。LeetCode 卡：题目页（老卡没有 source.url，按 slug 拼）；别的卡有地址就开地址（网页）；
+ * 没地址（笔记）不开网页，在笔记页显示 —— 原先这里拼出 `https://leetcode.com/problems//`（spec §2）
+ */
+function rowTarget(i: QueueItem): Pick<RowView, "href" | "show"> {
+  if (i.platform === "leetcode") return { href: i.url ?? PROBLEM_URL(i.slug) };
+  return i.url ? { href: i.url } : { href: null, show: i.cardId };
+}
+
 /**
  * planName：新题来自哪份学习计划（稿子「Med. · 秋招冲刺」）。新题都从主线题单取（planToday §5.1），
  * 所以就是 mainListId 那份的标题。没有就不写。
@@ -1113,16 +1135,14 @@ function queueRows(items: readonly QueueItem[], date: string, slot = "难度", p
           ? "!"
           : "·";
     const cls = i.done ? "done" : i.kind === "new" ? "fresh" : flag === "!" ? "late" : "";
-    const num = i.problemId === null ? "" : `${i.problemId}. `;
     return {
       id: i.cardId,
       flag,
       cls,
-      // 新题的标题来自题单，可能是空的（用户只写了题号）。
-      // 那就只显题号 —— 「1929. 」后面拖一个点更难看。
-      title: i.title ? `${num}${i.title}` : i.problemId === null ? i.cardId : String(i.problemId),
+      // 标题由卡给（queueView 拼好：LeetCode「22. 题名」），视图层不拼（spec 2026-12-03-kerno-generic-ui §2）
+      title: i.label,
       ...(slot === "难度"
-        ? { difficulty: difficultyOf(i.difficulty) }
+        ? { difficulty: rowDifficulty(i.difficulty) }
         : { difficulty: null, attr: i.attrs?.[slot]?.join(" · ") || null }),
       // 到期当天不写日期 —— 「今天」已经由旗标说了，再写一遍是噪音。
       due:
@@ -1133,7 +1153,7 @@ function queueRows(items: readonly QueueItem[], date: string, slot = "难度", p
             : i.kind === "new" && !i.done
               ? planName
               : null,
-      href: i.url ?? PROBLEM_URL(i.slug),
+      ...rowTarget(i),
       // 斑马纹按最终顺序连续打，跨组不重新计数。
       alt: idx % 2 === 1,
       opened: i.done ? null : { cardId: i.cardId, date },
@@ -1325,7 +1345,6 @@ function settingsFor(state: PanelState, now: number): SettingsView {
   };
 
   const platforms = sc.platforms;
-  const PLATFORM_NAME: Record<string, string> = { leetcode: "LeetCode", note: t("platform.note"), web: t("platform.web") };
   // 属性卡（新旧共用的筛选，spec any-content §7–§8）：行按 scopeRows（spec 2026-12-03），
   // 隐藏的不出。末尾 重置、属性 编辑 ›
   const attrs = sc.attrs;
@@ -1345,7 +1364,7 @@ function settingsFor(state: PanelState, now: number): SettingsView {
         // 常显示（2026-12-03 用户：自建的内容总会有，照稿子）。旧状态里没有 platforms 才不出
         return platforms
           ? { kind: "tags", title: t("attr.source"), disabled: false, note: null, tip: t("attr.sourceTip"),
-              tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => PLATFORM_NAME[p] ?? p),
+              tags: platforms.selected.filter((p) => platforms.options.values.includes(p)).map((p) => platformLabel(p, { names: platforms.names })),
               removes: platforms.selected.filter((p) => platforms.options.values.includes(p))
                 .map((p) => ({ v: 1, type: "setReviewPlatforms", values: platforms.selected.filter((x) => x !== p) })),
               empty: UNLIMITED,

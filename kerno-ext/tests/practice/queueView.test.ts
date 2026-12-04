@@ -439,3 +439,54 @@ describe("卡片里缺难度 / 标题是 slug：用本机 LeetCode 清单补显�
     ]);
   });
 });
+
+describe("网页 / 笔记卡进今天（spec 2026-12-03-kerno-generic-ui §2）", () => {
+  const web = (): LibraryEntry => ({
+    ...entry(7, TODAY, { attrs: {} }),
+    cardId: "web-zhihu-dp",
+    kind: "web",
+    lc: undefined,
+    title: "如何理解动态规划中的「状态」？",
+    source: { platform: "web", url: "https://www.zhihu.com/question/39948290" },
+  });
+  const note = (): LibraryEntry => ({
+    ...entry(8, TODAY, { attrs: {} }),
+    cardId: "note-monostack",
+    kind: "note",
+    lc: undefined,
+    title: "单调栈：什么时候用递增",
+    source: { platform: "note", url: "" },
+  });
+  const ids = (...e: LibraryEntry[]) => plan(e.map((x) => ({ ...item(1), itemId: `i-${x.cardId}`, cardId: x.cardId })));
+
+  it("行标题由卡给：LeetCode 「题号. 题名」，网页 / 笔记就是标题", () => {
+    const r = run({ plan: ids(entry(1, TODAY), web(), note()), library: [entry(1, TODAY), web(), note()] });
+    if (r.kind !== "ready") throw new Error(r.kind);
+    expect(r.items.map((i) => [i.platform, i.label])).toEqual([
+      ["leetcode", "1. 题 1"],
+      ["web", "如何理解动态规划中的「状态」？"],
+      ["note", "单调栈：什么时候用递增"],
+    ]);
+  });
+
+  it("新题只有题号时只显题号；什么都没有显 cardId", () => {
+    const NEW = c(1929);
+    const r = run({
+      plan: plan([item(1), { ...item(1929), kind: "new" }]),
+      newMeta: new Map([[NEW, { problemId: 1929 }]]),
+    });
+    if (r.kind !== "ready") throw new Error(r.kind);
+    expect(r.items.find((i) => i.cardId === NEW)!.label).toBe("1929");
+    expect(r.items.find((i) => i.cardId === NEW)!.platform).toBe("leetcode");
+  });
+
+  it("属性「来源」：网页 = 域名，笔记 = 笔记；platformNames 改名只盖 LeetCode / 笔记", () => {
+    const lib = [entry(1, TODAY), web(), note()];
+    const r = run({ plan: ids(...lib), library: lib });
+    if (r.kind !== "ready") throw new Error(r.kind);
+    expect(r.items.map((i) => i.attrs?.["来源"])).toEqual([["LeetCode"], ["zhihu.com"], ["笔记"]]);
+    const named = run({ plan: ids(...lib), library: lib, platformNames: { leetcode: "力扣", note: "我的", web: "文章" } });
+    if (named.kind !== "ready") throw new Error(named.kind);
+    expect(named.items.map((i) => i.attrs?.["来源"])).toEqual([["力扣"], ["zhihu.com"], ["我的"]]);
+  });
+});

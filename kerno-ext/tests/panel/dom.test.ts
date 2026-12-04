@@ -238,6 +238,47 @@ describe("队列行的结构照设计稿", () => {
     expect(ev.defaultPrevented).toBe(false);
   });
 
+  it("LeetCode / 网页行：新标签页打开，结构不变", () => {
+    const a = one().querySelector<HTMLAnchorElement>("a.q")!;
+    expect(a.getAttribute("href")).toBe("https://leetcode.com/problems/valid-parentheses/");
+    expect(a.target).toBe("_blank");
+    expect(a.rel).toBe("noopener noreferrer");
+  });
+
+  it("笔记行（稿子 1986）：不开新标签，点了发 showCard 切到笔记页；openedFromQueue 照发", () => {
+    const sent: Array<Record<string, unknown>> = [];
+    const root = document.createElement("div");
+    renderPanel(
+      root,
+      {
+        ...view,
+        rows: [{
+          id: "note-mono", flag: "·", cls: "", title: "单调栈", due: null, alt: false,
+          difficulty: { label: "", cls: "none", title: "没设难度" },
+          href: null, show: "note-mono", opened: { cardId: "note-mono", date: "2026-11-16" },
+        }],
+      },
+      (m) => sent.push(m),
+    );
+    const a = root.querySelector<HTMLAnchorElement>("a.q")!;
+    expect(a.hasAttribute("target")).toBe(false);
+    const em = a.querySelector<HTMLElement>(".qsub em.difficulty.none")!;
+    expect(em.textContent).toBe("");
+    expect(em.title).toBe("没设难度");
+    const ev = new MouseEvent("click", { bubbles: true, cancelable: true });
+    a.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    expect(sent).toEqual([
+      { v: 1, type: "openedFromQueue", cardId: "note-mono", date: "2026-11-16" },
+      { v: 1, type: "showCard", cardId: "note-mono" },
+    ]);
+  });
+
+  it("空难度格子后面有到期：不出孤零零的间隔点", () => {
+    const sub = one({ difficulty: { label: "", cls: "none", title: "没设难度" }, due: "3 天" }).querySelector(".qsub")!;
+    expect(sub.textContent).toBe("3 天");
+  });
+
   it("已完成的行上没有撤销按钮", () => {
     expect(one({ flag: "✓", cls: "done", due: "下次 12-02" }).querySelector(".q button")).toBeNull();
   });

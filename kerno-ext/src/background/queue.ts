@@ -12,6 +12,7 @@ import type { CardId, CivilDate, UnixSeconds } from "../domain/types.js";
 import { listRefResolver } from "./cardIds.js";
 import { problemIdOfCard } from "../domain/paths.js";
 import { lcCardIdOf } from "../platforms/leetcode/cardId.js";
+import { platformNamesOf } from "../practice/platformLabel.js";
 
 export interface QueueDeps {
   db: KernoDb;
@@ -36,6 +37,8 @@ export async function todayQueue(deps: QueueDeps): Promise<QueueState> {
     method: deps.method,
     newMeta: await newProblemMeta(deps.db),
     listsOf: await listsByCard(deps.db),
+    // 来源改名（spec 2026-12-03-kerno-generic-ui §5），本地 kv，零请求
+    platformNames: platformNamesOf(await getKv(deps.db, "journey")),
   });
 }
 

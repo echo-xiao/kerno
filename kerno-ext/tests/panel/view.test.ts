@@ -215,6 +215,9 @@ describe("今天 tab 渲染真实队列", () => {
     problemId: 1,
     slug: "two-sum",
     title: "两数之和",
+    // 行标题 queueView 拼好给（spec 2026-12-03-kerno-generic-ui §2），夹具照 LeetCode 的样子
+    label: `${over.problemId ?? 1}. ${over.title ?? "两数之和"}`,
+    platform: "leetcode",
     difficulty: "Easy",
     kind: "review",
     done: false,
@@ -275,8 +278,23 @@ describe("今天 tab 渲染真实队列", () => {
         qi({ problemId: 4, difficulty: null }),
       ]),
     ).rows;
-    expect(rows.map((r) => r.difficulty!.label)).toEqual(["Easy", "Med.", "Hard", "未知"]);
-    expect(rows.map((r) => r.difficulty!.cls)).toEqual(["easy", "medium", "hard", "unknown"]);
+    // 没设难度 = 空格子（设计稿 1986 em.difficulty.none[title=没设难度]），不写「未知」
+    expect(rows.map((r) => r.difficulty!.label)).toEqual(["Easy", "Med.", "Hard", ""]);
+    expect(rows.map((r) => r.difficulty!.cls)).toEqual(["easy", "medium", "hard", "none"]);
+    expect(rows[3]!.difficulty!.title).toBe("没设难度");
+  });
+
+  it("网页行打开原网页；笔记行没有网址，点了在笔记页显示这张卡（spec 2026-12-03-kerno-generic-ui §2）", () => {
+    const rows = onToday(
+      ready([
+        qi({ problemId: 1 }),
+        qi({ cardId: "web-zhihu", problemId: null, slug: "", platform: "web", title: "如何理解「状态」", label: "如何理解「状态」", url: "https://www.zhihu.com/question/39948290" }),
+        qi({ cardId: "note-mono", problemId: null, slug: "", platform: "note", title: "单调栈", label: "单调栈", url: null }),
+      ]),
+    ).rows;
+    expect(rows.map((r) => r.title)).toEqual(["1. 两数之和", "如何理解「状态」", "单调栈"]);
+    expect(rows.map((r) => r.href)).toEqual(["https://leetcode.com/problems/two-sum/", "https://www.zhihu.com/question/39948290", null]);
+    expect(rows.map((r) => r.show ?? null)).toEqual([null, null, "note-mono"]);
   });
 
   it("斑马纹跨组连续计数 —— 分组是语义，斑马纹是可读性", () => {

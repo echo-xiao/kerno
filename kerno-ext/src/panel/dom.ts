@@ -1,6 +1,7 @@
 import { countChars, extForMime } from "./editor.js";
 import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { t } from "../i18n/index.js";
+import { platformLabel } from "../practice/platformLabel.js";
 import { pickImportFiles } from "../content/importRecaps.js";
 import { browserLabel, feedbackUrl, feedbackWritten, FEEDBACK_REPO, feedbackTemplate } from "./feedback.js";
 import {
@@ -177,16 +178,27 @@ function list(view: PanelView, send: Send): HTMLElement {
   const wrap = el("div", "qlist");
   for (const r of view.rows) {
     const a = el("a", `q ${r.cls}${r.alt ? " alt" : ""}`.trim());
-    a.href = r.href;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
+    // 有网页的行（LeetCode、网页卡）新标签页打开；笔记行没有网页（稿子 1986 href="#card-note"、
+    // 不带 target）—— 点了让后台在笔记页显示这张卡，面板跟着回来的状态切 tab（spec 2026-12-03-kerno-generic-ui §2）
+    if (r.href !== null) {
+      a.href = r.href;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    } else {
+      a.href = "#";
+    }
     // 从今天的队列点开：记下是哪天的计划（§7.2 跨午夜的 origin）。
-    // 不拦默认行为 —— 题目照常在新标签页打开，这一条只是顺带告诉后台。
+    // 有网页的行不拦默认行为 —— 照常在新标签页打开，这一条只是顺带告诉后台。
     const opened = r.opened;
-    if (opened) {
-      a.addEventListener("click", () =>
-        send({ v: 1, type: "openedFromQueue", cardId: opened.cardId, date: opened.date }),
-      );
+    const show = r.show;
+    if (opened || show) {
+      a.addEventListener("click", (e) => {
+        if (opened) send({ v: 1, type: "openedFromQueue", cardId: opened.cardId, date: opened.date });
+        if (show) {
+          e.preventDefault();
+          send({ v: 1, type: "showCard", cardId: show });
+        }
+      });
     }
     a.append(el("span", "flag", r.flag));
 
@@ -194,15 +206,19 @@ function list(view: PanelView, send: Send): HTMLElement {
     main.append(el("b", undefined, r.title));
 
     const sub = el("span", "qsub");
-    if (r.difficulty) sub.append(el("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label));
+    if (r.difficulty) {
+      const em = el("em", `difficulty ${r.difficulty.cls}`, r.difficulty.label);
+      if (r.difficulty.title) em.title = r.difficulty.title;
+      sub.append(em);
+    }
     // 属性显示位（··· › 属性）：多个值并排，放不下截断，悬停看全（稿子 .qattr）
     if (r.attr) {
       const at = el("em", "qattr", r.attr);
       at.title = r.attr;
       sub.append(at);
     }
-    // 间隔点只在两边都有东西时才出现 —— 否则行尾会留一个孤立的「·」。
-    if ((r.difficulty || r.attr) && r.due) sub.append(document.createTextNode(" · "));
+    // 间隔点只在两边都有东西时才出现 —— 否则行尾会留一个孤立的「·」。空难度格子不算有东西
+    if ((r.difficulty?.label || r.attr) && r.due) sub.append(document.createTextNode(" · "));
     if (r.due) sub.append(el("span", "due", r.due));
     main.append(sub);
 
@@ -506,7 +522,6 @@ const pickerNames = (): Record<Exclude<PickerDimension, `attr:${string}`>, strin
  * 点「完成」才提交（同别的选择页），Esc / 返回放弃。
  */
 function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void): HTMLElement {
-  const NAME: Record<string, string> = { leetcode: "LeetCode", note: t("platform.note"), web: t("platform.web") };
   const p = scope.platforms ?? { selected: ["leetcode"], options: { values: [], counts: {}, reason: null } };
   const draft = new Set(p.selected);
   const section = el("section", undefined);
@@ -526,7 +541,7 @@ function renderPlatformPicker(scope: ScopeView, send: Send, onClose: () => void)
     box.checked = draft.has(v);
     box.addEventListener("change", () => (box.checked ? draft.add(v) : draft.delete(v)));
     box.value = v;
-    label.append(box, el("span", "po-label", NAME[v] ?? v), el("small", "po-count", String(p.options.counts[v] ?? 0)));
+    label.append(box, el("span", "po-label", platformLabel(v, { names: p.names })), el("small", "po-count", String(p.options.counts[v] ?? 0)));
     options.append(label);
   }
   const footer = el("div", "picker-footer");

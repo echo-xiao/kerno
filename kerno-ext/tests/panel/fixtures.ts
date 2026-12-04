@@ -84,9 +84,9 @@ export const fullFixture: PanelState = {
     date: "2026-12-02",
     progress: { completed: 1, due: 2, cap: 20 },
     items: [
-      { cardId: "lc-0022", problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses", difficulty: "Medium", kind: "review", done: false, nextDueAt: null, overdueDays: 3, inPlan: true, eventId: null },
-      { cardId: "lc-0001", problemId: 1, slug: "two-sum", title: "Two Sum", difficulty: "Easy", kind: "review", done: true, nextDueAt: "2026-12-09", overdueDays: 0, inPlan: true, eventId: "e1" },
-      { cardId: "lc-0104", problemId: 104, slug: "max-depth", title: "Maximum Depth of Binary Tree", difficulty: "Easy", kind: "new", done: false, nextDueAt: null, overdueDays: null, inPlan: true, eventId: null },
+      { cardId: "lc-0022", problemId: 22, slug: "generate-parentheses", title: "Generate Parentheses", label: "22. Generate Parentheses", platform: "leetcode", difficulty: "Medium", kind: "review", done: false, nextDueAt: null, overdueDays: 3, inPlan: true, eventId: null },
+      { cardId: "lc-0001", problemId: 1, slug: "two-sum", title: "Two Sum", label: "1. Two Sum", platform: "leetcode", difficulty: "Easy", kind: "review", done: true, nextDueAt: "2026-12-09", overdueDays: 0, inPlan: true, eventId: "e1" },
+      { cardId: "lc-0104", problemId: 104, slug: "max-depth", title: "Maximum Depth of Binary Tree", label: "104. Maximum Depth of Binary Tree", platform: "leetcode", difficulty: "Easy", kind: "new", done: false, nextDueAt: null, overdueDays: null, inPlan: true, eventId: null },
     ],
   },
   recap: {

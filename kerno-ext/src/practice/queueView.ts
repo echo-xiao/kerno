@@ -1,4 +1,3 @@
-import { t } from "../i18n/index.js";
 import { daysBetween } from "../domain/dates.js";
 import type { CardId, CivilDate, CompletionEvent } from "../domain/types.js";
 import type { LibraryEntry } from "../store/db.js";
@@ -6,6 +5,7 @@ import type { DailyPlan } from "./planToday.js";
 import { platformOf } from "./candidates.js";
 import { difficultyOf, userAttrs } from "./attrs.js";
 import { COMPANY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
+import { platformLabel, type PlatformNames } from "./platformLabel.js";
 
 export interface QueueItem {
   cardId: CardId;
@@ -15,6 +15,13 @@ export interface QueueItem {
   /** 点这一行打开哪里（meta.source.url）。缺省按 slug 拼 LeetCode 题目页 */
   url?: string | null;
   title: string;
+  /**
+   * 行上显示的标题（spec 2026-12-03-kerno-generic-ui §2：标题由卡给，视图层不拼）。
+   * LeetCode「22. 题名」；网页 / 笔记就是 title
+   */
+  label: string;
+  /** 来源平台（platformOf）。不在题库的新题都来自题单，是 LeetCode */
+  platform: string;
   difficulty: string | null;
   kind: "review" | "new";
   done: boolean;
@@ -80,23 +87,24 @@ export interface QueueInput {
   method?: "interval" | "round";
   /** cardId → 它在哪几份清单里（清单标题）。只为属性显示位 */
   listsOf?: ReadonlyMap<CardId, string[]>;
+  /** journey.json 的来源改名（spec §5）。只为属性显示位「来源」 */
+  platformNames?: PlatformNames;
 }
 
 /** 属性显示位的选项，和设置里属性卡同一份、同一顺序（稿子 #today-attrs） */
 export const ATTR_SLOTS = ["来源", "公司", "题型", "难度", "清单"] as const;
-
-const platformLabel = (p: string): string =>
-  p === "leetcode" ? "LeetCode" : p === "note" ? t("platform.note") : p === "web" ? t("platform.web") : p;
 
 /** 属性显示位的值。只取手上已有的数据，空的不放 */
 export function attrsOf(
   e: Pick<LibraryEntry, "kind" | "source" | "lc" | "attrs"> | null,
   lists: readonly string[] | undefined,
   isLc: boolean,
+  names?: PlatformNames,
 ): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   const platform = e ? platformOf(e) : isLc ? "leetcode" : null;
-  if (platform) out["来源"] = [platformLabel(platform)];
+  // 网页卡显示域名（稿子 zhihu.com），所以带上它的地址
+  if (platform) out["来源"] = [platformLabel(platform, { url: e?.source?.url, names })];
   const companies = e?.attrs[COMPANY_ATTR] ?? [];
   if (companies.length > 0) out["公司"] = companies;
   const techniques = e?.attrs[TECHNIQUE_ATTR] ?? [];
@@ -104,6 +112,15 @@ export function attrsOf(
   for (const [k, vs] of Object.entries(e ? userAttrs(e) : {})) if (vs.length > 0) out[k] = vs;
   if (lists && lists.length > 0) out["清单"] = [...lists];
   return out;
+}
+
+/**
+ * 行标题。LeetCode 卡带题号；题单里的新题可能只写了题号（没标题）—— 那就只显题号，
+ * 「1929. 」后面拖一个点更难看。什么都没有显 cardId，不留空行。
+ */
+function rowLabel(problemId: number | null, title: string, cardId: CardId): string {
+  if (problemId === null) return title || cardId;
+  return title ? `${problemId}. ${title}` : String(problemId);
 }
 
 /** 组内序号。四组的顺序是硬的：! · + ✓（新题在已完成之前）。 */
@@ -151,6 +168,8 @@ export function queueView(input: QueueInput): QueueState {
         problemId: meta.problemId ?? null,
         slug: meta.slug ?? "",
         title: meta.label ?? "",
+        label: rowLabel(meta.problemId ?? null, meta.label ?? "", cardId),
+        platform: "leetcode",
         difficulty: meta.difficulty ?? null,
         kind,
         done: isDone,
@@ -159,7 +178,7 @@ export function queueView(input: QueueInput): QueueState {
         overdueDays: null,
         inPlan,
         eventId: eventIdOf(cardId, isDone),
-        attrs: attrsOf(null, input.listsOf?.get(cardId), meta.problemId !== undefined),
+        attrs: attrsOf(null, input.listsOf?.get(cardId), meta.problemId !== undefined, input.platformNames),
       });
       return;
     }
@@ -169,13 +188,17 @@ export function queueView(input: QueueInput): QueueState {
     // 但做完的行照样写「下次 …」，和「笔记」页的药丸是同一个日期（2026-12-02 用户定）
     const ladderDue = entry.schedule.dueAt;
     const dueAt = input.method === "round" ? null : ladderDue;
+    // 卡片里缺的（老数据：难度 null、标题是 slug）用本机那份 LeetCode 清单补上，只补显示，零请求
+    const title = entry.title && entry.title !== (entry.lc?.slug ?? "") ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title);
+    const problemId = entry.lc?.problemId ?? null;
     items.push({
       cardId,
-      problemId: entry.lc?.problemId ?? null,
+      problemId,
       slug: entry.lc?.slug ?? "",
       url: entry.source?.url ?? null,
-      // 卡片里缺的（老数据：难度 null、标题是 slug）用本机那份 LeetCode 清单补上，只补显示，零请求
-      title: entry.title && entry.title !== (entry.lc?.slug ?? "") ? entry.title : (input.newMeta.get(cardId)?.label ?? entry.title),
+      title,
+      label: rowLabel(problemId, title, cardId),
+      platform: platformOf(entry),
       difficulty: difficultyOf(entry) ?? input.newMeta.get(cardId)?.difficulty ?? null,
       kind,
       done: isDone,
@@ -184,7 +207,7 @@ export function queueView(input: QueueInput): QueueState {
       overdueDays: dueAt === null ? null : Math.max(0, daysBetween(dueAt, input.today)),
       inPlan,
       eventId: eventIdOf(cardId, isDone),
-      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.lc !== undefined),
+      attrs: attrsOf(entry, input.listsOf?.get(cardId), entry.lc !== undefined, input.platformNames),
     });
   };
 

@@ -12,7 +12,7 @@ const qi = (
   difficulty: string,
   over: Partial<QueueItem> = {},
 ): QueueItem => ({
-  cardId: cardIdFor(problemId, "x"), problemId, slug: "x", title, difficulty,
+  cardId: cardIdFor(problemId, "x"), problemId, slug: "x", title, label: `${problemId}. ${title}`, platform: "leetcode", difficulty,
   kind: "review", done: false, nextDueAt: null, overdueDays: 0, inPlan: true, eventId: null,
   ...over,
 });
@@ -26,6 +26,9 @@ const items: QueueItem[] = [
   qi(198, "打家劫舍", "Medium"),
   qi(70, "爬楼梯", "Easy"),
   qi(322, "零钱兑换", "Medium"),
+  // 稿子 1983–1986：网页卡开原网页，自己的笔记没网址、没设难度
+  { ...qi(0, "", "Medium"), cardId: "web-zhihu-dp-state", problemId: null, platform: "web", title: "如何理解动态规划中的「状态」？", label: "如何理解动态规划中的「状态」？", url: "https://www.zhihu.com/question/39948290" },
+  { ...qi(0, "", "Medium"), cardId: "note-monostack", problemId: null, platform: "note", title: "单调栈：什么时候用递增，什么时候用递减", label: "单调栈：什么时候用递增，什么时候用递减", url: "", difficulty: null },
   qi(42, "接雨水", "Hard"),
   qi(238, "除自身以外数组的乘积", "Medium"),
   qi(53, "最大子数组和", "Medium"),

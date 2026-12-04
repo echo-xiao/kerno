@@ -11,6 +11,7 @@ import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
 import { attrOrder, displayName, isBuiltinAttr, rowKeysV5, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
 import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { t } from "../i18n/index.js";
+import { platformLabel, platformNamesOf, type PlatformNames } from "../practice/platformLabel.js";
 
 /**
  * 探针实测（`docs/acceptance.md` 的 2B-3 #27）：公司标签**拿得到** ——
@@ -213,7 +214,7 @@ export async function scopeView(
     },
     mainListId: await mainListIdOf(d),
     mainListProgress: await mainListProgressOf(d, lists, library, cardIdOf),
-    platforms: platformsView(library, ctx.reviewPlatforms),
+    platforms: platformsView(library, ctx.reviewPlatforms, platformNamesOf(await getKv(d, "journey"))),
     attrs: await attrsView(d, library, lists, cardIdOf),
     listErrors: lists
       .filter((l) => l.errors.length > 0)
@@ -235,9 +236,6 @@ async function mainListProgressOf(
   return { done: listCardIds(list, refOf).filter((c) => have.has(c)).length };
 }
 
-const platformLabel = (p: string): string =>
-  p === "leetcode" ? "LeetCode" : p === "note" ? t("platform.note") : p === "web" ? t("platform.web") : p;
-
 /** 属性卡的行 + 编辑属性页的数据。只读本地，零请求 */
 async function attrsView(
   d: KernoDb,
@@ -247,13 +245,15 @@ async function attrsView(
 ): Promise<AttrsView> {
   const layout = (await getKv<AttrLayout>(d, "journey")) ?? {};
   const order = attrOrder(layout, seenAttrs(library));
+  const names = platformNamesOf(layout);
   const values: Record<string, Record<string, string[]>> = {};
   const add = (key: string, value: string, cardId: string) => {
     const byValue = (values[key] ??= {});
     (byValue[value] ??= []).push(cardId);
   };
   for (const e of library) {
-    add("@platform", platformLabel(platformOf(e)), e.cardId);
+    // 按「平台」归组（不带地址）：编辑属性页的来源值和选择页一致，网页卡不按域名拆开
+    add("@platform", platformLabel(platformOf(e), { names }), e.cardId);
     for (const key of order) if (!key.startsWith("@")) for (const v of valuesOf(e, key)) add(key, v, e.cardId);
   }
   for (const l of lists) for (const id of listCardIds(l, refOf)) add("@lists", l.title, id);
@@ -272,6 +272,7 @@ async function attrsView(
 function platformsView(
   library: readonly LibraryEntry[],
   reviewPlatforms: readonly string[] | undefined,
+  names: PlatformNames,
 ): NonNullable<ScopeView["platforms"]> {
   const counts: Record<string, number> = {};
   for (const e of library) {
@@ -282,6 +283,8 @@ function platformsView(
   return {
     selected: [...(reviewPlatforms ?? DEFAULT_REVIEW_PLATFORMS)],
     options: { values, counts, reason: null },
+    // 面板的选择页 / 属性卡用它显示来源名（platformLabel）；没改过名就不带
+    ...(Object.keys(names).length > 0 ? { names: { ...names } } : {}),
   };
 }
 

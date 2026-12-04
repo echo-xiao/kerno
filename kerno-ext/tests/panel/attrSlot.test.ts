@@ -11,7 +11,7 @@ const base: PanelState = {
   queue: {
     kind: "ready", date: "2026-12-02",
     items: [{
-      cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "括号生成",
+      cardId: "lc-0022-generate-parentheses", problemId: 22, slug: "generate-parentheses", title: "括号生成", label: "22. 括号生成", platform: "leetcode",
       difficulty: "Medium", kind: "review", done: false, nextDueAt: null, overdueDays: 0, inPlan: true, eventId: null,
       attrs: { 来源: ["LeetCode"], 公司: ["Google", "Meta"] },
     }],
