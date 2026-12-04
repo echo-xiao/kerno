@@ -395,4 +395,5 @@ export const zh = {
   "idTaken.kept": "「{title}」没建成，写的内容还留着",
   "idTaken.drop": "丢弃",
   "idTaken.recreate": "重新建一张",
+  "idTaken.goNote": "到笔记页处理",
 } as const;

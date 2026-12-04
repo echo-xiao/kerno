@@ -337,10 +337,18 @@ describe("建卡撞号：笔记页两个出口", () => {
   it("放弃后留下的那份：另一句话，同两个按钮；别的 tab 上不出按钮", () => {
     const kept: PanelState = { ...webCard(), idTaken: { cardId: "n-x", title: "我的笔记", quarantined: false } };
     expect(viewFor(kept).notes.find((n) => n.bad)?.text).toBe("「我的笔记」没建成，写的内容还留着");
-    const today = viewFor({ ...kept, tab: "today", sync: failed, idTaken: { cardId: "n-x", title: "我的笔记", quarantined: true } });
-    expect(today.notes.some((n) => n.actions.length > 0)).toBe(false);
-    // 别的 tab 照旧只有同步失败那一句
-    expect(today.notes.some((n) => n.text.includes("另一台电脑同一分钟建了同名的卡"))).toBe(true);
+    const todayState: PanelState = { ...kept, tab: "today", sync: failed, idTaken: { cardId: "n-x", title: "我的笔记", quarantined: true } };
+    const today = viewFor(todayState);
+    // 别的 tab 只有同步失败那一句，丢弃 / 重新建一张不在这里给 —— 给一个「到笔记页处理」（showCard）
+    const bad = today.notes.filter((n) => n.bad);
+    expect(bad.map((n) => n.text)).toEqual(["同步失败：另一台电脑同一分钟建了同名的卡"]);
+    expect(bad[0]!.actions).toEqual([{ label: "到笔记页处理", type: "showCard", payload: { cardId: "n-x" } }]);
+    const sent: Record<string, unknown>[] = [];
+    const root = mount(todayState, (m) => sent.push(m));
+    const go = [...root.querySelectorAll<HTMLButtonElement>(".note.bad button")];
+    expect(go.map((b) => b.textContent)).toEqual(["到笔记页处理"]);
+    go[0]!.click();
+    expect(sent).toEqual([{ cardId: "n-x", v: 1, type: "showCard" }]);
   });
 });
 

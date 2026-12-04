@@ -278,7 +278,9 @@ export type PanelAction =
   | "createCard"
   | "setTitle"
   | "saveNewDraft"
-  | "resolveIdTaken";
+  | "resolveIdTaken"
+  /** 今天 tab 上撞号那条的「到笔记页处理」 */
+  | "showCard";
 
 /** 打开 picker 是**面板内部**的动作，不发消息，所以它不在 PanelAction 里。
  *  「复习方式」点选项同理：只攒一份草稿出预览，由人点「应用」才发 applyPolicy（§5.3 a）。 */
@@ -1463,8 +1465,11 @@ function notesFor(state: PanelState): NoteView[] {
       notes.push({
         text: t("note.syncFailed", { reason: state.sync.reason }),
         bad: true,
-        // 建卡撞号不给「重试」：远端那张一直在，重试只会再被拒（出口是 resolveIdTaken，按钮 Task 4 画）
-        actions: state.sync.action === "idTaken" ? [] : [
+        // 建卡撞号不给「重试」：远端那张一直在，重试只会再被拒。出口（丢弃 / 重新建一张）在笔记页上，
+        // 这里给一个去那儿的（showCard：侧栏切到笔记页显示那张卡）
+        actions: state.sync.action === "idTaken"
+          ? idTakenGo(state.idTaken?.cardId ?? state.sync.cardId)
+          : [
           // 「去重新授权」= 切到设置 + 开始授权，**一条消息**（后台的 reauth 做两件事）。
           // 原先是「重新授权」发 startAuth：回来的码被面板扔掉，点了没反应（spec §一）。
           state.sync.action === "reauth"
@@ -1494,6 +1499,11 @@ function notesFor(state: PanelState): NoteView[] {
     notes.push({ text: state.notice.text, bad: state.notice.bad, actions: [] });
   }
   return notes;
+}
+
+/** 今天 / 设置 tab 上撞号那条：「到笔记页处理」（不知道是哪张卡就不给） */
+function idTakenGo(cardId: string | undefined): NoteAction[] {
+  return cardId === undefined ? [] : [{ label: t("idTaken.goNote"), type: "showCard", payload: { cardId } }];
 }
 
 /**

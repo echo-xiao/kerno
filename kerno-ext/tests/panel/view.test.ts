@@ -123,12 +123,12 @@ describe("同步状态文案", () => {
     expect(v.notes.find((x) => x.bad)!.actions).toEqual([{ label: "重试", type: "retry" }]);
   });
 
-  it("建卡撞号不给「重试」（重试只会再被拒）", () => {
+  it("建卡撞号不给「重试」（重试只会再被拒）：给「到笔记页处理」（showCard 那张卡）", () => {
     const v = viewFor({
       ...base,
       sync: { kind: "failed", reason: "撞号", action: "idTaken", cardId: "n-x" },
     });
-    expect(v.notes.find((x) => x.bad)!.actions).toEqual([]);
+    expect(v.notes.find((x) => x.bad)!.actions).toEqual([{ label: "到笔记页处理", type: "showCard", payload: { cardId: "n-x" } }]);
   });
 
   it("从没同步过不说「已同步」", () => {

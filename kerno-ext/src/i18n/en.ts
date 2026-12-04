@@ -394,4 +394,5 @@ export const en: Record<keyof typeof zh, string> = {
   "idTaken.kept": "“{title}” wasn't created; what you wrote is kept",
   "idTaken.drop": "Discard",
   "idTaken.recreate": "Create again",
+  "idTaken.goNote": "Resolve on the note page",
 };
