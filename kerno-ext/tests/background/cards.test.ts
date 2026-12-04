@@ -7,7 +7,12 @@ import { noteCardId } from "../../src/domain/paths.js";
 import { planCommit, requiredPaths } from "../../src/sync/commitPlan.js";
 import { allLibrary, getKv, openDb, putLibrary, setKv, type KernoDb, type LibraryEntry } from "../../src/store/db.js";
 import { defaultPolicyParams } from "../../src/practice/policy.js";
-import type { OutboxOp } from "../../src/domain/types.js";
+import type { OutboxOp, RepoFile } from "../../src/domain/types.js";
+import { flush, flushOne } from "../../src/sync/outbox.js";
+import { GitError, type GitClient } from "../../src/sync/gitClient.js";
+import { patchOutbox } from "../../src/store/db.js";
+import { getDraft, keepRefusedText } from "../../src/background/draft.js";
+import { resumeAuthBlocked } from "../../src/background/auth.js";
 
 // 2026-12-10 12:34 UTC
 const NOW = Math.floor(Date.UTC(2026, 11, 10, 12, 34) / 1000);
@@ -157,13 +162,28 @@ describe("createCard", () => {
 });
 
 describe("setTitle", () => {
-  it("只改 meta.title：本地题库当场换，outbox 一条 cardInfo；cardId 不变", async () => {
+  it("只改 meta.title：本地题库当场换；建卡那条还没推 → 改它的种子，不另排；cardId 不变", async () => {
     const r = await createCard(deps(), { title: "old", text: "x", images: [] });
     const cardId = r.ok ? r.cardId : "";
     expect(await setTitle(deps(), cardId, "  新标题 ")).toEqual({ ok: true });
     expect((await allLibrary(db))[0]).toMatchObject({ cardId, title: "新标题" });
     const ops = await outboxOps();
-    expect(ops[1]).toEqual([{ kind: "cardInfo", cardId, title: "新标题" }]);
+    expect(ops).toHaveLength(1);
+    expect(seedOf(ops[0]!)).toMatchObject({ cardId, title: "新标题" });
+  });
+  it("建卡那条推上去了 → 排一条 cardInfo", async () => {
+    const r = await createCard(deps(), { title: "old", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const [e] = await db.getAll("outbox");
+    await patchOutbox(db, e!.opId, { status: "synced" });
+    expect(await setTitle(deps(), cardId, "新标题")).toEqual({ ok: true });
+    expect((await outboxOps())[1]).toEqual([{ kind: "cardInfo", cardId, title: "新标题" }]);
+  });
+  it("LeetCode 卡不能改标题（题名照原文；公司回填也会改回去）", async () => {
+    await putLibrary(db, [lcCard]);
+    expect(await setTitle(deps(), lcCard.cardId, "两数之和")).toMatchObject({ ok: false });
+    expect((await allLibrary(db))[0]!.title).toBe("Generate Parentheses");
+    expect(await db.count("outbox")).toBe(0);
   });
   it("空标题 / 不认识的卡拒绝", async () => {
     await putLibrary(db, [lcCard]);
@@ -179,9 +199,13 @@ describe("setSource", () => {
     const cardId = r.ok ? r.cardId : "";
     expect(await setSource(deps(), cardId, "note")).toEqual({ ok: true });
     expect((await allLibrary(db))[0]).toMatchObject({ kind: "note", source: { url: "https://example.com/a", platform: "note" } });
+    // 建卡那条还没推：改的是它的种子
+    expect(seedOf((await outboxOps())[0]!)).toMatchObject({ kind: "note", source: { url: "https://example.com/a", platform: "note" } });
+    const [e] = await db.getAll("outbox");
+    await patchOutbox(db, e!.opId, { status: "synced" });
     expect(await setSource(deps(), cardId, "web")).toEqual({ ok: true });
     expect((await allLibrary(db))[0]).toMatchObject({ kind: "web", source: { url: "https://example.com/a", platform: "web" } });
-    expect((await outboxOps()).slice(1)).toEqual([[{ kind: "cardInfo", cardId, platform: "note" }], [{ kind: "cardInfo", cardId, platform: "web" }]]);
+    expect((await outboxOps()).slice(1)).toEqual([[{ kind: "cardInfo", cardId, platform: "web" }]]);
   });
   it("LeetCode 卡拒绝；没有网址的笔记不能改成网页；本来就是的不排 outbox", async () => {
     await putLibrary(db, [lcCard]);
@@ -204,6 +228,10 @@ describe("showCard / pinnedCard", () => {
     expect(await showCard(db, lcCard.cardId, { url: null, cardId: null })).toEqual({ ok: true });
     expect(await pinnedCard(db, null)).toMatchObject({ cardId: lcCard.cardId, lc: { problemId: 22 } });
     expect(await getKv(db, "manualTab")).toEqual({ tab: "problem", cardId: null });
+    // 地址一时变成 null（焦点在非浏览器窗口 / 标签页还没地址）：不算换页，钉子留着
+    await showCard(db, lcCard.cardId, { url: "https://a.com/x", cardId: null });
+    expect(await pinnedCard(db, null)).toMatchObject({ cardId: lcCard.cardId });
+    expect(await pinnedCard(db, "https://a.com/x")).toMatchObject({ cardId: lcCard.cardId });
     // 换到别的网页：钉子作废，再回来也不复活
     expect(await pinnedCard(db, "https://example.com")).toBeNull();
     expect(await pinnedCard(db, null)).toBeNull();
@@ -212,3 +240,140 @@ describe("showCard / pinnedCard", () => {
     expect(await showCard(db, "n-nope", { url: null, cardId: null })).toMatchObject({ ok: false });
   });
 });
+
+/** 内存里的仓库：createCommit 先暂存、updateRef 才落下（同真的 GitHub）；fail > 0 时 createCommit 回 502 */
+function memRepo(files: Map<string, string>, fail = { n: 0 }): GitClient & { commits: string[] } {
+  let staged: RepoFile[] = [];
+  const commits: string[] = [];
+  return {
+    commits,
+    getHead: async () => `h${commits.length}`,
+    treeEntries: async () => [...files.keys()].map((path) => ({ path, sha: "s" })),
+    readPaths: async (_b, paths) => Object.fromEntries(paths.map((p) => [p, files.get(p) ?? null])),
+    readOne: async () => null,
+    readBinary: async () => null,
+    headIfChanged: async () => "unchanged" as const,
+    createCommit: async ({ files: fs, message }) => {
+      if (fail.n > 0) {
+        fail.n -= 1;
+        throw new GitError("other", 502, "Bad Gateway");
+      }
+      staged = fs;
+      commits.push(message);
+      return `c${commits.length}`;
+    },
+    updateRef: async () => {
+      for (const f of staged) files.set(f.path, f.content);
+    },
+    findCommitByOpId: async () => null,
+    createFirstFile: async () => "first",
+  };
+}
+
+const flushDeps = (git: GitClient, at = NOW) => ({ db, git, now: () => at, timezone: "UTC", today: "2026-12-10" });
+const metaIn = (files: Map<string, string>, cardId: string) => JSON.parse(files.get(`cards/${cardId}/meta.json`)!);
+
+describe("建卡还没推上去就改名 / 改来源（fix round 1 #1）", () => {
+  it("建卡那条撞上 5xx 进 retryWait，之后改名：不排第二条，改的是那条的种子；推上去的是新标题，一个 commit", async () => {
+    const files = new Map<string, string>();
+    const fail = { n: 1 };
+    const git = memRepo(files, fail);
+    const r = await createCard(deps(), { url: "https://example.com/a", title: "old", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    expect(await flush(flushDeps(git))).toMatchObject({ synced: 0, retryWait: 1 });
+
+    expect(await setTitle(deps(), cardId, "new")).toEqual({ ok: true });
+    expect(await setSource(deps(), cardId, "note")).toEqual({ ok: true });
+    expect(await db.count("outbox")).toBe(1);
+
+    expect(await flush(flushDeps(git, NOW + 3600))).toMatchObject({ synced: 1 });
+    expect(git.commits).toHaveLength(1);
+    expect(metaIn(files, cardId)).toMatchObject({ title: "new", kind: "note", source: { url: "https://example.com/a", platform: "note" } });
+  });
+
+  it("改名时建卡那条正在推（sending）：不碰那条，另排 cardInfo；那条失败后 cardInfo 等它，不先被当成「远端没有」丢掉", async () => {
+    const files = new Map<string, string>();
+    const git = memRepo(files);
+    const r = await createCard(deps(), { title: "old", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const [created] = await db.getAll("outbox");
+    // 正推着：flushOne 已经领走（同一个事务里标 sending + 读 ops）
+    await patchOutbox(db, created!.opId, { status: "sending" });
+    expect(await setTitle(deps(), cardId, "new")).toEqual({ ok: true });
+    expect(await db.count("outbox")).toBe(2);
+    // 那条这一次没推成：进 retryWait
+    await patchOutbox(db, created!.opId, { status: "retryWait", nextAttemptAt: NOW + 30 });
+
+    // cardInfo 那条到了时间也不推（远端还没有这张卡的 meta），留着
+    await flush(flushDeps(git, NOW + 1));
+    expect(git.commits).toHaveLength(0);
+    expect((await db.getAll("outbox")).every((e) => e.status !== "synced")).toBe(true);
+
+    // 建卡那条推上去之后，cardInfo 跟着推，最终是新标题
+    await flush(flushDeps(git, NOW + 3600));
+    expect(metaIn(files, cardId).title).toBe("new");
+    expect(git.commits).toHaveLength(2);
+  });
+
+  it("flushOne 用领走那一刻库里的 ops，不用调用方手里的旧快照（改名赶在领走之前 → 推新标题）", async () => {
+    const files = new Map<string, string>();
+    const git = memRepo(files);
+    const r = await createCard(deps(), { title: "old", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const [snapshot] = await db.getAll("outbox");
+    await setTitle(deps(), cardId, "new");
+    expect(await flushOne(flushDeps(git), snapshot!)).toBe("synced");
+    expect(metaIn(files, cardId).title).toBe("new");
+  });
+
+  it("建卡那条已经推上去：照常排 cardInfo", async () => {
+    const files = new Map<string, string>();
+    const git = memRepo(files);
+    const r = await createCard(deps(), { title: "old", text: "x", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    await flush(flushDeps(git));
+    await setTitle(deps(), cardId, "new");
+    expect((await db.getAll("outbox")).filter((e) => e.status !== "synced").map((e) => e.ops)).toEqual([[{ kind: "cardInfo", cardId, title: "new" }]]);
+    await flush(flushDeps(git, NOW + 1));
+    expect(metaIn(files, cardId).title).toBe("new");
+  });
+});
+
+describe("另一台电脑已用了同一个 cardId（fix round 1 #2）", () => {
+  it("远端已有别人的同名卡：一个字都不写（不盖 card.md、不改 meta），条目停下要人看，用户的正文进草稿", async () => {
+    const r = await createCard(deps(), { title: "x", text: "我的笔记", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const theirs = JSON.stringify({ ...JSON.parse(JSON.stringify(seedOf((await outboxOps())[0]!))), createdAt: NOW - 20, title: "x" });
+    const files = new Map<string, string>([[`cards/${cardId}/card.md`, "另一台的笔记"], [`cards/${cardId}/meta.json`, theirs]]);
+    const git = memRepo(files);
+    const tally = await flush(flushDeps(git));
+    expect(tally).toMatchObject({ synced: 0, authRequired: 1 });
+    await keepRefusedText(db, tally.refused, NOW);
+    expect(git.commits).toHaveLength(0);
+    expect(files.get(`cards/${cardId}/card.md`)).toBe("另一台的笔记");
+    expect(files.get(`cards/${cardId}/meta.json`)).toBe(theirs);
+    const [e] = await db.getAll("outbox");
+    expect(e!.status).toBe("authRequired");
+    expect(e!.lastError).toContain("idTaken");
+    expect(await getDraft(db, cardId)).toMatchObject({ cardId, text: "我的笔记", baseText: "另一台的笔记" });
+    // 重新授权不放开它（放开了也只会再被拒一次，白发请求）
+    expect(await resumeAuthBlocked(db)).toBe(0);
+  });
+
+  it("远端那份就是我这条推上去的（响应丢了、重试）：照常推，不当成撞号", async () => {
+    const files = new Map<string, string>();
+    const r = await createCard(deps(), { title: "x", text: "我的笔记", images: [] });
+    const cardId = r.ok ? r.cardId : "";
+    const [entry] = await db.getAll("outbox");
+    const plan = planCommit({ ops: entry!.ops, existing: Object.fromEntries(requiredPaths(entry!.ops, "UTC").map((p) => [p, null])), writerId: "w", opId: "op", timezone: "UTC", today: "2026-12-10" });
+    for (const f of plan.files) files.set(f.path, f.content);
+    const git = memRepo(files);
+    expect(await flush(flushDeps(git))).toMatchObject({ synced: 1 });
+    expect(files.get(`cards/${cardId}/card.md`)).toBe("我的笔记");
+  });
+});
+
+function seedOf(ops: OutboxOp[]) {
+  const s = ops.find((o) => o.kind === "seedCards") as Extract<OutboxOp, { kind: "seedCards" }>;
+  return s.cards[0]!.meta;
+}

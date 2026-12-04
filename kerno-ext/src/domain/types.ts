@@ -270,7 +270,14 @@ export type OutboxOp =
   | { kind: "coverage"; coverage: Coverage }
   | { kind: "companies"; updates: readonly CompanyUpdate[] }
   /** 只放了 card.md 的 cards/<id>/ 文件夹：插件补的 meta（spec §13、core-generic §8；LeetCode 卡才有题号 / slug）。远端已有 meta 就不写 */
-  | { kind: "seedCards"; cards: ReadonlyArray<{ cardId: CardId; problemId?: number; slug?: string; meta: CardMeta }> }
+  | {
+      kind: "seedCards";
+      /**
+       * fromCreate：笔记页建卡（cards.createCard）排的种子。远端已有这个 cardId 的 meta、又不是自己这条推上去的
+       * → 另一台电脑同一分钟用了同一个标题（cardId 撞了）：整条不写，不盖人家的 card.md / meta（commitPlan.idCollisions）
+       */
+      cards: ReadonlyArray<{ cardId: CardId; problemId?: number; slug?: string; meta: CardMeta; fromCreate?: true }>;
+    }
   | {
       kind: "reschedule";
       cardId: CardId;

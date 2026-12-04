@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { reasonFor, syncStatus } from "../../src/background/uiState.js";
+import { ID_TAKEN_ERROR } from "../../src/sync/outbox.js";
 import type { OutboxEntry } from "../../src/store/db.js";
 
 const e = (over: Partial<OutboxEntry>): OutboxEntry => ({
@@ -46,6 +47,9 @@ describe("syncStatus", () => {
 });
 
 describe("reasonFor 把状态码翻成人话", () => {
+  it("建卡撞号：说清楚没推上去、正文在草稿里", () => {
+    expect(reasonFor(ID_TAKEN_ERROR).reason).toContain("草稿");
+  });
   it("旧格式仓库：一句话，叫人先搬家", () => {
     expect(reasonFor("仓库还是旧格式（problems/），先运行搬家脚本")).toEqual({
       reason: "仓库还是旧格式，先搬家",

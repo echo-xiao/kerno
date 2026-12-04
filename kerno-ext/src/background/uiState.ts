@@ -74,6 +74,10 @@ export function reasonFor(lastError: string): { reason: string; action: "retry" 
   if (lastError.includes("旧格式")) {
     return { reason: t("bg.sync.legacy"), action: "retry" };
   }
+  // 建卡撞号（outbox.ID_TAKEN_ERROR）：没有可重试的，正文已在草稿里
+  if (lastError.includes("idTaken")) {
+    return { reason: t("bg.sync.idTaken"), action: "retry" };
+  }
   if (lastError.includes("notFastForward")) {
     return { reason: t("bg.sync.merge"), action: "retry" };
   }

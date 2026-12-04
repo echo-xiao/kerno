@@ -44,3 +44,19 @@ export async function getDraft(db: KernoDb, cardId: CardId): Promise<RecapDraft 
 export async function clearDraft(db: KernoDb, cardId: CardId): Promise<void> {
   await setKv(db, draftKey(cardId), null);
 }
+
+/**
+ * 建卡撞号被拒的正文（outbox.flush 的 refused）留进那个 cardId 的草稿：推不上去的那条是唯一一份，
+ * 不能只躺在 outbox 里。已有草稿（用户正写着）不盖。baseText 是远端那张卡的 card.md ——
+ * 真要存进这个 cardId 就是一次看得见的覆盖（overwroteRemote），被盖那版在 git 历史里还在。
+ */
+export async function keepRefusedText(
+  db: KernoDb,
+  refused: ReadonlyArray<{ cardId: CardId; text: string; baseText: string | null; images: Array<{ path: string; base64: string }> }>,
+  now: UnixSeconds,
+): Promise<void> {
+  for (const r of refused) {
+    if (await getDraft(db, r.cardId)) continue;
+    await putDraft(db, { cardId: r.cardId, text: r.text, baseText: r.baseText, baseSha: null, pendingImages: r.images, updatedAt: now });
+  }
+}

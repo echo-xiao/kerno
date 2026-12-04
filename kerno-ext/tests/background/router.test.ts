@@ -685,7 +685,8 @@ describe("笔记页建卡 / 改卡（spec 2026-12-03-kerno-generic-ui §3.4）",
   it("createCard：形状对就交给后台、回状态；被拒原样回；形状不对不进后台", async () => {
     const d = deps();
     const msg: Msg = { v: 1, type: "createCard", url: "https://a.com/x", title: "t", text: "x", images: [] };
-    expect(await handleMessage(msg, d)).toEqual({ state: "ok" });
+    // 状态原样放 state 里，旁边带 cardId / created：面板分得清「建了」和「打开了已有那张」（spec §3.4）
+    expect(await handleMessage(msg, d)).toEqual({ state: { state: "ok" }, cardId: "n-1", created: true });
     expect(d.createCard).toHaveBeenCalledWith({ url: "https://a.com/x", title: "t", text: "x", images: [] });
     // 没有 url = 笔记卡
     await handleMessage({ v: 1, type: "createCard", title: "t", text: "x", images: [] }, d);

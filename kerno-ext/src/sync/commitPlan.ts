@@ -120,6 +120,35 @@ export interface CommitInput {
   remotePaths?: ReadonlySet<string>;
 }
 
+/**
+ * 建卡的种子（fromCreate）落在远端已有 meta 的 cardId 上，而那份不是自己这条推上去的 → 撞号。
+ *
+ * 「自己的」：createdAt 和种子一样（建卡时刻到秒），或远端 card.md 就是这条要写的正文 ——
+ * 上一次其实推成了、只是响应丢了，这次重试照常（种子跳过，其余各 op 是幂等的）。
+ *
+ * 为什么不在这里换一个后缀重写整条（re-id）：cardId 已经进了本机题库、阅读缓存、钉住的卡、图缓存，
+ * 还有同一条里的完成事件和计划 / 轮次抵扣；只在 commit 里换号，本机和仓库就是两张卡。
+ * 拒绝这一条、把正文交还给用户，不丢字也不盖别人。
+ */
+function createIdCollisions(ops: readonly OutboxOp[], existing: Record<string, string | null>): string[] {
+  const out: string[] = [];
+  for (const op of ops) {
+    if (op.kind !== "seedCards") continue;
+    for (const c of op.cards) {
+      if (!c.fromCreate) continue;
+      const key = cardMetaPath(c.cardId);
+      const remote = readMetaAt(existing[key], key);
+      if (!remote) continue;
+      const text = ops.find((o) => o.kind === "recap" && opCardId(o) === c.cardId);
+      const mine =
+        (remote.createdAt != null && remote.createdAt === c.meta.createdAt) ||
+        (text?.kind === "recap" && existing[cardRecapPath(c.cardId)] === text.text);
+      if (!mine) out.push(c.cardId);
+    }
+  }
+  return out;
+}
+
 export function planCommit(input: CommitInput): {
   files: RepoFile[];
   message: string;
@@ -133,8 +162,16 @@ export function planCommit(input: CommitInput): {
    * 架构规格 §10 的「不能自动覆盖」跟着改口（见那一节的改口记录）。
    */
   overwritten: string[];
+  /**
+   * 建卡撞号（spec 2026-12-03-kerno-generic-ui §3.4）：建卡的种子要写的 cardId，远端已经是别的卡。
+   * 非空时**一个文件都不写**（files 空）—— 照写的话 recap 会盖掉人家的 card.md、noteEdited 写进人家的 meta。
+   * 由 flushOne 停下这条、把正文留进草稿。
+   */
+  idCollisions: string[];
 } {
   const { ops, existing, timezone } = input;
+  const idCollisions = createIdCollisions(ops, existing);
+  if (idCollisions.length > 0) return { files: [], message: "", overwritten: [], idCollisions };
   const appended = new Map<string, string[]>();
   const written = new Map<string, string>();
   const metas = new Map<string, CardMeta>();
@@ -538,7 +575,7 @@ export function planCommit(input: CommitInput): {
     `Kerno-Op-Id: ${input.opId}\n` +
     `Kerno-Writer: ${input.writerId}\n`;
 
-  return { files, message, overwritten };
+  return { files, message, overwritten, idCollisions };
 }
 
 /** 提交说明里「这一笔改了什么」—— 只用在没有归档、没有完成的那些提交上 */

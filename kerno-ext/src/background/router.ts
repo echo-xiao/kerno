@@ -549,7 +549,8 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
         images: images.map((i) => ({ path: i.path, base64: i.base64 })),
       });
       if (!r.ok) return r;
-      return deps.state();
+      // 面板要分清「建了」和「打开了已有那张」（spec §3.4）：状态原样放 state 里，旁边带上这两个
+      return { state: await deps.state(), cardId: r.cardId, created: r.created };
     }
     case "setTitle": {
       if (!isCardId(msg.cardId) || !isStr(msg.title)) return { ok: false, reason: t("bg.badCard") };

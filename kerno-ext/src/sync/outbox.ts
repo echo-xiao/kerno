@@ -1,5 +1,6 @@
 import { redact } from "../auth/deviceFlow.js";
 import {
+  claimOutbox,
   dueOutbox,
   getKv,
   patchOutbox,
@@ -10,7 +11,7 @@ import {
 } from "../store/db.js";
 import { planCommit, requiredPaths } from "./commitPlan.js";
 import { GitError, type GitClient, type GitErrorKind } from "./gitClient.js";
-import { isLegacyLayout, opCardId } from "../domain/paths.js";
+import { cardRecapPath, isLegacyLayout, opCardId } from "../domain/paths.js";
 import type { CivilDate, UnixSeconds } from "../domain/types.js";
 
 export const MAX_FAST_FORWARD_RETRIES = 3;
@@ -79,9 +80,30 @@ export async function resumeIfHeadMoved(db: KernoDb, head: string): Promise<bool
   return true;
 }
 
-export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpStatus> {
+/**
+ * 建卡撞号停下的条目（commitPlan.idCollisions）。不进重试、重新授权也不放开 ——
+ * 远端那张一直在，再推只会再被拒一次（白发请求）。正文由调用方留进草稿（draft.keepRefusedText）。
+ */
+export const ID_TAKEN_ERROR = "409 idTaken: 这个 cardId 远端已经是另一张卡";
+
+/** 撞号拒掉的那条里用户写的东西：调用方留进草稿，一个字不丢 */
+export interface RefusedCard {
+  cardId: string;
+  text: string;
+  /** 远端那张卡此刻的 card.md（草稿的基准：之后真要存进这个 cardId，就是一次看得见的覆盖） */
+  baseText: string | null;
+  images: Array<{ path: string; base64: string }>;
+}
+
+export async function flushOne(
+  deps: FlushDeps,
+  snapshot: OutboxEntry,
+  refused: RefusedCard[] = [],
+): Promise<OpStatus> {
   const { db, git, now } = deps;
-  await patchOutbox(db, entry.opId, { status: "sending", attempts: entry.attempts + 1 });
+  // 推库里此刻那份（领走和读 ops 同一个事务，见 db.claimOutbox）：改名可能刚改过建卡那条的种子
+  const entry = await claimOutbox(db, snapshot.opId);
+  if (!entry) return "synced"; // 已经被合并掉了：没有东西要推
 
   for (let attempt = 1; attempt <= MAX_FAST_FORWARD_RETRIES; attempt++) {
     try {
@@ -108,6 +130,17 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
         timezone: deps.timezone,
         today: deps.today,
       });
+
+      if (plan.idCollisions.length > 0) {
+        for (const cardId of plan.idCollisions) {
+          const op = entry.ops.find((o) => o.kind === "recap" && opCardId(o) === cardId);
+          if (op?.kind !== "recap") continue;
+          refused.push({ cardId, text: op.text, baseText: existing[cardRecapPath(cardId)] ?? null, images: op.images });
+        }
+        await patchOutbox(db, entry.opId, { status: "authRequired", lastError: ID_TAKEN_ERROR, nextAttemptAt: null });
+        console.log(`[kerno] 建卡撞号，不推：${plan.idCollisions.join(", ")}`);
+        return "authRequired";
+      }
 
       // 远端那一版和我的基准对不上：**照样推**，只记一笔让面板说一句
       // （2026-12-01 改口，见 planCommit 里那段注释）。被覆盖的那一版在
@@ -149,7 +182,7 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
       await patchOutbox(db, entry.opId, {
         status,
         lastError: redact(`${gitErr.status} ${gitErr.kind}: ${gitErr.message}`),
-        nextAttemptAt: status === "retryWait" ? now() + nextBackoff(entry.attempts + 1) : null,
+        nextAttemptAt: status === "retryWait" ? now() + nextBackoff(entry.attempts) : null,
       });
       return status;
     }
@@ -158,7 +191,7 @@ export async function flushOne(deps: FlushDeps, entry: OutboxEntry): Promise<OpS
   await patchOutbox(db, entry.opId, {
     status: "retryWait",
     lastError: "422 notFastForward: 连续被拒，等下一轮重试",
-    nextAttemptAt: now() + nextBackoff(entry.attempts + 1),
+    nextAttemptAt: now() + nextBackoff(entry.attempts),
   });
   return "retryWait";
 }
@@ -177,6 +210,8 @@ export async function flush(deps: FlushDeps): Promise<{
    * 「点编辑，框框马上跑了」。扫历史答不了「这一次推了什么」，只有这里知道。
    */
   pushedRecaps: Array<{ cardId: string; text: string }>;
+  /** 建卡撞号被拒的那几张：调用方把正文留进草稿（draft.keepRefusedText） */
+  refused: RefusedCard[];
 }> {
   const tally = {
     synced: 0,
@@ -184,6 +219,7 @@ export async function flush(deps: FlushDeps): Promise<{
     authRequired: 0,
     conflict: 0,
     pushedRecaps: [] as Array<{ cardId: string; text: string }>,
+    refused: [] as RefusedCard[],
   };
 
   // **旧的 conflict 条目自己解开。**
@@ -207,7 +243,9 @@ export async function flush(deps: FlushDeps): Promise<{
 
   // 单个仓库串行写。两条队列同时推同一个分支只会互相撞成 422。
   for (const entry of await dueOutbox(deps.db, deps.now())) {
-    const status = await flushOne(deps, entry);
+    // 改名 / 改来源排在建卡那条后面、而建卡那条还没推上去：这一轮不推它（不算次数、不发请求）
+    if (waitsForSeed(await deps.db.getAll("outbox"), entry)) continue;
+    const status = await flushOne(deps, entry, tally.refused);
     if (status === "authRequired" && (await legacyBlocked(deps.db))) {
       tally.authRequired += 1;
       break;
@@ -224,4 +262,23 @@ export async function flush(deps: FlushDeps): Promise<{
     else tally.retryWait += 1;
   }
   return tally;
+}
+
+/**
+ * cardInfo 只在远端那份 meta 上改，远端没有就什么都不写（commitPlan）。而那张卡的 meta 可能还在
+ * 一条更早的、没推上去的种子里（建卡撞上 5xx 在等重试；改名时它正在推，amendCreateSeed 没改成）——
+ * 这时先推 cardInfo 会被标 synced 丢掉，建卡那条随后推上去的是旧标题。所以让它等：不推、不改状态。
+ */
+export function waitsForSeed(all: readonly OutboxEntry[], entry: OutboxEntry): boolean {
+  const ids = new Set(entry.ops.flatMap((op) => (op.kind === "cardInfo" ? [op.cardId] : [])));
+  if (ids.size === 0) return false;
+  const before = (e: OutboxEntry): boolean =>
+    e.createdAt < entry.createdAt || (e.createdAt === entry.createdAt && (e.seq ?? 0) < (entry.seq ?? 0));
+  return all.some(
+    (e) =>
+      e.opId !== entry.opId &&
+      e.status !== "synced" &&
+      before(e) &&
+      e.ops.some((op) => op.kind === "seedCards" && op.cards.some((c) => ids.has(c.cardId))),
+  );
 }

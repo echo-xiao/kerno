@@ -16,6 +16,7 @@ import { LC_KV } from "../platforms/leetcode/keys.js";
 import type { LibraryEntry } from "../domain/libraryEntry.js";
 import type {
   CardId,
+  CardMeta,
   CivilDate,
   CompletionEvent,
   OutboxOp,
@@ -330,6 +331,54 @@ export async function patchOutbox(
   const cur = await tx.store.get(opId);
   if (cur) await tx.store.put({ ...cur, ...patch });
   await tx.done;
+}
+
+/**
+ * flushOne 领走一条：**同一个事务里**标 sending、记次数、读出库里此刻的 ops。
+ * 推的是这份，不是调用方手里 dueOutbox 那份快照 —— amendCreateSeed 可能在两者之间改过种子；
+ * 和它在同一张表上串行，二者只有「改在领走之前（推新的）」或「领走在先（它看到 sending 不碰）」两种次序。
+ * 条目已经没了（被合并删掉）→ null。
+ */
+export async function claimOutbox(db: KernoDb, opId: string): Promise<OutboxEntry | null> {
+  const tx = db.transaction("outbox", "readwrite");
+  const cur = await tx.store.get(opId);
+  let claimed: OutboxEntry | null = null;
+  if (cur) {
+    claimed = { ...cur, status: "sending", attempts: cur.attempts + 1 };
+    await tx.store.put(claimed);
+  }
+  await tx.done;
+  return claimed;
+}
+
+/**
+ * 建卡那条还没推上去时改标题 / 来源（spec 2026-12-03-kerno-generic-ui §3.4）：直接改那条的种子 meta，
+ * 不另排一条 cardInfo —— 另排的那条可能在建卡那条重试等待时先推，远端没有 meta 就什么都不写、
+ * 标成 synced 丢掉，最后推上去的是旧标题。也少一个 commit。
+ *
+ * 只动不在 sending 的条目（读状态和改写在同一个事务里，见 claimOutbox）。有一条正在推 → false，
+ * 调用方另排 cardInfo（flush 让它等建卡那条，见 outbox.waitsForSeed）。没有这样的条目 → false。
+ */
+export async function amendCreateSeed(
+  db: KernoDb,
+  cardId: CardId,
+  patch: (meta: CardMeta) => CardMeta,
+): Promise<boolean> {
+  const tx = db.transaction("outbox", "readwrite");
+  const seeds = ((await tx.store.getAll()) as OutboxEntry[]).filter(
+    (e) => e.status !== "synced" && e.ops.some((op) => op.kind === "seedCards" && op.cards.some((c) => c.fromCreate && c.cardId === cardId)),
+  );
+  const ok = seeds.length > 0 && seeds.every((e) => e.status !== "sending");
+  if (ok) {
+    for (const e of seeds) {
+      const ops = e.ops.map((op) =>
+        op.kind !== "seedCards" ? op : { ...op, cards: op.cards.map((c) => (c.fromCreate && c.cardId === cardId ? { ...c, meta: patch(c.meta) } : c)) },
+      );
+      await tx.store.put({ ...e, ops });
+    }
+  }
+  await tx.done;
+  return ok;
 }
 
 export async function getKv<T>(db: KernoDb, key: string): Promise<T | null> {

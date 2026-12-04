@@ -30,7 +30,7 @@ import { addToToday, removeFromToday, reorderToday, type TodayDeps } from "./tod
 import { buildImport, drainPending, mergePending, type PendingRecap } from "../content/importRecaps.js";
 import { cachedRecap, recapKey, refreshRecap } from "./content.js";
 import { parseMarkdown } from "../content/markdown.js";
-import { clearDraft, getDraft, putDraft } from "./draft.js";
+import { clearDraft, getDraft, keepRefusedText, putDraft } from "./draft.js";
 import { putNotice, remoteChangedWhileEditing, remoteChangedText } from "./notice.js";
 import { reschedule } from "../practice/reschedule.js";
 import { dailyCapOf, panelState } from "./state.js";
@@ -782,7 +782,9 @@ async function doFlush(d: KernoDb): Promise<void> {
     timezone: policy.timezone,
     today: activityDay(now(), policy.timezone),
   });
-  console.log("[kerno] flush ->", tally);
+  console.log("[kerno] flush ->", { ...tally, refused: tally.refused.map((r) => r.cardId) });
+  // 建卡撞号被拒的正文留进草稿（推不上去的那条是唯一一份）
+  if (tally.refused.length > 0) await keepRefusedText(d, tally.refused, now());
   // 队列清空过一次才算「同步过」。没推成任何东西时不动这个时刻 ——
   // 否则面板会在一次失败之后显示「已同步 · 刚刚」。
   if (tally.synced > 0) await setKv(d, "lastSyncedAt", now());

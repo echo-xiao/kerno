@@ -1,11 +1,11 @@
 import { normalizeUrl } from "../domain/cardIdOf.js";
 import { cardDir, cardMetaPath, noteCardId } from "../domain/paths.js";
-import type { CardId, OutboxOp, Policy, UnixSeconds } from "../domain/types.js";
+import type { CardId, CardMeta, OutboxOp, Policy, UnixSeconds } from "../domain/types.js";
 import { encodeMeta } from "../domain/metaCodec.js";
 import { createdNoteEdit } from "../practice/noteEdits.js";
 import { platformOf } from "../practice/candidates.js";
 import { detectTab } from "../platforms/registry.js";
-import { allLibrary, commitCapture, getKv, lastAdvanceDay, putLibrary, setKv, type KernoDb } from "../store/db.js";
+import { allLibrary, amendCreateSeed, commitCapture, getKv, lastAdvanceDay, putLibrary, setKv, type KernoDb } from "../store/db.js";
 import { t } from "../i18n/index.js";
 import type { ShownCard } from "./activeProblem.js";
 import { cachedRecap, recapKey } from "./content.js";
@@ -108,7 +108,8 @@ export async function createCard(
 
   const images = input.images.map((img) => ({ path: `${cardDir(cardId)}/${img.path}`, base64: img.base64 }));
   const lead: OutboxOp[] = [
-    { kind: "seedCards", cards: [{ cardId, meta }] },
+    // fromCreate：远端已有这个 cardId 而不是自己推的（另一台同一分钟同名）→ 整条不写（commitPlan.idCollisions）
+    { kind: "seedCards", cards: [{ cardId, meta, fromCreate: true }] },
     { kind: "recap", cardId, text: input.text, baseText: null, images, savedAt: now },
   ];
   const policy = await getKv<Policy>(d, "policy");
@@ -138,16 +139,29 @@ export async function createCard(
   return { ok: true, cardId, created: true };
 }
 
-/** 改标题：只改 meta.title，cardId 不变（链接不断，spec any-content「笔记页的属性」） */
+/**
+ * 改标题：只改 meta.title，cardId 不变（链接不断，spec any-content「笔记页的属性」）。
+ * LeetCode 卡拒绝：题名照原文（英文）写，公司回填还会把它改回去。
+ */
 export async function setTitle(deps: CardDeps, cardId: CardId, title: unknown): Promise<CardResult> {
   const clean = cleanTitle(title);
   if (!clean) return { ok: false, reason: t("bg.badTitle") };
   const entry = (await allLibrary(deps.db)).find((e) => e.cardId === cardId);
   if (!entry) return { ok: false, reason: t("bg.badCard") };
+  if (entry.lc) return { ok: false, reason: t("bg.titleLocked") };
   if (entry.title === clean) return { ok: true };
   await putLibrary(deps.db, [{ ...entry, title: clean }]);
-  await commitCapture(deps.db, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "cardInfo", cardId, title: clean }]) });
+  await queueCardInfo(deps, { kind: "cardInfo", cardId, title: clean }, (m) => ({ ...m, title: clean }));
   return { ok: true };
+}
+
+/**
+ * 建卡那条还没推上去：直接改它的种子（db.amendCreateSeed，一个 commit，也不会被先推的 cardInfo
+ * 当成「远端没有」丢掉）；推上去了、或者正在推 → 另排一条 cardInfo（flush 让它等那条种子，outbox.waitsForSeed）。
+ */
+async function queueCardInfo(deps: CardDeps, op: Extract<OutboxOp, { kind: "cardInfo" }>, patch: (m: CardMeta) => CardMeta): Promise<void> {
+  if (await amendCreateSeed(deps.db, op.cardId, patch)) return;
+  await commitCapture(deps.db, { records: [], events: [], advances: [], entry: outboxEntry(deps, [op]) });
 }
 
 /**
@@ -162,7 +176,9 @@ export async function setSource(deps: CardDeps, cardId: CardId, platform: "web" 
   if (platformOf(entry) === platform) return { ok: true };
   const { source: _s, ...rest } = entry;
   await putLibrary(deps.db, [{ ...rest, kind: platform, ...(entry.source?.url ? { source: { url: entry.source.url, platform } } : {}) }]);
-  await commitCapture(deps.db, { records: [], events: [], advances: [], entry: outboxEntry(deps, [{ kind: "cardInfo", cardId, platform }]) });
+  // 和 commitPlan 的 cardInfo 同一条规则：kind 换掉，source.url 有就留着、平台跟着换
+  await queueCardInfo(deps, { kind: "cardInfo", cardId, platform }, (m) =>
+    ({ ...m, kind: platform, ...(m.source?.url ? { source: { ...m.source, platform } } : {}) }));
   return { ok: true };
 }
 
@@ -193,11 +209,13 @@ export async function showCard(d: KernoDb, cardId: CardId, at: TabContext): Prom
  * 钉住的那张卡（ShownCard 形状，照题库现算：标题改了跟着变）。只在钉它时的那个标签页地址上有效 ——
  * 用户换了页面（到了有自己那张卡、或者「这页还没有笔记」的地方）就作废并清掉，再回来也不复活。
  * 手动选 tab 是同一个思路（activeProblem.tabFor：手动选择只在做出它的上下文里有效）。
+ *
+ * 地址变成 null 不算换页：焦点到了非浏览器窗口、标签页还没有地址，都是一时的 —— 钉子留着、照样显示。
  */
 export async function pinnedCard(d: KernoDb, url: string | null): Promise<ShownCard & { cardId: CardId } | null> {
   const p = await getKv<Pinned>(d, PINNED_KEY);
   if (!p) return null;
-  if (p.url !== url) {
+  if (url !== null && p.url !== url) {
     await setKv(d, PINNED_KEY, null);
     return null;
   }
