@@ -232,3 +232,40 @@ describe("笔记页属性面板的一阵改动（spec 2026-12-03-kerno-generic-u
     expect((await byId("n-2")).attrs).toEqual({ 公司: ["Meta"] });
   });
 });
+
+describe("来源改名 → journey.json.platformNames（spec 2026-12-03-kerno-generic-ui §5）", async () => {
+  const { applyAttrChange } = await import("../../src/background/attrDraft.js");
+  it("改名走 scopeRows 那条路：本机 journey 当场变，停手后一个 journeyKeys commit", async () => {
+    await setKv(db, "journey", { scopeRows: ["@platform", "公司"] });
+    expect(await applyAttrChange(db, { op: "platformName", platform: "note", name: " 读书 " }, NOW)).toEqual({ ok: true, scopeChanged: false });
+    expect((await getKv<{ platformNames: unknown; scopeRows: unknown }>(db, "journey"))).toEqual({ scopeRows: ["@platform", "公司"], platformNames: { note: "读书" } });
+    expect(await outbox()).toHaveLength(0);
+    expect(await commitAttrDraft(db, "w", NOW + 3)).toBe(true);
+    const all = await outbox();
+    expect(all).toHaveLength(1);
+    expect(all[0]!.ops).toEqual([{ kind: "journeyKeys", set: { platformNames: { note: "读书" } } }]);
+  });
+
+  it("清空 = 恢复默认（不留这个键）；写回默认名也是", async () => {
+    await setKv(db, "journey", { platformNames: { note: "读书", web: "文章" } });
+    await applyAttrChange(db, { op: "platformName", platform: "note", name: "  " }, NOW);
+    expect((await getKv<{ platformNames: unknown }>(db, "journey"))!.platformNames).toEqual({ web: "文章" });
+    await applyAttrChange(db, { op: "platformName", platform: "web", name: "网页" }, NOW);
+    expect((await getKv<{ platformNames: unknown }>(db, "journey"))!.platformNames).toEqual({});
+  });
+
+  it("没改的设置操作零 commit：原名回车、空名对默认、默认名对默认", async () => {
+    await setKv(db, "journey", { platformNames: { note: "读书" } });
+    for (const c of [
+      { platform: "note", name: "读书" },
+      { platform: "note", name: " 读书 " },
+      { platform: "web", name: "" },
+      { platform: "leetcode", name: "LeetCode" },
+    ]) {
+      expect(await applyAttrChange(db, { op: "platformName", ...c }, NOW)).toEqual({ ok: true, scopeChanged: false });
+    }
+    expect(await getKv(db, "attrDraft")).toBeNull();
+    expect(await commitAttrDraft(db, "w", NOW + 10)).toBe(false);
+    expect(await outbox()).toHaveLength(0);
+  });
+});

@@ -9,7 +9,7 @@ import type { CardId, CivilDate } from "../domain/types.js";
 import { listRefResolver, type ListRefOf } from "./cardIds.js";
 import type { AttrsView, ScopeListRef, ScopeView } from "../panel/view.js";
 import { attrOrder, displayName, isBuiltinAttr, rowKeysV5, seenAttrs, valuesOf, type AttrLayout } from "../practice/attrs.js";
-import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR } from "../domain/attrNames.js";
+import { COMPANY_ATTR, DIFFICULTIES, DIFFICULTY_ATTR, TECHNIQUE_ATTR } from "../domain/attrNames.js";
 import { t } from "../i18n/index.js";
 import { platformLabel, platformNamesOf, type PlatformNames } from "../practice/platformLabel.js";
 
@@ -65,6 +65,29 @@ export async function reviewPlatformsOf(d: KernoDb): Promise<readonly string[] |
   // 旧的写法在 journey 里（spec 初稿）；本机设置优先
   const v = local ?? (await getKv<{ reviewPlatforms?: unknown }>(d, "journey"))?.reviewPlatforms;
   return Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : undefined;
+}
+
+/**
+ * 属性卡的 ↻（spec 2026-12-03-kerno-generic-ui §5）：只把属性卡那几维放回「不限」——
+ * 来源回到缺省（只 LeetCode；「来源」是勾上才进复习，空着等于什么都不复习）、
+ * 公司 / 题型 / 用户建的属性（都是 scope.tags 里「属性/值」那一份）、难度等按属性筛的、清单。
+ * 正文 #标签、时间、内容（新 / 旧）不动。返回变没变：没变就不写、不重建。纯本机，零请求。
+ */
+export async function clearAttrScope(d: KernoDb): Promise<boolean> {
+  const scope = await currentScope(d);
+  const layout = (await getKv<AttrLayout>(d, "journey")) ?? {};
+  const groups = [COMPANY_ATTR, TECHNIQUE_ATTR, ...attrOrder(layout, seenAttrs(await allLibrary(d))).filter((k) => !k.startsWith("@"))];
+  const isAttrTag = (tag: string): boolean => groups.some((g) => tag === g || tag.startsWith(`${g}/`));
+  const tags = scope.tags.filter((tag) => !isAttrTag(tag));
+  const platforms = await reviewPlatformsOf(d);
+  const platformsSame =
+    platforms === undefined ||
+    (platforms.length === DEFAULT_REVIEW_PLATFORMS.length && platforms.every((p) => DEFAULT_REVIEW_PLATFORMS.includes(p)));
+  const scopeSame = tags.length === scope.tags.length && Object.keys(scope.attrs).length === 0 && scope.lists.length === 0;
+  if (scopeSame && platformsSame) return false;
+  if (!scopeSame) await setKv(d, "scope", { ...scope, tags, attrs: {}, lists: [] });
+  if (!platformsSame) await setKv(d, REVIEW_PLATFORMS_KEY, [...DEFAULT_REVIEW_PLATFORMS]);
+  return true;
 }
 
 export async function storedLists(d: KernoDb): Promise<StoredList[]> {

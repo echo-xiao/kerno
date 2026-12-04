@@ -181,6 +181,50 @@ describe("范围：改一维不碰别的维（§7 同组 OR、不同组 AND）",
   });
 });
 
+describe("属性卡 ↻：clearScope attrs（spec 2026-12-03-kerno-generic-ui §5）", () => {
+  it("只清属性卡那几维：公司 / 题型 / 用户属性 / 难度 / 清单 / 来源；正文标签和时间不动", async () => {
+    await putLibrary(db, [{ ...entry(1, ["二叉树"]), attrs: { 公司: ["Meta"], 课程: ["书"] } } as LibraryEntry]);
+    await setKv(db, "scope", {
+      ...ANY_SCOPE,
+      tags: ["公司/Meta", "题型/二叉树", "课程/书", "面试", "面试/字节"],
+      attrs: { 难度: ["Hard"] },
+      lists: ["lists/a.md"],
+      time: { kind: "recentDays", days: 7 },
+    });
+    await setKv(db, "reviewPlatforms", ["leetcode", "note"]);
+    const d = deps();
+    await handleMessage({ v: 1, type: "clearScope", attrs: true }, d);
+    expect(await getKv<Scope>(db, "scope")).toEqual({ ...ANY_SCOPE, tags: ["面试", "面试/字节"], time: { kind: "recentDays", days: 7 } });
+    expect(await getKv(db, "reviewPlatforms")).toEqual(["leetcode"]);
+    expect(d.applyAndRebuild).toHaveBeenCalledOnce();
+  });
+
+  it("本来就全是「不限」：什么都不写、不重建", async () => {
+    await setKv(db, "scope", { ...ANY_SCOPE, tags: ["面试"] });
+    const d = deps();
+    await handleMessage({ v: 1, type: "clearScope", attrs: true }, d);
+    expect(d.applyAndRebuild).not.toHaveBeenCalled();
+    expect(await getKv(db, "reviewPlatforms")).toBeNull();
+  });
+});
+
+describe("来源改名：attrChange platformName 的形状", () => {
+  it("平台键不合法 / 名字过长 / 带换行：整条丢掉", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "attrChange", change: { op: "platformName", platform: "note", name: "读书" } }, d);
+    expect(d.attrChange).toHaveBeenCalledWith({ op: "platformName", platform: "note", name: "读书" });
+    for (const bad of [
+      { op: "platformName", platform: "No te", name: "x" },
+      { op: "platformName", platform: "note", name: "长".repeat(41) },
+      { op: "platformName", platform: "note", name: "a\nb" },
+      { op: "platformName", platform: "note" },
+    ]) {
+      expect(await handleMessage({ v: 1, type: "attrChange", change: bad } as never, d)).toMatchObject({ ok: false });
+    }
+    expect(d.attrChange).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("轮次方式下改范围：照常保存，下轮生效（用户 2026-12-02 定）", () => {
   const scopeMsgs: Msg[] = [
     { v: 1, type: "setScope", target: { kind: "tags" }, values: ["二叉树"] },

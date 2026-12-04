@@ -3,7 +3,7 @@ import { setBackfillTarget } from "../platforms/leetcode/history.js";
 import { setLcEnabled } from "../platforms/leetcode/switch.js";
 import { lcHost } from "./sourceHost.js";
 import { ANY_SCOPE, type Scope, type ScopeTarget } from "../practice/candidates.js";
-import { currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
+import { clearAttrScope, currentScope, REVIEW_PLATFORMS_KEY } from "./scope.js";
 import { ATTR_SLOTS } from "../practice/queueView.js";
 import type { AttrChange, AttrResult } from "./attrDraft.js";
 import { changeRepo, chooseRepo } from "./repos.js";
@@ -41,6 +41,10 @@ function attrChangeOf(c: unknown): AttrChange | null {
       return isStr(o.from) && isStr(o.to) ? { op: "rename", from: o.from, to: o.to } : null;
     case "new":
       return isStr(o.name) ? { op: "new", name: o.name } : null;
+    case "platformName":
+      // 平台键同 setReviewPlatforms；显示名一行、不超过 40 字
+      return typeof o.platform === "string" && /^[a-z0-9-]{1,32}$/.test(o.platform) && typeof o.name === "string" && o.name.length <= 40 && !/[\n\r]/.test(o.name)
+        ? { op: "platformName", platform: o.platform, name: o.name } : null;
     case "layout": {
       if (o.scopeRows !== undefined && !isStrs(o.scopeRows)) return null;
       if (o.scopeHidden !== undefined && !isStrs(o.scopeHidden)) return null;
@@ -106,7 +110,8 @@ export type Msg =
   /** 整组替换一组筛选：某个属性的已选值 / 标签 / 清单 */
   | { v: 1; type: "setScope"; target: ScopeTarget; values: string[] }
   | { v: 1; type: "setScopeTime"; value: string }
-  | { v: 1; type: "clearScope" }
+  /** attrs：属性卡的 ↻ —— 只清属性卡那几维（来源 / 公司 / 题型 / 难度 / 清单，含用户建的属性），标签、时间、模式不动 */
+  | { v: 1; type: "clearScope"; attrs?: boolean }
   | { v: 1; type: "setNextDue"; cardId: string; days: number }
   | { v: 1; type: "setAppearance"; value: "system" | "light" | "dark" }
   | { v: 1; type: "setLanguage"; value: "system" | "zh" | "en" }
@@ -491,6 +496,11 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
       return putScope({ ...scope, time });
     }
     case "clearScope": {
+      if (msg.attrs === true) {
+        // 本来就全是「不限」：不重建，免得白排一版计划（spec 2026-12-03-kerno-generic-ui §5）
+        if (await clearAttrScope(d)) await deps.applyAndRebuild();
+        return deps.state();
+      }
       return putScope(ANY_SCOPE);
     }
     case "setNextDue": {

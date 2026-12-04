@@ -13,6 +13,7 @@ import { DIFFICULTY_ATTR } from "../domain/attrNames.js";
 import { COMPANY_ATTR, TECHNIQUE_ATTR, attrOrder, difficultyEditOk, difficultyValueOk, reorderSubset, isBuiltinAttr, isReadonlyAttr, nameErrorCode, rowKeysV5, seenAttrs, userAttrs, valueErrorCode, valuesOf, type AttrErrorCode } from "../practice/attrs.js";
 import { currentScope } from "./scope.js";
 import { t } from "../i18n/index.js";
+import { platformLabel, platformNamesOf, type PlatformNames } from "../practice/platformLabel.js";
 
 export const ATTR_DRAFT_KEY = "attrDraft";
 export const ATTR_IDLE_SECONDS = 3;
@@ -84,7 +85,7 @@ export async function removeAttrValue(d: KernoDb, group: string, value: string, 
   return applyAttrEdits(d, edits, now);
 }
 
-type Layout = { scopeRows?: string[]; scopeHidden?: string[]; attrNames?: Record<string, string>; cardRows?: Record<string, string[]> };
+type Layout = { scopeRows?: string[]; scopeHidden?: string[]; attrNames?: Record<string, string>; cardRows?: Record<string, string[]>; platformNames?: Record<string, string> };
 
 /**
  * 属性排列 / 显示 / 显示名：本机 kv journey 合并 + 草稿 journey 合并。
@@ -159,6 +160,11 @@ export async function applyAttrRename(d: KernoDb, from: string, to: string, now:
   return true;
 }
 
+function sameNames(a: PlatformNames, b: PlatformNames): boolean {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
 /** 草稿 → 一个 outbox 条目（改名 → 加减 → 排列），清草稿。空草稿什么都不做 */
 export async function commitAttrDraft(d: KernoDb, writerId: string, now: UnixSeconds): Promise<boolean> {
   const draft = await attrDraft(d);
@@ -214,7 +220,9 @@ export type AttrChange =
   | { op: "removeValue"; group: string; value: string }
   | { op: "rename"; from: string; to: string }
   | { op: "layout"; scopeRows?: string[]; scopeHidden?: string[]; cardRows?: Record<string, string[]> }
-  | { op: "new"; name: string };
+  | { op: "new"; name: string }
+  /** 设置 › 来源选择页就地改名（spec 2026-12-03-kerno-generic-ui §5）：只改显示名，空 = 恢复默认 */
+  | { op: "platformName"; platform: string; name: string };
 
 const errText = (c: AttrErrorCode): string => t(`bg.attr${c[0]!.toUpperCase()}${c.slice(1)}` as "bg.attrNameEmpty");
 
@@ -288,6 +296,19 @@ export async function applyAttrChange(d: KernoDb, c: AttrChange, now: UnixSecond
       const same = (Object.keys(set) as Array<keyof Layout>).every((k) => JSON.stringify(k === "scopeRows" || k === "scopeHidden" ? rowKeysV5(set[k] as string[]) : set[k]) === JSON.stringify(was(k)));
       if (same) return { ok: true, scopeChanged: false };
       return { ok: true, scopeChanged: await applyLayout(d, set, now) };
+    }
+    case "platformName": {
+      // 和 scopeRows 同一条路（本机 journey + 草稿 → 停手 3 秒一个 commit）。没变就不写：
+      // 点进去又原样回车、写回默认名而本来就是默认，都不该推一个和远端一样的 journey.json
+      const was = platformNamesOf(journey);
+      const next: Record<string, string> = { ...was };
+      const name = c.name.trim();
+      // 空、或写回了默认名（LeetCode / 笔记 / 网页）= 恢复默认：不留这个键
+      if (name === "" || name === platformLabel(c.platform)) delete next[c.platform];
+      else next[c.platform] = name;
+      if (sameNames(was, next)) return { ok: true, scopeChanged: false };
+      await applyLayout(d, { platformNames: next }, now);
+      return { ok: true, scopeChanged: false };
     }
     case "new": {
       const name = c.name.trim();
