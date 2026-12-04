@@ -1795,7 +1795,7 @@
 <div class="wrap">
 
   <header class="masthead">
-    <div class="document-toolbar"><div class="eyebrow">KERNO 果核 · UI 设计稿 · 修订版</div><div class="toolbar-right"><div class="lang-options" role="group" aria-label="语言"><a href="leet-jounry-ui.html" aria-current="page" hreflang="zh-Hans">中文</a><a href="leet-jounry-ui.en.html" hreflang="en">EN</a></div><div class="theme-options" role="group" aria-label="外观"><button data-theme-choice="system" aria-pressed="true">跟随系统</button><button data-theme-choice="light" aria-pressed="false">白天</button><button data-theme-choice="dark" aria-pressed="false">黑夜</button></div></div></div>
+    <div class="document-toolbar"><div class="eyebrow">KERNO 果核 · UI 设计稿 · 修订版</div><div class="toolbar-right"><div class="lang-options" role="group" aria-label="语言"><a href="kerno-ui.html" aria-current="page" hreflang="zh-Hans">中文</a><a href="kerno-ui.en.html" hreflang="en">EN</a></div><div class="theme-options" role="group" aria-label="外观"><button data-theme-choice="system" aria-pressed="true">跟随系统</button><button data-theme-choice="light" aria-pressed="false">白天</button><button data-theme-choice="dark" aria-pressed="false">黑夜</button></div></div></div>
     <h1>执行在浏览器里，阅读在手机上</h1>
     <p class="standfirst">
       Chrome 扩展负责练习与自动记录，默认不推荐新题；iOS app 只读，负责总览、阅读和提醒。题单直接从 GitHub 仓库读取。
@@ -2658,7 +2658,7 @@
 
   /* 语言。样稿里两种语言是两份构建，所以切换＝换文件；真实扩展里是换
      一份 messages 字典，不跳页。跟随系统读 navigator.language。 */
-  const LANG_FILE={zh:'leet-jounry-ui.html', en:'leet-jounry-ui.en.html'};
+  const LANG_FILE={zh:'kerno-ui.html', en:'kerno-ui.en.html'};
   const THIS_LANG=document.documentElement.lang&&document.documentElement.lang.startsWith('en')?'en':'zh';
   function setLang(choice){
     const want = choice==='system'

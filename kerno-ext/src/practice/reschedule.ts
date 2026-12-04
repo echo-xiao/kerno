@@ -4,7 +4,7 @@ import type { CivilDate, Schedule, ScheduleRebased, UnixSeconds } from "../domai
 /**
  * 三颗药丸：当前档及其左右邻居。
  *
- * 稿子（`leet-jounry-ui.html` 的 `#nextup-ladder` 旁边）把规矩写死了：
+ * 稿子（`kerno-ui.html` 的 `#nextup-ladder` 旁边）把规矩写死了：
  * 「单题改期：逃生口，不是必答题。只给三档（当前档 + 左右邻居）——『更早 / 照常 /
  * 更晚』两个方向已经覆盖，再多的选择不会让你决定得更好。**必须有预选项**：
  * 渲染成一排没有选中项的按钮，它就从『告诉你结果』变成『问你一个问题』，

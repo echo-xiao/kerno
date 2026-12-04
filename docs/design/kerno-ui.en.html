@@ -1379,7 +1379,7 @@
 <div class="wrap">
 
   <header class="masthead">
-    <div class="document-toolbar"><div class="eyebrow">KERNO · UI SPEC · REVISED</div><div class="toolbar-right"><div class="lang-options" role="group" aria-label="Language"><a href="leet-jounry-ui.html" hreflang="zh-Hans">中文</a><a href="leet-jounry-ui.en.html" aria-current="page" hreflang="en">EN</a></div><div class="theme-options" role="group" aria-label="Appearance"><button data-theme-choice="system" aria-pressed="true">System</button><button data-theme-choice="light" aria-pressed="false">Light</button><button data-theme-choice="dark" aria-pressed="false">Dark</button></div></div></div>
+    <div class="document-toolbar"><div class="eyebrow">KERNO · UI SPEC · REVISED</div><div class="toolbar-right"><div class="lang-options" role="group" aria-label="Language"><a href="kerno-ui.html" hreflang="zh-Hans">中文</a><a href="kerno-ui.en.html" aria-current="page" hreflang="en">EN</a></div><div class="theme-options" role="group" aria-label="Appearance"><button data-theme-choice="system" aria-pressed="true">System</button><button data-theme-choice="light" aria-pressed="false">Light</button><button data-theme-choice="dark" aria-pressed="false">Dark</button></div></div></div>
     <h1>Practice in the browser, read on your phone</h1>
     <p class="standfirst">
       The Chrome extension handles practice and records it automatically; it does not push new problems at you by default.
@@ -1977,7 +1977,7 @@ for right in range(n):
 
   /* 语言。样稿里两种语言是两份构建，所以切换＝换文件；真实扩展里是换
      一份 messages 字典，不跳页。跟随系统读 navigator.language。 */
-  const LANG_FILE={zh:'leet-jounry-ui.html', en:'leet-jounry-ui.en.html'};
+  const LANG_FILE={zh:'kerno-ui.html', en:'kerno-ui.en.html'};
   const THIS_LANG=document.documentElement.lang&&document.documentElement.lang.startsWith('en')?'en':'zh';
   function setLang(choice){
     const want = choice==='system'

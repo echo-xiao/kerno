@@ -16,12 +16,13 @@ import { execFile } from "node:child_process";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const DECK =
-  "/Users/echoooooo/Desktop/code/leetcode-journey/docs/design/leet-jounry-ui.html";
+// 相对本文件找稿子：仓库根下的 docs/design/。不写死本机路径，目录改名也不断。
+const DECK = fileURLToPath(new URL("../../docs/design/kerno-ui.html", import.meta.url));
 
 // 要比的属性。只挑**会被看出来**的：尺寸、字体、颜色、间距。
 const PROPS = [

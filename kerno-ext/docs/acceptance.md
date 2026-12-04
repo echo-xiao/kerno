@@ -470,7 +470,7 @@ spec #18（`clearScope` 之后候选集 = 全库）和 2B-2 欠的 `setDailyCap`
 
 # 2B 收尾（2026-12-01，待验收）
 
-设计与计划：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-2b-loose-ends-design.md`。
+设计与计划：`docs/superpowers/specs/2026-12-01-kerno-2b-loose-ends-design.md`。
 七个现象归成三个根因，每个根因留一条机器能查的守卫。
 
 **自动部分已绿**：587 测试、`tsc`、`npm run compare`（light + dark 两套都退出码 0）。
@@ -541,7 +541,7 @@ spec #18（`clearScope` 之后候选集 = 全库）和 2B-2 欠的 `setDailyCap`
 
 # 2C-1 本题：题解卡与单题改期（2026-12-01）
 
-设计与计划：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-recap-card-design.md`。
+设计与计划：`docs/superpowers/specs/2026-12-01-kerno-recap-card-design.md`。
 
 **自动部分**：708 测试、`tsc`、`npm run compare`（light + dark 两套都退出码 0，
 02 屏已加进比对）、产物 grep。
@@ -853,7 +853,7 @@ spec §验收 1–21 都有用例钉着（约束 14 条、显隐 3 条、草稿�
 
 # 三处即时同步与面板不跟手（2026-12-01，待验收）
 
-spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-live-sync-and-panel-response-design.md`。
+spec：`docs/superpowers/specs/2026-12-01-kerno-live-sync-and-panel-response-design.md`。
 编号接着 #46 —— 设计稿里写的 #30–#43 在这个文件里已经被占了（#30 是「草稿在三种
 死法下都活着」，#38–#45 是所见即所得那一片），照抄会撞号。
 
@@ -922,7 +922,7 @@ GitHub 没有 webhook 打得到本机，能做的是轮询；而轮询之外还�
 
 # Chrome 收尾：撤销与跨午夜（2026-12-01，待验收）
 
-spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-design.md` 的二、三两节。
+spec：`docs/superpowers/specs/2026-12-01-kerno-chrome-tail-design.md` 的二、三两节。
 一节（题解单请求读）的真机项就是上面的 #46，不重复列。编号接 #58。
 
 **先做这一步**：`npm run build` → **关掉侧栏** → 扩展页 ↻ → 重新打开侧栏。
@@ -984,7 +984,7 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-chrome-tail-des
 
 ## 连接流程搬进设置页（2026-12-01）
 
-spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-settings-design.md` 的第七节。
+spec：`docs/superpowers/specs/2026-12-01-kerno-connect-in-settings-design.md` 的第七节。
 编号接 #66。
 
 **先做这一步**：`.env.local` 里加上 `KERNO_GITHUB_APP_SLUG=<你那个 App 的 slug>`
@@ -1118,7 +1118,7 @@ spec：`leetcode-journey/docs/superpowers/specs/2026-12-01-kerno-connect-in-sett
 - 待定：轮次方式下这两处显示什么 —— 比如「下一轮」/ 这一轮里排第几 / 照旧显示阶梯日期。
 - 用户要（2026-12-02 截图）：
   - 「笔记」页标题栏：左边「LeetCode」，右边三颗药丸「3天 · 7天 · 14天」，当前档绿底预选 —— 轮次方式下也要有。
-  - 没有笔记的页面：居中一行「这页还没有笔记」，下面整宽绿色按钮「写一条」（稿子 `docs/design/leet-jounry-ui.html` 的 `.empty` + `.cta`；插件里还没有）。
+  - 没有笔记的页面：居中一行「这页还没有笔记」，下面整宽绿色按钮「写一条」（稿子 `docs/design/kerno-ui.html` 的 `.empty` + `.cta`；插件里还没有）。
 - 改法（2026-12-02）：轮次方式下「笔记」页照样给三颗药丸，点了改的是轮次里照常推进的阶梯日期（切回阶梯时生效）；后台 `setNextDue` 不再挡轮次。「今天」里做完的行仍不写「下次」。
 - [x] **#120 药丸**：轮次方式下打开 22 的「笔记」→ 右上有「3天 · 7天 · 14天」，一颗绿底；点另一颗 → 变绿，控制台 `[kerno] 改期 ->`
 - [x] **#121 空笔记**：打开一道没写过笔记的题 → 居中「这页还没有笔记」，下面整宽绿色「写一条」；点它打开编辑器

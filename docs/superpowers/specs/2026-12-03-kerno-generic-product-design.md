@@ -1,6 +1,8 @@
 # Kerno 通用产品 —— 总体设计
 
-日期：2026-12-03 · 状态：总体方向已定；按 §10 拆成子项目，各自 spec → plan → 实现 · 上一阶段：`2026-12-02-kerno-any-content-review-design.md`（任何内容都能复习）· 界面稿：`docs/design/leet-jounry-ui.html`
+> 2026-12-03 子项目 4：设计稿改名 `docs/design/leet-jounry-ui.html` → `kerno-ui.html`（英文稿 `leet-jounry-ui.en.html` → `kerno-ui.en.html`）。12-03 之前的历史文档里仍写旧名，指的是同一份稿子。
+
+日期：2026-12-03 · 状态：总体方向已定；按 §10 拆成子项目，各自 spec → plan → 实现 · 上一阶段：`2026-12-02-kerno-any-content-review-design.md`（任何内容都能复习）· 界面稿：`docs/design/kerno-ui.html`
 
 这份是总记录：为什么做、现在什么样、要变成什么样、怎么一步步走。子项目的 spec 只写自己那一段的细节，方向上的事以这份为准。
 
@@ -216,7 +218,7 @@ LeetCode 实现全部；`web` / `note` 只有 `match`、`cardIdFor`、`detectTab
 | 1 | 核心通用化 | `CardMeta`；编辑器 / 草稿 / 消息 / 存储全按 `cardId`；难度、公司、题型变普通属性；IndexedDB / kv 迁移；收掉旧兼容 | 0 | 已完成 · `2026-12-03-kerno-core-generic-design.md` |
 | 2 | 适配器 + 后台管线 | 接口定全（§5.1）；LeetCode 能力全部挪进 `platforms/leetcode/`；心跳按 §6 改；加 `web` / `note` 适配器 | 1 | 已完成 · `2026-12-03-kerno-adapters-pipeline-design.md`（与原设计的出入记在该 spec 各节开头；留给 3：搜索接 `adapter.search`、todayAc / dailyList 改读事件、非题目页的 leetcode.com 链接归谁、核心里残留的 `problemId`） |
 | 3 | 界面通用化 | §8：文案、来源区、分享卡、按需权限 | 1、2 | 已完成（8926e50..HEAD）· `2026-12-03-kerno-generic-ui-design.md`（照设计稿做；稿子没画的来源区、按需权限不做，见该 spec §7；与实现的出入见该 spec 末节） |
-| 4 | 改名 kerno | 本地目录 `~/Desktop/code/kerno`、GitHub 代码仓库、设计稿 `kerno-ui.html`、README、扩展描述 | 0–3 | 待写 |
+| 4 | 改名 kerno | 本地目录 `~/Desktop/code/kerno`、GitHub 代码仓库、设计稿 `kerno-ui.html`、README、扩展描述 | 0–3 | 仓库内的部分已完成（设计稿、README、扩展描述、残留旧名）；本地目录、GitHub 仓库另定 |
 
 1、2 是重活；3 跟着 1、2；4 最后做，先改路径会让在途的分支和 worktree 一起乱。每个子项目开工前写自己的 spec，有和这份不一致的地方回来改这份。
 

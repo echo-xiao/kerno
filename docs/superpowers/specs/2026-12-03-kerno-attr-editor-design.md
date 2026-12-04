@@ -8,7 +8,7 @@
 - 拖回原位 / 勾选没变不记草稿；用户属性改名只在筛选里用到它时才重排今天（重排会多一个计划 commit）。
 - 「今天」「笔记」··· › 属性 的选项跟属性卡走（含用户属性、隐藏的不出）；用户属性不能叫 来源 / 难度 / 清单。
 - 本机推了 journey.json 之后，下次同步会因 sha 变了再读一次自己写的那份（1 个请求），没做特判。
-上游：`2026-12-02-kerno-any-content-review-design.md` §7、§8，设计稿 `docs/design/leet-jounry-ui.html` 03 屏（`#attr-editor`，脚本里 `/* 编辑属性（2026-12-02） */` 那段）。
+上游：`2026-12-02-kerno-any-content-review-design.md` §7、§8，设计稿 `docs/design/kerno-ui.html` 03 屏（`#attr-editor`，脚本里 `/* 编辑属性（2026-12-02） */` 那段）。
 
 ## 0. 前提（已做）
 

@@ -2579,7 +2579,7 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
 }
 
 /**
- * 菜单项的线性图标。path 逐字抄自稿子（`leet-jounry-ui.html` 的 .recap-actions）。
+ * 菜单项的线性图标。path 逐字抄自稿子（`kerno-ui.html` 的 .recap-actions）。
  *
  * 用 createElementNS 一个节点一个节点地建 —— SVG 不在 HTML 命名空间里，
  * createElement("svg") 建出来的东西浏览器不认；而 innerHTML 那条路这个项目不走

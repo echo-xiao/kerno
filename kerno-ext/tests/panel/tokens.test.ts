@@ -103,7 +103,7 @@ describe("选中态只有一种长相（设计系统 §2.3、§2.4 ③）", () =
     return m![2]!;
   };
 
-  // 稿子里这个盒子叫 .selected-tag（`docs/design/leet-jounry-ui.html`）。
+  // 稿子里这个盒子叫 .selected-tag（`docs/design/kerno-ui.html`）。
   // 面板曾经叫 .chip —— 计算值一样，但比对脚本得靠一张映射表才对得上，
   // 而映射表会把「两边同一个东西叫两个名字」这件事藏起来。
   it("已选的筛选值用稿子那个类名", () => {
