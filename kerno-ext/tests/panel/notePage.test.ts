@@ -95,7 +95,7 @@ describe("视图：三种页面", () => {
   it("网页卡：域名芯片、标题框、保存过的链接（去协议和 www.），没有胶囊", () => {
     const v = viewFor(webCard()).recap!;
     expect(v.chip).toBe("zhihu.com");
-    expect(v.note).toEqual({ title: "如何理解动态规划中的「状态」？", titleLabel: "题名（默认取网页标题）", src: { href: ZHIHU, label: "zhihu.com/question/39948290" } });
+    expect(v.note).toEqual({ title: "如何理解动态规划中的「状态」？", titleLabel: "题名（默认取网页标题）", src: { href: ZHIHU, label: "原网页 ↗" } });
     expect(v.nextup).toEqual([]);
   });
 
@@ -112,8 +112,7 @@ describe("视图：三种页面", () => {
     expect(v.empty).toBeNull();
     expect(v.rows).toEqual([]);
     expect(v.newCard).toMatchObject({
-      url: SSPAI, chip: "sspai.com", emptyText: "这页还没有笔记", write: "写一条",
-      hint: "来源记成这页的链接 · sspai.com/post/56789", title: "间隔重复：从 Anki 到自己的复习系统", started: false,
+      url: SSPAI, chip: "sspai.com", emptyText: "这页还没有笔记", write: "写一条", title: "间隔重复：从 Anki 到自己的复习系统", started: false,
     });
     // 别的 tab 上没有
     expect(viewFor({ ...newPage(), tab: "today" }).newCard).toBeNull();
@@ -129,7 +128,7 @@ describe("视图：三种页面", () => {
   it("英文界面：新文案都有英文", () => {
     const v = viewFor({ ...newPage(), lang: "en", language: "en" }).newCard!;
     expect(v.emptyText).toBe("No note on this page yet");
-    expect(v.hint).toBe("Source saved as this page's link · sspai.com/post/56789");
+    expect(v.src.label).toBe("Original page ↗");
     expect(v.editor.tools.find((x) => x.md === "link")!.title).toBe("Link ⌘K");
   });
 });
@@ -142,7 +141,8 @@ describe("DOM：网页卡（稿子 2195–2215）", () => {
     expect(title.value).toBe("如何理解动态规划中的「状态」？");
     const src = root.querySelector<HTMLAnchorElement>(".note-card a.note-src")!;
     expect(src.getAttribute("href")).toBe(ZHIHU);
-    expect(src.textContent).toBe("zhihu.com/question/39948290");
+    expect(src.textContent).toBe("原网页 ↗");
+    expect(src.title).toBe(ZHIHU);
     expect(src.target).toBe("_blank");
     expect(src.rel).toBe("noopener noreferrer");
     expect(root.querySelector(".recap-body.web-body mark")).not.toBeNull();
@@ -239,7 +239,7 @@ describe("DOM：网页还没卡（稿子 #web-empty / #web-new）", () => {
     const root = mount(newPage());
     const empty = root.querySelector("#web-empty")!;
     expect(empty.querySelector("p")!.textContent).toBe("这页还没有笔记");
-    expect(empty.querySelector("small")!.textContent).toBe("来源记成这页的链接 · sspai.com/post/56789");
+    expect(empty.querySelector("small")).toBeNull();
     expect(root.querySelector("#web-new")).toBeNull();
     (root.querySelector("#web-write") as HTMLButtonElement).click();
     expect(root.querySelector("#web-empty")).toBeNull();
@@ -311,7 +311,7 @@ describe("DOM：网页还没卡（稿子 #web-empty / #web-new）", () => {
     const other: PanelState = { ...newPage(), newCard: { url: "https://b.com/x", title: "B", draft: null } };
     renderPanel(root, viewFor(other), () => {});
     expect(root.querySelector("#web-new")).toBeNull();
-    expect(root.querySelector("#web-empty small")!.textContent).toBe("来源记成这页的链接 · b.com/x");
+    expect(root.querySelector("#web-empty p")!.textContent).toBe("这页还没有笔记");
   });
 });
 
@@ -575,7 +575,8 @@ describe("fix round 1（Task 4）", () => {
 
   it("稿子对齐：#web-write 只有 text-button（没有 link）；#web-new 的保存按钮 id=web-save", () => {
     const root = mount(newPage());
-    expect(root.querySelector("#web-write")!.className).toBe("text-button");
+    expect(root.querySelector("#web-write")!.className).toBe("write-btn");
+    expect(root.querySelector("#web-empty small")).toBeNull();
     (root.querySelector("#web-write") as HTMLButtonElement).click();
     expect(root.querySelector("#web-new .save-dot")!.id).toBe("web-save");
   });

@@ -385,7 +385,7 @@ export const en: Record<keyof typeof zh, string> = {
   "bg.noAuthYet": "Not authorized yet",
   "bg.authLostDetail": "GitHub authorization expired ({reason}): {code}",
   "note.titleLabel": "Title (defaults to the page title)",
-  "note.srcHint": "Source saved as this page's link · {src}",
+  "note.srcLink": "Original page ↗",
   "note.placeholder": "Write your own take…",
   "note.writeLabel": "Write a note",
   "ed.link": "Link ⌘K",

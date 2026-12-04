@@ -2513,7 +2513,7 @@ function updateNoteRecap(node: HTMLElement, recap: RecapView, send: Send): void 
 }
 
 /**
- * 还没卡的网页（稿子 #web-empty / #web-new，2218–2242）。没写过：一句话 +「写一条」+ 小字来源；
+ * 还没卡的网页（稿子 #web-empty / #web-new，2218–2242）。没写过：一句话 +「写一条」按钮；
  * 点了（或这页已有草稿）：芯片 + 标题框 + 链接 + 编辑器。草稿按这一页的网址落盘（saveNewDraft），
  * 保存 = createCard（来源 = 这一页，图是编辑区里那几张的 `assets/…`）。
  */
@@ -2522,15 +2522,18 @@ function newCardBlock(nc: NewCardView, send: Send): HTMLElement {
     const empty = el("div", "note-card note-empty");
     empty.id = "web-empty";
     empty.append(el("p", undefined, nc.emptyText));
-    const write = el("button", "text-button", nc.write);
+    // 2026-12-03 用户：「应该是有一个写一条的按钮」—— 稿子 .write-btn：铅笔 + 字，浅绿圆角；还没写就不摆链接
+    const write = el("button", "write-btn");
     write.type = "button";
+    write.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16-1 5 5-1L21 7l-4-4L4 16Z"/></svg>');
+    write.append(nc.write);
     write.id = "web-write";
     write.addEventListener("click", () => {
       ui.newCardWrite = nc.url;
       repaintLatest();
       document.querySelector<HTMLElement>("#web-draft")?.focus();
     });
-    empty.append(write, el("small", undefined, nc.hint));
+    empty.append(write);
     return empty;
   }
   const title = el("input", "note-title");

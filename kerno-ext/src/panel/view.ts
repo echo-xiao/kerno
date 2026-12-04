@@ -351,9 +351,9 @@ export function attrNameOf(k: string, names?: Record<string, string>): string {
   return own ?? k;
 }
 
-/** 来源链接那一行的字：去掉协议和 www.（稿子 zhihu.com/question/39948290） */
-export function srcLabel(url: string): string {
-  return url.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/^www\./, "");
+/** 来源链接那一行的字：一个「原网页 ↗」超链接，不摆完整网址（2026-12-03 用户：「链接做成超链接吧，不要全部展示」）；完整网址在 title 上 */
+export function srcLabel(_url: string): string {
+  return t("note.srcLink");
 }
 
 /** 这张卡在某个属性（行键）上的值。来源 / 清单是显示位那份；难度 LeetCode 卡老状态里只在 difficulty 上 */
@@ -608,8 +608,6 @@ export interface NewCardView {
   src: { href: string; label: string };
   emptyText: string;
   write: string;
-  /** 「来源记成这页的链接 · sspai.com/post/56789」 */
-  hint: string;
   /** 标题框：草稿里的，没有就是网页标题 */
   title: string;
   titleLabel: string;
@@ -1925,7 +1923,6 @@ export function newCardFor(c: NonNullable<PanelState["newCard"]>): NewCardView {
     src: { href: c.url, label },
     emptyText: t("recap.notWritten"),
     write: t("recap.write"),
-    hint: t("note.srcHint", { src: label }),
     title: draft?.title || c.title,
     titleLabel: t("note.titleLabel"),
     placeholder: t("note.placeholder"),

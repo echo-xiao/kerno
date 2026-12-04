@@ -386,7 +386,7 @@ export const zh = {
   "bg.authLostDetail": "GitHub 授权失效了（{reason}）: {code}",
   // 笔记页三种状态（spec 2026-12-03-kerno-generic-ui §3.2；稿子 2195–2242）
   "note.titleLabel": "题名（默认取网页标题）",
-  "note.srcHint": "来源记成这页的链接 · {src}",
+  "note.srcLink": "原网页 ↗",
   "note.placeholder": "写点自己的…",
   "note.writeLabel": "写笔记",
   "ed.link": "链接 ⌘K",

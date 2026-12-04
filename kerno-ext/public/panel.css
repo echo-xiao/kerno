@@ -721,17 +721,19 @@ mark { background: var(--hl); color: inherit; }
   font: var(--w-semi) var(--t-body) var(--sans); color: var(--ink);
 }
 .note-title:hover, .note-title:focus { border-color: var(--rule); outline: none; }
-.note-src {
-  margin-top: -6px; font-size: var(--t-meta); color: var(--ink-3); text-decoration: none;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.note-src:hover { color: var(--tag-ink); }
+/* 「原网页 ↗」超链接（稿子 .note-src，2026-12-03）：完整网址在 title */
+.note-src { align-self: flex-start; margin-top: -6px; font-size: var(--t-meta); color: var(--tag-ink); text-decoration: none; }
+.note-src:hover { text-decoration: underline; text-underline-offset: 2px; }
 .recap-input:empty::before { content: attr(data-ph); color: var(--ink-3); }
-/* 「这页还没有笔记」：一句话 + 蓝字「写一条」+ 小字来源。只管网页那一种（.note-card）——
+/* 「这页还没有笔记」：一句话 + 「写一条」按钮，居中（稿子 .note-empty / .write-btn，2026-12-03）。只管网页那一种（.note-card）——
    LeetCode 的空态（.empty.note-empty，居中 + 整宽主按钮）不动 */
-.note-card.note-empty { align-items: flex-start; gap: 2px; }
-.note-card.note-empty p { margin: 0; font-size: var(--t-body); color: var(--ink-2); }
-.note-card.note-empty small { font-size: var(--t-meta); color: var(--ink-3); }
+.note-card.note-empty { align-items: center; gap: var(--s3); padding: 28px 0 24px; text-align: center; }
+.note-card.note-empty p { margin: 0; font-size: var(--t-body); color: var(--ink-3); }
+.write-btn { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; background: var(--accent-soft); color: var(--ink);
+  padding: 7px 16px; font: var(--w-semi) var(--t-body) var(--sans); cursor: pointer; }
+.write-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.write-btn:hover { background: rgba(48, 207, 121, .24); }
+.write-btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 /* 「写一条」蓝字按钮（稿子 .text-button：11 号、不加粗、无底无框）。面板原先没这条规则 → 画成了浏览器默认按钮 */
 .text-button { border: 0; background: none; color: var(--tag-ink); padding: 4px 0; font-size: var(--t-meta); font-weight: var(--w-regular); white-space: nowrap; cursor: pointer; font-family: inherit; }
 
