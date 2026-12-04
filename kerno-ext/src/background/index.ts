@@ -755,6 +755,7 @@ const stateOf = (d: KernoDb) =>
 /**
  * 没读过的卡读一次（spec §10，recapFill.fillRecapOnce）：单飞、每张卡 10 分钟最多试一次、没读到就整条停 10 分钟、
  * 断网 / 没授权不发；读的就是 refreshShownRecap 那条（refreshRecap + 同一个 GitHub 客户端），ref 钉在 syncedHead。
+ * 一次读 = 恰好 1 个请求（不读图）；旧 ref 上 404 不缓存，这张卡等它自己的 10 分钟窗口再试。
  * 读到了（缓存满了）才推一声：面板重画成正文，另存着要接进去的那段也在那一下并进草稿（state.ts）。
  */
 function kickRecapFill(d: KernoDb, cardId: string): void {
@@ -763,7 +764,13 @@ function kickRecapFill(d: KernoDb, cardId: string): void {
       db: d,
       now,
       online: () => globalThis.navigator?.onLine !== false,
-      read: (id, ref) => refreshRecap(contentDeps(d, id), ref),
+      // 不带 readBinary：这条路一次只发 1 个请求（card.md）。图留给面板上那张卡原来的刷新
+      // （tick 开头、打开面板的 refreshShownRecap、HEAD 变了的 pollRemote —— 都按带 readBinary 的 contentDeps 读缺的图）。
+      // cacheMissing false：旧 syncedHead 上 404 不记成「还没写」（同步途中，见 content.ts）
+      read: (id, ref) => {
+        const { readBinary: _images, ...deps } = contentDeps(d, id);
+        return refreshRecap({ ...deps, cacheMissing: false }, ref);
+      },
     },
     cardId,
   )

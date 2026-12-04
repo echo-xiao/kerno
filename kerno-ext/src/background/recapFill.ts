@@ -1,6 +1,6 @@
 import type { LibraryEntry } from "../domain/libraryEntry.js";
 import type { CardId, UnixSeconds } from "../domain/types.js";
-import { getKv, setKv, type KernoDb } from "../store/db.js";
+import { getKv, type KernoDb } from "../store/db.js";
 import { recapKey, type ProblemContent } from "./content.js";
 
 /**
@@ -41,9 +41,10 @@ export interface FillDeps {
   online: () => boolean;
   /**
    * 读这张卡的 card.md 进缓存：就是原来 refreshShownRecap 那条（content.refreshRecap + 同一个 GitHub 客户端），
-   * ref 钉在 syncedHead —— 题库就是按它读的、cardSha 也是它树里的那份，不另问一次 HEAD
+   * ref 钉在 syncedHead —— 题库就是按它读的、cardSha 也是它树里的那份，不另问一次 HEAD。
+   * 恰好 1 个请求：不读图（index.ts 不给 readBinary）。远端 404 时不写缓存、回 `{ missing: true }`（见 attempt）
    */
-  read: (cardId: CardId, ref: string) => Promise<unknown>;
+  read: (cardId: CardId, ref: string) => Promise<{ missing?: boolean } | void>;
 }
 
 /** 单飞：同一张卡同时来几下（每次重画都会踢），只发一个请求 */
@@ -69,24 +70,41 @@ async function attempt(deps: FillDeps, cardId: CardId): Promise<boolean> {
   const ref = await getKv<string>(d, "syncedHead");
   if (!ref) return false;
 
+  // 查闸 + 记「试过」在**同一个** kv 事务里（fix round 2）：分开读写的话，并发的另一下（别的卡）在中间
+  // 记的「试过」或「停」会被这一下的旧值盖掉 —— 停被抹掉就是 GitHub 不通时接着发
   const now = deps.now();
-  const gate = (await getKv<FillGate>(d, KEY)) ?? { tried: {}, pausedUntil: null };
-  if (gate.pausedUntil !== null && now < gate.pausedUntil) return false;
-  const last = gate.tried[cardId];
-  if (last !== undefined && now - last < FILL_WINDOW) return false;
-  // 先记再发：发到一半 worker 被杀，下一次照样算试过
-  const tried = Object.fromEntries(Object.entries(gate.tried).filter(([, at]) => now - at < FILL_WINDOW));
-  await setKv(d, KEY, { tried: { ...tried, [cardId]: now }, pausedUntil: gate.pausedUntil });
+  const go = await updateGate(d, (gate) => {
+    if (gate.pausedUntil !== null && now < gate.pausedUntil) return null;
+    const last = gate.tried[cardId];
+    if (last !== undefined && now - last < FILL_WINDOW) return null;
+    // 先记再发：发到一半 worker 被杀，下一次照样算试过
+    const tried = Object.fromEntries(Object.entries(gate.tried).filter(([, at]) => now - at < FILL_WINDOW));
+    return { tried: { ...tried, [cardId]: now }, pausedUntil: gate.pausedUntil };
+  });
+  if (!go) return false;
 
+  let missing = false;
   try {
-    await deps.read(cardId, ref);
+    missing = (await deps.read(cardId, ref))?.missing === true;
   } catch {
     // refreshRecap 自己吞错；这里兜一下别的
   }
   const filled = (await getKv<ProblemContent>(d, recapKey(cardId))) !== null;
-  if (!filled) {
-    const g = (await getKv<FillGate>(d, KEY)) ?? { tried: {}, pausedUntil: null };
-    await setKv(d, KEY, { ...g, pausedUntil: deps.now() + FILL_WINDOW });
+  // 远端回了 404：GitHub 是通的，只是 syncedHead 那一版里还没有这张卡（同步途中，题库先按新 HEAD 写了）。
+  // 不算读到（缓存没写，照旧「正在读」），也不停整条路 —— 这张卡等它自己的窗口再试
+  if (!filled && !missing) {
+    const until = deps.now() + FILL_WINDOW;
+    await updateGate(d, (g) => ({ ...g, pausedUntil: Math.max(g.pausedUntil ?? 0, until) }));
   }
   return filled;
+}
+
+/** 闸的读改写：一个 readwrite 事务。fn 回 null = 不改（也不写） */
+async function updateGate(d: KernoDb, fn: (gate: FillGate) => FillGate | null): Promise<FillGate | null> {
+  const tx = d.transaction("kv", "readwrite");
+  const gate = ((await tx.store.get(KEY))?.value as FillGate | undefined) ?? { tried: {}, pausedUntil: null };
+  const next = fn(gate);
+  if (next) await tx.store.put({ key: KEY, value: next });
+  await tx.done;
+  return next;
 }

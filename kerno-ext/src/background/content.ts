@@ -20,6 +20,12 @@ export interface ContentDeps {
   readOne: (ref: string, path: string) => Promise<{ sha: string; text: string } | null>;
   /** 读题解里引用的图。不给就不读图（测试、以及不需要图的调用方） */
   readBinary?: (ref: string, path: string) => Promise<string | null>;
+  /**
+   * 远端没有这个文件时记不记成「还没写」（缺省记）。recapFill 传 false：它读的 ref 是 syncedHead，
+   * 而同步途中题库已经按新 HEAD 写了这张卡、syncedHead 还是旧的 —— 旧 ref 上 404 不说明远端没有。
+   * 记了就是 recap:null + readAt，人能从空白编辑，存下去盖掉远端那份（spec §10）。不记时返回带 missing
+   */
+  cacheMissing?: boolean;
   now: () => UnixSeconds;
 }
 
@@ -57,7 +63,7 @@ export async function cachedRecap(db: KernoDb, cardId: CardId): Promise<ProblemC
 export async function refreshRecap(
   deps: ContentDeps,
   ref?: string,
-): Promise<ProblemContent & { imagesFetched?: number }> {
+): Promise<ProblemContent & { imagesFetched?: number; missing?: true }> {
   const cached = await getKv<ProblemContent>(deps.db, recapKey(deps.cardId));
   const path = cardRecapPath(deps.cardId);
 
@@ -68,6 +74,9 @@ export async function refreshRecap(
     // 文件不在仓库里 = 这道题还没写题解。null 和空字符串不是一回事：
     // 空字符串会让面板渲染出一张空白的卡，而不是「还没写」的空态。
     if (!got) {
+      if (deps.cacheMissing === false) {
+        return { ...(cached ?? { cardId: deps.cardId, recap: null, recapSha: null, readAt: 0 }), missing: true };
+      }
       const fresh: ProblemContent = {
         cardId: deps.cardId,
         recap: null,

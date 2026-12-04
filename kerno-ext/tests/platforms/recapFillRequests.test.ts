@@ -91,3 +91,54 @@ it("还在读的卡：openEditor 再挡一道（面板禁了，消息可能从�
   expect(await getKv(h.db, `draft:${cards[0]!.cardId}`)).toBeNull();
   expect(await getKv(h.db, "editing")).toBeNull();
 });
+
+// fix round 2 ——————————————————————————————————————————————————————————————
+
+it("card.md 里引用了图：读一次就是 1 个请求（图不在这条路上读，留给面板上那张卡原来的刷新）", async () => {
+  const c = cards[0]!;
+  const h = await startBackground({
+    lc: { login: "signedIn", submissions: [], details: {} },
+    repo: { [`cards/${c.cardId}/card.md`]: "正文\n\n![a](assets/a.png)\n\n![b](assets/b.png)\n\n![c](./assets/c.jpg)" },
+    seed: async (d, head) => {
+      await setKv(d, "policy", POLICY);
+      await setKv(d, "syncedHead", head);
+      await putLibrary(d, [c]);
+    },
+  });
+  expect((await visit(h, c)).recap).toMatchObject({ cardId: c.cardId, empty: "loading" });
+  expect(h.log).toEqual([expect.stringMatching(new RegExp(`^gh\\.GET /contents/cards/${c.cardId}/card\\.md\\?ref=`))]);
+  expect(await getKv(h.db, `recap:${c.cardId}`)).toMatchObject({ recap: expect.stringContaining("正文") });
+});
+
+it("同步到一半（题库已按新 HEAD 写了这张卡、syncedHead 还是旧的）：旧 ref 上 404 不记成「还没写」，照旧「正在读」、不许编辑，窗口过了再读", async () => {
+  const c = cards[0]!;
+  let realHead = "";
+  const h = await startBackground({
+    lc: { login: "signedIn", submissions: [], details: {} },
+    repo: { [`cards/${c.cardId}/card.md`]: "另一台写的正文" },
+    seed: async (d, head) => {
+      realHead = head;
+      await setKv(d, "policy", POLICY);
+      // 旧 HEAD：它的树里还没有这张卡（假 GitHub 对不认识的 ref 回 404，同「那一版里没这个文件」）
+      await setKv(d, "syncedHead", "c999");
+      await putLibrary(d, [c]);
+    },
+  });
+  expect((await visit(h, c)).recap).toMatchObject({ empty: "loading" });
+  expect(h.log).toEqual([`gh.GET /contents/cards/${c.cardId}/card.md?ref=c999`]);
+  expect(await getKv(h.db, `recap:${c.cardId}`)).toBeNull();
+  // 还是「正在读」：编辑挡着（拿空基准存 = 盖掉远端那份）
+  h.advance(1);
+  expect((await visit(h, c)).recap).toMatchObject({ empty: "loading" });
+  await h.message({ v: 1, type: "openEditor", cardId: c.cardId });
+  expect(await getKv(h.db, `draft:${c.cardId}`)).toBeNull();
+  // 窗口内这张卡不再试
+  expect(h.log).toHaveLength(1);
+  // 同步收尾（syncedHead 到了新 HEAD），窗口过了：再读一次就读到了
+  await setKv(h.db, "syncedHead", realHead);
+  h.advance(10 * 60);
+  await visit(h, c);
+  expect(h.log).toHaveLength(2);
+  expect(await getKv(h.db, `recap:${c.cardId}`)).toMatchObject({ recap: "另一台写的正文" });
+  expect(((await h.message({ v: 1, type: "getState" })) as S).recap).toMatchObject({ empty: null });
+});

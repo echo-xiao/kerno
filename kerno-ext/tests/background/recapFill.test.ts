@@ -87,3 +87,27 @@ describe("fillRecapOnce：一张卡的一次读（带闸）", () => {
     expect(reads).toEqual([]);
   });
 });
+
+describe("fix round 2", () => {
+  it("远端 404（题库记着 cardSha，读到的却是没有 —— 多半是同步到一半、syncedHead 还是旧的）：不算读到、不整条停，这张卡窗口内不再试", async () => {
+    const missing: FillDeps = { ...deps(), read: async (cardId, ref) => { reads.push(`${cardId}@${ref}`); return { missing: true }; } };
+    expect(await fillRecapOnce(missing, "n-a")).toBe(false);
+    expect(await getKv(db, recapKey("n-a"))).toBeNull();
+    expect(await fillRecapOnce(missing, "n-a")).toBe(false);
+    // 404 不是 GitHub 不通：别的卡照读
+    expect(await fillRecapOnce(deps(), "n-b")).toBe(true);
+    expect(reads).toEqual(["n-a@head1", "n-b@head1"]);
+    expect((await getKv<{ pausedUntil: number | null }>(db, "recapFill"))!.pausedUntil).toBeNull();
+    t += FILL_WINDOW;
+    expect(await fillRecapOnce(deps(), "n-a")).toBe(true);
+  });
+
+  it("几张卡同时来：闸的记录不互相盖掉（谁试过、谁没读到停了整条）", async () => {
+    outcome = "fail";
+    await putLibrary(db, ["n-c", "n-d", "n-e"].map((id) => card(id)));
+    await Promise.all(["n-a", "n-b", "n-c", "n-d", "n-e"].map((id) => fillRecapOnce(deps(), id)));
+    const gate = (await getKv<{ tried: Record<string, number>; pausedUntil: number | null }>(db, "recapFill"))!;
+    expect(Object.keys(gate.tried).sort()).toEqual(["n-a", "n-b", "n-c", "n-d", "n-e"]);
+    expect(gate.pausedUntil).toBe(t + FILL_WINDOW);
+  });
+});
