@@ -480,12 +480,16 @@ const routerDeps = (d: KernoDb): RouterDeps => ({
     await cacheImages(d, images);
   },
 
-  saveRecap: async (cardId: string) => {
-    const draft = await getDraft(d, cardId);
-    if (!draft) {
+  saveRecap: async (cardId: string, latest?: string) => {
+    const stored = await getDraft(d, cardId);
+    if (!stored) {
       console.log(`[kerno] 保存失败：${cardId} 没有草稿`);
       return;
     }
+    // 面板防抖还没落的那几个字跟着保存一起来（saveDraft 和 saveRecap 是两条并发消息，
+    // 先发的那条不一定先写完）：草稿先换成它，推的就是框里现在的全文
+    const draft = latest !== undefined && latest !== stored.text ? { ...stored, text: latest, updatedAt: now() } : stored;
+    if (draft !== stored) await putDraft(d, draft);
     await commitCapture(d, {
       records: [],
       events: [],

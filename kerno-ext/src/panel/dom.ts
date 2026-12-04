@@ -1601,6 +1601,12 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
     // 又落一份旧的回去（fix round 1）。题解那条（saveRecap）后台从草稿里取正文，不撤，照旧
     if (opts.save) {
       if (opts.save(md(), ta)) cancelDraft();
+    } else if (timer !== undefined) {
+      // 500ms 防抖里还有没落盘的字：撤掉那一下，全文跟着 saveRecap 一起走（后台先换草稿再推）。
+      // 不能先 flush 再发 —— saveDraft / saveRecap 是两条并发消息，后台不保证先写完草稿。
+      // 子项目 3 之前（✓ 和 ⌘Enter 都只发 saveRecap）就丢最后半秒的字（Task 4 审查）
+      cancelDraft();
+      send({ v: 1, type: "saveRecap", cardId: view.cardId, text: md() });
     } else {
       send({ v: 1, type: "saveRecap", cardId: view.cardId });
     }

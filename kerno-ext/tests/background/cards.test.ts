@@ -245,6 +245,19 @@ describe("showCard / pinnedCard", () => {
     expect(await pinnedCard(db, "https://example.com")).toBeNull();
     expect(await pinnedCard(db, null)).toBeNull();
   });
+  it("钉住的卡正在编辑：换了地址也留着（编辑器不因切页收起）；编辑完下一次换页才作废", async () => {
+    await putLibrary(db, [lcCard]);
+    await showCard(db, lcCard.cardId, { url: "https://a.com/x", cardId: null });
+    await setKv(db, "editing", { cardId: lcCard.cardId });
+    expect(await pinnedCard(db, "https://example.com")).toMatchObject({ cardId: lcCard.cardId });
+    expect(await pinnedCard(db, "https://b.com")).toMatchObject({ cardId: lcCard.cardId });
+    // 编辑的是别的卡：照旧作废
+    await setKv(db, "editing", { cardId: "n-other" });
+    expect(await pinnedCard(db, "https://example.com")).toBeNull();
+    await showCard(db, lcCard.cardId, { url: "https://a.com/x", cardId: null });
+    await setKv(db, "editing", null);
+    expect(await pinnedCard(db, "https://example.com")).toBeNull();
+  });
   it("不认识的卡拒绝", async () => {
     expect(await showCard(db, "n-nope", { url: null, cardId: null })).toMatchObject({ ok: false });
   });

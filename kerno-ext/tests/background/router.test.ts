@@ -394,6 +394,14 @@ describe("editing 的四个出入口", () => {
     expect(d.discardDraft).not.toHaveBeenCalled();
   });
 
+  it("saveRecap 带上防抖里没落盘的全文：交给 deps；不是字串就当没带", async () => {
+    const d = deps();
+    await handleMessage({ v: 1, type: "saveRecap", cardId: "lc-0033-p33", text: "最后几个字" }, d);
+    expect(d.saveRecap).toHaveBeenLastCalledWith("lc-0033-p33", "最后几个字");
+    await handleMessage({ v: 1, type: "saveRecap", cardId: "lc-0033-p33", text: 3 } as never, d);
+    expect(d.saveRecap).toHaveBeenLastCalledWith("lc-0033-p33", undefined);
+  });
+
   it("discardDraft 也清 editing", async () => {
     await setKv(db, "editing", { cardId: "lc-0033-p33" });
     await handleMessage({ v: 1, type: "discardDraft", cardId: "lc-0033-p33" }, deps());

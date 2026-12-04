@@ -117,7 +117,8 @@ export type Msg =
   | { v: 1; type: "openEditor"; cardId: string }
   | { v: 1; type: "saveDraft"; cardId: string; text: string;
       images: Array<{ path: string; base64: string }> }
-  | { v: 1; type: "saveRecap"; cardId: string }
+  /** text：面板防抖还没落盘的那几个字（⌘Enter / ✓ 在 500ms 之内按下）—— 带上它，存的就是框里现在的全文 */
+  | { v: 1; type: "saveRecap"; cardId: string; text?: string }
   /** 设置页「导入题解」：面板读好的文件，后台按题库匹配、一次入队 */
   | { v: 1; type: "importRecaps"; files: Array<{ fileName: string; text: string }> }
   | { v: 1; type: "dismissImportOffer" }
@@ -221,7 +222,7 @@ export interface RouterDeps {
     images: Array<{ path: string; base64: string }>,
   ) => Promise<void>;
   /** 保存：草稿 → outbox → 推 */
-  saveRecap: (cardId: string) => Promise<void>;
+  saveRecap: (cardId: string, text?: string) => Promise<void>;
   importRecaps: (
     files: Array<{ fileName: string; text: string }>,
   ) => Promise<{ kind: "importResult"; imported: number; queued: number; skipped: number }>;
@@ -515,7 +516,7 @@ export async function handleMessage(msg: Msg, deps: RouterDeps): Promise<unknown
     case "saveRecap":
       // 文本和基准都在草稿里，后台自己取 —— 面板不必把它们再发一遍
       if (!isCardId(msg.cardId)) return { ok: false, reason: t("bg.badCard") };
-      await deps.saveRecap(msg.cardId);
+      await deps.saveRecap(msg.cardId, typeof msg.text === "string" ? msg.text : undefined);
       return deps.state();
     case "importRecaps":
       return deps.importRecaps(Array.isArray(msg.files) ? msg.files : []);

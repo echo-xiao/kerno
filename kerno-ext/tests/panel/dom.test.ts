@@ -1297,6 +1297,22 @@ describe("编辑态（稿子 #recap-editor）", () => {
     expect(sent).toEqual([{ v: 1, type: "saveRecap", cardId: "lc-0033-p33" }]);
   });
 
+  it("⌘Enter / ✓ 落在 500ms 防抖里：最后几个字跟着 saveRecap 一起走（不另发一条并发的 saveDraft）", () => {
+    vi.useFakeTimers();
+    for (const press of ["key", "click"] as const) {
+      const sent: Record<string, unknown>[] = [];
+      const root = mount((m) => sent.push(m), { text: "写了" });
+      (ta(root).querySelector("p") ?? ta(root)).append(document.createTextNode("一半"));
+      ta(root).dispatchEvent(new Event("input", { bubbles: true }));
+      if (press === "key") ta(root).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));
+      else (root.querySelector(".save-dot") as HTMLButtonElement).click();
+      vi.advanceTimersByTime(1000);
+      expect(sent, press).toEqual([{ v: 1, type: "saveRecap", cardId: "lc-0033-p33", text: "写了一半" }]);
+      root.remove();
+    }
+    vi.useRealTimers();
+  });
+
   it("点那个绿勾也发 saveRecap", () => {
     const sent: Record<string, unknown>[] = [];
     const root = mount((m) => sent.push(m));

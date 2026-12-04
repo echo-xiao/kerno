@@ -423,13 +423,19 @@ export async function showCard(d: KernoDb, cardId: CardId, at: TabContext): Prom
  * 手动选 tab 是同一个思路（activeProblem.tabFor：手动选择只在做出它的上下文里有效）。
  *
  * 地址变成 null 不算换页：焦点到了非浏览器窗口、标签页还没有地址，都是一时的 —— 钉子留着、照样显示。
+ * 编辑着这张卡（kv editing）换了地址也留着：保存 / 放弃之后下一次再看地址才作废。
  */
 export async function pinnedCard(d: KernoDb, url: string | null): Promise<ShownCard & { cardId: CardId } | null> {
   const p = await getKv<Pinned>(d, PINNED_KEY);
   if (!p) return null;
+  // 编辑着这张卡就不作废（同 activeProblem.lastUnlessNewPage 的「编辑着就照旧」）：切去别的网页查资料，
+  // 编辑器不收起。只在要作废的那一刻才多读一次 editing —— 没钉、或地址没变的路径读写节拍不变（请求锁快照）
   if (url !== null && p.url !== url) {
-    await setKv(d, PINNED_KEY, null);
-    return null;
+    const editing = await getKv<{ cardId: string }>(d, "editing");
+    if (editing?.cardId !== p.cardId) {
+      await setKv(d, PINNED_KEY, null);
+      return null;
+    }
   }
   const entry = (await allLibrary(d)).find((e) => e.cardId === p.cardId);
   if (!entry) return null;
