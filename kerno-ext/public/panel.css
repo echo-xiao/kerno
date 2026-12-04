@@ -610,7 +610,23 @@ mark { background: var(--hl); color: inherit; }
   border-bottom: 1px solid var(--rule);
   font-size: var(--t-body); color: var(--ink); cursor: pointer;
 }
-.picker-option input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+/* 勾选框：和 .attr-check 同一套浅底（稿子 1278：选择页、编辑属性、挑值页同一条规则），不用原生的饱和绿。
+   全选的半选态（indeterminate）= 同一个浅底 + 一道横（稿子 1369 的 mixed） */
+.picker-option input {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none;
+  width: 16px; height: 16px; margin: 0; cursor: pointer;
+  border: 1px solid var(--rule); border-radius: var(--r1); background: var(--card);
+}
+.picker-option input:checked, .picker-option input:indeterminate { background: var(--accent-soft); border-color: transparent; }
+.picker-option input:checked::after {
+  content: ""; position: absolute; left: 5px; top: 2px; width: 4px; height: 8px;
+  border: solid var(--ink); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg);
+}
+.picker-option input:indeterminate::after {
+  content: ""; position: absolute; left: 4px; right: 4px; top: calc(50% - 0.8px); border-top: 1.6px solid var(--ink);
+}
+.picker-option input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.picker-option input:disabled { cursor: default; opacity: .5; }
 .po-label { flex: 1; }
 /* 选它会筛出多少题。和稿子那个 small 同一个位置、同一档字号 */
 .po-count { font-size: var(--t-meta); color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -716,6 +732,8 @@ mark { background: var(--hl); color: inherit; }
 .note-card.note-empty { align-items: flex-start; gap: 2px; }
 .note-card.note-empty p { margin: 0; font-size: var(--t-body); color: var(--ink-2); }
 .note-card.note-empty small { font-size: var(--t-meta); color: var(--ink-3); }
+/* 「写一条」蓝字按钮（稿子 .text-button：11 号、不加粗、无底无框）。面板原先没这条规则 → 画成了浏览器默认按钮 */
+.text-button { border: 0; background: none; color: var(--tag-ink); padding: 4px 0; font-size: var(--t-meta); font-weight: var(--w-regular); white-space: nowrap; cursor: pointer; font-family: inherit; }
 
 /* ··· 菜单。它占的是标题栏右槽，位置固定 —— 否则切 tab 时导航会跳。 */
 .recap-menu-wrap { margin-left: auto; position: relative; }
@@ -1256,7 +1274,8 @@ button.picker-option.ap-new:disabled { color: var(--ink-3); cursor: default; }
 .lists.ap-box .picker-options.is-more { mask-image: linear-gradient(to bottom, black calc(100% - var(--s4)), transparent); }
 .lists.ap-box .ap-edit .picker-option { min-height: calc(var(--t-body) * 1.75); padding: 0; gap: var(--s2); font-size: var(--t-meta); color: var(--ink); }
 .lists.ap-box .ap-edit .picker-option small { font-size: var(--t-meta); color: var(--ink-3); }
-.lists.ap-box .ap-edit .picker-option input { width: 14px; height: 14px; }
+.lists.ap-box .ap-edit .picker-option input { width: 14px; height: 14px; background: var(--card); }
+.lists.ap-box .ap-edit .picker-option input:checked::after { left: 4px; top: 1.5px; width: 3.5px; height: 7px; }
 .lists.ap-box button.picker-option.ap-new { font-size: var(--t-meta); }
 .lists.ap-box button.picker-option.ap-attr-opt { color: var(--ink); }
 @media (prefers-reduced-motion: reduce) { .attr-pop, .attr-chip .ac-caret { transition: none; } }

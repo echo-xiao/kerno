@@ -196,6 +196,10 @@ const state: PanelState = {
     dueAt: "2026-12-05",
     nextupDays: [3, 7, 14],
     nextupCurrent: 7,
+    // 芯片 + 属性面板要这两样（spec 2026-12-03-kerno-generic-ui §3.3）；?tab=problem&act=pop 点开比对
+    platform: "leetcode",
+    skip: false,
+    attrs: { 来源: ["LeetCode"], 公司: ["Google", "Meta"], 难度: ["Medium"], 清单: ["NeetCode 250"] },
   },
 };
 
@@ -209,7 +213,8 @@ if (noteParam === "web" || noteParam === "note") {
     ...state.recap!,
     cardId: "n-20261203-1000-dp", title: "如何理解动态规划中的「状态」？", url: "https://www.zhihu.com/question/39948290",
     blocks: parseMarkdown(src), source: src, difficulty: null,
-    platform: noteParam, sourceUrl: noteParam === "web" ? "https://www.zhihu.com/question/39948290" : null,
+    // 自己的笔记 = 网页卡把来源改成「笔记」（稿子 #card-note 的来源行），source.url 留着（spec §3.2）
+    platform: noteParam, sourceUrl: "https://www.zhihu.com/question/39948290",
     attrs: { 来源: [noteParam === "web" ? "zhihu.com" : "笔记"] },
   };
 } else if (noteParam === "new" || noteParam === "newedit") {
