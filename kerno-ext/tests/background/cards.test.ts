@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { adoptPendingAppend, createCard, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
+import { adoptNewDraft, adoptPendingAppend, createCard, gitBlobSha, heldCard, pinnedCard, setSource, setTitle, showCard, type CardDeps } from "../../src/background/cards.js";
 import { recordNoteEdits, NOTE_SYNC_KEY } from "../../src/background/noteEdits.js";
 import { entryFrom } from "../../src/background/library.js";
 import { cachedRecap } from "../../src/background/content.js";
@@ -497,5 +497,20 @@ describe("fix round 1（Task 4）：saveNewDraft 的图有总量上限", () => {
     expect(d?.text).toBe("一二");
     expect(d?.title).toBe("T2");
     expect(d?.pendingImages.map((i) => i.path)).toEqual(["assets/a1.png"]);
+  });
+});
+
+describe("fix round 2：✓ 之后、建成之前又打的字", () => {
+  it("落进 newDraft（全文 = 建卡那份 + 新打的）→ 并进新卡的草稿：不丢、也不把建卡那份重复一遍", async () => {
+    const url = "https://example.com/typed-after-save";
+    const r = await createCard(deps(), { url, title: "T", text: "写完了", images: [] });
+    if (!r.ok) throw new Error("建卡失败");
+    // 面板那一下晚到的防抖（编辑区里是全文）
+    await saveNewDraft(db, { url, title: "T", text: "写完了\n\n又补一句", images: [] }, NOW);
+    await adoptNewDraft(db, NOW, url, r.cardId);
+    const draft = await getDraft(db, r.cardId);
+    expect([draft?.text, draft?.baseText]).toEqual(["写完了\n\n又补一句", "写完了"]);
+    expect(await getNewDraft(db, url)).toBeNull();
+    expect(await getKv(db, "editing")).toEqual({ cardId: r.cardId });
   });
 });

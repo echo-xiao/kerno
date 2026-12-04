@@ -63,9 +63,12 @@ import { browserShareDeps, dailyCard, recapShareCard, sharePreview, updateShareP
  */
 export type Send = (msg: Record<string, unknown>) => unknown;
 
-/** 后台回的是「被拒」（{ ok: false, reason }） */
+/**
+ * 后台回的是「被拒」（{ ok: false, reason }），或路由抛了错（{ error }，index.ts onMessage 的 catch）——
+ * 两样都是没建成：等着的那半秒字得照落（fix round 2）
+ */
 const refusedReply = (res: unknown): boolean =>
-  res !== null && typeof res === "object" && (res as { ok?: unknown }).ok === false;
+  res !== null && typeof res === "object" && ((res as { ok?: unknown }).ok === false || "error" in res);
 
 const tabs = (): Array<{ id: Tab; label: string }> => [
   { id: "today", label: t("tab.today") },
@@ -1880,7 +1883,13 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
       const held = timer !== undefined;
       clearTimeout(timer);
       timer = undefined;
+      saving = true;
       void Promise.resolve(sent).then((res) => {
+        saving = false;
+        // ✓ 之后、回应之前又打了字（fix round 2）：只撤**保存那一刻**等着的那一下（上面已撤），新的那一下得留着 ——
+        // 它落的是编辑区全文，建成了后台 adoptNewDraft 把它并进新卡的草稿，被拒了它就是这页的草稿
+        if (deferred !== null) return fire(true); // 新的那一下途中到点了、压着没发：现在发
+        if (timer !== undefined) return; // 新的那一下还没到点：照常到点落
         if (!refusedReply(res)) cancelDraft();
         else if (held) fire();
       });
@@ -1934,8 +1943,18 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
   /** 打字停下 500ms 才落盘：每个字符一次 IndexedDB 写会卡，只在关闭时存又会被
       MV3 杀掉的 worker 吃掉（§6.3 要的恰恰是「不静默丢失」）。 */
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const fire = (): void => {
+  /** 建卡还在路上（✓ 发了、回应没到） */
+  let saving = false;
+  /** 建卡途中到点的那一下：先压着 —— 这时落 newDraft 会被 createCard 收尾的 clearNewDraft 清掉。回应一到就发 */
+  let deferred: string | null = null;
+  /** now = 不等建卡回应（面板藏起来 / 关掉：回应可能永远等不到，先落下再说） */
+  const fire = (now = false): void => {
     timer = undefined;
+    if (saving && !now) {
+      deferred = md();
+      return; // pendingDrafts 留着 flush：途中关面板照样落
+    }
+    deferred = null;
     pendingDrafts.delete(flush);
     delete card.dataset.saving;
     // 这 500ms 里如果后台推过一份新 view，updateEditorFoot 没敢直接盖 footer，
@@ -1952,9 +1971,9 @@ function recapEditorCard(view: RecapEditorView, send: Send, opts: EditorOpts = {
   };
   /** 等着的那一下马上落（面板藏起来 / 关掉，见 flushPendingDrafts） */
   const flush = (): void => {
-    if (timer === undefined) return;
+    if (timer === undefined && deferred === null) return;
     clearTimeout(timer);
-    fire();
+    fire(true);
   };
   const cancelDraft = (): void => {
     clearTimeout(timer);

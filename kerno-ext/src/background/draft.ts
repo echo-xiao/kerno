@@ -117,6 +117,9 @@ export const KEPT_SEPARATOR = "\n\n---\n\n";
 export function joinKept(before: string, kept: string): string {
   if (kept.trim() === "") return before;
   if (before.trim() === "") return kept;
+  // kept 本来就以 before 开头（✓ 之后、建成之前又打了字：晚到的那份 newDraft 是编辑区全文 = 建卡那份 + 新打的）：
+  // 用 kept 就是两边都在，不把 before 重复一遍（fix round 2）
+  if (kept.startsWith(before.replace(/\s+$/, ""))) return kept;
   return before.replace(/\s+$/, "") + KEPT_SEPARATOR + kept;
 }
 

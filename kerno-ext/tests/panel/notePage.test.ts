@@ -441,6 +441,53 @@ describe("建卡被拒：等着的防抖草稿不撤（只在建成时撤）", (
     expect(await typeAndSave({ ok: false, reason: "标题不对" })).toEqual(["createCard", "saveNewDraft:最后半秒打的字"]);
   });
 
+  it("路由出错（{ error }，index.ts onMessage 的 catch）也算没建成：那半秒的字照样落", async () => {
+    expect(await typeAndSave({ error: "Error: boom" })).toEqual(["createCard", "saveNewDraft:最后半秒打的字"]);
+  });
+
+  it("✓ 之后、回应之前又打了字：新的那一下不被撤，等建成了再落（编辑区全文，后台 adoptNewDraft 并进新卡）", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    let reply!: (r: unknown) => void;
+    const root = mount(newPage({ title: "T", text: "", images: {} }), (m) => {
+      sent.push(`${String(m.type)}${m.type === "saveNewDraft" ? `:${String(m.text)}` : ""}`);
+      return m.type === "createCard" ? new Promise((r) => (reply = r)) : undefined;
+    });
+    const box = root.querySelector<HTMLElement>("#web-draft")!;
+    box.textContent = "先写的";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    (root.querySelector("#web-save") as HTMLButtonElement).click();
+    box.textContent = "先写的又补一句";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    // 停够了半秒、回应还没到：先不落（落早了会被 createCard 收尾的 clearNewDraft 清掉）
+    await vi.advanceTimersByTimeAsync(600);
+    expect(sent).toEqual(["createCard"]);
+    reply({ state: {}, cardId: "n-1", created: true });
+    await vi.runAllTimersAsync();
+    expect(sent).toEqual(["createCard", "saveNewDraft:先写的又补一句"]);
+  });
+
+  it("✓ 之后、回应之前又打了字，回应先到：新的那一下照常半秒后落", async () => {
+    vi.useFakeTimers();
+    const sent: string[] = [];
+    let reply!: (r: unknown) => void;
+    const root = mount(newPage({ title: "T", text: "", images: {} }), (m) => {
+      sent.push(`${String(m.type)}${m.type === "saveNewDraft" ? `:${String(m.text)}` : ""}`);
+      return m.type === "createCard" ? new Promise((r) => (reply = r)) : undefined;
+    });
+    const box = root.querySelector<HTMLElement>("#web-draft")!;
+    box.textContent = "先写的";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    (root.querySelector("#web-save") as HTMLButtonElement).click();
+    box.textContent = "先写的又补一句";
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+    reply({ state: {}, cardId: "n-1", created: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent).toEqual(["createCard"]);
+    await vi.runAllTimersAsync();
+    expect(sent).toEqual(["createCard", "saveNewDraft:先写的又补一句"]);
+  });
+
   it("建成了：不再落一份旧的", async () => {
     expect(await typeAndSave({ state: {}, cardId: "n-1", created: true })).toEqual(["createCard"]);
   });

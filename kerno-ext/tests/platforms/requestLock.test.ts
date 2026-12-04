@@ -3,6 +3,10 @@
 // 发给 LeetCode 的请求（和读 meta 的 GitHub 请求）按顺序记下来，存成快照。
 // 重构（阶段 5 第 1 步）期间这份快照**只许原样通过，不许 -u 更新**：
 // 它变了，就是重构改了请求数或请求顺序（记忆 never-risk-rate-limits）。
+//
+// 注意：快照连**并发**请求之间的先后也钉住了（tickHarness 按 fetch 发出的那一刻记）。两条互不依赖、
+// 同时在路上的请求（比如 connect 场景 #13 里那两条 GitHub 读）只是换了先后，请求条数、种类都没变 ——
+// 那不是行为变化，不算破了「请求一条都不多」。但仍不许 -u：先确认 diff 真的只是这种互换，写进报告，再由人决定。
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { runCapture } from "./leetcode/runCaptureDb.js";
 import { backfillTick, setBackfillTarget } from "../../src/platforms/leetcode/history.js";
